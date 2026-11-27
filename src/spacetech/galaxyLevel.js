@@ -9,6 +9,8 @@ import { glowOf } from './universe.js'
 
 export const PLANET_TONES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
 const RULER_LINE = 100 // a forming member's score that would make them a ruler
+const TRAIL = 140 // points along each planet's trail
+const TRAIL_STEP = 0.07 // seconds between them: about ten seconds of where it has been
 
 /** Where a travelling star is at time t: its own orbit around the galaxy's centre. Pure. */
 export function starPath(seed, R) {
@@ -23,13 +25,38 @@ export function starPath(seed, R) {
   }
 }
 
+/** Planet j's circle around its travelling star: its distance, how fast it goes round (inner ones faster) and where it starts. Pure. */
+export function planetCircle(j) {
+  const radius = 1.1 + j * 0.55
+  return { radius, speed: 2.4 / Math.pow(radius, 1.5), start: (j * 2.399) % (Math.PI * 2) }
+}
+
+/** The plane a star's planets circle in: tilted well away from the galaxy's, so the coils open up. Pure. */
+export function orbitPlane(i) {
+  const tilt = 0.9 + ((i * 0.37) % 0.4) // about 52 to 75 degrees
+  const turn = i * 1.3
+  const u = new THREE.Vector3(Math.cos(turn), 0, Math.sin(turn))
+  const v = new THREE.Vector3(-Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt))
+  return { u, v }
+}
+
+/** Where a planet is at time t: its star's place then, plus its place on its circle then. Pure. */
+export function planetAt(path, plane, orbit, t, out = new THREE.Vector3(), scratch = new THREE.Vector3()) {
+  path(t, out)
+  const a = orbit.start + t * orbit.speed
+  scratch.copy(plane.u).multiplyScalar(Math.cos(a) * orbit.radius)
+  out.add(scratch)
+  scratch.copy(plane.v).multiplyScalar(Math.sin(a) * orbit.radius)
+  return out.add(scratch)
+}
+
 /** How brightly a forming member's cloud shines: from faint toward lit at the ruler line. Pure. */
 export function formingGlow(score) {
   return 0.15 + Math.min(1, Math.max(0, score) / RULER_LINE) * 0.6
 }
 
 export function galaxyLevel(sky, { galaxy, index = 0 }) {
-  const { world } = sky
+  const { world, eye } = sky
   const q = sky.quality
   const R = 46
   const tones = GALAXY_TONES[index % GALAXY_TONES.length]
@@ -42,6 +69,8 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
   const pickables = []
   const labels = []
   const movers = []
+  const starAt = new Map() // ruler id -> where its star is now (shining rulers)
+  let followed = null // the star the eye rides beside, as in his video
   galaxy.rulers.forEach((ruler, i) => {
     const path = starPath(311 + i * 47, R)
     const holder = new THREE.Group()
@@ -73,61 +102,53 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
       labels.push({ id: ruler.id, kind: 'ruler', text: ruler.name, sub: 'forming', at: () => group.localToWorld(at.clone().add(new THREE.Vector3(0, 2.6, 0))) })
       return
     }
-    // a shining ruler: the star, its planets spiralling behind, the trail of where it has been
-    const star = glowSprite('#ffd36b', 5, 1)
-    const heart = glowSprite('#fff6d8', 1.8, 1)
+    // a shining ruler, as a real solar system moves (his video, Nov 28): the star travels on, each
+    // small planet circles it on its own orbit (inner ones fast, outer ones slow), and because the
+    // star keeps moving, each planet's thin trail winds into a coil behind it
+    const star = glowSprite('#ffc94d', 6, 1)
+    const heart = glowSprite('#fff6d8', 2.2, 1)
     star.userData.pick = { kind: 'ruler', id: ruler.id, ruler }
     holder.add(star, heart)
     pickables.push(star)
+    const plane = orbitPlane(i)
     const planets = ruler.planets.slice(0, 8).map((p, j) => {
-      const tone = p.private ? '#2b3140' : PLANET_TONES[j % PLANET_TONES.length]
-      const size = 0.35 + glowOf(p) * 0.55
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 16, 12), new THREE.MeshBasicMaterial({ color: tone }))
-      const halo = glowSprite(tone, size * 4, p.private ? 0.05 : 0.35 * glowOf(p))
+      const tone = p.private ? '#3a4152' : PLANET_TONES[j % PLANET_TONES.length]
+      const size = 0.12 + glowOf(p) * 0.12
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: tone }))
+      const halo = glowSprite(tone, 1.1 + glowOf(p) * 0.6, p.private ? 0.15 : 0.7)
       holder.add(mesh, halo)
-      return { mesh, halo }
+      let trail = null
+      if (q.trails) {
+        const positions = new Float32Array(TRAIL * 3)
+        const colours = new Float32Array(TRAIL * 3)
+        const c = new THREE.Color(p.private ? '#5a6275' : '#dfe6ff')
+        for (let k = 0; k < TRAIL; k++) colours.set(c.clone().multiplyScalar(Math.pow(1 - k / TRAIL, 1.6) * 0.8).toArray(), k * 3)
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+        geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
+        trail = new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+        trail.frustumCulled = false
+        holder.add(trail)
+      }
+      return { mesh, halo, trail, orbit: planetCircle(j) }
     })
-    let trail = null
-    const TRAIL = 48
-    if (q.trails) {
-      const positions = new Float32Array(TRAIL * 3)
-      const colours = new Float32Array(TRAIL * 3)
-      const gold = new THREE.Color('#ffcf5a')
-      for (let k = 0; k < TRAIL; k++) colours.set(gold.clone().multiplyScalar(1 - k / TRAIL).toArray(), k * 3)
-      const geometry = new THREE.BufferGeometry()
-      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-      geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
-      trail = new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }))
-      trail.frustumCulled = false
-      holder.add(trail)
-    }
     const at = new THREE.Vector3()
-    const behind = new THREE.Vector3()
-    const ahead = new THREE.Vector3()
-    const side = new THREE.Vector3()
-    const up = new THREE.Vector3()
+    starAt.set(ruler.id, at)
+    const was = new THREE.Vector3()
+    const spot = new THREE.Vector3()
     movers.push((t) => {
       path(t, at)
       star.position.copy(at)
       heart.position.copy(at)
-      planets.forEach(({ mesh, halo }, j) => {
-        const s = t - (j + 1) * 1.6
-        path(s, behind)
-        path(s + 0.05, ahead)
-        // a little frame around the path at that point, to wind the planet around it
-        const forward = ahead.sub(behind).normalize()
-        side.set(0, 1, 0).cross(forward).normalize()
-        up.copy(forward).cross(side).normalize()
-        const turn = s * 2.2 + j * 1.1
-        const wide = 1.4 + j * 0.18
-        mesh.position.copy(behind).addScaledVector(side, Math.cos(turn) * wide).addScaledVector(up, Math.sin(turn) * wide)
-        halo.position.copy(mesh.position)
-      })
-      if (trail) {
-        const pos = trail.geometry.attributes.position
+      for (const p of planets) {
+        planetAt(path, plane, p.orbit, t, p.mesh.position, was)
+        p.halo.position.copy(p.mesh.position)
+        if (!p.trail) continue
+        // the trail is where the planet really was: the star then, plus the planet's place on its orbit then
+        const pos = p.trail.geometry.attributes.position
         for (let k = 0; k < TRAIL; k++) {
-          path(t - k * 0.35, behind)
-          pos.setXYZ(k, behind.x, behind.y, behind.z)
+          planetAt(path, plane, p.orbit, t - k * TRAIL_STEP, spot, was)
+          pos.setXYZ(k, spot.x, spot.y, spot.z)
         }
         pos.needsUpdate = true
       }
@@ -142,9 +163,17 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     labels,
     enter: { distance: 240 },
     focus: { point: new THREE.Vector3(0, 0, 0), distance: 105, limits: [30, 220] },
+    /** A shining star clicked: the eye flies close and rides beside it; empty space flies back out. */
+    picked(p) {
+      const at = p?.kind === 'ruler' ? starAt.get(p.id) : null
+      followed = at ?? null
+      if (at) eye.flyTo(group.localToWorld(at.clone()), 26, [8, 220])
+      else if (!p) eye.flyTo(new THREE.Vector3(0, 0, 0), 105, [30, 220])
+    },
     update(dt, t) {
       swirl.uniforms.time.value = t
       for (const move of movers) move(t)
+      if (followed) eye.wantFocus.copy(group.localToWorld(followed.clone()))
     },
     dispose() {
       world.scene.remove(group)

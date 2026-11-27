@@ -11,8 +11,8 @@ import { glowOf } from './universe.js'
 
 /** The orbit of planet j: its distance from the star and how fast it turns (outer ones slower). Pure. */
 export function planetOrbit(j) {
-  const radius = 16 + j * 8
-  return { radius, speed: 0.22 / Math.sqrt(radius / 16), tilt: ((j * 37) % 11) / 100 - 0.05 }
+  const radius = 20 + j * 7
+  return { radius, speed: 0.22 / Math.sqrt(radius / 20), tilt: ((j * 37) % 11) / 100 - 0.05 }
 }
 
 /** Where rock i of n sits in a belt around its planet, spread wider when the planet is chosen. Pure. */
@@ -54,19 +54,19 @@ export function starLevel(sky, { ruler }) {
   let chosenBook = null // `${planetKey}:${ref}`
 
   // the star: a gold heart in a wide corona
-  const corona = glowSprite('#ffcf5a', 22, 0.9)
-  const heart = glowSprite('#fff7dc', 7, 1)
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(2.6, 24, 16), new THREE.MeshBasicMaterial({ color: '#ffe7a3' }))
+  const corona = glowSprite('#ffcf5a', 40, 0.9)
+  const heart = glowSprite('#fff7dc', 13, 1)
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(5, 32, 20), new THREE.MeshBasicMaterial({ color: '#ffe7a3' }))
   sun.userData.pick = { kind: 'ruler', id: ruler.id, ruler }
   group.add(corona, heart, sun)
   pickables.push(sun)
-  labels.push({ id: ruler.id, kind: 'ruler', text: `♛ ${ruler.name}`, at: () => new THREE.Vector3(0, 6, 0) })
+  labels.push({ id: ruler.id, kind: 'ruler', text: `♛ ${ruler.name}`, at: () => new THREE.Vector3(0, 9, 0) })
 
   const planets = ruler.planets.map((planet, j) => {
     const orbit = planetOrbit(j)
     const tone = planet.private ? '#2a3140' : PLANET_TONES[j % PLANET_TONES.length]
     const lit = glowOf(planet)
-    const size = 1.1 + lit * 1.6
+    const size = 0.45 + lit * 0.75 // small beside their sun
     const holder = new THREE.Group() // moves along the orbit; everything of the planet rides in it
     group.add(holder)
     // the orbit's faint ring
@@ -82,9 +82,9 @@ export function starLevel(sky, { ruler }) {
     // the belt: one rock per book
     const n = planet.books.length
     let belt = null
-    const inner = size + 1.6
+    const inner = size + 0.9
     if (n) {
-      belt = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: '#c9b79a' }), n)
+      belt = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: '#c9b79a' }), n)
       belt.userData.pickInstance = (i) => ({ kind: 'book', id: planet.books[i].ref, book: planet.books[i], planet, ruler })
       holder.add(belt)
       pickables.push(belt)
@@ -111,9 +111,9 @@ export function starLevel(sky, { ruler }) {
 
     // the moons: one per technology
     const moons = planet.technologies.map((tech, k) => {
-      const moon = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), new THREE.MeshBasicMaterial({ color: '#e9edff' }))
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), new THREE.MeshBasicMaterial({ color: '#e9edff' }))
       moon.userData.pick = { kind: 'tech', id: tech.id, tech, planet, ruler }
-      holder.add(moon, glowSprite('#cfd8ff', 1.8, 0.5))
+      holder.add(moon, glowSprite('#cfd8ff', 0.9, 0.5))
       pickables.push(moon)
       labels.push({ id: tech.id, kind: 'tech', text: tech.title, at: () => holder.localToWorld(moon.position.clone().add(new THREE.Vector3(0, 0.8, 0))), visible: () => chosenPlanet === planet.key })
       return { moon, glow: holder.children[holder.children.length - 1], k }
@@ -131,7 +131,7 @@ export function starLevel(sky, { ruler }) {
       placeBelt(t)
       moons.forEach(({ moon, glow, k }) => {
         const m = t * (0.9 - k * 0.15) + k * 2.1
-        const r = inner + 3.4 + spread * 3 + k * 0.9
+        const r = inner + 1.8 + spread * 2.4 + k * 0.6
         moon.position.set(Math.cos(m) * r, Math.sin(m * 0.7) * 0.6, Math.sin(m) * r)
         glow.position.copy(moon.position)
       })
@@ -161,7 +161,7 @@ export function starLevel(sky, { ruler }) {
       chosenPlanet = key
       chosenBook = null
       const p = planets.find((x) => x.planet.key === key)
-      if (p) eye.flyTo(p.holder.position, 10 + p.size * 4, [6, 240])
+      if (p) eye.flyTo(p.holder.position, 7 + p.size * 5, [3, 240])
       else eye.flyTo(new THREE.Vector3(0, 0, 0), 90 + ruler.planets.length * 6, [8, 240])
     },
     get chosenPlanet() {
