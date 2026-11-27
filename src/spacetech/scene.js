@@ -91,47 +91,131 @@ const SWIRL_VERTEX = `
 const SWIRL_FRAGMENT = `
   varying vec3 vTone;
   uniform float dim;
+  uniform float alpha;
+  uniform float softness;
   void main() {
-    float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.0, d);
-    gl_FragColor = vec4(vTone * a * dim, a * dim);
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    // a star is a bright point with a little halo; dust is one soft breath of light
+    float a = mix(exp(-d * d * 9.0) + 0.25 * (1.0 - d), pow(1.0 - d, 2.2), softness) * alpha * dim;
+    gl_FragColor = vec4(vTone * a, a);
   }
 `
 
-/** One galaxy's swirl: `count` stars on two logarithmic arms, its core brightest. */
-export function createSwirl({ radius, tones, count, seed }) {
-  const rand = seeded(seed)
-  const [core, arm, dust] = tones.map((t) => new THREE.Color(t))
-  const radii = new Float32Array(count)
-  const angles = new Float32Array(count)
-  const lifts = new Float32Array(count)
-  const colours = new Float32Array(count * 3)
-  const sizes = new Float32Array(count)
-  const c = new THREE.Color()
-  for (let i = 0; i < count; i++) {
-    const t = Math.pow(rand(), 0.7)
-    const r = 0.4 + t * radius
-    const armIndex = i % 2
-    const spread = (rand() - 0.5) * (0.6 + t * 0.9)
-    radii[i] = r
-    angles[i] = armIndex * Math.PI + Math.log(r + 1) * 2.4 + spread
-    lifts[i] = (rand() - 0.5) * (1.6 - t) * 1.2
-    c.copy(core).lerp(t < 0.5 ? arm : dust, Math.min(1, t * 1.3 + (rand() - 0.5) * 0.3))
-    colours.set([c.r, c.g, c.b], i * 3)
-    sizes[i] = (t < 0.12 ? 2.6 : 1.2) * (0.6 + rand())
-  }
+/** A normal random number (mean 0, spread 1) from two uniform ones. */
+function gauss(rand) {
+  return Math.sqrt(-2 * Math.log(Math.max(1e-6, rand()))) * Math.cos(2 * Math.PI * rand())
+}
+
+let discTexture = null
+/** The milky disc under the arms: warm in the middle, fading to nothing at the rim. Drawn once. */
+function disc() {
+  if (discTexture) return discTexture
+  const size = 256
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  grad.addColorStop(0, 'rgba(255,240,215,0.95)')
+  grad.addColorStop(0.12, 'rgba(255,214,170,0.55)')
+  grad.addColorStop(0.35, 'rgba(170,150,255,0.18)')
+  grad.addColorStop(0.7, 'rgba(90,110,255,0.06)')
+  grad.addColorStop(1, 'rgba(0,0,0,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, size, size)
+  discTexture = new THREE.CanvasTexture(c)
+  discTexture.colorSpace = THREE.SRGBColorSpace
+  return discTexture
+}
+
+/** Points that turn with the galaxy: inner ones faster than outer ones, so the arms wind slowly. */
+function swirlPoints(list, uniforms) {
+  const n = list.length
+  const radii = new Float32Array(n)
+  const angles = new Float32Array(n)
+  const lifts = new Float32Array(n)
+  const colours = new Float32Array(n * 3)
+  const sizes = new Float32Array(n)
+  list.forEach((s, i) => {
+    radii[i] = s.r
+    angles[i] = s.a
+    lifts[i] = s.y
+    colours.set([s.c.r, s.c.g, s.c.b], i * 3)
+    sizes[i] = s.size
+  })
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
   geometry.setAttribute('radius', new THREE.BufferAttribute(radii, 1))
   geometry.setAttribute('angle', new THREE.BufferAttribute(angles, 1))
   geometry.setAttribute('lift', new THREE.BufferAttribute(lifts, 1))
   geometry.setAttribute('tone', new THREE.BufferAttribute(colours, 3))
   geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius + 2)
-  const uniforms = { time: { value: 0 }, scale: { value: 180 }, dim: { value: 1 } }
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(...list.map((s) => s.r), 1) + 2)
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: SWIRL_VERTEX, fragmentShader: SWIRL_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-  const points = new THREE.Points(geometry, material)
-  return { points, uniforms }
+  return new THREE.Points(geometry, material)
+}
+
+/**
+ * One galaxy: a dense glowing bulge, four arms (two strong, two faint) wound on a logarithmic
+ * spiral, a field of stars between them, soft dust clouds along the inner edge of each arm, and a
+ * milky disc underneath. `count` is the stars; the dust is a fifth of that.
+ */
+export function createSwirl({ radius, tones, count, seed }) {
+  const rand = seeded(seed)
+  const [core, arm, dust] = tones.map((t) => new THREE.Color(t))
+  const white = new THREE.Color('#f4f7ff')
+  const R = radius
+  const WIND = 3.1 // how tightly the arms wind
+  const armAngle = (k, r) => k * (Math.PI / 2) + Math.log(1 + (r / R) * 6) * WIND
+  const stars = []
+  const clouds = []
+  for (let i = 0; i < count; i++) {
+    const roll = rand()
+    const c = new THREE.Color()
+    if (roll < 0.16) {
+      // the bulge: a bright, round crowd in the middle
+      const r = Math.abs(gauss(rand)) * R * 0.13
+      c.copy(white).lerp(core, 0.4 + rand() * 0.6)
+      stars.push({ r, a: rand() * Math.PI * 2, y: gauss(rand) * R * 0.06 * (1 - r / (R * 0.4)), c, size: 1.4 + rand() * 1.6 })
+    } else if (roll < 0.8) {
+      // the arms: most stars, thicker near the middle, the two strong arms fuller
+      const k = rand() < 0.68 ? (rand() < 0.5 ? 0 : 2) : rand() < 0.5 ? 1 : 3
+      const t = Math.pow(rand(), 0.8)
+      const r = R * (0.1 + t * 0.92)
+      const spread = gauss(rand) * (0.16 + t * 0.22) * (k % 2 ? 1.3 : 1)
+      c.copy(arm).lerp(dust, Math.min(1, t * 1.1 + gauss(rand) * 0.15))
+      if (rand() < 0.08) c.lerp(white, 0.7) // a young bright star
+      const big = rand() < 0.025
+      stars.push({ r, a: armAngle(k, r) + spread, y: gauss(rand) * R * 0.025, c, size: big ? 2.6 + rand() * 1.4 : 0.7 + rand() * 1.1 })
+    } else {
+      // the field between the arms: fainter and evenly spread
+      const r = R * Math.sqrt(rand()) * 1.02
+      c.copy(arm).lerp(dust, rand()).multiplyScalar(0.55)
+      stars.push({ r, a: rand() * Math.PI * 2, y: gauss(rand) * R * 0.03, c, size: 0.6 + rand() * 0.8 })
+    }
+  }
+  const dustCount = Math.round(count / 5)
+  for (let i = 0; i < dustCount; i++) {
+    const k = Math.floor(rand() * 4)
+    const t = Math.pow(rand(), 0.9)
+    const r = R * (0.12 + t * 0.85)
+    const c = new THREE.Color().copy(dust).lerp(arm, rand() * 0.6)
+    if (rand() < 0.3) c.lerp(core, 0.35)
+    // just inside the arm, where real galaxies keep their dust lanes
+    clouds.push({ r, a: armAngle(k, r) - 0.12 + gauss(rand) * 0.2, y: gauss(rand) * R * 0.02, c, size: 7 + rand() * 12 })
+  }
+  const uniforms = { time: { value: 0 }, scale: { value: 180 }, dim: { value: 1 }, alpha: { value: 1 }, softness: { value: 0 } }
+  const dustUniforms = { time: uniforms.time, scale: uniforms.scale, dim: uniforms.dim, alpha: { value: 0.09 }, softness: { value: 1 } }
+  const group = new THREE.Group()
+  const sheet = new THREE.Mesh(
+    new THREE.PlaneGeometry(R * 2.3, R * 2.3),
+    new THREE.MeshBasicMaterial({ map: disc(), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+  )
+  sheet.rotation.x = -Math.PI / 2
+  group.add(sheet)
+  group.add(swirlPoints(clouds, dustUniforms))
+  group.add(swirlPoints(stars, uniforms))
+  return { points: group, uniforms }
 }
 
 /** The renderer, the scene and its 30-frames-a-second loop (Deep Space's way). */
@@ -287,6 +371,11 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
     level = build(sky, payload)
     levelName = name
     sky.selected = null
+    if (level.enter) {
+      // a new level starts from afar and the eye flies in to it
+      eye.focus.copy(level.focus?.point ?? eye.focus)
+      eye.distance = level.enter.distance
+    }
     if (level.focus) eye.flyTo(level.focus.point, level.focus.distance, level.focus.limits)
   }
 
@@ -343,7 +432,7 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
     const labels = []
     sky_.universe.galaxies.forEach((g, i) => {
       const place = places[i]
-      const radius = galaxyRadius(rulersIn(g))
+      const radius = galaxyRadius(rulersIn(g)) * (i === 0 ? 1.35 : 1)
       const tones = GALAXY_TONES[i % GALAXY_TONES.length]
       const holder = new THREE.Group()
       holder.position.set(place.x, place.y, place.z)
@@ -367,7 +456,7 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
       focus: { point: new THREE.Vector3(0, 0, 0), distance: 170, limits: [60, 300] },
       galaxyAt: (key) => {
         const i = sky_.universe.galaxies.findIndex((g) => g.key === key)
-        return i < 0 ? null : { place: places[i], tones: GALAXY_TONES[i % GALAXY_TONES.length], radius: galaxyRadius(rulersIn(sky_.universe.galaxies[i])), index: i }
+        return i < 0 ? null : { place: places[i], tones: GALAXY_TONES[i % GALAXY_TONES.length], radius: galaxyRadius(rulersIn(sky_.universe.galaxies[i])) * (i === 0 ? 1.35 : 1), index: i }
       },
       update(dt, t) {
         for (const s of swirls) s.uniforms.time.value = t

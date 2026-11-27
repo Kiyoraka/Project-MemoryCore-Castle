@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import sampleSky from './sample-universe.json'
 import { QUALITIES, qualityFor, readUniverse } from './universe.js'
 import { createSky } from './scene.js'
+import { galaxyLevel } from './galaxyLevel.js'
 
 const props = defineProps({
   active: { type: Boolean, default: true }, // false while the Library is covered: the GPU rests
@@ -74,9 +75,10 @@ function onPick(p) {
 function enterGalaxy(key) {
   const g = universe.galaxies.find((x) => x.key === key)
   if (!g || !sky.value) return
-  trail.value = [trail.value[0], { level: 'galaxy', label: g.label, payload: { galaxy: g } }]
+  const payload = { galaxy: g, index: universe.galaxies.indexOf(g) }
+  trail.value = [trail.value[0], { level: 'galaxy', label: g.label, payload }]
   picked.value = null
-  sky.value.show('galaxy', { galaxy: g })
+  sky.value.show('galaxy', payload)
 }
 
 function back(to = trail.value.length - 2) {
@@ -85,6 +87,10 @@ function back(to = trail.value.length - 2) {
   picked.value = null
   sky.value?.show(here.value.level, here.value.payload)
 }
+
+const planetCount = (r) => r.planets.length
+const bookCount = (r) => r.planets.reduce((n, p) => n + p.books.length, 0)
+const leftBehind = (r) => r.planets.flatMap((p) => [...p.technologies.map((t) => t.title), ...p.books.map((b) => b.title)]).slice(0, 6).join(' · ')
 
 function syncActive() {
   sky.value?.setActive(props.active && document.visibilityState !== 'hidden')
@@ -98,7 +104,7 @@ onMounted(() => {
       quality: quality.value,
       onPick,
       onLabels: (list) => (labels.value = list),
-      levels: {},
+      levels: { galaxy: galaxyLevel },
     })
     sky.value = s
     s.show('universe')
@@ -162,8 +168,21 @@ defineExpose({ enterGalaxy })
         </div>
         <button class="go" @click="enterGalaxy(picked.id)">Enter galaxy</button>
       </template>
+      <template v-else-if="picked.kind === 'ruler'">
+        <span class="swatch" :class="picked.ruler.state === 'dwarf' ? 'dwarf' : picked.ruler.forming ? 'forming' : 'star'"></span>
+        <div class="facts">
+          <strong>{{ picked.ruler.forming ? '' : '♛ ' }}{{ picked.ruler.name }}</strong>
+          <template v-if="picked.ruler.state === 'dwarf'">
+            <span>White dwarf · the technology left</span>
+            <span class="list">{{ leftBehind(picked.ruler) || 'No technology' }}</span>
+          </template>
+          <span v-else-if="picked.ruler.forming">On the way to ruler · {{ picked.ruler.score }} of 100</span>
+          <span v-else>{{ planetCount(picked.ruler) }} planets · {{ bookCount(picked.ruler) }} books</span>
+        </div>
+      </template>
     </section>
     <p v-else-if="here.level === 'universe'" class="hint">Every galaxy is a country. Click one to see its rulers.</p>
+    <p v-else-if="here.level === 'galaxy'" class="hint">Every star is a ruler, its planets behind it. Click a star.</p>
 
     <p class="credit">Deep Space - recipe by Ashran Helmi · ashranhelmi.com</p>
     <p v-if="problem" class="problem">{{ problem }}</p>
@@ -317,6 +336,21 @@ canvas:active {
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   background: radial-gradient(circle, #ffe9c2 0%, #8a74ff 35%, #1a1650 70%, #050616 100%);
+}
+.swatch.star {
+  background: radial-gradient(circle, #fff6d8 0%, #ffd36b 30%, #a8771f 60%, #120c02 100%);
+}
+.swatch.dwarf {
+  background: radial-gradient(circle, #ffffff 0%, #c9d4ff 22%, #0b0f1e 60%);
+}
+.swatch.forming {
+  background: radial-gradient(circle, #ffffff 0%, #b9a2ff 30%, #2a1f55 65%, #050616 100%);
+}
+.list {
+  color: #e6ecff;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
 }
 .facts {
   display: flex;
