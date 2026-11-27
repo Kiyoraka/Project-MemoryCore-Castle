@@ -25,10 +25,23 @@ export function starPath(seed, R) {
   }
 }
 
-/** Planet j's circle around its travelling star: its distance, how fast it goes round (inner ones faster) and where it starts. Pure. */
-export function planetCircle(j) {
+/**
+ * How big each ruler's system is drawn in a galaxy of `rulers` stars (his word, Nov 28: "it grow
+ * smaller for whole ruler when many ruler coming in"): full size up to six rulers, then smaller as
+ * the galaxy fills, never below a fifth. Pure.
+ */
+export function systemScale(rulers) {
+  return Math.max(0.2, Math.min(1, Math.sqrt(6 / Math.max(1, rulers))))
+}
+
+/**
+ * Planet j's circle around its travelling star: its distance (times the system's scale), how fast it
+ * goes round (inner ones faster; the speed does not change with the scale, so the coils keep their
+ * shape) and where it starts. Pure.
+ */
+export function planetCircle(j, scale = 1) {
   const radius = 1.1 + j * 0.55
-  return { radius, speed: 2.4 / Math.pow(radius, 1.5), start: (j * 2.399) % (Math.PI * 2) }
+  return { radius: radius * scale, speed: 2.4 / Math.pow(radius, 1.5), start: (j * 2.399) % (Math.PI * 2) }
 }
 
 /** The plane a star's planets circle in: tilted well away from the galaxy's, so the coils open up. Pure. */
@@ -69,6 +82,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
   const pickables = []
   const labels = []
   const movers = []
+  const scale = systemScale(galaxy.rulers.filter((r) => !r.forming).length)
   const starAt = new Map() // ruler id -> where its star is now (shining rulers)
   let followed = null // the star the eye rides beside, as in his video
   galaxy.rulers.forEach((ruler, i) => {
@@ -105,8 +119,8 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     // a shining ruler, as a real solar system moves (his video, Nov 28): the star travels on, each
     // small planet circles it on its own orbit (inner ones fast, outer ones slow), and because the
     // star keeps moving, each planet's thin trail winds into a coil behind it
-    const star = glowSprite('#ffc94d', 6, 1)
-    const heart = glowSprite('#fff6d8', 2.2, 1)
+    const star = glowSprite('#ffc94d', 6 * scale, 1)
+    const heart = glowSprite('#fff6d8', 2.2 * scale, 1)
     star.userData.pick = { kind: 'ruler', id: ruler.id, ruler }
     holder.add(star, heart)
     pickables.push(star)
@@ -114,9 +128,9 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     // the fullest planet circles closest and fastest; each keeps its own colour wherever it orbits
     const planets = orbitOrder(ruler.planets).slice(0, 8).map((p, j) => {
       const tone = p.private ? '#3a4152' : PLANET_TONES[ruler.planets.indexOf(p) % PLANET_TONES.length]
-      const size = 0.12 + glowOf(p) * 0.12
+      const size = (0.12 + glowOf(p) * 0.12) * scale
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: tone }))
-      const halo = glowSprite(tone, 1.1 + glowOf(p) * 0.6, p.private ? 0.15 : 0.7)
+      const halo = glowSprite(tone, (1.1 + glowOf(p) * 0.6) * scale, p.private ? 0.15 : 0.7)
       holder.add(mesh, halo)
       let trail = null
       if (q.trails) {
@@ -131,7 +145,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
         trail.frustumCulled = false
         holder.add(trail)
       }
-      return { mesh, halo, trail, orbit: planetCircle(j) }
+      return { mesh, halo, trail, orbit: planetCircle(j, scale) }
     })
     const at = new THREE.Vector3()
     starAt.set(ruler.id, at)
@@ -168,7 +182,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     picked(p) {
       const at = p?.kind === 'ruler' ? starAt.get(p.id) : null
       followed = at ?? null
-      if (at) eye.flyTo(group.localToWorld(at.clone()), 26, [8, 220])
+      if (at) eye.flyTo(group.localToWorld(at.clone()), 26 * scale + 4, [3, 220])
       else if (!p) eye.flyTo(new THREE.Vector3(0, 0, 0), 105, [30, 220])
     },
     update(dt, t) {

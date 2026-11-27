@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formingGlow, orbitPlane, planetAt, planetCircle, starPath } from './galaxyLevel.js'
+import { formingGlow, orbitPlane, planetAt, planetCircle, starPath, systemScale } from './galaxyLevel.js'
 
 describe('the galaxy level - the pure parts', () => {
   it('moves a star along its own orbit, the same path every time, inside the galaxy', () => {
@@ -27,4 +27,13 @@ describe('the galaxy level - the pure parts', () => {
     // the circle is tilted well out of the galaxy's plane, so the trail coils
     expect(Math.abs(plane.v.y)).toBeGreaterThan(0.7)
   })
+
+  it('draws every system smaller as its galaxy fills, keeping each coil the same shape', () => {
+    expect([systemScale(1), systemScale(6)]).toEqual([1, 1])
+    expect(systemScale(24)).toBeCloseTo(0.5)
+    expect(systemScale(10_000)).toBe(0.2)
+    expect(planetCircle(3, 0.5).radius).toBeCloseTo(planetCircle(3).radius / 2)
+    expect(planetCircle(3, 0.5).speed).toBe(planetCircle(3).speed)
+  })
 })
+
