@@ -6,6 +6,7 @@
 // the GitHub link (Knowledge as Currency, Stage 1), read from the Portfolio's /api/member/me.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from '../components/MarkdownText.vue'
+import TechTree from './library/TechTree.vue'
 import { libraryBooks, libraryDelete, libraryRead, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
 import { libraryKept, libraryMine, librarySpiral, librarySpiralLoaded } from '../composables/useLibrary.js'
 import { earnedLines, filterBooks, githubStep, keepState, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
@@ -18,7 +19,8 @@ const props = defineProps({
 const SIDE_KEY = 'castle.library.side'
 function rememberedSide() {
   try {
-    return localStorage.getItem(SIDE_KEY) === 'spiral' ? 'spiral' : 'mine'
+    const s = localStorage.getItem(SIDE_KEY)
+    return s === 'spiral' || s === 'tree' ? s : 'mine'
   } catch {
     return 'mine'
   }
@@ -88,6 +90,7 @@ async function keepBook() {
 
 async function load() {
   problem.value = ''
+  if (side.value === 'tree') return // the tree reads itself (views/library/TechTree.vue)
   // what start-up already read shows at once; only an empty shelf says it is loading
   loading.value = side.value === 'mine' ? !mine.value.length : !librarySpiralLoaded.value
   try {
@@ -136,6 +139,7 @@ async function signIn() {
     member.value = await memberSignIn()
     await load()
     await followCard()
+    treeStamp.value++
   } catch (e) {
     problem.value = String(e?.message ?? e)
   }
@@ -201,6 +205,7 @@ async function signOut() {
     unlinkAsking.value = false
     if (open.value?.spiral) open.value = null
     await readCard()
+    treeStamp.value++
   } catch (e) {
     problem.value = String(e?.message ?? e)
   } finally {
@@ -245,6 +250,15 @@ async function unlinkGithub() {
 function refresh() {
   load()
   readCard()
+  treeStamp.value++
+}
+
+// the TECH TREE: read again on Refresh, sign-in and sign-out; a research brings My books and the balance
+const treeStamp = ref(0)
+async function researched(done) {
+  if (Array.isArray(done?.books)) mine.value = done.books
+  loadKept()
+  await readCard()
 }
 
 watch(side, load)
@@ -267,6 +281,7 @@ onBeforeUnmount(() => {
       <div class="switch" role="tablist" aria-label="Library side">
         <button role="tab" :aria-selected="side === 'mine'" :class="{ on: side === 'mine' }" @click="side = 'mine'">My books</button>
         <button role="tab" :aria-selected="side === 'spiral'" :class="{ on: side === 'spiral' }" @click="side = 'spiral'">Spiral Library</button>
+        <button role="tab" :aria-selected="side === 'tree'" :class="{ on: side === 'tree' }" @click="side = 'tree'">Tech tree</button>
       </div>
       <input v-model="query" class="search" type="search" placeholder="Search…" aria-label="Search the library" />
       <span class="spacer"></span>
@@ -291,12 +306,13 @@ onBeforeUnmount(() => {
         </span>
         <button v-else title="Sign your Library card out of Castle" @click="signOutAsking = true">Sign out</button>
       </span>
-      <button v-if="side === 'spiral' && !signedIn" @click="signIn">Sign in with your Library card</button>
+      <button v-if="side !== 'mine' && !signedIn" @click="signIn">Sign in with your Library card</button>
       <button @click="refresh">Refresh</button>
     </header>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
-    <div class="library-room">
+    <TechTree v-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" @researched="researched" @sign-in="signIn" />
+    <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
         <button v-for="s in shelves" :key="s.key" :class="{ on: shelf === s.key }" @click="shelf = s.key">
           <span>{{ s.label }}</span><span class="count">{{ s.count }}</span>
