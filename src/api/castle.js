@@ -245,6 +245,11 @@ export const spiralRead = (reference) => invoke('spiral_read', { reference })
 // Keep a Spiral book read whole in My books (again = update) -> My books; and ref -> edition kept
 export const spiralKeep = (reference) => invoke('spiral_keep', { reference })
 export const spiralKept = () => invoke('spiral_kept')
+// TECH TREE (Knowledge as Currency, Stage 2): the tree -> { researchOpen, balance, signedIn, books: [{ ref, shelf, title,
+// pointsPrice, requires, state, waitingFor }] }; research spends on the Portfolio, then downloads the book into My books
+// (progress: the 'library-research-progress' event { ref, received, total }) -> { balance, books }
+export const spiralTree = () => invoke('spiral_tree')
+export const spiralResearch = (reference) => invoke('spiral_research', { reference })
 // One memory page's markdown (only .md inside the memory folder).
 export const memoryRead = (file) => invoke('memory_read', { file })
 

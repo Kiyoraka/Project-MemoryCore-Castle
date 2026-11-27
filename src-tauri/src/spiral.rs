@@ -332,6 +332,92 @@ pub async fn spiral_keep(reference: String, store: tauri::State<'_, crate::setti
     .map_err(|_| "The Spiral Library could not finish.".to_string())?
 }
 
+/// What a research answers: the card's balance after the spend, and My books with the book in it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Researched {
+    pub balance: Option<i64>,
+    pub books: Vec<crate::library_db::Book>,
+}
+
+/// One research on the Portfolio: the points are spent there, once, by the server alone. Answers
+/// the balance after it. Castle never sends it twice on its own.
+pub fn research_post(base: &str, token: &str, reference: &str) -> Result<Option<i64>, String> {
+    let path = ref_path(reference);
+    if path.is_empty() {
+        return Err("That is not a book of the tech tree.".to_string());
+    }
+    let answer = client()?
+        .post(format!("{base}/api/member/library/research/{path}"))
+        .bearer_auth(token)
+        .send()
+        .map_err(|_| "The Portfolio could not be reached. Check the connection and try again.".to_string())?;
+    let status = answer.status().as_u16();
+    let body: Value = answer.json().unwrap_or(Value::Null);
+    let said = || body.get("error").and_then(Value::as_str).map(|s| s.chars().take(200).collect::<String>());
+    match status {
+        200..=299 => Ok(body.get("balance").and_then(Value::as_i64)),
+        401 => Err("Your sign-in has run out - sign in again.".to_string()),
+        404 => Err("That book is not in the library any more.".to_string()),
+        409 => Err(said().unwrap_or_else(|| "That book cannot be researched just now.".to_string())),
+        _ => Err(said().unwrap_or_else(|| format!("The research did not go through ({status}) - please try again."))),
+    }
+}
+
+/// The member's whole book, read with byte progress (received, total; total 0 when unknown).
+pub fn read_with_progress(base: &str, token: &str, reference: &str, progress: impl Fn(u64, u64)) -> Result<SpiralBook, String> {
+    use std::io::Read;
+    let mut answer = client()?
+        .get(format!("{base}/api/member/read/{}", ref_path(reference)))
+        .bearer_auth(token)
+        .send()
+        .map_err(|_| "The book could not be downloaded. Check the connection and try again.".to_string())?;
+    if !answer.status().is_success() {
+        return Err(format!("The book could not be downloaded ({}).", answer.status().as_u16()));
+    }
+    let total = answer.content_length().unwrap_or(0);
+    let mut bytes = Vec::with_capacity(total as usize);
+    let mut chunk = [0u8; 16 * 1024];
+    progress(0, total);
+    loop {
+        let n = answer.read(&mut chunk).map_err(|_| "The download stopped. Please try again.".to_string())?;
+        if n == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..n]);
+        progress(bytes.len() as u64, total.max(bytes.len() as u64));
+    }
+    let value: Value = serde_json::from_slice(&bytes).map_err(|_| "The book came back in a shape Castle cannot read.".to_string())?;
+    Ok(book_of(&value))
+}
+
+/// RESEARCH: spend the points on the Portfolio, then download the book into My books with its
+/// progress (`library-research-progress` { ref, received, total }). A book researched but not yet
+/// kept (the download failed) is the member's already: Add to My books keeps it later.
+#[tauri::command]
+pub async fn spiral_research(app: tauri::AppHandle, reference: String, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<Researched, String> {
+    crate::rooms::need(&store, "library")?;
+    let memory = crate::library_db::memory_of(&store)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Emitter;
+        let token = member_token().ok_or_else(|| "Sign in with your Library card first.".to_string())?;
+        let base = crate::signin::portfolio();
+        let balance = research_post(&base, &token, &reference)?;
+        let book = read_with_progress(&base, &token, &reference, |received, total| {
+            let _ = app.emit("library-research-progress", serde_json::json!({ "ref": reference, "received": received, "total": total }));
+        })
+        .map_err(|_| "The book is yours now, but its download did not finish. Use Add to My books in the Spiral Library to keep it.".to_string())?;
+        may_keep(&book)?;
+        let origin = if book.reference.is_empty() { reference.clone() } else { book.reference.clone() };
+        let title = if book.title.trim().is_empty() { origin.rsplit('/').next().unwrap_or("Book").to_string() } else { book.title.clone() };
+        let mut conn = crate::library_db::open_at(&memory)?;
+        crate::library_db::keep_from(&mut conn, &shelf_of(&origin), &title, &book.body, &origin, &book.updated_at)?;
+        Ok(Researched { balance, books: crate::library_db::books(&mut conn)? })
+    })
+    .await
+    .map_err(|_| "The research could not finish.".to_string())?
+}
+
 /// Every Spiral book in My books: ref -> the edition kept.
 #[tauri::command]
 pub async fn spiral_kept(store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<std::collections::BTreeMap<String, String>, String> {
@@ -440,5 +526,68 @@ mod tests {
         let old = tree_of(&serde_json::json!({ "books": [{ "ref": "a", "title": "A", "priceCents": 1000 }] }), true);
         assert_eq!((old.books[0].state.as_str(), old.books[0].points_price, old.research_open), ("unpriced", None, false));
         assert_eq!(tree_of(&Value::Null, true), TechTree { signed_in: true, ..TechTree::default() });
+    }
+
+    /// A one-request stand-in Portfolio: answers `status` + `body`, hands back the request it saw.
+    fn mock(status: u16, body: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 8192];
+            let n = stream.read(&mut buf).unwrap();
+            let request = String::from_utf8_lossy(&buf[..n]).to_string();
+            let reply = format!("HTTP/1.1 {status} X
+Content-Type: application/json
+Content-Length: {}
+Connection: close
+
+{body}", body.len());
+            stream.write_all(reply.as_bytes()).unwrap();
+            request
+        });
+        (base, handle)
+    }
+
+    #[test]
+    fn research_spends_on_the_portfolio_with_the_card_and_answers_the_balance() {
+        let (base, seen) = mock(200, r#"{"ref":"mobile/books/doors","state":"owned","spent":100,"balance":734}"#);
+        assert_eq!(research_post(&base, "member-jwt", "mobile/books/doors").unwrap(), Some(734));
+        let request = seen.join().unwrap();
+        assert!(request.starts_with("POST /api/member/library/research/mobile/books/doors "), "the whole ref, slashes and all");
+        assert!(request.to_lowercase().contains("authorization: bearer member-jwt"));
+        assert!(research_post("http://127.0.0.1:1", "t", "../..").is_err(), "no ref, no call");
+    }
+
+    #[test]
+    fn research_says_the_portfolios_own_words_when_it_cannot() {
+        for (status, body, words) in [
+            (409, r#"{"error":"Research \"The map\" first","code":"waits-for:mobile/map"}"#, "Research \"The map\" first"),
+            (409, r#"{"error":"This book needs 66 more points"}"#, "This book needs 66 more points"),
+            (409, r#"{"error":"Research opens soon - books cannot be researched yet"}"#, "Research opens soon - books cannot be researched yet"),
+            (401, "", "Your sign-in has run out - sign in again."),
+            (404, r#"{"error":"no such book"}"#, "That book is not in the library any more."),
+        ] {
+            let (base, seen) = mock(status, body);
+            assert_eq!(research_post(&base, "t", "a/b").unwrap_err(), words);
+            let _ = seen.join();
+        }
+    }
+
+    #[test]
+    fn the_researched_book_downloads_with_its_progress() {
+        let (base, seen) = mock(200, r#"{"ref":"mobile/books/doors","title":"Doors","body":"The whole book.","updatedAt":"2026-11-27T23:00:00"}"#);
+        let steps = std::sync::Mutex::new(Vec::new());
+        let book = read_with_progress(&base, "member-jwt", "mobile/books/doors", |got, total| steps.lock().unwrap().push((got, total))).unwrap();
+        assert!(seen.join().unwrap().starts_with("GET /api/member/read/mobile/books/doors "));
+        assert_eq!((book.title.as_str(), book.body.as_str()), ("Doors", "The whole book."));
+        let steps = steps.into_inner().unwrap();
+        let (last, total) = *steps.last().unwrap();
+        assert_eq!(steps.first(), Some(&(0, total)));
+        assert!(last == total && total > 0, "the bar ends full: {steps:?}");
+        let (base, seen) = mock(403, "{}");
+        assert!(read_with_progress(&base, "t", "a", |_, _| {}).is_err());
+        let _ = seen.join();
     }
 }
