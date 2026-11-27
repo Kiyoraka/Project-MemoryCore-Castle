@@ -151,12 +151,12 @@ pub struct TreeBook {
     /// None = not priced yet (not in the tree), 0 = free
     pub points_price: Option<i64>,
     pub requires: Vec<String>,
-    /// owned | available | locked | unpriced | signin
+    /// free | owned | available | locked | unpriced | signin
     pub state: String,
     pub waiting_for: Vec<String>,
 }
 
-const TREE_STATES: [&str; 4] = ["owned", "available", "locked", "unpriced"];
+const TREE_STATES: [&str; 5] = ["free", "owned", "available", "locked", "unpriced"];
 
 fn refs(v: &Value, key: &str) -> Vec<String> {
     v.get(key)
@@ -182,7 +182,7 @@ pub fn tree_of(answer: &Value, signed_in: bool) -> TechTree {
                 let said = text(b, "state");
                 let state = if !signed_in {
                     "signin".to_string()
-                } else if points_price.is_none() && said != "owned" {
+                } else if points_price.is_none() && said != "owned" && said != "free" {
                     "unpriced".to_string()
                 } else if TREE_STATES.contains(&said.as_str()) {
                     said
@@ -409,7 +409,7 @@ mod tests {
         let answer = serde_json::json!({
             "researchOpen": true, "balance": 834,
             "books": [
-                { "ref": "mobile/map", "shelf": "mobile", "title": "The map", "pointsPrice": 0, "requires": [], "state": "owned" },
+                { "ref": "mobile/map", "shelf": "mobile", "title": "The map", "pointsPrice": 0, "requires": [], "state": "free" },
                 { "ref": "mobile/doors", "shelf": "mobile", "title": "Doors", "pointsPrice": 100, "requires": ["mobile/map"], "state": "available", "waitingFor": [] },
                 { "ref": "mobile/fcm", "shelf": "mobile", "title": "FCM", "pointsPrice": 100, "requires": ["mobile/doors", ""], "state": "locked", "waitingFor": ["mobile/doors"] },
                 { "ref": "mobile/new", "shelf": "mobile", "title": "New", "pointsPrice": null, "state": "available" },
@@ -421,7 +421,7 @@ mod tests {
         assert!(tree.research_open && tree.signed_in);
         assert_eq!(tree.balance, Some(834));
         let states: Vec<(&str, &str)> = tree.books.iter().map(|b| (b.reference.as_str(), b.state.as_str())).collect();
-        assert_eq!(states, vec![("mobile/map", "owned"), ("mobile/doors", "available"), ("mobile/fcm", "locked"), ("mobile/new", "unpriced"), ("mobile/odd", "locked")]);
+        assert_eq!(states, vec![("mobile/map", "free"), ("mobile/doors", "available"), ("mobile/fcm", "locked"), ("mobile/new", "unpriced"), ("mobile/odd", "locked")]);
         assert_eq!(tree.books[2].requires, vec!["mobile/doors"], "an empty ref is dropped");
         assert_eq!(tree.books[2].waiting_for, vec!["mobile/doors"]);
         assert!(tree.books[1].waiting_for.is_empty(), "only a locked book waits");
