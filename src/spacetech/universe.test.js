@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import sample from './sample-universe.json'
-import { QUALITIES, glowOf, orbitOrder, qualityFor, readUniverse, rulersIn, weightOf } from './universe.js'
+import { QUALITIES, glowOf, orbitOrder, qualityFor, readUniverse, rulerWeight, rulersIn, sunGrowth, sunSpeed, weightOf } from './universe.js'
 
 describe('the universe', () => {
   it('reads galaxies, rulers, planets, books and moons, and leaves nothing it does not know', () => {
@@ -72,6 +72,20 @@ describe('the universe', () => {
     expect([weightOf(p('a', 3, 1)), weightOf(p('b', 9, 0, true)), weightOf(null)]).toEqual([5, 0, 0])
     // the sample: his Mobile shelf circles closest
     expect(orbitOrder(readUniverse(sample).galaxies[0].rulers[0].planets)[0].key).toBe('mobile')
+  })
+
+  it('grows a sun with all its ruler holds - its size capped, its speed never', () => {
+    const ruler = { planets: [{ books: [{}, {}], technologies: [{}] }, { private: true, books: [{}] }, { books: [{}] }] }
+    expect(rulerWeight(ruler)).toBe(5)
+    expect(sunGrowth(0)).toBe(1)
+    expect(sunGrowth(49)).toBeGreaterThan(1.2)
+    expect(sunGrowth(1e9)).toBe(1.5)
+    expect(sunSpeed(10)).toBe(1)
+    expect(sunSpeed(100)).toBeCloseTo(2)
+    expect(sunSpeed(1000)).toBeCloseTo(3)
+    expect(sunSpeed(10000)).toBeCloseTo(4)
+    expect(sunSpeed(1e9)).toBeGreaterThan(sunSpeed(1e8)) // never capped
+    expect(sunSpeed(0)).toBe(0.5)
   })
 })
 

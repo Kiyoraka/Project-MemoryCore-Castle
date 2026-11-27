@@ -67,6 +67,26 @@ export function orbitOrder(planets = []) {
   return planets.map((p, i) => ({ p, i })).sort((a, b) => weightOf(b.p) - weightOf(a.p) || a.i - b.i).map(({ p }) => p)
 }
 
+/** Everything a ruler holds, all planets together (books 1, technologies 2). */
+export function rulerWeight(ruler) {
+  return (ruler?.planets ?? []).reduce((n, p) => n + weightOf(p), 0)
+}
+
+/** How much bigger a ruler's sun is drawn for what it holds: from 1 up to the cap of 1.5 (his word, Nov 28: the size is capped). */
+export function sunGrowth(total) {
+  return Math.min(1.5, 1 + 0.15 * Math.log10(1 + Math.max(0, total)))
+}
+
+/**
+ * How fast a ruler's sun travels for what it holds (his word, Nov 28: no cap on speed): an easy pace
+ * at 10, twice that at 100, three times at 1,000, four at 10,000 - it never stops growing, but each
+ * book adds a little less, so a great library never streaks the sun across the galaxy.
+ */
+export function sunSpeed(total) {
+  const t = Math.max(0, total)
+  return t < 10 ? 0.5 + t / 20 : Math.log10(t)
+}
+
 /** The ruler count a galaxy's card says, the forming members left out. */
 export function rulersIn(galaxy) {
   return (galaxy?.rulers ?? []).filter((r) => !r.forming).length

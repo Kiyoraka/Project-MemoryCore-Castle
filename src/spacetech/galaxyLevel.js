@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
 import { GALAXY_TONES, createSwirl, dustTrail, glowSprite, particlePlanet, particleSun, planetRadius } from './scene.js'
-import { glowOf, orbitOrder, weightOf } from './universe.js'
+import { glowOf, orbitOrder, rulerWeight, sunGrowth, sunSpeed, weightOf } from './universe.js'
 
 export const PLANET_TONES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
 const RULER_LINE = 100 // a forming member's score that would make them a ruler
@@ -13,14 +13,14 @@ const TRAIL = 140 // points along each planet's trail
 const TRAIL_STEP = 0.07 // seconds between them: about ten seconds of where it has been
 
 /** Where a travelling star is at time t: its own orbit around the galaxy's centre. Pure. */
-export function starPath(seed, R) {
+export function starPath(seed, R, pace = 1) {
   const rand = seeded(seed)
   const radius = R * (0.32 + rand() * 0.5)
   const start = rand() * Math.PI * 2
   const speed = 0.05 + rand() * 0.04 // every star turns the galaxy's way
   const bob = 0.6 + rand() * 1.2
   return (t, out = new THREE.Vector3()) => {
-    const a = start + t * speed * (R / radius) ** 0.5
+    const a = start + t * speed * pace * (R / radius) ** 0.5
     return out.set(Math.cos(a) * radius, Math.sin(a * 2) * bob, Math.sin(a) * radius)
   }
 }
@@ -39,9 +39,10 @@ export function systemScale(rulers) {
  * goes round (inner ones faster; the speed does not change with the scale, so the coils keep their
  * shape) and where it starts. Pure.
  */
-export function planetCircle(j, scale = 1) {
+export function planetCircle(j, scale = 1, growth = 1) {
   const radius = 1.1 + j * 0.55
-  return { radius: radius * scale, speed: 2.4 / Math.pow(radius, 1.5), start: (j * 2.399) % (Math.PI * 2) }
+  // a bigger sun pushes the innermost orbit out with it, so no planet circles inside its sun
+  return { radius: (radius + (growth - 1) * 0.85) * scale, speed: 2.4 / Math.pow(radius, 1.5), start: (j * 2.399) % (Math.PI * 2) }
 }
 
 /** The plane a star's planets circle in: tilted well away from the galaxy's, so the coils open up. Pure. */
@@ -86,7 +87,8 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
   const starAt = new Map() // ruler id -> where its star is now (shining rulers)
   let followed = null // the star the eye rides beside, as in his video
   galaxy.rulers.forEach((ruler, i) => {
-    const path = starPath(311 + i * 47, R)
+    const total = rulerWeight(ruler)
+    const path = starPath(311 + i * 47, R, ruler.state === 'dwarf' ? 1 : sunSpeed(total))
     const holder = new THREE.Group()
     group.add(holder)
     if (ruler.state === 'dwarf') {
@@ -120,7 +122,8 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     // planet circles it on its own orbit (the fullest closest and fastest), and because the star keeps
     // moving each planet's trail of stardust winds into a coil behind it. Star, planets and trails
     // are all particles; a planet grows with its books but never reaches its star.
-    const starRadius = 0.85 * scale
+    const growth = sunGrowth(total)
+    const starRadius = 0.85 * scale * growth
     // the sun: a seething surface of white-gold grains with its corona streaming off it
     const sun = particleSun({ radius: starRadius, count: 900, seed: 900 + i, size: 0.75 * scale })
     const star = sun.points
@@ -143,7 +146,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
       holder.add(body)
       const trail = q.trails ? dustTrail({ count: TRAIL, colour: p.private ? '#5a6275' : new THREE.Color(tone).lerp(new THREE.Color('#ffffff'), 0.45), seed: 1500 + i * 31 + j, size: 1.5 * scale }) : null
       if (trail) holder.add(trail.points)
-      return { body, light: planet.uniforms.light.value, trail, orbit: planetCircle(j, scale) }
+      return { body, light: planet.uniforms.light.value, trail, orbit: planetCircle(j, scale, growth) }
     })
     const at = new THREE.Vector3()
     starAt.set(ruler.id, at)
