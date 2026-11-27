@@ -1,0 +1,500 @@
+{
+  "sample": true,
+  "galaxies": [
+    {
+      "key": "MY",
+      "label": "Malaysia",
+      "rulers": [
+        {
+          "id": "kiyoraka",
+          "name": "Kiyoraka",
+          "state": "shining",
+          "score": 100,
+          "planets": [
+            {
+              "key": "architecture",
+              "label": "Architecture",
+              "books": [
+                {
+                  "ref": "architecture/books/static-live-demo-playbook",
+                  "title": "Alive Without a Server - the Static Live Demo Playbook"
+                },
+                {
+                  "ref": "architecture/books/shared-mysql-cluster-playbook",
+                  "title": "One Cluster, Many Apps - The Shared MySQL Playbook"
+                },
+                {
+                  "ref": "architecture/books/fasting-journey-tracker-playbook",
+                  "title": "The Fast as a Journey - the Fasting Tracker Playbook"
+                }
+              ],
+              "technologies": []
+            },
+            {
+              "key": "workflow",
+              "label": "Workflow",
+              "books": [
+                {
+                  "ref": "workflow/books/laravel-mysql-do-app-platform-playbook",
+                  "title": "From Push to Production - Laravel + MySQL on DigitalOcean App Platform"
+                },
+                {
+                  "ref": "workflow/books/laravel-vue-mysql-do-app-platform-playbook",
+                  "title": "From Push to Production - Laravel + Vue + MySQL on DigitalOcean App Platform"
+                },
+                {
+                  "ref": "workflow/books/springboot-vue-mysql-do-app-platform-playbook",
+                  "title": "From Push to Production - Spring Boot + Vue + MySQL on DigitalOcean App Platform"
+                },
+                {
+                  "ref": "workflow/books/vue-fastapi-mysql-do-app-platform-playbook",
+                  "title": "From Push to Production - Vue + FastAPI + MySQL on DigitalOcean App Platform"
+                },
+                {
+                  "ref": "workflow/books/battle-cards-deck-files-v1",
+                  "title": "Kiyo Battle Cards - Deck Files v1"
+                },
+                {
+                  "ref": "workflow/books/battle-cards-forge-a-card",
+                  "title": "Kiyo Battle Cards - How to Forge a Card"
+                },
+                {
+                  "ref": "workflow/books/bp-cuff-bluetooth-pc-playbook",
+                  "title": "The Cuff Talks to the PC - Reading a Blood Pressure Monitor over Bluetooth on Windows"
+                },
+                {
+                  "ref": "workflow/books/laravel-web-push-playbook",
+                  "title": "The Phone in the Pocket - the Laravel Web Push Playbook"
+                }
+              ],
+              "technologies": [
+                {
+                  "id": "studio-workflows",
+                  "title": "STUDIO workflows"
+                }
+              ]
+            },
+            {
+              "key": "mobile",
+              "label": "Mobile",
+              "books": [
+                {
+                  "ref": "mobile/books/android-prayer-bells-playbook",
+                  "title": "Five Bells a Day - Prayer Reminders That Follow Your Own Phone"
+                },
+                {
+                  "ref": "mobile/books/android-disaster-alert-playbook",
+                  "title": "One More Pair of Eyes - Hazard Alerts Your Phone Reads for Itself"
+                },
+                {
+                  "ref": "mobile/books/android-staying-alive-playbook",
+                  "title": "The App That Stays Awake - Keeping Your Assistant Alive on a Phone That Wants It Gone"
+                },
+                {
+                  "ref": "mobile/books/android-sos-playbook",
+                  "title": "The Button You Hope Never to Press - A Personal SOS on Your Own Phone"
+                },
+                {
+                  "ref": "mobile/books/android-fcm-envelope-playbook",
+                  "title": "The Empty Envelope - Waking Your Phone Through Firebase While Google Carries No Words"
+                },
+                {
+                  "ref": "mobile/books/android-launcher-playbook",
+                  "title": "The First Screen - Making Your Assistant Your Phone's Home"
+                },
+                {
+                  "ref": "mobile/books/phone-server-doors-playbook",
+                  "title": "The Narrow Door - Pairing Your Own Phone With Your Own Server"
+                },
+                {
+                  "ref": "mobile/books/android-build-sideload-prove-playbook",
+                  "title": "The One Phone That Counts - Building, Sideloading and Proving an Assistant App With No Store Behind It"
+                },
+                {
+                  "ref": "mobile/books/android-wallpaper-lock-widget-playbook",
+                  "title": "The Picture of the Day - Your Lock Screen, Wallpaper and Widget From One File"
+                },
+                {
+                  "ref": "mobile/books/android-live-wallpaper-playbook",
+                  "title": "The Real Sky - A Lock Screen That Shows the Weather Where You Stand"
+                },
+                {
+                  "ref": "mobile/books/android-notification-bells-playbook",
+                  "title": "The Right Bell - Notifications Your Server Writes and Your Phone Rings"
+                },
+                {
+                  "ref": "mobile/books/android-spoken-alert-playbook",
+                  "title": "The Voice Already There - Notifications That Speak, From Audio Fetched by Day"
+                },
+                {
+                  "ref": "mobile/books/personal-assistant-phone-map-playbook",
+                  "title": "The Whole Map - One Law for a Personal Assistant on Your Own Phone"
+                },
+                {
+                  "ref": "mobile/books/android-bedtime-watch-playbook",
+                  "title": "Three Gentle Words - A Bedtime Watch You Asked For Yourself"
+                },
+                {
+                  "ref": "mobile/books/android-background-location-playbook",
+                  "title": "Where I Am - Your Own Location, From Your Own Phone to Your Own Server"
+                }
+              ],
+              "technologies": [
+                {
+                  "id": "alice-pocket",
+                  "title": "Alice Pocket"
+                }
+              ]
+            },
+            {
+              "key": "setup",
+              "label": "Setup",
+              "books": [
+                {
+                  "ref": "setup/books/claude-xiaomi-phone-cleanout",
+                  "title": "Clean Out a Xiaomi Phone with Claude Code"
+                }
+              ],
+              "technologies": []
+            },
+            {
+              "key": "prompt",
+              "label": "Prompt Styles",
+              "books": [
+                {
+                  "ref": "prompt/books/magazine-cover",
+                  "title": "Brutalist Editorial Magazine Cover - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/pokemon-champion-card",
+                  "title": "Champion Trainer Licence Card - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/emotional-scene-portrait",
+                  "title": "Emotional Scene Portrait - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/product-advertising-poster",
+                  "title": "Modern Product Advertising Poster - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/pokemon-party-screen",
+                  "title": "Retro Party Menu Screen - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/product-advertising-poster-scent-notes",
+                  "title": "Scent-Note Still Life Poster - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/bleach-soul-reaper-sheet",
+                  "title": "Soul Reaper Captain Sheet - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/product-advertising-poster-habitat",
+                  "title": "Surreal Ingredient-Habitat Poster - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/pokemon-ukiyoe-scroll",
+                  "title": "Trainer Procession Ukiyo-e Scroll - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/villain-personality-poster",
+                  "title": "Villain Personality Poster - ChatGPT Image Prompt"
+                },
+                {
+                  "ref": "prompt/books/watercolor",
+                  "title": "Watercolor - ChatGPT Image Prompt"
+                }
+              ],
+              "technologies": []
+            },
+            {
+              "key": "wisdom",
+              "label": "Wisdom",
+              "books": [
+                {
+                  "ref": "wisdom/books/kiyoraka-art-of-programming",
+                  "title": "The Kiyoraka Art of Programming"
+                }
+              ],
+              "technologies": [
+                {
+                  "id": "rider",
+                  "title": "Rider"
+                },
+                {
+                  "id": "caster",
+                  "title": "Caster"
+                }
+              ]
+            },
+            {
+              "key": "security",
+              "label": "Security",
+              "books": [
+                {
+                  "ref": "security/books/laravel-file-upload-playbook",
+                  "title": "Behind the Upload Door - the Laravel File Upload Security Playbook"
+                },
+                {
+                  "ref": "security/books/php-fleet-patch-playbook",
+                  "title": "One Morning, Every Server - the PHP Fleet Patch Playbook"
+                }
+              ],
+              "technologies": []
+            }
+          ]
+        },
+        {
+          "id": "sample-forming-1",
+          "name": "Sample member",
+          "state": "shining",
+          "forming": true,
+          "score": 40,
+          "planets": []
+        }
+      ]
+    },
+    {
+      "key": "ID",
+      "label": "Indonesia",
+      "rulers": [
+        {
+          "id": "sample-1",
+          "name": "Sample ruler 1",
+          "state": "shining",
+          "score": 120,
+          "planets": [
+            {
+              "key": "design",
+              "label": "Design",
+              "books": [
+                {
+                  "ref": "sample/design/1",
+                  "title": "Sample book 1"
+                },
+                {
+                  "ref": "sample/design/2",
+                  "title": "Sample book 2"
+                },
+                {
+                  "ref": "sample/design/3",
+                  "title": "Sample book 3"
+                },
+                {
+                  "ref": "sample/design/4",
+                  "title": "Sample book 4"
+                }
+              ],
+              "technologies": []
+            },
+            {
+              "key": "backend",
+              "label": "Backend",
+              "books": [
+                {
+                  "ref": "sample/backend/1",
+                  "title": "Sample book 1"
+                },
+                {
+                  "ref": "sample/backend/2",
+                  "title": "Sample book 2"
+                },
+                {
+                  "ref": "sample/backend/3",
+                  "title": "Sample book 3"
+                },
+                {
+                  "ref": "sample/backend/4",
+                  "title": "Sample book 4"
+                }
+              ],
+              "technologies": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "JP",
+      "label": "Japan",
+      "rulers": [
+        {
+          "id": "sample-2",
+          "name": "Sample ruler 2",
+          "state": "shining",
+          "score": 210,
+          "planets": [
+            {
+              "key": "games",
+              "label": "Games",
+              "books": [
+                {
+                  "ref": "sample/games/1",
+                  "title": "Sample book 1"
+                },
+                {
+                  "ref": "sample/games/2",
+                  "title": "Sample book 2"
+                },
+                {
+                  "ref": "sample/games/3",
+                  "title": "Sample book 3"
+                },
+                {
+                  "ref": "sample/games/4",
+                  "title": "Sample book 4"
+                },
+                {
+                  "ref": "sample/games/5",
+                  "title": "Sample book 5"
+                },
+                {
+                  "ref": "sample/games/6",
+                  "title": "Sample book 6"
+                }
+              ],
+              "technologies": []
+            },
+            {
+              "key": "music",
+              "label": "Music",
+              "books": [
+                {
+                  "ref": "sample/music/1",
+                  "title": "Sample book 1"
+                },
+                {
+                  "ref": "sample/music/2",
+                  "title": "Sample book 2"
+                },
+                {
+                  "ref": "sample/music/3",
+                  "title": "Sample book 3"
+                },
+                {
+                  "ref": "sample/music/4",
+                  "title": "Sample book 4"
+                },
+                {
+                  "ref": "sample/music/5",
+                  "title": "Sample book 5"
+                },
+                {
+                  "ref": "sample/music/6",
+                  "title": "Sample book 6"
+                }
+              ],
+              "technologies": []
+            },
+            {
+              "key": "art",
+              "label": "Art",
+              "books": [
+                {
+                  "ref": "sample/art/1",
+                  "title": "Sample book 1"
+                },
+                {
+                  "ref": "sample/art/2",
+                  "title": "Sample book 2"
+                },
+                {
+                  "ref": "sample/art/3",
+                  "title": "Sample book 3"
+                },
+                {
+                  "ref": "sample/art/4",
+                  "title": "Sample book 4"
+                },
+                {
+                  "ref": "sample/art/5",
+                  "title": "Sample book 5"
+                },
+                {
+                  "ref": "sample/art/6",
+                  "title": "Sample book 6"
+                }
+              ],
+              "technologies": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "SG",
+      "label": "Singapore",
+      "rulers": [
+        {
+          "id": "sample-3",
+          "name": "Sample ruler 3",
+          "state": "dwarf",
+          "score": 150,
+          "planets": [
+            {
+              "key": "finance",
+              "label": "Finance",
+              "books": [
+                {
+                  "ref": "sample/finance/1",
+                  "title": "Sample book 1"
+                },
+                {
+                  "ref": "sample/finance/2",
+                  "title": "Sample book 2"
+                },
+                {
+                  "ref": "sample/finance/3",
+                  "title": "Sample book 3"
+                }
+              ],
+              "technologies": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "",
+      "label": "Wanderers",
+      "rulers": [
+        {
+          "id": "sample-4",
+          "name": "Sample ruler 4",
+          "state": "shining",
+          "score": 105,
+          "planets": [
+            {
+              "key": "notes",
+              "label": "Notes",
+              "books": [
+                {
+                  "ref": "sample/notes/1",
+                  "title": "Sample book 1"
+                },
+                {
+                  "ref": "sample/notes/2",
+                  "title": "Sample book 2"
+                }
+              ],
+              "technologies": []
+            },
+            {
+              "key": "hidden",
+              "label": "Private",
+              "private": true,
+              "books": [
+                {
+                  "ref": "sample/hidden/1",
+                  "title": "Sample book 1"
+                }
+              ],
+              "technologies": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

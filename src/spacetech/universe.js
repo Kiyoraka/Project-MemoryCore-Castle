@@ -1,0 +1,84 @@
+// SPACE TECH's one reader of the universe (Knowledge as Currency, Stage 5's scene). Every part of the
+// sky reads the universe through readUniverse, so when the Portfolio's universe door arrives (and
+// Stage 4 settles what a ruler is) only this file changes. Today the sky reads sample-universe.json.
+//
+//   universe  -> galaxies: one per country a ruler declared, and Wanderers for those who did not say
+//   galaxy    -> rulers: each a star (shining, or a white dwarf that stays still; forming = on the way)
+//   ruler     -> planets: one per category; a private one shows dark and unnamed
+//   planet    -> books (its asteroid belt) and technologies (its moons)
+
+export const WANDERERS = { key: '', label: 'Wanderers' }
+
+const list = (v) => (Array.isArray(v) ? v : [])
+const words = (v, fallback = '') => (typeof v === 'string' && v.trim() ? v.trim() : fallback)
+
+function planetOf(p, i) {
+  const isPrivate = p?.private === true
+  return {
+    key: words(p?.key, `planet-${i}`),
+    label: isPrivate ? '' : words(p?.label, words(p?.key, 'Planet')),
+    private: isPrivate,
+    books: isPrivate ? [] : list(p?.books).filter((b) => words(b?.ref)).map((b) => ({ ref: b.ref, title: words(b.title, b.ref.split('/').pop()) })),
+    technologies: isPrivate ? [] : list(p?.technologies).filter((t) => words(t?.id)).map((t) => ({ id: t.id, title: words(t.title, t.id) })),
+  }
+}
+
+function rulerOf(r) {
+  return {
+    id: words(r?.id),
+    name: words(r?.name, 'A ruler'),
+    state: r?.state === 'dwarf' ? 'dwarf' : 'shining',
+    forming: r?.forming === true,
+    score: Number.isFinite(r?.score) ? r.score : 0,
+    planets: list(r?.planets).map(planetOf),
+  }
+}
+
+/** The universe as the sky draws it. Unknown fields are ignored; a ruler without a country is a Wanderer. */
+export function readUniverse(json) {
+  const galaxies = new Map()
+  for (const g of list(json?.galaxies)) {
+    const key = words(g?.key)
+    const label = key ? words(g?.label, key) : WANDERERS.label
+    const rulers = list(g?.rulers).map(rulerOf).filter((r) => r.id)
+    if (!galaxies.has(key)) galaxies.set(key, { key, label, rulers: [] })
+    galaxies.get(key).rulers.push(...rulers)
+  }
+  return { sample: json?.sample === true, galaxies: [...galaxies.values()].filter((g) => g.rulers.length) }
+}
+
+/** How brightly a planet glows: 0.25 for an empty one up to 1 for one that holds a great deal. */
+export function glowOf(planet) {
+  const held = (planet?.books?.length ?? 0) + 2 * (planet?.technologies?.length ?? 0)
+  return planet?.private ? 0.12 : Math.min(1, 0.25 + Math.log2(1 + held) / 6)
+}
+
+/** The ruler count a galaxy's card says, the forming members left out. */
+export function rulersIn(galaxy) {
+  return (galaxy?.rulers ?? []).filter((r) => !r.forming).length
+}
+
+export const QUALITIES = {
+  still: { stars: 1500, swirl: 3000, trails: false, belts: 0.4, motion: false },
+  low: { stars: 2500, swirl: 6000, trails: false, belts: 0.5, motion: true },
+  medium: { stars: 3800, swirl: 12000, trails: true, belts: 0.8, motion: true },
+  high: { stars: 6000, swirl: 22000, trails: true, belts: 1, motion: true },
+}
+
+/**
+ * The first-run quality from this computer: `cores` (navigator.hardwareConcurrency), `memory` in GB
+ * (navigator.deviceMemory, often missing), `gpu` (the WebGL renderer's name), `reducedMotion`.
+ * A modest machine starts low; reduced motion is still.
+ */
+export function qualityFor({ cores = 4, memory, gpu = '', reducedMotion = false } = {}) {
+  if (reducedMotion) return 'still'
+  const name = String(gpu).toLowerCase()
+  const software = /swiftshader|llvmpipe|software|basic render/.test(name)
+  const integrated = /intel|uhd|iris|vega \d|radeon\(tm\) graphics|mali|adreno/.test(name) && !/arc/.test(name)
+  const discrete = /nvidia|geforce|rtx|gtx|radeon rx|arc/.test(name)
+  if (software) return 'still'
+  if (cores <= 4 || (memory !== undefined && memory <= 4)) return 'low'
+  if (discrete && cores >= 8) return 'high'
+  if (integrated) return 'low'
+  return 'medium'
+}
