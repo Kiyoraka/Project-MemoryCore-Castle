@@ -5,13 +5,14 @@
 // TECH TREE on its chip. The sky is drawn by scene.js on Deep Space (recipe by Ashran Helmi).
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import sampleSky from './sample-universe.json'
-import { QUALITIES, qualityFor, readUniverse } from './universe.js'
+import { QUALITIES, qualityFor, readUniverse, searchUniverse } from './universe.js'
 import { createSky } from './scene.js'
 import { galaxyLevel } from './galaxyLevel.js'
 import { starLevel } from './starLevel.js'
 
 const props = defineProps({
   active: { type: Boolean, default: true }, // false while the Library is covered: the GPU rests
+  query: { type: String, default: '' }, // the Library's search box: light what holds it
 })
 const emit = defineEmits(['open-book'])
 
@@ -122,6 +123,14 @@ const planetCount = (r) => r.planets.length
 const bookCount = (r) => r.planets.reduce((n, p) => n + p.books.length, 0)
 const leftBehind = (r) => r.planets.flatMap((p) => [...p.technologies.map((t) => t.title), ...p.books.map((b) => b.title)]).slice(0, 6).join(' · ')
 
+// search: the stars and galaxies that hold the words stay lit, the rest dim; a match jumps to its book
+const found = computed(() => searchUniverse(universe, props.query))
+watch(found, (f) => sky.value?.light(f.lit ? [...f.lit] : null))
+function jump(m) {
+  if (m.kind === 'book' && !isSample(m.item.ref)) emit('open-book', { ref: m.item.ref, shelf: m.planet.key })
+  else picked.value = m.kind === 'book' ? { kind: 'book', id: m.item.ref, book: m.item, planet: m.planet } : { kind: 'tech', id: m.item.id, tech: m.item, planet: m.planet }
+}
+
 function syncActive() {
   sky.value?.setActive(props.active && document.visibilityState !== 'hidden')
 }
@@ -138,6 +147,7 @@ onMounted(() => {
     })
     sky.value = s
     s.show('universe')
+    if (found.value.lit) s.light([...found.value.lit])
   } catch (reason) {
     problem.value = 'This computer could not start the 3D sky.'
     console.warn('[Castle] space tech', reason)
@@ -188,6 +198,14 @@ defineExpose({ enterGalaxy })
         </select>
       </label>
     </div>
+
+    <section v-if="query.trim()" class="found" aria-live="polite">
+      <p class="found-head">{{ found.total ? `${found.total} found in the sky` : 'Nothing in the sky holds that.' }}</p>
+      <button v-for="(m, i) in found.matches" :key="i" @click="jump(m)">
+        <span class="found-title">{{ m.item.title }}</span>
+        <span class="found-where">{{ m.kind === 'tech' ? 'technology · ' : '' }}{{ m.planet.label }} · {{ m.ruler.name }} · {{ m.galaxy.label }}</span>
+      </button>
+    </section>
 
     <section v-if="picked" class="st-card" aria-live="polite">
       <template v-if="picked.kind === 'galaxy'">
@@ -497,6 +515,51 @@ canvas:active {
   transform: translateX(-50%);
   color: rgba(220, 230, 255, 0.75);
   font-size: 13px;
+}
+.found {
+  position: absolute;
+  left: 16px;
+  top: 58px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(380px, 40%);
+  max-height: 60%;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 213, 107, 0.45);
+  border-radius: 10px;
+  background: rgba(3, 8, 24, 0.88);
+}
+.found-head {
+  margin: 0 0 6px;
+  color: #ffd56b;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.found button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: #e6ecff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.found button:hover {
+  background: rgba(96, 160, 255, 0.15);
+}
+.found-title {
+  font-size: 13px;
+}
+.found-where {
+  color: rgba(200, 215, 255, 0.65);
+  font-size: 11px;
 }
 .credit {
   position: absolute;

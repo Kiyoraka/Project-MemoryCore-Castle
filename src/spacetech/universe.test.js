@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import sample from './sample-universe.json'
-import { QUALITIES, glowOf, orbitOrder, qualityFor, readUniverse, rulerWeight, rulersIn, sunGrowth, sunSpeed, weightOf } from './universe.js'
+import { QUALITIES, glowOf, orbitOrder, qualityFor, readUniverse, rulerWeight, rulersIn, searchUniverse, sunGrowth, sunSpeed, weightOf } from './universe.js'
 
 describe('the universe', () => {
   it('reads galaxies, rulers, planets, books and moons, and leaves nothing it does not know', () => {
@@ -86,6 +86,22 @@ describe('the universe', () => {
     expect(sunSpeed(10000)).toBeCloseTo(4)
     expect(sunSpeed(1e9)).toBeGreaterThan(sunSpeed(1e8)) // never capped
     expect(sunSpeed(0)).toBe(0.5)
+  })
+
+  it('searches the universe by keyword, lights what holds it, never a private planet', () => {
+    const u = readUniverse(sample)
+    const r = searchUniverse(u, 'laravel push')
+    expect(r.matches.length).toBeGreaterThan(0)
+    expect(r.matches.every((m) => m.kind === 'book' && /laravel/i.test(m.item.title))).toBe(true)
+    expect(r.lit.has('galaxy:MY')).toBe(true)
+    expect(r.lit.has('ruler:kiyoraka')).toBe(true)
+    expect(r.lit.has('galaxy:JP')).toBe(false)
+    const tech = searchUniverse(u, 'rider')
+    expect(tech.matches[0]).toMatchObject({ kind: 'tech', item: { title: 'Rider' } })
+    // the sample's private planet holds 'Sample book 1', but a search never reaches it
+    expect(searchUniverse(u, 'sample book').matches.every((m) => !m.planet.private)).toBe(true)
+    expect(searchUniverse(u, '   ')).toEqual({ lit: null, matches: [] })
+    expect(searchUniverse(u, 'mobile', 3).matches.length).toBe(3)
   })
 })
 

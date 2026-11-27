@@ -90,6 +90,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     const total = rulerWeight(ruler)
     const path = starPath(311 + i * 47, R, ruler.state === 'dwarf' ? 1 : sunSpeed(total))
     const holder = new THREE.Group()
+    holder.userData.ruler = ruler.id
     group.add(holder)
     if (ruler.state === 'dwarf') {
       // still, small, white: where they stood when they went
@@ -190,6 +191,21 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     labels,
     enter: { distance: 240 },
     focus: { point: new THREE.Vector3(0, 0, 0), distance: 105, limits: [30, 220] },
+    /** A search: the rulers who hold the word stay; the others fade back. */
+    light(keys) {
+      for (const h of group.children) {
+        if (!h.userData.ruler) continue
+        const on = !keys || keys.has(`ruler:${h.userData.ruler}`)
+        h.traverse((o) => {
+          if (!o.material) return
+          // particle bodies and trails fade through their own `dim`; sprites through their opacity
+          if (o.material.uniforms?.dim) return void (o.material.uniforms.dim.value = on ? 1 : 0.15)
+          if (o.material.userData.baseOpacity === undefined) o.material.userData.baseOpacity = o.material.opacity ?? 1
+          o.material.transparent = true
+          o.material.opacity = o.material.userData.baseOpacity * (on ? 1 : 0.15)
+        })
+      }
+    },
     /** A shining star clicked: the eye flies close and rides beside it; empty space flies back out. */
     picked(p) {
       const at = p?.kind === 'ruler' ? starAt.get(p.id) : null

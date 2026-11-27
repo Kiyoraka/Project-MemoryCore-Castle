@@ -87,6 +87,39 @@ export function sunSpeed(total) {
   return t < 10 ? 0.5 + t / 20 : Math.log10(t)
 }
 
+/**
+ * Search the universe by keyword (every word must appear in a book's or a technology's title, or in
+ * its planet's or ruler's name). Answers the keys to keep lit - `galaxy:<key>`, `ruler:<id>`,
+ * `planet:<key>` - and the matches themselves, books first, at most `limit`. A private planet is
+ * never searched. Pure.
+ */
+export function searchUniverse(universe, query, limit = 8) {
+  const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  if (!words.length) return { lit: null, matches: [] }
+  const lit = new Set()
+  const books = []
+  const techs = []
+  for (const galaxy of universe?.galaxies ?? []) {
+    for (const ruler of galaxy.rulers) {
+      for (const planet of ruler.planets) {
+        if (planet.private) continue
+        const around = `${planet.label} ${ruler.name}`.toLowerCase()
+        const hits = (title) => {
+          const hay = `${title} ${around}`.toLowerCase()
+          return words.every((w) => hay.includes(w))
+        }
+        const found = (kind, item, list) => {
+          list.push({ kind, item, planet, ruler, galaxy })
+          lit.add(`galaxy:${galaxy.key}`).add(`ruler:${ruler.id}`).add(`planet:${planet.key}`)
+        }
+        for (const b of planet.books) if (hits(b.title)) found('book', b, books)
+        for (const t of planet.technologies) if (hits(t.title)) found('tech', t, techs)
+      }
+    }
+  }
+  return { lit, matches: [...books, ...techs].slice(0, limit), total: books.length + techs.length }
+}
+
 /** The ruler count a galaxy's card says, the forming members left out. */
 export function rulersIn(galaxy) {
   return (galaxy?.rulers ?? []).filter((r) => !r.forming).length

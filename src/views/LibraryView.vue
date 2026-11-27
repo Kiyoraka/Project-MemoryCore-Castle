@@ -373,7 +373,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <SpaceTech v-if="side === 'space'" @open-book="openFromSky" />
+    <SpaceTech v-if="side === 'space'" :query="query" @open-book="openFromSky" />
     <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" :focus="treeFocus" @researched="researched" @sign-in="signIn" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">

@@ -237,16 +237,17 @@ const DOT_VERTEX = `
 const DOT_FRAGMENT = `
   varying vec3 vTone;
   varying float vFade;
+  uniform float dim;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    float a = (exp(-d * d * 7.0) + 0.2 * (1.0 - d)) * vFade;
+    float a = (exp(-d * d * 7.0) + 0.2 * (1.0 - d)) * vFade * dim;
     gl_FragColor = vec4(vTone * a, a);
   }
 `
 
 function dotMaterial() {
-  return new THREE.ShaderMaterial({ uniforms: { scale: { value: 180 } }, vertexShader: DOT_VERTEX, fragmentShader: DOT_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+  return new THREE.ShaderMaterial({ uniforms: { scale: { value: 180 }, dim: { value: 1 } }, vertexShader: DOT_VERTEX, fragmentShader: DOT_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
 }
 
 /**
@@ -350,10 +351,11 @@ const PLANET_VERTEX = `
 `
 const PLANET_FRAGMENT = `
   varying vec3 vTone;
+  uniform float dim;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    gl_FragColor = vec4(vTone * (1.0 - d * 0.35), 1.0);
+    gl_FragColor = vec4(vTone * (1.0 - d * 0.35) * dim, 1.0);
   }
 `
 
@@ -386,7 +388,7 @@ export function particlePlanet({ radius, colour, count, seed = 1, size = 1 }) {
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('tone', new THREE.BufferAttribute(tones, 3))
   geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
-  const uniforms = { scale: { value: 180 }, light: { value: new THREE.Vector3() } }
+  const uniforms = { scale: { value: 180 }, light: { value: new THREE.Vector3() }, dim: { value: 1 } }
   const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: PLANET_VERTEX, fragmentShader: PLANET_FRAGMENT }))
   return { points, uniforms }
 }
@@ -424,10 +426,11 @@ const SUN_VERTEX = `
 const SUN_FRAGMENT = `
   varying vec3 vTone;
   varying float vFade;
+  uniform float dim;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    float a = (exp(-d * d * 5.0) + 0.15 * (1.0 - d)) * vFade;
+    float a = (exp(-d * d * 5.0) + 0.15 * (1.0 - d)) * vFade * dim;
     gl_FragColor = vec4(vTone * a, a);
   }
 `
@@ -445,6 +448,7 @@ const CORE_VERTEX = `
 const CORE_FRAGMENT = `
   varying vec3 vNormal;
   varying vec3 vView;
+  uniform float dim;
   void main() {
     // white-hot where it faces you, deepening to gold and orange toward its edge, as a real sun does
     float facing = clamp(dot(vNormal, vView), 0.0, 1.0);
@@ -452,7 +456,7 @@ const CORE_FRAGMENT = `
     vec3 gold = vec3(1.0, 0.72, 0.25);
     vec3 ember = vec3(0.95, 0.38, 0.08);
     vec3 c = mix(ember, mix(gold, hot, pow(facing, 1.6)), smoothstep(0.0, 0.55, facing));
-    gl_FragColor = vec4(c, 1.0);
+    gl_FragColor = vec4(c * dim, 1.0);
   }
 `
 
@@ -511,9 +515,9 @@ export function particleSun({ radius, count, seed = 1, size = 1 }) {
   geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 1))
   geometry.setAttribute('flare', new THREE.BufferAttribute(flaring, 1))
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius * 3)
-  const uniforms = { scale: { value: 180 }, time: { value: 0 }, radius: { value: radius } }
+  const uniforms = { scale: { value: 180 }, time: { value: 0 }, radius: { value: radius }, dim: { value: 1 } }
   const grains = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: SUN_VERTEX, fragmentShader: SUN_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
-  const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.96, 32, 20), new THREE.ShaderMaterial({ vertexShader: CORE_VERTEX, fragmentShader: CORE_FRAGMENT }))
+  const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.96, 32, 20), new THREE.ShaderMaterial({ uniforms: { dim: uniforms.dim }, vertexShader: CORE_VERTEX, fragmentShader: CORE_FRAGMENT }))
   const sun = new THREE.Group()
   sun.add(core, grains)
   return { points: sun, uniforms }
@@ -764,6 +768,9 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
       },
       update(dt, t) {
         for (const s of swirls) s.uniforms.time.value = t
+      },
+      light(keys) {
+        sky_.universe.galaxies.forEach((g, i) => (swirls[i].uniforms.dim.value = !keys || keys.has(`galaxy:${g.key}`) ? 1 : 0.18))
       },
       dispose() {
         world.scene.remove(group)
