@@ -4,12 +4,15 @@
 // alone, read-only; a book read whole can be kept in My books). Shelves on the left, book cards in
 // the middle, the reader on the right. The bar carries the member's card: the points balance and
 // the GitHub link (Knowledge as Currency, Stage 1), read from the Portfolio's /api/member/me.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from '../components/MarkdownText.vue'
 import TechTree from './library/TechTree.vue'
 import { libraryBooks, libraryDelete, libraryRead, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
 import { libraryKept, libraryMine, librarySpiral, librarySpiralLoaded } from '../composables/useLibrary.js'
 import { earnedLines, filterBooks, githubStep, keepState, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
+
+// the sky carries three.js: loaded only when Space tech is opened
+const SpaceTech = defineAsyncComponent(() => import('../spacetech/SpaceTech.vue'))
 
 const props = defineProps({
   companion: { type: String, default: 'Your companion' },
@@ -20,7 +23,7 @@ const SIDE_KEY = 'castle.library.side'
 function rememberedSide() {
   try {
     const s = localStorage.getItem(SIDE_KEY)
-    return s === 'spiral' || s === 'tree' ? s : 'mine'
+    return ['spiral', 'tree', 'space'].includes(s) ? s : 'mine'
   } catch {
     return 'mine'
   }
@@ -90,7 +93,7 @@ async function keepBook() {
 
 async function load() {
   problem.value = ''
-  if (side.value === 'tree') return // the tree reads itself (views/library/TechTree.vue)
+  if (side.value === 'tree' || side.value === 'space') return // the tree and the sky read themselves
   // what start-up already read shows at once; only an empty shelf says it is loading
   loading.value = side.value === 'mine' ? !mine.value.length : !librarySpiralLoaded.value
   try {
@@ -282,6 +285,7 @@ onBeforeUnmount(() => {
         <button role="tab" :aria-selected="side === 'mine'" :class="{ on: side === 'mine' }" @click="side = 'mine'">My books</button>
         <button role="tab" :aria-selected="side === 'spiral'" :class="{ on: side === 'spiral' }" @click="side = 'spiral'">Spiral Library</button>
         <button role="tab" :aria-selected="side === 'tree'" :class="{ on: side === 'tree' }" @click="side = 'tree'">Tech tree</button>
+        <button role="tab" :aria-selected="side === 'space'" :class="{ on: side === 'space' }" @click="side = 'space'">Space tech</button>
       </div>
       <input v-model="query" class="search" type="search" placeholder="Search…" aria-label="Search the library" />
       <span class="spacer"></span>
@@ -311,7 +315,8 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
-    <TechTree v-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" @researched="researched" @sign-in="signIn" />
+    <SpaceTech v-if="side === 'space'" />
+    <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" @researched="researched" @sign-in="signIn" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
         <button v-for="s in shelves" :key="s.key" :class="{ on: shelf === s.key }" @click="shelf = s.key">

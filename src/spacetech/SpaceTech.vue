@@ -1,0 +1,371 @@
+<script setup>
+// SPACE TECH (Knowledge as Currency, Stage 5's scene, on a sample sky until the Portfolio's universe
+// door exists): the universe of country galaxies, then a galaxy's rulers as stars, then a star's
+// planets with their asteroid belts of books and their moons of technologies; a book opens the
+// TECH TREE on its chip. The sky is drawn by scene.js on Deep Space (recipe by Ashran Helmi).
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import sampleSky from './sample-universe.json'
+import { QUALITIES, qualityFor, readUniverse } from './universe.js'
+import { createSky } from './scene.js'
+
+const props = defineProps({
+  active: { type: Boolean, default: true }, // false while the Library is covered: the GPU rests
+})
+const emit = defineEmits(['open-book'])
+
+const QUALITY_KEY = 'castle.spacetech.quality'
+const universe = readUniverse(sampleSky)
+const canvas = ref(null)
+const sky = shallowRef(null)
+const labels = ref([])
+const picked = ref(null) // { kind, id, ... } what the panel shows
+const trail = ref([{ level: 'universe', label: 'Universe' }]) // where the view is: universe > galaxy > star
+const problem = ref('')
+const quality = ref(rememberedQuality())
+
+function rememberedQuality() {
+  try {
+    const q = localStorage.getItem(QUALITY_KEY)
+    if (q && QUALITIES[q]) return q
+  } catch {
+    // first run below
+  }
+  return ''
+}
+
+function firstQuality() {
+  let gpu = ''
+  try {
+    // a throwaway context, only to read the GPU's name
+    const probe = document.createElement('canvas')
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl')
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
+  } catch {
+    // an unknown GPU is judged by the processor count
+  }
+  return qualityFor({
+    cores: navigator.hardwareConcurrency || 4,
+    memory: navigator.deviceMemory,
+    gpu,
+    reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false,
+  })
+}
+
+watch(quality, (q, before) => {
+  try {
+    localStorage.setItem(QUALITY_KEY, q)
+  } catch {
+    // the choice holds until Castle closes
+  }
+  if (!before) return // the first-run pick, made before the sky was built
+  sky.value?.setQuality(q)
+  // the swirls are counted when a level is built: build the current one again
+  const here = trail.value[trail.value.length - 1]
+  sky.value?.show(here.level, here.payload)
+})
+
+const here = computed(() => trail.value[trail.value.length - 1])
+
+function onPick(p) {
+  picked.value = p
+}
+
+function enterGalaxy(key) {
+  const g = universe.galaxies.find((x) => x.key === key)
+  if (!g || !sky.value) return
+  trail.value = [trail.value[0], { level: 'galaxy', label: g.label, payload: { galaxy: g } }]
+  picked.value = null
+  sky.value.show('galaxy', { galaxy: g })
+}
+
+function back(to = trail.value.length - 2) {
+  if (to < 0) return
+  trail.value = trail.value.slice(0, to + 1)
+  picked.value = null
+  sky.value?.show(here.value.level, here.value.payload)
+}
+
+function syncActive() {
+  sky.value?.setActive(props.active && document.visibilityState !== 'hidden')
+}
+
+onMounted(() => {
+  if (!quality.value) quality.value = firstQuality()
+  try {
+    const s = createSky(canvas.value, {
+      universe,
+      quality: quality.value,
+      onPick,
+      onLabels: (list) => (labels.value = list),
+      levels: {},
+    })
+    sky.value = s
+    s.show('universe')
+  } catch (reason) {
+    problem.value = 'This computer could not start the 3D sky.'
+    console.warn('[Castle] space tech', reason)
+    return
+  }
+  document.addEventListener('visibilitychange', syncActive)
+  syncActive()
+})
+
+watch(() => props.active, syncActive)
+
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', syncActive)
+  sky.value?.dispose()
+  sky.value = null
+})
+
+defineExpose({ enterGalaxy })
+</script>
+
+<template>
+  <div class="spacetech">
+    <canvas ref="canvas" />
+    <div class="labels" aria-hidden="true">
+      <span v-for="l in labels" :key="`${l.kind}:${l.id}`" class="label" :class="[l.kind, { selected: l.selected, dim: l.dim }]" :style="{ transform: `translate(${l.x}px, ${l.y}px)` }">
+        <span class="tick"></span>
+        <span class="text">{{ l.text }}</span>
+      </span>
+    </div>
+
+    <nav class="trail" aria-label="Where you are">
+      <template v-for="(step, i) in trail" :key="i">
+        <button v-if="i < trail.length - 1" @click="back(i)">{{ step.label }}</button>
+        <span v-else class="here">{{ step.label }}</span>
+        <span v-if="i < trail.length - 1" class="sep">›</span>
+      </template>
+    </nav>
+
+    <div class="corner">
+      <span v-if="universe.sample" class="sample" title="The real universe arrives from the Portfolio in a later stage">Sample sky</span>
+      <label class="quality">
+        Quality
+        <select v-model="quality" aria-label="Sky quality">
+          <option value="still">Still</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </label>
+    </div>
+
+    <section v-if="picked" class="card" aria-live="polite">
+      <template v-if="picked.kind === 'galaxy'">
+        <span class="swatch galaxy"></span>
+        <div class="facts">
+          <strong>{{ picked.label }}</strong>
+          <span>♛ {{ picked.rulers }} {{ picked.rulers === 1 ? 'ruler' : 'rulers' }}</span>
+        </div>
+        <button class="go" @click="enterGalaxy(picked.id)">Enter galaxy</button>
+      </template>
+    </section>
+    <p v-else-if="here.level === 'universe'" class="hint">Every galaxy is a country. Click one to see its rulers.</p>
+
+    <p class="credit">Deep Space - recipe by Ashran Helmi · ashranhelmi.com</p>
+    <p v-if="problem" class="problem">{{ problem }}</p>
+  </div>
+</template>
+
+<style scoped>
+.spacetech {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(96, 160, 255, 0.35);
+  border-radius: 14px;
+  background: #02030a;
+}
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+.labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 0;
+  white-space: nowrap;
+  transition: opacity 0.2s ease;
+}
+.label .tick {
+  width: 34px;
+  height: 22px;
+  margin-right: 4px;
+  border-left: 1px solid rgba(200, 220, 255, 0.7);
+  border-top: 1px solid rgba(200, 220, 255, 0.7);
+  transform: skewX(-35deg) translate(8px, -18px);
+  transform-origin: bottom left;
+}
+.label .text {
+  transform: translateY(-34px);
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(200, 220, 255, 0.55);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e6ecff;
+  text-shadow: 0 0 8px rgba(80, 120, 255, 0.8);
+}
+.label.selected .text {
+  color: #ffd56b;
+  font-size: 15px;
+  border-color: #ffd56b;
+  text-shadow: 0 0 10px rgba(255, 190, 60, 0.8);
+}
+.label.dim {
+  opacity: 0.25;
+}
+.trail {
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border: 1px solid rgba(96, 160, 255, 0.45);
+  border-radius: 8px;
+  background: rgba(3, 8, 24, 0.7);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.trail button {
+  border: 0;
+  background: none;
+  color: #8fb6ff;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.trail .here {
+  color: #ffd56b;
+}
+.trail .sep {
+  color: rgba(200, 220, 255, 0.5);
+}
+.corner {
+  position: absolute;
+  right: 16px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.sample {
+  padding: 4px 10px;
+  border: 1px dashed rgba(255, 213, 107, 0.6);
+  border-radius: 999px;
+  color: #ffd56b;
+  letter-spacing: 0.08em;
+}
+.quality {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(220, 230, 255, 0.8);
+}
+.quality select {
+  padding: 3px 6px;
+  border: 1px solid rgba(96, 160, 255, 0.45);
+  border-radius: 6px;
+  background: rgba(3, 8, 24, 0.85);
+  color: #e6ecff;
+  font: inherit;
+}
+.card {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 320px;
+  padding: 14px 16px;
+  border: 1px solid rgba(96, 200, 255, 0.55);
+  border-radius: 12px;
+  background: rgba(3, 10, 26, 0.88);
+  box-shadow: 0 0 22px rgba(60, 140, 255, 0.25);
+}
+.swatch {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: radial-gradient(circle, #ffe9c2 0%, #8a74ff 35%, #1a1650 70%, #050616 100%);
+}
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  color: #ffd56b;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.facts strong {
+  font-size: 16px;
+}
+.go {
+  padding: 10px 18px;
+  border: 1px solid #ffd56b;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #e4b04a, #a8771f);
+  color: #1d1300;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  margin: 0;
+  transform: translateX(-50%);
+  color: rgba(220, 230, 255, 0.75);
+  font-size: 13px;
+}
+.credit {
+  position: absolute;
+  left: 16px;
+  bottom: 10px;
+  margin: 0;
+  color: rgba(220, 230, 255, 0.45);
+  font-size: 11px;
+}
+.problem {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: #ffd2a8;
+}
+</style>
