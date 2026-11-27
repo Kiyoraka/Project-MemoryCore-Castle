@@ -152,7 +152,7 @@ onBeforeUnmount(() => stopProgress?.())
 
 <template>
   <div class="tech">
-    <nav class="tabs" role="tablist" aria-label="Tech tree shelves">
+    <nav class="tt-tabs" role="tablist" aria-label="Tech tree shelves">
       <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="shelf === t.key" :class="{ on: shelf === t.key }" @click="shelf = t.key">
         {{ t.label }}<span class="n">{{ t.count }}</span>
       </button>
@@ -162,10 +162,10 @@ onBeforeUnmount(() => stopProgress?.())
     </nav>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
-    <div class="room">
+    <div class="tt-room">
       <section class="board" aria-label="Tech tree">
-        <p v-if="loading" class="empty">Reading the tree…</p>
-        <p v-else-if="!shown.length" class="empty">No books in the tree here yet.</p>
+        <p v-if="loading" class="tt-empty">Reading the tree…</p>
+        <p v-else-if="!shown.length" class="tt-empty">No books in the tree here yet.</p>
         <div v-else class="plane" :style="{ width: `${boardWidth}px`, height: `${boardHeight}px` }">
           <svg class="traces" :width="boardWidth" :height="boardHeight" aria-hidden="true">
             <g v-for="t in traces" :key="t.key" :class="{ lit: t.lit }">
@@ -182,16 +182,16 @@ onBeforeUnmount(() => stopProgress?.())
             :title="`${c.title} - ${STATE_LABELS[c.state] ?? c.state}`"
             @click="choose(c)"
           >
-            <span class="face">
+            <span class="tt-face">
               <img v-if="coverShown(c)" :src="c.coverUrl" :alt="''" loading="lazy" @error="coverFailed(c)" />
               <span v-else class="initial">{{ (c.title ?? '?').trim().charAt(0) }}</span>
             </span>
             <span v-if="c.state === 'owned' || c.state === 'free'" class="badge tick" aria-hidden="true">✓</span>
             <span v-else-if="c.state === 'locked'" class="badge lock" aria-hidden="true">🔒</span>
-            <span class="name">{{ c.title }}</span>
+            <span class="tt-name">{{ c.title }}</span>
           </button>
         </div>
-        <svg class="castle" viewBox="0 0 200 260" aria-hidden="true">
+        <svg class="tt-castle" viewBox="0 0 200 260" aria-hidden="true">
           <path d="M20 260 V170 H40 V150 L50 135 L60 150 V170 H80 V110 H70 L100 40 L130 110 H120 V170 H140 V150 L150 135 L160 150 V170 H180 V260" />
           <path d="M100 40 V18 L118 24 L100 30" />
           <path d="M92 130 h16 v22 h-16 z M44 190 h12 v16 h-12 z M144 190 h12 v16 h-12 z M88 260 V220 a12 12 0 0 1 24 0 V260" />
@@ -206,10 +206,10 @@ onBeforeUnmount(() => stopProgress?.())
       </aside>
     </div>
 
-    <section class="panel" aria-live="polite">
+    <section class="tt-panel" aria-live="polite">
       <template v-if="picked">
         <span class="chip mini" :class="picked.state">
-          <span class="face">
+          <span class="tt-face">
             <img v-if="coverShown(picked)" :src="picked.coverUrl" :alt="''" />
             <span v-else class="initial">{{ (picked.title ?? '?').trim().charAt(0) }}</span>
           </span>
@@ -217,11 +217,11 @@ onBeforeUnmount(() => stopProgress?.())
         <div class="facts">
           <strong>{{ picked.title }}</strong>
           <span v-if="priceWords(picked.pointsPrice)" class="price">◈ {{ priceWords(picked.pointsPrice) }}</span>
-          <span class="size">{{ picked.readingMinutes ? `${picked.readingMinutes} min read` : '' }}{{ picked.wordCount ? ` · ${picked.wordCount.toLocaleString('en-US')} words` : '' }}</span>
+          <span class="tt-size">{{ picked.readingMinutes ? `${picked.readingMinutes} min read` : '' }}{{ picked.wordCount ? ` · ${picked.wordCount.toLocaleString('en-US')} words` : '' }}</span>
         </div>
-        <div class="bar">
+        <div class="tt-bar">
           <template v-if="progress">
-            <span class="track"><span class="fill" :style="{ width: `${percent}%` }"></span></span>
+            <span class="tt-track"><span class="tt-fill" :style="{ width: `${percent}%` }"></span></span>
             <span class="pct">{{ percent }}%<template v-if="progress.total > 1"> · {{ sizeWords(progress.total) }}</template></span>
           </template>
           <span v-else class="why">{{ verdict.why || STATE_LABELS[picked.state] }}</span>
@@ -233,7 +233,7 @@ onBeforeUnmount(() => stopProgress?.())
         </span>
         <button v-else class="research" :disabled="!verdict.can || researching" @click="asking = true">{{ researching ? 'Researching…' : 'Research' }}</button>
       </template>
-      <p v-else class="empty">Choose a chip to see what it costs and what it needs.</p>
+      <p v-else class="tt-empty">Choose a chip to see what it costs and what it needs.</p>
     </section>
   </div>
 </template>
@@ -252,13 +252,13 @@ onBeforeUnmount(() => stopProgress?.())
   min-height: 0;
   flex: 1;
 }
-.tabs {
+.tt-tabs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-.tabs button {
+.tt-tabs button {
   padding: 6px 16px;
   border: 1px solid color-mix(in srgb, var(--ready) 40%, var(--line));
   border-radius: 6px;
@@ -271,13 +271,13 @@ onBeforeUnmount(() => stopProgress?.())
   text-transform: uppercase;
   cursor: pointer;
 }
-.tabs button.on {
+.tt-tabs button.on {
   background: color-mix(in srgb, var(--ready) 28%, var(--board));
   border-color: var(--ready);
   color: #e8fbff;
   box-shadow: 0 0 14px color-mix(in srgb, var(--ready) 45%, transparent);
 }
-.tabs .n {
+.tt-tabs .n {
   margin-left: 8px;
   opacity: 0.6;
 }
@@ -296,7 +296,7 @@ onBeforeUnmount(() => stopProgress?.())
   cursor: pointer;
   text-decoration: underline;
 }
-.room {
+.tt-room {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 170px;
   gap: 12px;
@@ -344,7 +344,7 @@ onBeforeUnmount(() => stopProgress?.())
   fill: #7ff0ff;
   opacity: 1;
 }
-.castle {
+.tt-castle {
   position: absolute;
   right: 18px;
   bottom: 0;
@@ -398,7 +398,7 @@ onBeforeUnmount(() => stopProgress?.())
   --glow: #3d4a52;
   opacity: 0.75;
 }
-.chip.locked .face {
+.chip.locked .tt-face {
   filter: grayscale(0.85) brightness(0.6);
 }
 .chip:hover,
@@ -413,7 +413,7 @@ onBeforeUnmount(() => stopProgress?.())
 .chip.dim {
   opacity: 0.25;
 }
-.face {
+.tt-face {
   position: absolute;
   inset: 10px;
   display: grid;
@@ -421,7 +421,7 @@ onBeforeUnmount(() => stopProgress?.())
   overflow: hidden;
   border-radius: 6px;
 }
-.face img {
+.tt-face img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -452,7 +452,7 @@ onBeforeUnmount(() => stopProgress?.())
   background: #1b2328;
   border: 1px solid var(--waiting);
 }
-.name {
+.tt-name {
   position: absolute;
   top: calc(100% + 8px);
   left: 50%;
@@ -504,7 +504,7 @@ onBeforeUnmount(() => stopProgress?.())
 .dot.unpriced {
   border: 1px solid #3d4a52;
 }
-.panel {
+.tt-panel {
   display: flex;
   align-items: center;
   gap: 22px;
@@ -521,7 +521,7 @@ onBeforeUnmount(() => stopProgress?.())
   height: 64px;
   cursor: default;
 }
-.chip.mini .face {
+.chip.mini .tt-face {
   inset: 7px;
 }
 .chip.mini .initial {
@@ -542,25 +542,25 @@ onBeforeUnmount(() => stopProgress?.())
   color: var(--trace-lit);
   font-size: 13px;
 }
-.size {
+.tt-size {
   color: var(--text-dim);
   font-size: 12px;
 }
-.bar {
+.tt-bar {
   flex: 1;
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
 }
-.track {
+.tt-track {
   flex: 1;
   height: 12px;
   border: 1px solid color-mix(in srgb, var(--ready) 50%, transparent);
   border-radius: 999px;
   overflow: hidden;
 }
-.fill {
+.tt-fill {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, #7b5cff, #b9a6ff);
@@ -612,7 +612,7 @@ onBeforeUnmount(() => stopProgress?.())
   border-color: var(--trace-lit);
   color: var(--trace-lit);
 }
-.empty {
+.tt-empty {
   margin: 0;
   padding: 18px;
   font-size: 13px;
@@ -624,7 +624,7 @@ onBeforeUnmount(() => stopProgress?.())
   color: var(--warn);
 }
 @media (max-width: 1000px) {
-  .room {
+  .tt-room {
     grid-template-columns: minmax(0, 1fr);
   }
   .legend {

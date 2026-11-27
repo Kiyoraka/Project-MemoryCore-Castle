@@ -284,10 +284,14 @@ pub async fn spiral_tree(store: tauri::State<'_, crate::settings::SettingsStore>
     crate::rooms::need(&store, "library")?;
     tauri::async_runtime::spawn_blocking(|| {
         let base = crate::signin::portfolio();
-        match member_token() {
-            Some(token) => Ok(tree_of(&get(&format!("{base}/api/member/library/tree"), Some(&token))?, true)),
-            None => Ok(tree_of(&get(&format!("{base}/api/public/library"), None)?, false)),
+        // the member's own tree; a sign-in that ran out (or any refusal) shows the public tree
+        // with "sign in to research", never an empty board
+        if let Some(token) = member_token() {
+            if let Ok(answer) = get(&format!("{base}/api/member/library/tree"), Some(&token)) {
+                return Ok(tree_of(&answer, true));
+            }
         }
+        Ok(tree_of(&get(&format!("{base}/api/public/library"), None)?, false))
     })
     .await
     .map_err(|_| "The tech tree could not finish.".to_string())?

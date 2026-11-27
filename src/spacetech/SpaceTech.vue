@@ -132,16 +132,16 @@ defineExpose({ enterGalaxy })
   <div class="spacetech">
     <canvas ref="canvas" />
     <div class="labels" aria-hidden="true">
-      <span v-for="l in labels" :key="`${l.kind}:${l.id}`" class="label" :class="[l.kind, { selected: l.selected, dim: l.dim }]" :style="{ transform: `translate(${l.x}px, ${l.y}px)` }">
+      <span v-for="l in labels" :key="`${l.kind}:${l.id}`" class="st-label" :class="[l.kind, { selected: l.selected, dim: l.dim }]" :style="{ transform: `translate(${l.x}px, ${l.y}px)` }">
         <span class="tick"></span>
-        <span class="text">{{ l.text }}</span>
+        <span class="st-text">{{ l.text }}</span>
       </span>
     </div>
 
     <nav class="trail" aria-label="Where you are">
       <template v-for="(step, i) in trail" :key="i">
         <button v-if="i < trail.length - 1" @click="back(i)">{{ step.label }}</button>
-        <span v-else class="here">{{ step.label }}</span>
+        <span v-else class="st-here">{{ step.label }}</span>
         <span v-if="i < trail.length - 1" class="sep">›</span>
       </template>
     </nav>
@@ -159,14 +159,14 @@ defineExpose({ enterGalaxy })
       </label>
     </div>
 
-    <section v-if="picked" class="card" aria-live="polite">
+    <section v-if="picked" class="st-card" aria-live="polite">
       <template v-if="picked.kind === 'galaxy'">
         <span class="swatch galaxy"></span>
         <div class="facts">
           <strong>{{ picked.label }}</strong>
           <span>♛ {{ picked.rulers }} {{ picked.rulers === 1 ? 'ruler' : 'rulers' }}</span>
         </div>
-        <button class="go" @click="enterGalaxy(picked.id)">Enter galaxy</button>
+        <button class="st-go" @click="enterGalaxy(picked.id)">Enter galaxy</button>
       </template>
       <template v-else-if="picked.kind === 'ruler'">
         <span class="swatch" :class="picked.ruler.state === 'dwarf' ? 'dwarf' : picked.ruler.forming ? 'forming' : 'star'"></span>
@@ -181,8 +181,8 @@ defineExpose({ enterGalaxy })
         </div>
       </template>
     </section>
-    <p v-else-if="here.level === 'universe'" class="hint">Every galaxy is a country. Click one to see its rulers.</p>
-    <p v-else-if="here.level === 'galaxy'" class="hint">Every star is a ruler, its planets behind it. Click a star.</p>
+    <p v-else-if="here.level === 'universe'" class="st-hint">Every galaxy is a country. Click one to see its rulers.</p>
+    <p v-else-if="here.level === 'galaxy'" class="st-hint">Every star is a ruler, its planets behind it. Click a star.</p>
 
     <p class="credit">Deep Space - recipe by Ashran Helmi · ashranhelmi.com</p>
     <p v-if="problem" class="problem">{{ problem }}</p>
@@ -216,7 +216,7 @@ canvas:active {
   inset: 0;
   pointer-events: none;
 }
-.label {
+.st-label {
   position: absolute;
   left: 0;
   top: 0;
@@ -226,7 +226,7 @@ canvas:active {
   white-space: nowrap;
   transition: opacity 0.2s ease;
 }
-.label .tick {
+.st-label .tick {
   width: 34px;
   height: 22px;
   margin-right: 4px;
@@ -235,7 +235,7 @@ canvas:active {
   transform: skewX(-35deg) translate(8px, -18px);
   transform-origin: bottom left;
 }
-.label .text {
+.st-label .st-text {
   transform: translateY(-34px);
   padding-bottom: 3px;
   border-bottom: 1px solid rgba(200, 220, 255, 0.55);
@@ -246,13 +246,13 @@ canvas:active {
   color: #e6ecff;
   text-shadow: 0 0 8px rgba(80, 120, 255, 0.8);
 }
-.label.selected .text {
+.st-label.selected .st-text {
   color: #ffd56b;
   font-size: 15px;
   border-color: #ffd56b;
   text-shadow: 0 0 10px rgba(255, 190, 60, 0.8);
 }
-.label.dim {
+.st-label.dim {
   opacity: 0.25;
 }
 .trail {
@@ -279,7 +279,7 @@ canvas:active {
   text-transform: inherit;
   cursor: pointer;
 }
-.trail .here {
+.trail .st-here {
   color: #ffd56b;
 }
 .trail .sep {
@@ -315,7 +315,7 @@ canvas:active {
   color: #e6ecff;
   font: inherit;
 }
-.card {
+.st-card {
   position: absolute;
   right: 16px;
   bottom: 16px;
@@ -365,7 +365,7 @@ canvas:active {
 .facts strong {
   font-size: 16px;
 }
-.go {
+.st-go {
   padding: 10px 18px;
   border: 1px solid #ffd56b;
   border-radius: 8px;
@@ -377,7 +377,7 @@ canvas:active {
   text-transform: uppercase;
   cursor: pointer;
 }
-.hint {
+.st-hint {
   position: absolute;
   left: 50%;
   bottom: 18px;
