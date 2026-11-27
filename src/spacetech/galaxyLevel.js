@@ -129,13 +129,16 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     hit.userData.pick = { kind: 'ruler', id: ruler.id, ruler }
     holder.add(corona, star, hit)
     pickables.push(hit)
+    // the sun leaves its own trail of golden stardust along the road it has travelled
+    const sunTrail = q.trails ? dustTrail({ count: TRAIL, colour: '#ffcf6a', seed: 1400 + i, size: 2.2 * scale }) : null
+    if (sunTrail) holder.add(sunTrail.points)
     const plane = orbitPlane(i)
     const planets = orbitOrder(ruler.planets).slice(0, 8).map((p, j) => {
       const tone = p.private ? '#3a4152' : PLANET_TONES[ruler.planets.indexOf(p) % PLANET_TONES.length]
       const weight = weightOf(p)
       const radius = planetRadius(weight, starRadius)
       // a planet: grains over a round surface, banded in its colour, a day side facing its star
-      const planet = particlePlanet({ radius, colour: tone, count: Math.round(Math.min(900, 220 + weight * 40)), seed: 1200 + i * 31 + j, size: 0.55 * scale })
+      const planet = particlePlanet({ radius, colour: tone, count: Math.round(Math.min(520, 160 + weight * 20)), seed: 1200 + i * 31 + j, size: 0.32 * scale })
       const body = planet.points
       holder.add(body)
       const trail = q.trails ? dustTrail({ count: TRAIL, colour: p.private ? '#5a6275' : new THREE.Color(tone).lerp(new THREE.Color('#ffffff'), 0.45), seed: 1500 + i * 31 + j, size: 1.5 * scale }) : null
@@ -154,6 +157,13 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
       corona.position.copy(at)
       hit.position.copy(at)
       const sunInWorld = group.localToWorld(at.clone())
+      if (sunTrail) {
+        for (let k = 0; k < TRAIL; k++) {
+          path(t - k * TRAIL_STEP, spot)
+          sunTrail.set(k, spot.x, spot.y, spot.z, scale * 0.6)
+        }
+        sunTrail.done()
+      }
       for (const p of planets) {
         planetAt(path, plane, p.orbit, t, p.body.position, was)
         p.body.rotation.y = t * 0.5
@@ -181,7 +191,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     picked(p) {
       const at = p?.kind === 'ruler' ? starAt.get(p.id) : null
       followed = at ?? null
-      if (at) eye.flyTo(group.localToWorld(at.clone()), 14 * scale + 3, [3, 220])
+      if (at) eye.flyTo(group.localToWorld(at.clone()), 10 * scale + 2, [2, 220])
       else if (!p) eye.flyTo(new THREE.Vector3(0, 0, 0), 105, [30, 220])
     },
     update(dt, t) {

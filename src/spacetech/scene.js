@@ -325,10 +325,10 @@ export function dustTrail({ count, colour, seed = 1, size = 0.9 }) {
 
 /**
  * How big a planet is beside its star (his rule, Nov 28): it grows with what it holds (`weight`:
- * books, technologies counted twice), but never reaches its star - at most 0.8 of the star's radius. Pure.
+ * books, technologies counted twice), but never reaches its star - at most 3/10 of the star's size (his word). Pure.
  */
 export function planetRadius(weight, starRadius) {
-  return starRadius * Math.min(0.8, 0.2 + 0.11 * Math.sqrt(Math.max(0, weight)))
+  return starRadius * Math.min(0.3, 0.1 + 0.05 * Math.sqrt(Math.max(0, weight)))
 }
 
 const PLANET_VERTEX = `
@@ -432,10 +432,35 @@ const SUN_FRAGMENT = `
   }
 `
 
+const CORE_VERTEX = `
+  varying vec3 vNormal;
+  varying vec3 vView;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vNormal = normalize(normalMatrix * normal);
+    vView = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }
+`
+const CORE_FRAGMENT = `
+  varying vec3 vNormal;
+  varying vec3 vView;
+  void main() {
+    // white-hot where it faces you, deepening to gold and orange toward its edge, as a real sun does
+    float facing = clamp(dot(vNormal, vView), 0.0, 1.0);
+    vec3 hot = vec3(1.0, 0.97, 0.88);
+    vec3 gold = vec3(1.0, 0.72, 0.25);
+    vec3 ember = vec3(0.95, 0.38, 0.08);
+    vec3 c = mix(ember, mix(gold, hot, pow(facing, 1.6)), smoothstep(0.0, 0.55, facing));
+    gl_FragColor = vec4(c, 1.0);
+  }
+`
+
 /**
- * A sun made of particles that reads as a sun: a dense, seething surface of white-gold grains (each
- * flickering on its own beat), filled with light, and a corona of particles streaming off it and
- * fading. `uniforms.time` drives it.
+ * A sun made of particles that reads as a sun: a solid core (never see-through; white-hot in the
+ * middle, orange at the edge), a dense, seething surface of white-gold grains over it (each flickering
+ * on its own beat), and a corona of particles streaming off it and fading. `uniforms.time` drives it;
+ * `points` is the whole sun (core and particles) to place and turn.
  */
 export function particleSun({ radius, count, seed = 1, size = 1 }) {
   const rand = seeded(seed)
@@ -487,8 +512,11 @@ export function particleSun({ radius, count, seed = 1, size = 1 }) {
   geometry.setAttribute('flare', new THREE.BufferAttribute(flaring, 1))
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius * 3)
   const uniforms = { scale: { value: 180 }, time: { value: 0 }, radius: { value: radius } }
-  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: SUN_VERTEX, fragmentShader: SUN_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
-  return { points, uniforms }
+  const grains = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: SUN_VERTEX, fragmentShader: SUN_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+  const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.96, 32, 20), new THREE.ShaderMaterial({ vertexShader: CORE_VERTEX, fragmentShader: CORE_FRAGMENT }))
+  const sun = new THREE.Group()
+  sun.add(core, grains)
+  return { points: sun, uniforms }
 }
 
 /** The renderer, the scene and its 30-frames-a-second loop (Deep Space's way). */
