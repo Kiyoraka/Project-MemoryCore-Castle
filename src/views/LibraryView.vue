@@ -6,7 +6,7 @@
 // the GitHub link (Knowledge as Currency, Stage 1), read from the Portfolio's /api/member/me.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from '../components/MarkdownText.vue'
-import { libraryBooks, libraryDelete, libraryRead, memberGithubLink, memberGithubUnlink, memberSignIn, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
+import { libraryBooks, libraryDelete, libraryRead, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
 import { libraryKept, libraryMine, librarySpiral, librarySpiralLoaded } from '../composables/useLibrary.js'
 import { earnedLines, filterBooks, githubStep, keepState, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
 
@@ -135,6 +135,7 @@ async function signIn() {
   try {
     member.value = await memberSignIn()
     await load()
+    await followCard()
   } catch (e) {
     problem.value = String(e?.message ?? e)
   }
@@ -157,6 +158,10 @@ const linkTitle = computed(() => {
   const counted = g.lastCountedAt ? `counted ${day(g.lastCountedAt)}` : 'not counted yet - the Portfolio counts every night'
   return [g.linkedAt ? `Linked ${day(g.linkedAt)}` : 'Linked', counted].join(' · ')
 })
+// signed in as the live card says; before the first read, as the Spiral room was read
+const signedIn = computed(() => (member.value ? !!member.value.signedIn : !!spiral.value.signedIn))
+const signOutAsking = ref(false)
+const signingOut = ref(false)
 const linking = ref(false) // GitHub's page is open in the browser; ends when the card shows the link
 const unlinkAsking = ref(false)
 const unlinking = ref(false)
@@ -171,6 +176,36 @@ async function readCard() {
     // the card stays as it was; the bar simply shows less
   }
   if (linking.value && member.value?.github?.linked) stopLinking()
+  await followCard()
+}
+
+// The Spiral room was read at start-up; a sign-in or sign-out since (here or in CHAT) reads it
+// again, so whole books and previews follow the card.
+async function followCard() {
+  if (!member.value || !!member.value.signedIn === !!spiral.value.signedIn) return
+  try {
+    spiral.value = await spiralRoom()
+    librarySpiralLoaded.value = true
+    loadKept()
+  } catch {
+    // the Spiral side says why when it is opened
+  }
+}
+
+async function signOut() {
+  problem.value = ''
+  signingOut.value = true
+  try {
+    await memberSignOut()
+    signOutAsking.value = false
+    unlinkAsking.value = false
+    if (open.value?.spiral) open.value = null
+    await readCard()
+  } catch (e) {
+    problem.value = String(e?.message ?? e)
+  } finally {
+    signingOut.value = false
+  }
 }
 
 function onFocus() {
@@ -236,7 +271,7 @@ onBeforeUnmount(() => {
       <input v-model="query" class="search" type="search" placeholder="Search…" aria-label="Search the library" />
       <span class="spacer"></span>
       <span v-if="loading" class="busy">Reading…</span>
-      <span v-if="balance || github !== 'hidden'" class="card-strip">
+      <span v-if="member?.signedIn" class="card-strip">
         <span v-if="balance" class="points" :title="balanceTitle">{{ balance }}</span>
         <template v-if="github === 'link'">
           <span v-if="linking" class="busy">Waiting for GitHub…</span>
@@ -250,8 +285,13 @@ onBeforeUnmount(() => {
           </span>
           <button v-else title="Points already counted stay on your card" @click="unlinkAsking = true">Unlink</button>
         </template>
+        <span v-if="signOutAsking" class="ask">
+          Sign out? <button class="danger" :disabled="signingOut" @click="signOut">Yes</button>
+          <button :disabled="signingOut" @click="signOutAsking = false">No</button>
+        </span>
+        <button v-else title="Sign your Library card out of Castle" @click="signOutAsking = true">Sign out</button>
       </span>
-      <button v-if="side === 'spiral' && !spiral.signedIn" @click="signIn">Sign in with your Library card</button>
+      <button v-if="side === 'spiral' && !signedIn" @click="signIn">Sign in with your Library card</button>
       <button @click="refresh">Refresh</button>
     </header>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
