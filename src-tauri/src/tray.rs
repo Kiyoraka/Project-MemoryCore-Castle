@@ -136,9 +136,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             }
         });
 
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
+    // The tray keeps the plain crystal: at the tray's size the full mark (castle, ring and star)
+    // blurs, while the crystal stays a clean diamond. The window and taskbar use icon.ico.
+    tray = tray.icon(tauri::include_image!("icons/tray.png"));
     tray.build(app)?;
     Ok(())
 }
