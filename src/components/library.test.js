@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { earnedLines, filterBooks, githubStep, keepState, pointsText, previewLine, priceOf, shelvesOf } from './library.js'
+import { earnedLines, filterBooks, githubStep, hasEarnings, keepState, moneyWords, pointsText, previewLine, priceOf, shelvesOf } from './library.js'
 
 const books = [
   { shelf: 'pattern', title: 'Keys cannot destroy', excerpt: 'an agent key' },
@@ -75,4 +75,17 @@ describe('the library', () => {
     expect(githubStep({ ...card, card: 'inactive' })).toBe('hidden')
     expect(githubStep(null)).toBe('hidden')
   })
+
+  it('says money in its own currency and knows a card that has sold something', () => {
+    expect(moneyWords(6180, 'myr')).toBe('RM 61.80')
+    expect(moneyWords(-2060, 'myr')).toBe('-RM 20.60')
+    expect(moneyWords(123456, 'usd')).toBe('USD 1,234.56')
+    expect(moneyWords(500, 'jpy')).toBe('JPY 5.00')
+    expect(moneyWords(undefined)).toBe('')
+    expect(hasEarnings({ inCents: 0, outCents: 0, leftCents: 0, rows: [], other: [] })).toBe(false)
+    expect(hasEarnings({ inCents: 0, outCents: 0, leftCents: 0, rows: [], other: [{ currency: 'usd', inCents: 1000 }] })).toBe(true)
+    expect(hasEarnings({ inCents: 1030, rows: [{}] })).toBe(true)
+    expect(hasEarnings(null)).toBe(false)
+  })
 })
+

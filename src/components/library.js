@@ -83,3 +83,19 @@ export function githubStep(status) {
   if (status.github?.linked && status.github.login) return 'linked'
   return status.github?.available ? 'link' : 'hidden'
 }
+
+const CURRENCY_WORDS = { myr: 'RM', usd: 'USD', sgd: 'SGD', eur: 'EUR', gbp: 'GBP' }
+
+/** "RM 61.80", "USD 10.00", "-RM 20.60"; '' without a number. */
+export function moneyWords(cents, currency = 'myr') {
+  if (typeof cents !== 'number' || !Number.isFinite(cents)) return ''
+  const mark = CURRENCY_WORDS[String(currency).toLowerCase()] ?? String(currency || '').toUpperCase()
+  const amount = (Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${cents < 0 ? '-' : ''}${mark} ${amount}`
+}
+
+/** Whether a card has sold anything (his answer: the Earnings button only then). */
+export function hasEarnings(e) {
+  if (!e) return false
+  return (e.rows?.length ?? 0) > 0 || [e.inCents, e.outCents, e.leftCents].some((n) => n) || (e.other ?? []).some((o) => o.inCents || o.outCents || o.leftCents)
+}

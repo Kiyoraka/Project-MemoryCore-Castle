@@ -7,9 +7,9 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from '../components/MarkdownText.vue'
 import TechTree from './library/TechTree.vue'
-import { libraryBooks, libraryDelete, libraryRead, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
+import { libraryBooks, libraryDelete, libraryRead, memberEarnings, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
 import { libraryKept, libraryMine, librarySpiral, librarySpiralLoaded } from '../composables/useLibrary.js'
-import { earnedLines, filterBooks, githubStep, keepState, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
+import { earnedLines, filterBooks, githubStep, hasEarnings, keepState, moneyWords, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
 
 // the sky carries three.js: loaded only when Space tech is opened
 const SpaceTech = defineAsyncComponent(() => import('../spacetech/SpaceTech.vue'))
@@ -182,8 +182,31 @@ async function readCard() {
   } catch {
     // the card stays as it was; the bar simply shows less
   }
+  readEarnings()
   if (linking.value && member.value?.github?.linked) stopLinking()
   await followCard()
+}
+
+// Stage 3: the card's OWN earnings, seen only by that card; the button shows only once it has sold
+const earnings = ref(null)
+const earningsOpen = ref(false)
+const sold = computed(() => member.value?.signedIn && member.value.card === 'active' && hasEarnings(earnings.value))
+const earningRows = computed(() => [...(earnings.value?.rows ?? [])].sort((a, b) => String(b.occurredOn).localeCompare(String(a.occurredOn))))
+async function readEarnings() {
+  if (!member.value?.signedIn || member.value.card !== 'active') {
+    earnings.value = null
+    earningsOpen.value = false
+    return
+  }
+  try {
+    earnings.value = await memberEarnings()
+  } catch {
+    earnings.value = null // no button rather than a wrong number
+  }
+}
+const dayWords = (d) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+function closeEarnings(e) {
+  if (e.key === 'Escape') earningsOpen.value = false
 }
 
 // The Spiral room was read at start-up; a sign-in or sign-out since (here or in CHAT) reads it
@@ -276,9 +299,11 @@ onMounted(() => {
   load()
   readCard()
   window.addEventListener('focus', onFocus)
+  window.addEventListener('keydown', closeEarnings)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', onFocus)
+  window.removeEventListener('keydown', closeEarnings)
   clearTimeout(linkingTimer)
 })
 </script>
@@ -310,6 +335,7 @@ onBeforeUnmount(() => {
           </span>
           <button v-else title="Points already counted stay on your card" @click="unlinkAsking = true">Unlink</button>
         </template>
+        <button v-if="sold" :class="{ on: earningsOpen }" title="What your books have earned - only you see this" @click="earningsOpen = !earningsOpen">Earnings</button>
         <span v-if="signOutAsking" class="ask">
           Sign out? <button class="danger" :disabled="signingOut" @click="signOut">Yes</button>
           <button :disabled="signingOut" @click="signOutAsking = false">No</button>
@@ -320,6 +346,32 @@ onBeforeUnmount(() => {
       <button @click="refresh">Refresh</button>
     </header>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+    <div v-if="earningsOpen && sold" class="earnings-veil" @click.self="earningsOpen = false">
+      <section class="earnings widget" aria-label="Your earnings">
+        <header>
+          <strong>Your earnings</strong>
+          <span class="dim">Only you see this.</span>
+          <button class="close" aria-label="Close" @click="earningsOpen = false">✕</button>
+        </header>
+        <dl class="totals">
+          <div><dt>In</dt><dd>{{ moneyWords(earnings.inCents, earnings.currency) }}</dd></div>
+          <div><dt>Out</dt><dd>{{ moneyWords(earnings.outCents, earnings.currency) }}</dd></div>
+          <div class="left"><dt>Left</dt><dd>{{ moneyWords(earnings.leftCents, earnings.currency) }}</dd></div>
+        </dl>
+        <p v-for="o in earnings.other" :key="o.currency" class="other">
+          Also in {{ String(o.currency).toUpperCase() }}: in {{ moneyWords(o.inCents, o.currency) }}, out {{ moneyWords(o.outCents, o.currency) }}, left {{ moneyWords(o.leftCents, o.currency) }}
+        </p>
+        <ol class="rows">
+          <li v-for="(r, i) in earningRows" :key="i" :class="r.kind">
+            <span class="day">{{ dayWords(r.occurredOn) }}</span>
+            <span class="what">{{ r.category === 'refund' ? 'Refund' : 'Sale' }}</span>
+            <span class="amount">{{ r.kind === 'out' ? '-' : '+' }}{{ moneyWords(r.amountCents, r.currency) }}</span>
+            <span class="fee">{{ r.feeCents == null ? 'fee not known' : `fee ${moneyWords(r.feeCents, r.currency)}` }}</span>
+          </li>
+        </ol>
+        <p v-if="!earningRows.length" class="dim">No sales yet.</p>
+      </section>
+    </div>
 
     <SpaceTech v-if="side === 'space'" @open-book="openFromSky" />
     <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" :focus="treeFocus" @researched="researched" @sign-in="signIn" />
@@ -602,6 +654,86 @@ h2 {
 .busy {
   font-size: 13px;
   color: var(--accent);
+}
+.earnings-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding-top: 52px;
+}
+.earnings {
+  width: min(460px, 100%);
+  max-height: 70%;
+  overflow: auto;
+  padding: 16px 18px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.earnings header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.earnings header .close {
+  margin-left: auto;
+  padding: 2px 8px;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.totals div {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.totals dt {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.totals dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.totals .left dd {
+  color: var(--accent);
+  font-weight: 600;
+}
+.other {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.rows li {
+  display: grid;
+  grid-template-columns: 96px 60px 1fr auto;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.rows .amount {
+  font-variant-numeric: tabular-nums;
+}
+.rows li.out .amount {
+  color: var(--warn);
+}
+.rows .fee {
+  color: var(--text-dim);
+  font-size: 12px;
 }
 .card-strip {
   display: inline-flex;
