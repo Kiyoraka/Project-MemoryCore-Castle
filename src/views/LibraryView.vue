@@ -2,12 +2,13 @@
 // LIBRARY: the member's own books (rows in their memory database; the companion's "save library"
 // keeps them) and the Spiral Library (Kiyo's published books, pulled from the Portfolio by Castle
 // alone, read-only; a book read whole can be kept in My books). Shelves on the left, book cards in
-// the middle, the reader on the right.
-import { computed, onMounted, ref, watch } from 'vue'
+// the middle, the reader on the right. The bar carries the member's card: the points balance and
+// the GitHub link (Knowledge as Currency, Stage 1), read from the Portfolio's /api/member/me.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from '../components/MarkdownText.vue'
-import { libraryBooks, libraryDelete, libraryRead, memberSignIn, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
+import { libraryBooks, libraryDelete, libraryRead, memberGithubLink, memberGithubUnlink, memberSignIn, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
 import { libraryKept, libraryMine, librarySpiral, librarySpiralLoaded } from '../composables/useLibrary.js'
-import { filterBooks, keepState, previewLine, priceOf, shelvesOf } from '../components/library.js'
+import { earnedLines, filterBooks, githubStep, keepState, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
 
 const props = defineProps({
   companion: { type: String, default: 'Your companion' },
@@ -132,16 +133,96 @@ async function remove(id) {
 
 async function signIn() {
   try {
-    await memberSignIn()
+    member.value = await memberSignIn()
     await load()
   } catch (e) {
     problem.value = String(e?.message ?? e)
   }
 }
 
+// The member's card on the bar: the balance and the GitHub link. Read when the room opens, on
+// Refresh, after sign-in and when Castle's window gets focus back (at most once in 5 seconds), so a
+// link made in the browser shows without anything else to press.
+const member = ref(null)
+const github = computed(() => githubStep(member.value))
+const balance = computed(() => (member.value?.signedIn && member.value.card === 'active' ? pointsText(member.value.points) : ''))
+const balanceTitle = computed(() => {
+  const lines = earnedLines(member.value?.earned)
+  return lines.length ? ['Where your points came from:', ...lines].join('\n') : 'Your points'
+})
+const linkTitle = computed(() => {
+  const g = member.value?.github
+  if (!g?.linked) return ''
+  const day = (t) => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+  const counted = g.lastCountedAt ? `counted ${day(g.lastCountedAt)}` : 'not counted yet - the Portfolio counts every night'
+  return [g.linkedAt ? `Linked ${day(g.linkedAt)}` : 'Linked', counted].join(' · ')
+})
+const linking = ref(false) // GitHub's page is open in the browser; ends when the card shows the link
+const unlinkAsking = ref(false)
+const unlinking = ref(false)
+let lastRead = 0
+let linkingTimer = 0
+
+async function readCard() {
+  lastRead = Date.now()
+  try {
+    member.value = await memberStatus()
+  } catch {
+    // the card stays as it was; the bar simply shows less
+  }
+  if (linking.value && member.value?.github?.linked) stopLinking()
+}
+
+function onFocus() {
+  if (Date.now() - lastRead >= 5000) readCard()
+}
+
+function stopLinking() {
+  linking.value = false
+  clearTimeout(linkingTimer)
+}
+
+async function linkGithub() {
+  problem.value = ''
+  try {
+    await memberGithubLink()
+    linking.value = true
+    clearTimeout(linkingTimer)
+    linkingTimer = setTimeout(stopLinking, 120000)
+  } catch (e) {
+    problem.value = String(e?.message ?? e)
+  }
+}
+
+async function unlinkGithub() {
+  problem.value = ''
+  unlinking.value = true
+  try {
+    member.value = await memberGithubUnlink()
+    unlinkAsking.value = false
+  } catch (e) {
+    problem.value = String(e?.message ?? e)
+  } finally {
+    unlinking.value = false
+  }
+}
+
+function refresh() {
+  load()
+  readCard()
+}
+
 watch(side, load)
 watch(() => props.stamp, load)
-onMounted(load)
+onMounted(() => {
+  load()
+  readCard()
+  window.addEventListener('focus', onFocus)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', onFocus)
+  clearTimeout(linkingTimer)
+})
 </script>
 
 <template>
@@ -155,8 +236,23 @@ onMounted(load)
       <input v-model="query" class="search" type="search" placeholder="Search…" aria-label="Search the library" />
       <span class="spacer"></span>
       <span v-if="loading" class="busy">Reading…</span>
+      <span v-if="balance || github !== 'hidden'" class="card-strip">
+        <span v-if="balance" class="points" :title="balanceTitle">{{ balance }}</span>
+        <template v-if="github === 'link'">
+          <span v-if="linking" class="busy">Waiting for GitHub…</span>
+          <button v-else title="Count your stars, forks and merged pull requests as points" @click="linkGithub">Link GitHub</button>
+        </template>
+        <template v-else-if="github === 'linked'">
+          <span class="login" :title="linkTitle">@{{ member.github.login }}</span>
+          <span v-if="unlinkAsking" class="ask">
+            Unlink GitHub? <button class="danger" :disabled="unlinking" @click="unlinkGithub">Yes</button>
+            <button :disabled="unlinking" @click="unlinkAsking = false">No</button>
+          </span>
+          <button v-else title="Points already counted stay on your card" @click="unlinkAsking = true">Unlink</button>
+        </template>
+      </span>
       <button v-if="side === 'spiral' && !spiral.signedIn" @click="signIn">Sign in with your Library card</button>
-      <button @click="load">Refresh</button>
+      <button @click="refresh">Refresh</button>
     </header>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
@@ -439,6 +535,36 @@ h2 {
 .busy {
   font-size: 13px;
   color: var(--accent);
+}
+.card-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 4px 3px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.card-strip button {
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.points {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.login {
+  font-size: 13px;
+  color: var(--text);
+  cursor: default;
+}
+.ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
 }
 button {
   padding: 6px 12px;
