@@ -208,6 +208,61 @@ pub struct MemberStatus {
     pub problem: Option<String>,
     /// STUDIO's Marketplace, as /api/member/me says (all false until the Portfolio's doors are live)
     pub marketplace: Marketplace,
+    /// the card's whole balance; None when /me carries no points (an older Portfolio)
+    pub points: Option<i64>,
+    /// where the balance came from, as /me says: known sources first in their order, then any
+    /// newer one (spent, received, ...) by name; zero rows are left out
+    pub earned: Vec<Earned>,
+    /// the member's GitHub link (Knowledge as Currency, Stage 1)
+    pub github: GithubLink,
+}
+
+/// One source of points on the card: `source` is /me's key (welcome, stars, forks, pulls, ...).
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Earned {
+    pub source: String,
+    pub points: i64,
+}
+
+/// What /me says of GitHub: `available` false means the Portfolio has no GitHub app yet (the Link
+/// step is hidden); the dates are the Portfolio's own words, shown as they come.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GithubLink {
+    pub available: bool,
+    pub linked: bool,
+    pub login: Option<String>,
+    pub linked_at: Option<String>,
+    pub last_counted_at: Option<String>,
+}
+
+/// The order the Library lists the sources in; a key not named here follows, by name.
+const EARNED_ORDER: [&str; 6] = ["welcome", "stars", "forks", "pulls", "purchases", "daily"];
+
+fn earned_of(v: &Value) -> Vec<Earned> {
+    let Some(map) = v.get("earned").and_then(Value::as_object) else { return Vec::new() };
+    let mut rows: Vec<Earned> = map
+        .iter()
+        .filter_map(|(k, n)| n.as_i64().filter(|n| *n != 0).map(|points| Earned { source: k.clone(), points }))
+        .collect();
+    let rank = |s: &str| EARNED_ORDER.iter().position(|k| *k == s).unwrap_or(EARNED_ORDER.len());
+    rows.sort_by(|a, b| rank(&a.source).cmp(&rank(&b.source)).then_with(|| a.source.cmp(&b.source)));
+    rows
+}
+
+fn github_of(v: &Value) -> GithubLink {
+    let text = |name: &str| v.pointer(&format!("/github/{name}")).and_then(Value::as_str).filter(|t| !t.trim().is_empty()).map(str::to_string);
+    let flag = |name: &str| v.pointer(&format!("/github/{name}")).and_then(Value::as_bool).unwrap_or(false);
+    let login = text("login");
+    let linked = flag("linked") && login.is_some();
+    GithubLink {
+        available: flag("available"),
+        linked,
+        login: login.filter(|_| linked),
+        linked_at: text("linkedAt").filter(|_| linked),
+        last_counted_at: text("lastCountedAt").filter(|_| linked),
+    }
 }
 
 /// What the Marketplace lets this member do: `live` shows the tab, `selling` shows Publish (members
@@ -236,6 +291,9 @@ pub fn status_from_me(status: u16, body: &str) -> MemberStatus {
                 .map(str::to_string);
             let flag = |name: &str| v.pointer(&format!("/marketplace/{name}")).and_then(Value::as_bool).unwrap_or(false);
             s.marketplace = Marketplace { live: flag("live"), selling: flag("live") && flag("selling"), connected: flag("connected") };
+            s.points = v.get("points").and_then(Value::as_i64);
+            s.earned = earned_of(&v);
+            s.github = github_of(&v);
         }
         401 => {
             s.signed_in = false;
@@ -338,6 +396,40 @@ mod tests {
         assert_eq!((open.live, open.selling, open.connected), (true, false, true));
         let closed = status_from_me(200, r#"{"name":"Rin","marketplace":{"live":false,"selling":true}}"#).marketplace;
         assert!(!closed.selling, "no selling while the Marketplace is not live");
+    }
+
+    #[test]
+    fn the_balance_and_github_come_from_the_card() {
+        let s = status_from_me(
+            200,
+            r#"{"name":"Rin","email":"secret@mail","points":1234,
+                "earned":{"daily":4,"pulls":1000,"spent":-30,"welcome":50,"stars":120,"forks":40,"purchases":0,"received":5},
+                "github":{"available":true,"linked":true,"login":"Kiyoraka","linkedAt":"2026-11-27T13:10:00","lastCountedAt":null}}"#,
+        );
+        assert_eq!(s.points, Some(1234));
+        let order: Vec<(&str, i64)> = s.earned.iter().map(|e| (e.source.as_str(), e.points)).collect();
+        // known sources in their order, a zero row left out, newer keys after them by name
+        assert_eq!(order, vec![("welcome", 50), ("stars", 120), ("forks", 40), ("pulls", 1000), ("daily", 4), ("received", 5), ("spent", -30)]);
+        assert!(s.github.available && s.github.linked);
+        assert_eq!(s.github.login.as_deref(), Some("Kiyoraka"));
+        assert_eq!(s.github.linked_at.as_deref(), Some("2026-11-27T13:10:00"));
+        assert_eq!(s.github.last_counted_at, None, "not counted yet");
+        assert!(!format!("{s:?}").contains("secret@mail"), "the email never comes through");
+    }
+
+    #[test]
+    fn an_older_card_shows_no_balance_and_no_link_step() {
+        let s = status_from_me(200, r#"{"name":"Rin"}"#);
+        assert_eq!((s.points, s.earned.len()), (None, 0));
+        assert_eq!(s.github, GithubLink::default(), "no GitHub app on an older Portfolio: the Link step stays hidden");
+        // linked without a login is not a link; an unlinked card carries no dates
+        let odd = status_from_me(200, r#"{"points":0,"github":{"available":true,"linked":true,"login":"  "}}"#);
+        assert!(odd.github.available && !odd.github.linked && odd.github.login.is_none());
+        assert_eq!(odd.points, Some(0));
+        let off = status_from_me(200, r#"{"github":{"available":true,"linked":false,"login":null,"linkedAt":"2026-11-27T13:10:00"}}"#);
+        assert!(!off.github.linked && off.github.linked_at.is_none());
+        // a card that could not be read carries nothing of it
+        assert_eq!(status_from_me(401, "").points, None);
     }
 
     /// A one-request mock Portfolio.
