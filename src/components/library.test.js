@@ -59,7 +59,8 @@ describe('the library', () => {
         { source: 'received', points: 5 },
         { source: 'forks', points: 0 },
       ]),
-    ).toEqual(['Welcome gift: 50', 'Stars on your repos: 120', 'Merged pull requests: 1,000', 'Received: 5'])
+    ).toEqual(['Welcome gift: 50', 'Stars on your repos: 120', 'Merged pull requests: 1,000', 'Received for your books: 5'])
+    expect(earnedLines([{ source: 'spent', points: -100 }, { source: 'gifts', points: 3 }])).toEqual(['Spent on research: -100', 'Gifts: 3'])
     expect(earnedLines(undefined)).toEqual([])
     expect(earnedLines(null)).toEqual([])
   })

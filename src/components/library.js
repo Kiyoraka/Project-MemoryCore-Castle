@@ -58,6 +58,8 @@ const EARNED_WORDS = {
   pulls: 'Merged pull requests',
   purchases: 'Purchases',
   daily: 'Daily visits',
+  spent: 'Spent on research',
+  received: 'Received for your books',
 }
 
 /** Where the balance came from, one line each, as the card lists it: "Stars on your repos: 120". */
