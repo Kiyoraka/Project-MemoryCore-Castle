@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterBooks, keepState, previewLine, priceOf, shelvesOf } from './library.js'
+import { earnedLines, filterBooks, githubStep, keepState, pointsText, previewLine, priceOf, shelvesOf } from './library.js'
 
 const books = [
   { shelf: 'pattern', title: 'Keys cannot destroy', excerpt: 'an agent key' },
@@ -40,5 +40,38 @@ describe('the library', () => {
     expect(keepState({ ...book, preview: true }, {})).toBe('none')
     expect(keepState({ ...book, body: ' ' }, {})).toBe('none')
     expect(keepState(null, {})).toBe('none')
+  })
+
+  it('says the balance in words', () => {
+    expect(pointsText(1234)).toBe('1,234 points')
+    expect(pointsText(1)).toBe('1 point')
+    expect(pointsText(0)).toBe('0 points')
+    expect(pointsText(null)).toBe('')
+    expect(pointsText(undefined)).toBe('')
+  })
+
+  it('lists where the points came from, newer sources by their own name', () => {
+    expect(
+      earnedLines([
+        { source: 'welcome', points: 50 },
+        { source: 'stars', points: 120 },
+        { source: 'pulls', points: 1000 },
+        { source: 'received', points: 5 },
+        { source: 'forks', points: 0 },
+      ]),
+    ).toEqual(['Welcome gift: 50', 'Stars on your repos: 120', 'Merged pull requests: 1,000', 'Received: 5'])
+    expect(earnedLines(undefined)).toEqual([])
+    expect(earnedLines(null)).toEqual([])
+  })
+
+  it('shows the GitHub step only when the card and the Portfolio allow it', () => {
+    const card = { signedIn: true, card: 'active', github: { available: true, linked: false, login: null } }
+    expect(githubStep(card)).toBe('link')
+    expect(githubStep({ ...card, github: { available: true, linked: true, login: 'Kiyoraka' } })).toBe('linked')
+    expect(githubStep({ ...card, github: { available: false, linked: false } })).toBe('hidden')
+    expect(githubStep({ ...card, github: undefined })).toBe('hidden')
+    expect(githubStep({ ...card, signedIn: false })).toBe('hidden')
+    expect(githubStep({ ...card, card: 'inactive' })).toBe('hidden')
+    expect(githubStep(null)).toBe('hidden')
   })
 })

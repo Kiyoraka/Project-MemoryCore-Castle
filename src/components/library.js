@@ -44,3 +44,40 @@ export function keepState(book, kept = {}) {
   if (!Object.prototype.hasOwnProperty.call(kept ?? {}, book.ref)) return 'keep'
   return book.updatedAt && kept[book.ref] !== book.updatedAt ? 'update' : 'kept'
 }
+
+/** "1,234 points", "1 point"; '' when the card carries no balance. */
+export function pointsText(points) {
+  if (typeof points !== 'number' || !Number.isFinite(points)) return ''
+  return `${points.toLocaleString('en-US')} ${Math.abs(points) === 1 ? 'point' : 'points'}`
+}
+
+const EARNED_WORDS = {
+  welcome: 'Welcome gift',
+  stars: 'Stars on your repos',
+  forks: 'Forks of your repos',
+  pulls: 'Merged pull requests',
+  purchases: 'Purchases',
+  daily: 'Daily visits',
+}
+
+/** Where the balance came from, one line each, as the card lists it: "Stars on your repos: 120". */
+export function earnedLines(earned = []) {
+  return (earned ?? [])
+    .filter((e) => e && e.source && e.points)
+    .map((e) => {
+      const words = EARNED_WORDS[e.source] || String(e.source).replace(/[-_]/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+      return `${words}: ${e.points.toLocaleString('en-US')}`
+    })
+}
+
+/**
+ * The GitHub part of the Library's card strip:
+ *  'hidden' - not signed in, the card not active, or the Portfolio has no GitHub app yet
+ *  'link'   - Link GitHub
+ *  'linked' - @login with Unlink
+ */
+export function githubStep(status) {
+  if (!status?.signedIn || status.card !== 'active') return 'hidden'
+  if (status.github?.linked && status.github.login) return 'linked'
+  return status.github?.available ? 'link' : 'hidden'
+}

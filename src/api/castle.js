@@ -433,6 +433,10 @@ export const memberSignIn = () => invoke('member_sign_in')
 export const memberSignInCancel = () => invoke('member_sign_in_cancel')
 export const memberStatus = () => invoke('member_status')
 export const memberSignOut = () => invoke('member_sign_out')
+// Knowledge as Currency, Stage 1: GitHub's sign-in opens in the browser (the Library reads the card
+// again when the window gets focus); unlink answers with the card. Points already written stay.
+export const memberGithubLink = () => invoke('member_github_link')
+export const memberGithubUnlink = () => invoke('member_github_unlink')
 export const roomCompanionIn = (on) => invoke('room_companion_in', { on })
 
 // The MemoryCore Foundation room (keys stay in the core). Refusals come back as { kind, message }.
