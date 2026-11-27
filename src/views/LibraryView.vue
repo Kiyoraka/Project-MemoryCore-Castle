@@ -258,6 +258,12 @@ function refresh() {
 
 // the TECH TREE: read again on Refresh, sign-in and sign-out; a research brings My books and the balance
 const treeStamp = ref(0)
+// a book clicked in the Space tech sky opens the tree on its chip
+const treeFocus = ref(null)
+function openFromSky({ ref, shelf }) {
+  treeFocus.value = { ref, shelf, at: Date.now() }
+  side.value = 'tree'
+}
 async function researched(done) {
   if (Array.isArray(done?.books)) mine.value = done.books
   loadKept()
@@ -315,8 +321,8 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
-    <SpaceTech v-if="side === 'space'" />
-    <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" @researched="researched" @sign-in="signIn" />
+    <SpaceTech v-if="side === 'space'" @open-book="openFromSky" />
+    <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" :focus="treeFocus" @researched="researched" @sign-in="signIn" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
         <button v-for="s in shelves" :key="s.key" :class="{ on: shelf === s.key }" @click="shelf = s.key">

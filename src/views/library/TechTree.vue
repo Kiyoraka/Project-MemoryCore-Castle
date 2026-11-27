@@ -13,6 +13,7 @@ const props = defineProps({
   shelves: { type: Array, default: () => [] }, // the Spiral Library's shelves: [{ key, label }]
   query: { type: String, default: '' },
   stamp: { type: Number, default: 0 }, // Refresh on the bar
+  focus: { type: Object, default: null }, // { ref, shelf } a book to open on (from the Space tech sky)
 })
 const emit = defineEmits(['researched', 'sign-in'])
 
@@ -93,7 +94,9 @@ async function load() {
   loading.value = !tree.value.books.length
   try {
     tree.value = await spiralTree()
-    if (!tabs.value.some((t) => t.key === shelf.value)) {
+    if (props.focus && byRef.value.has(props.focus.ref)) {
+      openOn(props.focus.ref)
+    } else if (!tabs.value.some((t) => t.key === shelf.value)) {
       // open on the first shelf that still has something to research
       const open = tabs.value.find((t) => tree.value.books.some((b) => b.shelf === t.key && ['available', 'locked'].includes(b.state)))
       shelf.value = (open ?? tabs.value[0])?.key ?? ''
@@ -140,7 +143,19 @@ function coverFailed(b) {
   brokenCovers.value = new Set([...brokenCovers.value, b.coverUrl])
 }
 
+// open the board on one book: its shelf first, then the chip (after the shelf's watcher clears the choice)
+function openOn(ref_) {
+  shelf.value = byRef.value.get(ref_).shelf
+  setTimeout(() => (chosen.value = ref_))
+}
+
 watch(() => props.stamp, load)
+watch(
+  () => props.focus?.at,
+  () => {
+    if (props.focus && byRef.value.has(props.focus.ref)) openOn(props.focus.ref)
+  },
+)
 onMounted(async () => {
   load()
   stopProgress = await listen('library-research-progress', (e) => {

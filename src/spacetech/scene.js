@@ -384,9 +384,11 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
     const rect = canvas.getBoundingClientRect()
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(pointer, world.camera)
-    const hit = raycaster.intersectObjects(level.pickables, false).find((h) => h.object.userData.pick)
-    const picked = hit?.object.userData.pick ?? null
+    // a belt of rocks is one instanced mesh: each rock says which book it is
+    const hit = raycaster.intersectObjects(level.pickables, false).find((h) => h.object.userData.pick || (h.object.userData.pickInstance && h.instanceId !== undefined))
+    const picked = hit ? (hit.object.userData.pickInstance && hit.instanceId !== undefined ? hit.object.userData.pickInstance(hit.instanceId) : hit.object.userData.pick) : null
     sky.selected = picked ? `${picked.kind}:${picked.id}` : null
+    level.picked?.(picked)
     onPick?.(picked)
   }
 
@@ -414,6 +416,7 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
     const h = canvas.clientHeight
     const out = []
     for (const l of level.labels) {
+      if (l.visible && !l.visible()) continue
       projected.copy(l.at())
       projected.project(world.camera)
       if (projected.z > 1 || projected.z < -1 || Math.abs(projected.x) > 1.05 || Math.abs(projected.y) > 1.05) continue

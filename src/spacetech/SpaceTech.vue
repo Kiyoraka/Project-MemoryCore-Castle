@@ -8,6 +8,7 @@ import sampleSky from './sample-universe.json'
 import { QUALITIES, qualityFor, readUniverse } from './universe.js'
 import { createSky } from './scene.js'
 import { galaxyLevel } from './galaxyLevel.js'
+import { starLevel } from './starLevel.js'
 
 const props = defineProps({
   active: { type: Boolean, default: true }, // false while the Library is covered: the GPU rests
@@ -70,6 +71,31 @@ const here = computed(() => trail.value[trail.value.length - 1])
 
 function onPick(p) {
   picked.value = p
+  // a planet clicked at the star: fly to it and spread its belt
+  if (p?.kind === 'planet' && here.value.level === 'star' && !p.planet.private && here.value.planet !== p.id) {
+    const star = trail.value.findLastIndex((s) => s.level === 'star' && !s.planet)
+    trail.value = [...trail.value.slice(0, star + 1), { level: 'star', label: p.planet.label, payload: trail.value[star].payload, planet: p.id }]
+    sky.value?.current?.choosePlanet(p.id)
+  }
+}
+
+function visitStar(ruler) {
+  if (!sky.value || ruler.state === 'dwarf' || ruler.forming) return
+  const payload = { ruler }
+  trail.value = [...trail.value.filter((s) => s.level !== 'star'), { level: 'star', label: ruler.name, payload }]
+  picked.value = null
+  sky.value.show('star', payload)
+}
+
+function chooseBook(planet, book) {
+  picked.value = { kind: 'book', id: book.ref, book, planet }
+}
+
+const isSample = (ref) => String(ref).startsWith('sample/')
+
+function openBook(p) {
+  if (isSample(p.book.ref)) return
+  emit('open-book', { ref: p.book.ref, shelf: p.planet.key })
 }
 
 function enterGalaxy(key) {
@@ -83,9 +109,13 @@ function enterGalaxy(key) {
 
 function back(to = trail.value.length - 2) {
   if (to < 0) return
+  const leavingPlanetOnly = here.value.planet && trail.value[to].level === 'star' && !trail.value[to].planet
   trail.value = trail.value.slice(0, to + 1)
   picked.value = null
+  // from a planet back to its star: the eye flies out, the star is not built again
+  if (leavingPlanetOnly) return sky.value?.current?.choosePlanet(null)
   sky.value?.show(here.value.level, here.value.payload)
+  if (here.value.planet) sky.value?.current?.choosePlanet(here.value.planet)
 }
 
 const planetCount = (r) => r.planets.length
@@ -104,7 +134,7 @@ onMounted(() => {
       quality: quality.value,
       onPick,
       onLabels: (list) => (labels.value = list),
-      levels: { galaxy: galaxyLevel },
+      levels: { galaxy: galaxyLevel, star: starLevel },
     })
     sky.value = s
     s.show('universe')
@@ -179,10 +209,42 @@ defineExpose({ enterGalaxy })
           <span v-else-if="picked.ruler.forming">On the way to ruler · {{ picked.ruler.score }} of 100</span>
           <span v-else>{{ planetCount(picked.ruler) }} planets · {{ bookCount(picked.ruler) }} books</span>
         </div>
+        <button v-if="here.level === 'galaxy' && picked.ruler.state !== 'dwarf' && !picked.ruler.forming" class="st-go" @click="visitStar(picked.ruler)">Visit star</button>
+      </template>
+      <template v-else-if="picked.kind === 'planet'">
+        <span class="swatch planet"></span>
+        <div class="facts">
+          <strong>{{ picked.planet.private ? 'A private planet' : picked.planet.label }}</strong>
+          <span v-if="picked.planet.private">Its maker keeps it to themselves.</span>
+          <template v-else>
+            <span>{{ picked.planet.books.length }} books · {{ picked.planet.technologies.length }} moons</span>
+            <span class="books">
+              <button v-for="b in picked.planet.books.slice(0, 8)" :key="b.ref" @click="chooseBook(picked.planet, b)">{{ b.title }}</button>
+              <span v-if="picked.planet.books.length > 8" class="more">and {{ picked.planet.books.length - 8 }} more in the belt</span>
+            </span>
+          </template>
+        </div>
+      </template>
+      <template v-else-if="picked.kind === 'book'">
+        <span class="swatch book"></span>
+        <div class="facts">
+          <strong class="title">{{ picked.book.title }}</strong>
+          <span>A book of {{ picked.planet.label }}</span>
+        </div>
+        <button class="st-go" :disabled="isSample(picked.book.ref)" :title="isSample(picked.book.ref) ? 'A sample book' : ''" @click="openBook(picked)">Open in Tech tree</button>
+      </template>
+      <template v-else-if="picked.kind === 'tech'">
+        <span class="swatch tech"></span>
+        <div class="facts">
+          <strong>{{ picked.tech.title }}</strong>
+          <span>A technology of {{ picked.planet.label }}</span>
+        </div>
       </template>
     </section>
     <p v-else-if="here.level === 'universe'" class="st-hint">Every galaxy is a country. Click one to see its rulers.</p>
     <p v-else-if="here.level === 'galaxy'" class="st-hint">Every star is a ruler, its planets behind it. Click a star.</p>
+    <p v-else-if="here.level === 'star' && !here.planet" class="st-hint">Every planet is a category. Click one to fly to it.</p>
+    <p v-else-if="here.planet" class="st-hint">Its asteroid belt is its books, its moons are technologies. Click a rock.</p>
 
     <p class="credit">Deep Space - recipe by Ashran Helmi · ashranhelmi.com</p>
     <p v-if="problem" class="problem">{{ problem }}</p>
@@ -345,6 +407,56 @@ canvas:active {
 }
 .swatch.forming {
   background: radial-gradient(circle, #ffffff 0%, #b9a2ff 30%, #2a1f55 65%, #050616 100%);
+}
+.swatch.planet {
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #9fd0ff 0%, #3c7be0 45%, #0a1a40 100%);
+}
+.swatch.book {
+  border-radius: 40% 55% 45% 60%;
+  background: radial-gradient(circle at 40% 40%, #efe2c8 0%, #a8916b 60%, #3a2f22 100%);
+}
+.swatch.tech {
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #ffffff 0%, #cfd8ff 40%, #2a3360 100%);
+}
+.books {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-height: 150px;
+  overflow: auto;
+}
+.books button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #e6ecff;
+  font: inherit;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.books button:hover {
+  color: #ffd56b;
+}
+.more {
+  color: rgba(220, 230, 255, 0.6);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 11px;
+}
+.title {
+  text-transform: none;
+  letter-spacing: 0.02em;
+  max-width: 320px;
+}
+.st-go:disabled {
+  filter: grayscale(0.9) brightness(0.6);
+  cursor: default;
 }
 .list {
   color: #e6ecff;
