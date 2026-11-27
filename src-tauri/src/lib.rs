@@ -730,6 +730,7 @@ pub fn run() {
             spiral::spiral_read,
             spiral::spiral_keep,
             spiral::spiral_kept,
+            spiral::spiral_tree,
             story::story_prepare,
             story::story_worlds,
             story::story_beat,

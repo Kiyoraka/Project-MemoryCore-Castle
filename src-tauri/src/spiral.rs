@@ -123,6 +123,90 @@ pub fn book_of(answer: &Value) -> SpiralBook {
     }
 }
 
+/// The TECH TREE (Knowledge as Currency, Stage 2): every book with its price in points, the books
+/// it needs first and where this member stands with it. The maker is whoever the Portfolio says;
+/// Castle never assumes one (many rulers publish here from Stage 4 on).
+#[derive(Debug, Clone, PartialEq, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TechTree {
+    /// the Portfolio's Research switch; off = the tree shows, RESEARCH waits
+    pub research_open: bool,
+    /// the card's balance; None when signed out or not said
+    pub balance: Option<i64>,
+    pub signed_in: bool,
+    pub books: Vec<TreeBook>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TreeBook {
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub shelf: String,
+    pub title: String,
+    pub subtitle: String,
+    pub cover_url: String,
+    pub word_count: u64,
+    pub reading_minutes: u64,
+    /// None = not priced yet (not in the tree), 0 = free
+    pub points_price: Option<i64>,
+    pub requires: Vec<String>,
+    /// owned | available | locked | unpriced | signin
+    pub state: String,
+    pub waiting_for: Vec<String>,
+}
+
+const TREE_STATES: [&str; 4] = ["owned", "available", "locked", "unpriced"];
+
+fn refs(v: &Value, key: &str) -> Vec<String> {
+    v.get(key)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).filter(|r| !r.trim().is_empty()).map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+/// The tree's answer mapped to what Castle shows. Signed in: the member's own tree, its states as
+/// the Portfolio says (an unknown state reads as locked, never as researchable). Signed out: the
+/// public library, every book shown but none researchable. Pure, tested.
+pub fn tree_of(answer: &Value, signed_in: bool) -> TechTree {
+    let books = answer.get("books").and_then(Value::as_array).cloned().unwrap_or_default();
+    TechTree {
+        research_open: signed_in && flag(answer, "researchOpen"),
+        balance: if signed_in { answer.get("balance").and_then(Value::as_i64) } else { None },
+        signed_in,
+        books: books
+            .iter()
+            .filter(|b| !text(b, "ref").is_empty())
+            .map(|b| {
+                let points_price = b.get("pointsPrice").and_then(Value::as_i64).filter(|p| *p >= 0);
+                let said = text(b, "state");
+                let state = if !signed_in {
+                    "signin".to_string()
+                } else if points_price.is_none() && said != "owned" {
+                    "unpriced".to_string()
+                } else if TREE_STATES.contains(&said.as_str()) {
+                    said
+                } else {
+                    "locked".to_string()
+                };
+                TreeBook {
+                    reference: text(b, "ref"),
+                    shelf: text(b, "shelf"),
+                    title: text(b, "title"),
+                    subtitle: text(b, "subtitle"),
+                    cover_url: text(b, "coverUrl"),
+                    word_count: number(b, "wordCount"),
+                    reading_minutes: number(b, "readingMinutes"),
+                    points_price,
+                    requires: refs(b, "requires"),
+                    waiting_for: if state == "locked" { refs(b, "waitingFor") } else { Vec::new() },
+                    state,
+                }
+            })
+            .collect(),
+    }
+}
+
 /// The shelf a kept book sits on in My books: the ref's first part ("architecture/books/keys" ->
 /// "architecture"), or "general" for a ref with no shelf. Pure, tested.
 pub fn shelf_of(reference: &str) -> String {
@@ -192,6 +276,21 @@ pub async fn spiral_room(store: tauri::State<'_, crate::settings::SettingsStore>
     })
     .await
     .map_err(|_| "The Spiral Library could not finish.".to_string())?
+}
+
+/// The TECH TREE: the member's own (with the sign-in) or the public library's prices and needs.
+#[tauri::command]
+pub async fn spiral_tree(store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<TechTree, String> {
+    crate::rooms::need(&store, "library")?;
+    tauri::async_runtime::spawn_blocking(|| {
+        let base = crate::signin::portfolio();
+        match member_token() {
+            Some(token) => Ok(tree_of(&get(&format!("{base}/api/member/library/tree"), Some(&token))?, true)),
+            None => Ok(tree_of(&get(&format!("{base}/api/public/library"), None)?, false)),
+        }
+    })
+    .await
+    .map_err(|_| "The tech tree could not finish.".to_string())?
 }
 
 /// One book from the Portfolio: whole for a member who may read it, else what a guest may read.
@@ -303,5 +402,43 @@ mod tests {
         assert_eq!(ref_path("pattern/ai agent keys.md"), "pattern/ai%20agent%20keys.md");
         assert_eq!(ref_path("../../etc/passwd"), "etc/passwd");
         assert_eq!(ref_path(""), "");
+    }
+
+    #[test]
+    fn the_tree_keeps_the_portfolios_states_and_never_guesses_one() {
+        let answer = serde_json::json!({
+            "researchOpen": true, "balance": 834,
+            "books": [
+                { "ref": "mobile/map", "shelf": "mobile", "title": "The map", "pointsPrice": 0, "requires": [], "state": "owned" },
+                { "ref": "mobile/doors", "shelf": "mobile", "title": "Doors", "pointsPrice": 100, "requires": ["mobile/map"], "state": "available", "waitingFor": [] },
+                { "ref": "mobile/fcm", "shelf": "mobile", "title": "FCM", "pointsPrice": 100, "requires": ["mobile/doors", ""], "state": "locked", "waitingFor": ["mobile/doors"] },
+                { "ref": "mobile/new", "shelf": "mobile", "title": "New", "pointsPrice": null, "state": "available" },
+                { "ref": "mobile/odd", "shelf": "mobile", "title": "Odd", "pointsPrice": 50, "state": "ruler-only", "waitingFor": ["x"] },
+                { "ref": "", "title": "no ref" }
+            ]
+        });
+        let tree = tree_of(&answer, true);
+        assert!(tree.research_open && tree.signed_in);
+        assert_eq!(tree.balance, Some(834));
+        let states: Vec<(&str, &str)> = tree.books.iter().map(|b| (b.reference.as_str(), b.state.as_str())).collect();
+        assert_eq!(states, vec![("mobile/map", "owned"), ("mobile/doors", "available"), ("mobile/fcm", "locked"), ("mobile/new", "unpriced"), ("mobile/odd", "locked")]);
+        assert_eq!(tree.books[2].requires, vec!["mobile/doors"], "an empty ref is dropped");
+        assert_eq!(tree.books[2].waiting_for, vec!["mobile/doors"]);
+        assert!(tree.books[1].waiting_for.is_empty(), "only a locked book waits");
+        assert_eq!((tree.books[0].points_price, tree.books[3].points_price), (Some(0), None));
+    }
+
+    #[test]
+    fn signed_out_the_tree_shows_but_nothing_is_researchable() {
+        let public = serde_json::json!({ "books": [{ "ref": "a", "shelf": "s", "title": "A", "pointsPrice": 100, "requires": ["b"], "researchOpen": true }], "researchOpen": true, "balance": 5 });
+        let tree = tree_of(&public, false);
+        assert!(!tree.research_open && !tree.signed_in);
+        assert_eq!(tree.balance, None);
+        assert_eq!(tree.books[0].state, "signin");
+        assert_eq!(tree.books[0].requires, vec!["b"]);
+        // a released Portfolio without the Stage 2 fields: shown, unpriced, nothing assumed
+        let old = tree_of(&serde_json::json!({ "books": [{ "ref": "a", "title": "A", "priceCents": 1000 }] }), true);
+        assert_eq!((old.books[0].state.as_str(), old.books[0].points_price, old.research_open), ("unpriced", None, false));
+        assert_eq!(tree_of(&Value::Null, true), TechTree { signed_in: true, ..TechTree::default() });
     }
 }
