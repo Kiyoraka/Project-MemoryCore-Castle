@@ -442,6 +442,8 @@ export const memberSignOut = () => invoke('member_sign_out')
 // again when the window gets focus); unlink answers with the card. Points already written stay.
 export const memberGithubLink = () => invoke('member_github_link')
 export const memberGithubUnlink = () => invoke('member_github_unlink')
+// Stage 3: the card's OWN earnings, seen only by that card -> { currency, inCents, outCents, leftCents, other, rows }
+export const memberEarnings = () => invoke('member_earnings')
 export const roomCompanionIn = (on) => invoke('room_companion_in', { on })
 
 // The MemoryCore Foundation room (keys stay in the core). Refusals come back as { kind, message }.

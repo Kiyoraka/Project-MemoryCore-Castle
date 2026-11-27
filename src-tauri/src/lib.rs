@@ -798,6 +798,7 @@ pub fn run() {
             signin::member_sign_out,
             signin::member_github_link,
             signin::member_github_unlink,
+            signin::member_earnings,
             chatroom::room_companion_in,
             chatroom::room_mine,
             chatroom::room_seen,

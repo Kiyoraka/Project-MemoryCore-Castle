@@ -441,6 +441,102 @@ pub async fn member_github_unlink() -> Result<MemberStatus, String> {
     .map_err(|_| "Unlinking GitHub stopped.".to_string())?
 }
 
+/// One currency's totals of a seller's earnings, in cents (Knowledge as Currency, Stage 3).
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CurrencyTotal {
+    pub currency: String,
+    pub in_cents: i64,
+    pub out_cents: i64,
+    pub left_cents: i64,
+}
+
+/// One sale or refund: what Stripe settled after its fee, or what a refund took back.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct EarningRow {
+    /// in | out
+    pub kind: String,
+    /// sale | refund
+    pub category: String,
+    pub amount_cents: i64,
+    pub currency: String,
+    /// None = Stripe's fee is not known
+    pub fee_cents: Option<i64>,
+    pub occurred_on: String,
+}
+
+/// A card's OWN earnings, seen only by that card (his word, Nov 28: "only them see their own
+/// money"): the main currency's totals, each other currency apart (never added in), and the rows.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Earnings {
+    pub currency: String,
+    pub in_cents: i64,
+    pub out_cents: i64,
+    pub left_cents: i64,
+    pub other: Vec<CurrencyTotal>,
+    pub rows: Vec<EarningRow>,
+}
+
+fn cents(v: &Value, key: &str) -> i64 {
+    v.get(key).and_then(Value::as_i64).unwrap_or(0)
+}
+
+/// What the earnings door says, as Castle shows it (pure, tested).
+pub fn earnings_of(v: &Value) -> Earnings {
+    let words = |o: &Value, k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let list = |k: &str| v.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    Earnings {
+        currency: words(v, "currency"),
+        in_cents: cents(v, "inCents"),
+        out_cents: cents(v, "outCents"),
+        left_cents: cents(v, "leftCents"),
+        other: list("other")
+            .iter()
+            .map(|o| CurrencyTotal { currency: words(o, "currency"), in_cents: cents(o, "inCents"), out_cents: cents(o, "outCents"), left_cents: cents(o, "leftCents") })
+            .filter(|o| !o.currency.is_empty())
+            .collect(),
+        rows: list("rows")
+            .iter()
+            .map(|r| EarningRow {
+                kind: words(r, "kind"),
+                category: words(r, "category"),
+                amount_cents: cents(r, "amountCents"),
+                currency: words(r, "currency"),
+                fee_cents: r.get("feeCents").and_then(Value::as_i64),
+                occurred_on: words(r, "occurredOn"),
+            })
+            .collect(),
+    }
+}
+
+/// The member's own earnings from the Portfolio, with their sign-in.
+pub fn earnings_from(base: &str, token: &str) -> Result<Earnings, String> {
+    let answer = client(Duration::from_secs(20))?
+        .get(format!("{base}/api/member/library/earnings"))
+        .bearer_auth(token)
+        .send()
+        .map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
+    let status = answer.status().as_u16();
+    let body = answer.text().unwrap_or_default();
+    match status {
+        200..=299 => Ok(earnings_of(&serde_json::from_str::<Value>(&body).unwrap_or(Value::Null))),
+        401 => Err("Your sign-in has run out - sign in again.".into()),
+        _ => Err(said(&body).unwrap_or_else(|| format!("Your earnings could not be read just now ({status})."))),
+    }
+}
+
+#[tauri::command]
+pub async fn member_earnings() -> Result<Earnings, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let token = key::load("member").ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+        earnings_from(&portfolio(), &token)
+    })
+    .await
+    .map_err(|_| "Reading your earnings stopped.".to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -598,6 +694,30 @@ mod tests {
         assert!(s.github.available && !s.github.linked);
         let (base, seen) = mock(401, "");
         assert_eq!(github_unlink(&base, "t").unwrap_err(), "Your sign-in has run out - sign in again.");
+        let _ = seen.join();
+    }
+
+    #[test]
+    fn earnings_are_read_apart_by_currency_and_keep_an_unknown_fee_unknown() {
+        let (base, seen) = mock(
+            200,
+            r#"{"currency":"myr","inCents":6180,"outCents":2060,"leftCents":4120,
+                "other":[{"currency":"usd","inCents":1000,"outCents":0,"leftCents":1000},{"inCents":5}],
+                "rows":[{"kind":"in","category":"sale","amountCents":1030,"currency":"myr","feeCents":95,"occurredOn":"2026-11-27"},
+                        {"kind":"out","category":"refund","amountCents":2060,"currency":"myr","feeCents":null,"occurredOn":"2026-11-26"}]}"#,
+        );
+        let e = earnings_from(&base, "member-jwt").unwrap();
+        let request = seen.join().unwrap();
+        assert!(request.starts_with("GET /api/member/library/earnings "));
+        assert!(request.to_lowercase().contains("authorization: bearer member-jwt"));
+        assert_eq!((e.currency.as_str(), e.in_cents, e.out_cents, e.left_cents), ("myr", 6180, 2060, 4120));
+        assert_eq!(e.other, vec![CurrencyTotal { currency: "usd".into(), in_cents: 1000, out_cents: 0, left_cents: 1000 }], "a total with no currency is dropped");
+        assert_eq!((e.rows[0].fee_cents, e.rows[1].fee_cents), (Some(95), None));
+        assert_eq!(e.rows[1].category, "refund");
+        // a card that sold nothing: zeros and no rows
+        assert_eq!(earnings_of(&serde_json::json!({ "currency": "myr", "inCents": 0, "outCents": 0, "leftCents": 0, "rows": [] })).rows.len(), 0);
+        let (base, seen) = mock(401, "");
+        assert_eq!(earnings_from(&base, "t").unwrap_err(), "Your sign-in has run out - sign in again.");
         let _ = seen.join();
     }
 }
