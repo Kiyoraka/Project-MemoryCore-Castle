@@ -263,7 +263,7 @@ The whole format is written out in [`docs/workflow-schema.json`](docs/workflow-s
 
 - `package.json` (`name`), `src-tauri/Cargo.toml` (`name`), `src-tauri/tauri.conf.json` (`productName`, `identifier`, window `title`).
 - Changing the `identifier` gives your build its own settings folder and its own keys in Credential Manager (`src-tauri/src/key.rs`, `SERVICE`).
-- The icon: `npx tauri icon your-icon.png`.
+- The icon: `npx tauri icon your-icon.png`. A mark with fine detail turns to a blob at 16 pixels, so Castle keeps a simple shape for the small sizes: the 16 and 24 frames of `src-tauri/icons/icon.ico` and the tray (`src-tauri/icons/tray.png`, loaded in `src-tauri/src/tray.rs`) are the plain crystal from `src-tauri/icons/source/crystal.png`, while every larger size is the full mark from `src-tauri/icons/source/castle-mark.png`. After running the icon tool, rebuild `icon.ico` the same way if your own mark is detailed.
 - The Credits wall in Settings > About: the names and what each person built are hand-written in `src/contributors/people.js` (`FOUNDER`, `PEOPLE`, `THANKS`); the merged counts and avatars in `src/contributors/` come from `npm run contributors` (also run by `npm run bump`). Change `REPO` in `scripts/release-tools.mjs` and `OWNER` in `scripts/contributors-tools.mjs` to count your own repository.
 
 ## 5. Build your installer

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="MemoryCore Castle" width="128" height="128"></p>
+
 # MemoryCore Castle
 
 A full-screen Windows desktop for your **MemoryCore** companion. Castle opens your own MemoryCore folder, runs **Claude Code** or **Codex** inside it, and gives your companion a home on your screen - a chat, rooms for everything your memory holds, a world to live in, and a room to meet other members.
