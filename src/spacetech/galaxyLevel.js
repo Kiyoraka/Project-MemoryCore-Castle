@@ -4,7 +4,7 @@
 // faint forming cloud that brightens with their score (his answer: on the sample only until Stage 4).
 import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
-import { GALAXY_TONES, createSwirl, dustTrail, glowSprite, particleBall, planetRadius } from './scene.js'
+import { GALAXY_TONES, createSwirl, dustTrail, glowSprite, particlePlanet, particleSun, planetRadius } from './scene.js'
 import { glowOf, orbitOrder, weightOf } from './universe.js'
 
 export const PLANET_TONES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
@@ -121,8 +121,10 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     // moving each planet's trail of stardust winds into a coil behind it. Star, planets and trails
     // are all particles; a planet grows with its books but never reaches its star.
     const starRadius = 0.85 * scale
-    const star = particleBall({ count: 320, radius: starRadius, colour: '#ffb42e', heart: '#fff8e2', seed: 900 + i, size: 1.5 * scale })
-    const corona = glowSprite('#ffc94d', 5 * scale, 0.55)
+    // the sun: a seething surface of white-gold grains with its corona streaming off it
+    const sun = particleSun({ radius: starRadius, count: 900, seed: 900 + i, size: 0.75 * scale })
+    const star = sun.points
+    const corona = glowSprite('#ffc94d', 4.2 * scale, 0.45)
     const hit = new THREE.Mesh(new THREE.SphereGeometry(starRadius * 1.8, 10, 8), new THREE.MeshBasicMaterial({ visible: false }))
     hit.userData.pick = { kind: 'ruler', id: ruler.id, ruler }
     holder.add(corona, star, hit)
@@ -132,11 +134,13 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
       const tone = p.private ? '#3a4152' : PLANET_TONES[ruler.planets.indexOf(p) % PLANET_TONES.length]
       const weight = weightOf(p)
       const radius = planetRadius(weight, starRadius)
-      const body = particleBall({ count: Math.min(170, 40 + weight * 7), radius, colour: tone, heart: p.private ? '#5a6275' : '#ffffff', seed: 1200 + i * 31 + j, size: 1.1 * scale })
+      // a planet: grains over a round surface, banded in its colour, a day side facing its star
+      const planet = particlePlanet({ radius, colour: tone, count: Math.round(Math.min(900, 220 + weight * 40)), seed: 1200 + i * 31 + j, size: 0.55 * scale })
+      const body = planet.points
       holder.add(body)
       const trail = q.trails ? dustTrail({ count: TRAIL, colour: p.private ? '#5a6275' : new THREE.Color(tone).lerp(new THREE.Color('#ffffff'), 0.45), seed: 1500 + i * 31 + j, size: 1.5 * scale }) : null
       if (trail) holder.add(trail.points)
-      return { body, trail, orbit: planetCircle(j, scale) }
+      return { body, light: planet.uniforms.light.value, trail, orbit: planetCircle(j, scale) }
     })
     const at = new THREE.Vector3()
     starAt.set(ruler.id, at)
@@ -145,12 +149,15 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     movers.push((t) => {
       path(t, at)
       star.position.copy(at)
-      star.rotation.y = t * 0.6
+      star.rotation.y = t * 0.15
+      sun.uniforms.time.value = t
       corona.position.copy(at)
       hit.position.copy(at)
+      const sunInWorld = group.localToWorld(at.clone())
       for (const p of planets) {
         planetAt(path, plane, p.orbit, t, p.body.position, was)
-        p.body.rotation.y = t * 1.2
+        p.body.rotation.y = t * 0.5
+        p.light.copy(sunInWorld)
         if (!p.trail) continue
         // the trail is where the planet really was: the star then, plus the planet's place on its orbit then
         for (let k = 0; k < TRAIL; k++) {

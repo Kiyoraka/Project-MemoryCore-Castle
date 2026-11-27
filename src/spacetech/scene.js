@@ -331,6 +331,166 @@ export function planetRadius(weight, starRadius) {
   return starRadius * Math.min(0.8, 0.2 + 0.11 * Math.sqrt(Math.max(0, weight)))
 }
 
+const PLANET_VERTEX = `
+  attribute vec3 tone;
+  attribute float size;
+  uniform float scale;
+  uniform vec3 light;      // the star's place, in the world
+  varying vec3 vTone;
+  void main() {
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vec3 normal = normalize(mat3(modelMatrix) * position);
+    // the side that faces its star is day; the far side is night, with a little light left in it
+    float day = max(dot(normal, normalize(light - world.xyz)), 0.0);
+    vTone = tone * (0.12 + 0.95 * pow(day, 0.8));
+    vec4 mv = viewMatrix * world;
+    gl_PointSize = size * scale / max(-mv.z, 0.1);
+    gl_Position = projectionMatrix * mv;
+  }
+`
+const PLANET_FRAGMENT = `
+  varying vec3 vTone;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    gl_FragColor = vec4(vTone * (1.0 - d * 0.35), 1.0);
+  }
+`
+
+/**
+ * A planet made of particles that reads as a planet: points spread evenly over a sphere's surface
+ * (so its edge is round and crisp), banded by latitude in shades of its colour, and lit by its star -
+ * a day side and a night side that turn as the star moves. `uniforms.light` is the star's world place.
+ */
+export function particlePlanet({ radius, colour, count, seed = 1, size = 1 }) {
+  const rand = seeded(seed)
+  const base = new THREE.Color(colour)
+  const positions = new Float32Array(count * 3)
+  const tones = new Float32Array(count * 3)
+  const sizes = new Float32Array(count)
+  // a few bands, each its own shade, at their own latitudes
+  const bands = Array.from({ length: 7 }, () => base.clone().offsetHSL((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.28))
+  const golden = Math.PI * (3 - Math.sqrt(5))
+  for (let i = 0; i < count; i++) {
+    // the golden spiral: points evenly over the sphere, none bunched at the poles
+    const y = 1 - ((i + 0.5) / count) * 2
+    const r = Math.sqrt(1 - y * y)
+    const a = i * golden
+    positions.set([Math.cos(a) * r * radius, y * radius, Math.sin(a) * r * radius], i * 3)
+    const wobble = Math.sin(a * 3 + y * 5) * 0.06
+    const band = bands[Math.max(0, Math.min(bands.length - 1, Math.floor(((y + wobble + 1) / 2) * bands.length)))]
+    tones.set([band.r, band.g, band.b], i * 3)
+    sizes[i] = size * (0.9 + rand() * 0.3)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('tone', new THREE.BufferAttribute(tones, 3))
+  geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
+  const uniforms = { scale: { value: 180 }, light: { value: new THREE.Vector3() } }
+  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: PLANET_VERTEX, fragmentShader: PLANET_FRAGMENT }))
+  return { points, uniforms }
+}
+
+const SUN_VERTEX = `
+  attribute vec3 tone;
+  attribute float size;
+  attribute float seed;
+  attribute float flare;   // 0 = on the surface; 1 = a particle streaming off it
+  uniform float scale;
+  uniform float time;
+  uniform float radius;
+  varying vec3 vTone;
+  varying float vFade;
+  void main() {
+    vec3 dir = normalize(position);
+    vec3 p = position;
+    float fade = 1.0;
+    if (flare > 0.5) {
+      // the corona: each particle rises from the surface, drifts out and fades, then rises again
+      float life = fract(time * (0.12 + seed * 0.18) + seed * 7.0);
+      p = dir * radius * (1.0 + life * (0.7 + seed * 1.1));
+      fade = (1.0 - life) * (1.0 - life) * 0.8;
+    } else {
+      // the surface seethes: each grain brightens and dims on its own beat
+      fade = 0.72 + 0.28 * sin(time * (1.5 + seed * 3.0) + seed * 40.0);
+    }
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_PointSize = size * scale / max(-mv.z, 0.1);
+    gl_Position = projectionMatrix * mv;
+    vTone = tone;
+    vFade = fade;
+  }
+`
+const SUN_FRAGMENT = `
+  varying vec3 vTone;
+  varying float vFade;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    float a = (exp(-d * d * 5.0) + 0.15 * (1.0 - d)) * vFade;
+    gl_FragColor = vec4(vTone * a, a);
+  }
+`
+
+/**
+ * A sun made of particles that reads as a sun: a dense, seething surface of white-gold grains (each
+ * flickering on its own beat), filled with light, and a corona of particles streaming off it and
+ * fading. `uniforms.time` drives it.
+ */
+export function particleSun({ radius, count, seed = 1, size = 1 }) {
+  const rand = seeded(seed)
+  const white = new THREE.Color('#fff8e6')
+  const gold = new THREE.Color('#ffc24a')
+  const ember = new THREE.Color('#ff7a1f')
+  const flares = Math.round(count * 0.35)
+  const total = count + flares
+  const positions = new Float32Array(total * 3)
+  const tones = new Float32Array(total * 3)
+  const sizes = new Float32Array(total)
+  const seeds = new Float32Array(total)
+  const flaring = new Float32Array(total)
+  const golden = Math.PI * (3 - Math.sqrt(5))
+  const c = new THREE.Color()
+  for (let i = 0; i < total; i++) {
+    const isFlare = i >= count
+    let x, y, z
+    if (isFlare) {
+      const u = rand() * 2 - 1
+      const a = rand() * Math.PI * 2
+      const s = Math.sqrt(1 - u * u)
+      x = Math.cos(a) * s
+      y = u
+      z = Math.sin(a) * s
+    } else {
+      // most grains on the surface (even, by the golden spiral), a fifth filling it with light
+      y = 1 - ((i + 0.5) / count) * 2
+      const r = Math.sqrt(1 - y * y)
+      const a = i * golden
+      const depth = rand() < 0.2 ? 0.3 + rand() * 0.6 : 1
+      x = Math.cos(a) * r * depth
+      z = Math.sin(a) * r * depth
+      y *= depth
+    }
+    positions.set([x * radius, y * radius, z * radius], i * 3)
+    c.copy(white).lerp(gold, rand() * 0.8)
+    if (isFlare || rand() < 0.12) c.lerp(ember, 0.5 + rand() * 0.4)
+    tones.set([c.r, c.g, c.b], i * 3)
+    sizes[i] = size * (isFlare ? 0.7 + rand() * 0.6 : 1 + rand() * 0.8)
+    seeds[i] = rand()
+    flaring[i] = isFlare ? 1 : 0
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('tone', new THREE.BufferAttribute(tones, 3))
+  geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
+  geometry.setAttribute('seed', new THREE.BufferAttribute(seeds, 1))
+  geometry.setAttribute('flare', new THREE.BufferAttribute(flaring, 1))
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius * 3)
+  const uniforms = { scale: { value: 180 }, time: { value: 0 }, radius: { value: radius } }
+  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: SUN_VERTEX, fragmentShader: SUN_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+  return { points, uniforms }
+}
+
 /** The renderer, the scene and its 30-frames-a-second loop (Deep Space's way). */
 function createWorld(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
