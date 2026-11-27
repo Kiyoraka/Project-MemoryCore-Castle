@@ -350,6 +350,82 @@ pub fn member_sign_out() -> Result<(), String> {
     key::forget("member")
 }
 
+const NOT_SIGNED_IN: &str = "Sign in with your Library card first.";
+
+/// The words for a GitHub door's answer that is not a success.
+fn github_problem(status: u16, body: &str) -> String {
+    match status {
+        401 => "Your sign-in has run out - sign in again.".into(),
+        403 => said(body).unwrap_or_else(|| "Your Library card is not active.".into()),
+        503 => "GitHub linking is not set up yet.".into(),
+        429 => "Too many tries - please wait a while and try again.".into(),
+        _ => said(body).unwrap_or_else(|| format!("GitHub could not be linked just now ({status}) - please try again.")),
+    }
+}
+
+/// Asks the Portfolio for GitHub's sign-in page for this member. Only a github.com page is
+/// accepted: Castle opens nothing else in the browser. The GitHub token never reaches Castle.
+pub fn github_link_url(base: &str, token: &str) -> Result<String, String> {
+    let answer = client(Duration::from_secs(20))?
+        .post(format!("{base}/api/member/github/link"))
+        .bearer_auth(token)
+        .send()
+        .map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
+    let status = answer.status().as_u16();
+    let body = answer.text().unwrap_or_default();
+    if !(200..=299).contains(&status) {
+        return Err(github_problem(status, &body));
+    }
+    serde_json::from_str::<Value>(&body)
+        .ok()
+        .and_then(|v| v.get("url").and_then(Value::as_str).map(str::to_string))
+        .filter(|u| u.starts_with("https://github.com/"))
+        .ok_or_else(|| "The Portfolio's answer had no GitHub sign-in in it.".to_string())
+}
+
+/// Removes the member's GitHub link; the answer is the card. Points already written stay.
+pub fn github_unlink(base: &str, token: &str) -> Result<MemberStatus, String> {
+    let answer = client(Duration::from_secs(20))?
+        .delete(format!("{base}/api/member/github"))
+        .bearer_auth(token)
+        .send()
+        .map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
+    let status = answer.status().as_u16();
+    let body = answer.text().unwrap_or_default();
+    if !(200..=299).contains(&status) {
+        return Err(github_problem(status, &body));
+    }
+    Ok(status_from_me(status, &body))
+}
+
+/// Link GitHub: GitHub's sign-in opens in the browser; the Library reads the card again when
+/// Castle's window gets focus back.
+#[tauri::command]
+pub async fn member_github_link() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let token = key::load("member").ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+        let url = github_link_url(&portfolio(), &token)?;
+        open_in_browser(&url)
+    })
+    .await
+    .map_err(|_| "Linking GitHub stopped.".to_string())?
+}
+
+#[tauri::command]
+pub async fn member_github_unlink() -> Result<MemberStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let token = key::load("member").ok_or_else(|| NOT_SIGNED_IN.to_string())?;
+        let mut s = github_unlink(&portfolio(), &token)?;
+        // the room's door is read only by member_status; the unlink answer keeps what it knew
+        if s.foundation == "APPROVED" {
+            s.room_open = member_status_now().room_open;
+        }
+        Ok(s)
+    })
+    .await
+    .map_err(|_| "Unlinking GitHub stopped.".to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -458,6 +534,48 @@ mod tests {
         assert!(request.contains("MemoryCoreCastle/"));
         let (base, seen) = mock(400, r#"{"error":"This sign-in code has expired"}"#);
         assert_eq!(exchange(&base, "c", "v").unwrap_err(), "This sign-in code has expired");
+        let _ = seen.join();
+    }
+
+    #[test]
+    fn link_github_asks_the_portfolio_with_the_card_and_opens_only_github() {
+        let (base, seen) = mock(200, r#"{"url":"https://github.com/login/oauth/authorize?client_id=x&state=s"}"#);
+        assert_eq!(github_link_url(&base, "member-jwt").unwrap(), "https://github.com/login/oauth/authorize?client_id=x&state=s");
+        let request = seen.join().unwrap();
+        assert!(request.starts_with("POST /api/member/github/link "));
+        assert!(request.to_lowercase().contains("authorization: bearer member-jwt"));
+        // anything but GitHub's own page is refused, never opened
+        let (base, seen) = mock(200, r#"{"url":"https://evil.example/login"}"#);
+        assert!(github_link_url(&base, "t").is_err());
+        let _ = seen.join();
+        let (base, seen) = mock(200, r#"{"url":"https://github.com.evil.example/x"}"#);
+        assert!(github_link_url(&base, "t").is_err());
+        let _ = seen.join();
+    }
+
+    #[test]
+    fn link_github_says_why_in_plain_words() {
+        for (status, body, words) in [
+            (503, r#"{"error":"GitHub linking is not set up yet"}"#, "GitHub linking is not set up yet."),
+            (429, "", "Too many tries - please wait a while and try again."),
+            (401, "", "Your sign-in has run out - sign in again."),
+            (400, r#"{"error":"Something odd"}"#, "Something odd"),
+        ] {
+            let (base, seen) = mock(status, body);
+            assert_eq!(github_link_url(&base, "t").unwrap_err(), words);
+            let _ = seen.join();
+        }
+    }
+
+    #[test]
+    fn unlink_github_answers_with_the_card() {
+        let (base, seen) = mock(200, r#"{"name":"Rin","points":1234,"earned":{"stars":120},"github":{"available":true,"linked":false,"login":null}}"#);
+        let s = github_unlink(&base, "member-jwt").unwrap();
+        assert!(seen.join().unwrap().starts_with("DELETE /api/member/github "));
+        assert_eq!(s.points, Some(1234), "points already written stay");
+        assert!(s.github.available && !s.github.linked);
+        let (base, seen) = mock(401, "");
+        assert_eq!(github_unlink(&base, "t").unwrap_err(), "Your sign-in has run out - sign in again.");
         let _ = seen.join();
     }
 }
