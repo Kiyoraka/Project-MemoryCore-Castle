@@ -53,6 +53,20 @@ export function glowOf(planet) {
   return planet?.private ? 0.12 : Math.min(1, 0.25 + Math.log2(1 + held) / 6)
 }
 
+/** What a planet holds, for its orbit: each book counts 1, each technology 2; a private planet 0. */
+export function weightOf(planet) {
+  return planet?.private ? 0 : (planet?.books?.length ?? 0) + 2 * (planet?.technologies?.length ?? 0)
+}
+
+/**
+ * The planets in orbit order (his rule, Nov 28): the fuller a planet, the closer it circles its star
+ * and so the faster it goes round, as the inner planets of a real solar system do. Ties keep their
+ * first order. A new array; the ruler's own list is untouched.
+ */
+export function orbitOrder(planets = []) {
+  return planets.map((p, i) => ({ p, i })).sort((a, b) => weightOf(b.p) - weightOf(a.p) || a.i - b.i).map(({ p }) => p)
+}
+
 /** The ruler count a galaxy's card says, the forming members left out. */
 export function rulersIn(galaxy) {
   return (galaxy?.rulers ?? []).filter((r) => !r.forming).length

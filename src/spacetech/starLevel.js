@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
 import { glowSprite } from './scene.js'
 import { PLANET_TONES } from './galaxyLevel.js'
-import { glowOf } from './universe.js'
+import { glowOf, orbitOrder } from './universe.js'
 
 /** The orbit of planet j: its distance from the star and how fast it turns (outer ones slower). Pure. */
 export function planetOrbit(j) {
@@ -62,9 +62,10 @@ export function starLevel(sky, { ruler }) {
   pickables.push(sun)
   labels.push({ id: ruler.id, kind: 'ruler', text: `♛ ${ruler.name}`, at: () => new THREE.Vector3(0, 9, 0) })
 
-  const planets = ruler.planets.map((planet, j) => {
+  // the same order as in the galaxy: the fullest planet innermost and fastest, its colour its own
+  const planets = orbitOrder(ruler.planets).map((planet, j) => {
     const orbit = planetOrbit(j)
-    const tone = planet.private ? '#2a3140' : PLANET_TONES[j % PLANET_TONES.length]
+    const tone = planet.private ? '#2a3140' : PLANET_TONES[ruler.planets.indexOf(planet) % PLANET_TONES.length]
     const lit = glowOf(planet)
     const size = 0.45 + lit * 0.75 // small beside their sun
     const holder = new THREE.Group() // moves along the orbit; everything of the planet rides in it

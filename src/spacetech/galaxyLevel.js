@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
 import { GALAXY_TONES, createSwirl, glowSprite } from './scene.js'
-import { glowOf } from './universe.js'
+import { glowOf, orbitOrder } from './universe.js'
 
 export const PLANET_TONES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
 const RULER_LINE = 100 // a forming member's score that would make them a ruler
@@ -111,8 +111,9 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     holder.add(star, heart)
     pickables.push(star)
     const plane = orbitPlane(i)
-    const planets = ruler.planets.slice(0, 8).map((p, j) => {
-      const tone = p.private ? '#3a4152' : PLANET_TONES[j % PLANET_TONES.length]
+    // the fullest planet circles closest and fastest; each keeps its own colour wherever it orbits
+    const planets = orbitOrder(ruler.planets).slice(0, 8).map((p, j) => {
+      const tone = p.private ? '#3a4152' : PLANET_TONES[ruler.planets.indexOf(p) % PLANET_TONES.length]
       const size = 0.12 + glowOf(p) * 0.12
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: tone }))
       const halo = glowSprite(tone, 1.1 + glowOf(p) * 0.6, p.private ? 0.15 : 0.7)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import sample from './sample-universe.json'
-import { QUALITIES, glowOf, qualityFor, readUniverse, rulersIn } from './universe.js'
+import { QUALITIES, glowOf, orbitOrder, qualityFor, readUniverse, rulersIn, weightOf } from './universe.js'
 
 describe('the universe', () => {
   it('reads galaxies, rulers, planets, books and moons, and leaves nothing it does not know', () => {
@@ -63,4 +63,15 @@ describe('the universe', () => {
     expect(Object.keys(QUALITIES)).toEqual(['still', 'low', 'medium', 'high'])
     expect(QUALITIES.low.trails).toBe(false)
   })
+
+  it('puts the fullest planet on the innermost orbit, a technology worth two books', () => {
+    const p = (key, books, techs = 0, priv = false) => ({ key, private: priv, books: new Array(books).fill({}), technologies: new Array(techs).fill({}) })
+    const planets = [p('setup', 1), p('mobile', 15), p('wisdom', 1, 2), p('secret', 40, 0, true), p('prompt', 11), p('security', 1)]
+    expect(orbitOrder(planets).map((x) => x.key)).toEqual(['mobile', 'prompt', 'wisdom', 'setup', 'security', 'secret'])
+    expect(planets[0].key).toBe('setup') // the ruler's own list is untouched
+    expect([weightOf(p('a', 3, 1)), weightOf(p('b', 9, 0, true)), weightOf(null)]).toEqual([5, 0, 0])
+    // the sample: his Mobile shelf circles closest
+    expect(orbitOrder(readUniverse(sample).galaxies[0].rulers[0].planets)[0].key).toBe('mobile')
+  })
 })
+
