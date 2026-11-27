@@ -4,8 +4,8 @@
 // faint forming cloud that brightens with their score (his answer: on the sample only until Stage 4).
 import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
-import { GALAXY_TONES, createSwirl, glowSprite } from './scene.js'
-import { glowOf, orbitOrder } from './universe.js'
+import { GALAXY_TONES, createSwirl, dustTrail, glowSprite, particleBall, planetRadius } from './scene.js'
+import { glowOf, orbitOrder, weightOf } from './universe.js'
 
 export const PLANET_TONES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
 const RULER_LINE = 100 // a forming member's score that would make them a ruler
@@ -117,35 +117,26 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
       return
     }
     // a shining ruler, as a real solar system moves (his video, Nov 28): the star travels on, each
-    // small planet circles it on its own orbit (inner ones fast, outer ones slow), and because the
-    // star keeps moving, each planet's thin trail winds into a coil behind it
-    const star = glowSprite('#ffc94d', 6 * scale, 1)
-    const heart = glowSprite('#fff6d8', 2.2 * scale, 1)
-    star.userData.pick = { kind: 'ruler', id: ruler.id, ruler }
-    holder.add(star, heart)
-    pickables.push(star)
+    // planet circles it on its own orbit (the fullest closest and fastest), and because the star keeps
+    // moving each planet's trail of stardust winds into a coil behind it. Star, planets and trails
+    // are all particles; a planet grows with its books but never reaches its star.
+    const starRadius = 0.85 * scale
+    const star = particleBall({ count: 320, radius: starRadius, colour: '#ffb42e', heart: '#fff8e2', seed: 900 + i, size: 1.5 * scale })
+    const corona = glowSprite('#ffc94d', 5 * scale, 0.55)
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(starRadius * 1.8, 10, 8), new THREE.MeshBasicMaterial({ visible: false }))
+    hit.userData.pick = { kind: 'ruler', id: ruler.id, ruler }
+    holder.add(corona, star, hit)
+    pickables.push(hit)
     const plane = orbitPlane(i)
-    // the fullest planet circles closest and fastest; each keeps its own colour wherever it orbits
     const planets = orbitOrder(ruler.planets).slice(0, 8).map((p, j) => {
       const tone = p.private ? '#3a4152' : PLANET_TONES[ruler.planets.indexOf(p) % PLANET_TONES.length]
-      const size = (0.12 + glowOf(p) * 0.12) * scale
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: tone }))
-      const halo = glowSprite(tone, (1.1 + glowOf(p) * 0.6) * scale, p.private ? 0.15 : 0.7)
-      holder.add(mesh, halo)
-      let trail = null
-      if (q.trails) {
-        const positions = new Float32Array(TRAIL * 3)
-        const colours = new Float32Array(TRAIL * 3)
-        const c = new THREE.Color(p.private ? '#5a6275' : '#dfe6ff')
-        for (let k = 0; k < TRAIL; k++) colours.set(c.clone().multiplyScalar(Math.pow(1 - k / TRAIL, 1.6) * 0.8).toArray(), k * 3)
-        const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-        geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3))
-        trail = new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-        trail.frustumCulled = false
-        holder.add(trail)
-      }
-      return { mesh, halo, trail, orbit: planetCircle(j, scale) }
+      const weight = weightOf(p)
+      const radius = planetRadius(weight, starRadius)
+      const body = particleBall({ count: Math.min(170, 40 + weight * 7), radius, colour: tone, heart: p.private ? '#5a6275' : '#ffffff', seed: 1200 + i * 31 + j, size: 1.1 * scale })
+      holder.add(body)
+      const trail = q.trails ? dustTrail({ count: TRAIL, colour: p.private ? '#5a6275' : new THREE.Color(tone).lerp(new THREE.Color('#ffffff'), 0.45), seed: 1500 + i * 31 + j, size: 1.5 * scale }) : null
+      if (trail) holder.add(trail.points)
+      return { body, trail, orbit: planetCircle(j, scale) }
     })
     const at = new THREE.Vector3()
     starAt.set(ruler.id, at)
@@ -154,21 +145,22 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     movers.push((t) => {
       path(t, at)
       star.position.copy(at)
-      heart.position.copy(at)
+      star.rotation.y = t * 0.6
+      corona.position.copy(at)
+      hit.position.copy(at)
       for (const p of planets) {
-        planetAt(path, plane, p.orbit, t, p.mesh.position, was)
-        p.halo.position.copy(p.mesh.position)
+        planetAt(path, plane, p.orbit, t, p.body.position, was)
+        p.body.rotation.y = t * 1.2
         if (!p.trail) continue
         // the trail is where the planet really was: the star then, plus the planet's place on its orbit then
-        const pos = p.trail.geometry.attributes.position
         for (let k = 0; k < TRAIL; k++) {
           planetAt(path, plane, p.orbit, t - k * TRAIL_STEP, spot, was)
-          pos.setXYZ(k, spot.x, spot.y, spot.z)
+          p.trail.set(k, spot.x, spot.y, spot.z, scale)
         }
-        pos.needsUpdate = true
+        p.trail.done()
       }
     })
-    labels.push({ id: ruler.id, kind: 'ruler', text: `♛ ${ruler.name}`, at: () => group.localToWorld(at.clone().add(new THREE.Vector3(0, 2.4, 0))) })
+    labels.push({ id: ruler.id, kind: 'ruler', text: `♛ ${ruler.name}`, at: () => group.localToWorld(at.clone().add(new THREE.Vector3(0, 2.4 * scale + 0.6, 0))) })
   })
 
   world.scene.add(group)
@@ -182,13 +174,16 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     picked(p) {
       const at = p?.kind === 'ruler' ? starAt.get(p.id) : null
       followed = at ?? null
-      if (at) eye.flyTo(group.localToWorld(at.clone()), 26 * scale + 4, [3, 220])
+      if (at) eye.flyTo(group.localToWorld(at.clone()), 14 * scale + 3, [3, 220])
       else if (!p) eye.flyTo(new THREE.Vector3(0, 0, 0), 105, [30, 220])
     },
     update(dt, t) {
       swirl.uniforms.time.value = t
       for (const move of movers) move(t)
       if (followed) eye.wantFocus.copy(group.localToWorld(followed.clone()))
+      // beside a star the galaxy steps back, so the system in front of it reads clearly
+      const wantDim = followed ? 0.6 : 1
+      swirl.uniforms.dim.value += (wantDim - swirl.uniforms.dim.value) * Math.min(1, dt * 2.5)
     },
     dispose() {
       world.scene.remove(group)

@@ -83,7 +83,8 @@ const SWIRL_VERTEX = `
     float a = angle + time * 0.35 / sqrt(max(radius, 0.6));
     vec3 p = vec3(cos(a) * radius, lift, sin(a) * radius);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    gl_PointSize = size * scale / max(-mv.z, 0.1);
+    // up close a galaxy's stars stay fine points, never blots over what is in front of them
+    gl_PointSize = min(size * scale / max(-mv.z, 0.1), 3.5);
     gl_Position = projectionMatrix * mv;
     vTone = tone;
   }
@@ -216,6 +217,118 @@ export function createSwirl({ radius, tones, count, seed }) {
   group.add(swirlPoints(clouds, dustUniforms))
   group.add(swirlPoints(stars, uniforms))
   return { points: group, uniforms }
+}
+
+const DOT_VERTEX = `
+  attribute vec3 tone;
+  attribute float size;
+  attribute float fade;
+  uniform float scale;
+  varying vec3 vTone;
+  varying float vFade;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = size * scale / max(-mv.z, 0.1);
+    gl_Position = projectionMatrix * mv;
+    vTone = tone;
+    vFade = fade;
+  }
+`
+const DOT_FRAGMENT = `
+  varying vec3 vTone;
+  varying float vFade;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    float a = (exp(-d * d * 7.0) + 0.2 * (1.0 - d)) * vFade;
+    gl_FragColor = vec4(vTone * a, a);
+  }
+`
+
+function dotMaterial() {
+  return new THREE.ShaderMaterial({ uniforms: { scale: { value: 180 } }, vertexShader: DOT_VERTEX, fragmentShader: DOT_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
+}
+
+/**
+ * A body made of light: `count` points crowded toward the middle of a ball of `radius`, white-hot at
+ * the heart and `colour` toward the edge. Stars and planets are both drawn this way (his word,
+ * Nov 28: "it also a particles"). Turn it with its `rotation` for a living shimmer.
+ */
+export function particleBall({ count, radius, colour, heart = '#ffffff', seed = 1, size = 1 }) {
+  const rand = seeded(seed)
+  const edge = new THREE.Color(colour)
+  const hot = new THREE.Color(heart)
+  const positions = new Float32Array(count * 3)
+  const tones = new Float32Array(count * 3)
+  const sizes = new Float32Array(count)
+  const fades = new Float32Array(count)
+  const c = new THREE.Color()
+  for (let i = 0; i < count; i++) {
+    // a direction on the sphere, and a distance that crowds the points toward the middle
+    const u = rand() * 2 - 1
+    const a = rand() * Math.PI * 2
+    const s = Math.sqrt(1 - u * u)
+    const r = radius * Math.pow(rand(), 1.8)
+    positions.set([Math.cos(a) * s * r, u * r, Math.sin(a) * s * r], i * 3)
+    const out = r / radius
+    c.copy(hot).lerp(edge, Math.min(1, out * 1.4))
+    tones.set([c.r, c.g, c.b], i * 3)
+    sizes[i] = size * (0.5 + rand() * 0.9) * (1.3 - out * 0.6)
+    fades[i] = 0.55 + (1 - out) * 0.45
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('tone', new THREE.BufferAttribute(tones, 3))
+  geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
+  geometry.setAttribute('fade', new THREE.BufferAttribute(fades, 1))
+  return new THREE.Points(geometry, dotMaterial())
+}
+
+/**
+ * A trail of stardust: `count` points that the caller places each frame (newest first). Each point
+ * fades with its age and drifts a little off the line, so the trail scatters as it grows old.
+ */
+export function dustTrail({ count, colour, seed = 1, size = 0.9 }) {
+  const rand = seeded(seed)
+  const base = new THREE.Color(colour)
+  const positions = new Float32Array(count * 3)
+  const tones = new Float32Array(count * 3)
+  const sizes = new Float32Array(count)
+  const fades = new Float32Array(count)
+  const drift = new Float32Array(count * 3)
+  for (let k = 0; k < count; k++) {
+    const age = k / count
+    tones.set([base.r, base.g, base.b], k * 3)
+    sizes[k] = size * (1 - age * 0.55) * (0.7 + rand() * 0.6)
+    fades[k] = Math.pow(1 - age, 1.5) * 0.9
+    drift.set([(rand() - 0.5) * age, (rand() - 0.5) * age, (rand() - 0.5) * age], k * 3)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('tone', new THREE.BufferAttribute(tones, 3))
+  geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
+  geometry.setAttribute('fade', new THREE.BufferAttribute(fades, 1))
+  const points = new THREE.Points(geometry, dotMaterial())
+  points.frustumCulled = false
+  const pos = geometry.attributes.position
+  return {
+    points,
+    /** Point k (0 = newest) at x, y, z; `spread` widens its drift. */
+    set(k, x, y, z, spread = 1) {
+      pos.setXYZ(k, x + drift[k * 3] * spread, y + drift[k * 3 + 1] * spread, z + drift[k * 3 + 2] * spread)
+    },
+    done() {
+      pos.needsUpdate = true
+    },
+  }
+}
+
+/**
+ * How big a planet is beside its star (his rule, Nov 28): it grows with what it holds (`weight`:
+ * books, technologies counted twice), but never reaches its star - at most 0.8 of the star's radius. Pure.
+ */
+export function planetRadius(weight, starRadius) {
+  return starRadius * Math.min(0.8, 0.2 + 0.11 * Math.sqrt(Math.max(0, weight)))
 }
 
 /** The renderer, the scene and its 30-frames-a-second loop (Deep Space's way). */
