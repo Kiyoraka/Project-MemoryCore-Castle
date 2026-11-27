@@ -363,9 +363,24 @@ fn github_problem(status: u16, body: &str) -> String {
     }
 }
 
+/// Where GitHub's sign-in page may live. A dev build may name a stand-in GitHub with
+/// CASTLE_GITHUB_WEB (the local Portfolio's GITHUB_WEB_URL); a released Castle opens github.com only.
+fn github_web() -> String {
+    if cfg!(debug_assertions) {
+        if let Some(url) = std::env::var("CASTLE_GITHUB_WEB").ok().filter(|u| u.starts_with("http")) {
+            return format!("{}/", url.trim_end_matches('/'));
+        }
+    }
+    "https://github.com/".to_string()
+}
+
 /// Asks the Portfolio for GitHub's sign-in page for this member. Only a github.com page is
 /// accepted: Castle opens nothing else in the browser. The GitHub token never reaches Castle.
 pub fn github_link_url(base: &str, token: &str) -> Result<String, String> {
+    github_link_url_on(base, token, &github_web())
+}
+
+fn github_link_url_on(base: &str, token: &str, web: &str) -> Result<String, String> {
     let answer = client(Duration::from_secs(20))?
         .post(format!("{base}/api/member/github/link"))
         .bearer_auth(token)
@@ -379,7 +394,7 @@ pub fn github_link_url(base: &str, token: &str) -> Result<String, String> {
     serde_json::from_str::<Value>(&body)
         .ok()
         .and_then(|v| v.get("url").and_then(Value::as_str).map(str::to_string))
-        .filter(|u| u.starts_with("https://github.com/"))
+        .filter(|u| u.starts_with(web))
         .ok_or_else(|| "The Portfolio's answer had no GitHub sign-in in it.".to_string())
 }
 
@@ -550,6 +565,13 @@ mod tests {
         let _ = seen.join();
         let (base, seen) = mock(200, r#"{"url":"https://github.com.evil.example/x"}"#);
         assert!(github_link_url(&base, "t").is_err());
+        let _ = seen.join();
+        // a dev build's stand-in GitHub is accepted only where it was named
+        let (base, seen) = mock(200, r#"{"url":"http://127.0.0.1:9999/login/oauth/authorize?state=s"}"#);
+        assert!(github_link_url_on(&base, "t", "http://127.0.0.1:9999/").is_ok());
+        let _ = seen.join();
+        let (base, seen) = mock(200, r#"{"url":"http://127.0.0.1:9999/login/oauth/authorize?state=s"}"#);
+        assert!(github_link_url_on(&base, "t", "https://github.com/").is_err());
         let _ = seen.join();
     }
 
