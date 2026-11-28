@@ -457,6 +457,11 @@ export const myTech = () => invoke('my_tech')
 export const techOffer = (offer) => invoke('tech_offer', { offer })
 export const packsCarried = () => invoke('packs_carried')
 export const packInstallCarried = (id) => invoke('pack_install_carried', { id })
+// the Portfolio's technology shelf -> [{ id, name, version, maker, room, sizeBytes, needs, uses, permissions, sealed,
+// price: { kind, points, usd }, owned, state, waitingFor, installed }]; research (points) then install, or install
+export const packsShelf = () => invoke('packs_shelf')
+export const packResearchShelf = (id) => invoke('pack_research_shelf', { id })
+export const packInstallShelf = (id) => invoke('pack_install_shelf', { id })
 export const packClearSettings = (id) => invoke('pack_clear_settings', { id })
 export const packVerify = (id) => invoke('pack_verify', { id })
 export const roomCompanionIn = (on) => invoke('room_companion_in', { on })

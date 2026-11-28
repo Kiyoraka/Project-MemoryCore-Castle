@@ -752,6 +752,181 @@ pub async fn pack_install_carried(app: tauri::AppHandle, id: String) -> Result<V
     .map_err(|_| "The install stopped.".to_string())?
 }
 
+// ---------- the Portfolio's technology shelf (E.149, S-1128-8): his packs, downloaded byte for byte ----------
+
+/// A pack's price on the shelf: free, points or money (money waits for Stage 4).
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShelfPrice {
+    pub kind: String,
+    pub points: Option<i64>,
+    pub usd: Option<serde_json::Value>,
+}
+
+/// One pack the shelf offers this card (GET /api/member/tech/packs), with the version installed here.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfPack {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(default)]
+    pub maker: String,
+    pub room: PackRoom,
+    #[serde(default)]
+    pub size_bytes: u64,
+    #[serde(default)]
+    pub needs: Vec<PackNeed>,
+    #[serde(default)]
+    pub uses: Vec<String>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    #[serde(default)]
+    pub sealed: bool,
+    #[serde(default)]
+    pub fingerprint: String,
+    #[serde(default)]
+    pub price: ShelfPrice,
+    #[serde(default)]
+    pub owned: bool,
+    /// owned | free | available | locked
+    #[serde(default)]
+    pub state: String,
+    #[serde(default)]
+    pub waiting_for: Vec<String>,
+    /// the version installed here; None when it is not installed
+    #[serde(default)]
+    pub installed: Option<String>,
+}
+
+fn shelf_client() -> Result<reqwest::blocking::Client, String> {
+    reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .user_agent("MemoryCoreCastle")
+        .build()
+        .map_err(|_| "The shelf could not be reached.".to_string())
+}
+
+/// The shelf's own words for a refusal ({"error": "..."}), or plain words for the status.
+pub fn shelf_words(status: u16, body: &str) -> String {
+    if let Some(e) = serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string)).filter(|e| !e.trim().is_empty()) {
+        return e;
+    }
+    match status {
+        401 => "Sign in with your Library card again to see the shelf.".into(),
+        404 => "The shelf does not offer that to your card.".into(),
+        503 => "The shelf cannot read that file right now. Try again later.".into(),
+        _ => "The shelf could not be reached. Try again later.".into(),
+    }
+}
+
+/// Every pack the shelf offers the card.
+pub fn shelf_list(base: &str, token: &str) -> Result<Vec<ShelfPack>, String> {
+    let r = shelf_client()?.get(format!("{base}/api/member/tech/packs")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
+    let status = r.status().as_u16();
+    let body = r.text().unwrap_or_default();
+    if status != 200 {
+        return Err(shelf_words(status, &body));
+    }
+    serde_json::from_str(&body).map_err(|_| "The shelf answered in a way Castle does not read.".to_string())
+}
+
+/// Research a pack on the shelf (points spent there, once, by the server alone).
+pub fn shelf_research(base: &str, token: &str, id: &str) -> Result<serde_json::Value, String> {
+    if !safe_name(id) {
+        return Err("That is not a pack.".into());
+    }
+    let r = shelf_client()?.post(format!("{base}/api/member/tech/packs/{id}/research")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
+    let status = r.status().as_u16();
+    let body = r.text().unwrap_or_default();
+    if status != 200 {
+        return Err(shelf_words(status, &body));
+    }
+    serde_json::from_str(&body).map_err(|_| "The shelf answered in a way Castle does not read.".to_string())
+}
+
+/// Downloads a pack's latest version byte for byte: (the bytes, the fingerprint the shelf says).
+pub fn shelf_download(base: &str, token: &str, id: &str) -> Result<(Vec<u8>, String), String> {
+    if !safe_name(id) {
+        return Err("That is not a pack.".into());
+    }
+    let r = shelf_client()?.get(format!("{base}/api/member/tech/packs/{id}/download")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
+    let status = r.status().as_u16();
+    let said = r.headers().get("X-Pack-Fingerprint").and_then(|h| h.to_str().ok()).unwrap_or("").to_lowercase();
+    let bytes = r.bytes().map_err(|_| "The download stopped.".to_string())?.to_vec();
+    if status != 200 {
+        return Err(shelf_words(status, &String::from_utf8_lossy(&bytes)));
+    }
+    Ok((bytes, said))
+}
+
+/// Installs a downloaded pack: its pack.json must have the fingerprint the shelf said, then the whole
+/// install check runs (every file, nothing unlisted, his seal). The shelf is trusted for nothing.
+pub fn install_download(bytes: &[u8], said_fingerprint: &str, base: &Path, castle_version: &str, public_key: Option<&str>) -> Result<PackManifest, PackProblem> {
+    let staging = packs_dir(base).join(".download");
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|_| PackProblem::Broken("Castle's packs folder could not be made".into()))?;
+    let result = (|| {
+        unzip_pack(bytes, &staging)?;
+        let fingerprint = sha256_hex(&std::fs::read(staging.join(MANIFEST)).map_err(|_| PackProblem::Broken("it has no pack.json".into()))?);
+        if said_fingerprint.is_empty() || fingerprint != said_fingerprint {
+            return Err(PackProblem::Changed);
+        }
+        install_with(&staging, base, castle_version, public_key)
+    })();
+    let _ = std::fs::remove_dir_all(&staging);
+    result
+}
+
+/// The member's own card token (kept in their Credential Manager), or plain words to sign in.
+fn card_token() -> Result<String, String> {
+    crate::key::load("member").ok_or_else(|| "Sign in with your Library card to see the shelf.".to_string())
+}
+
+#[tauri::command]
+pub async fn packs_shelf(app: tauri::AppHandle) -> Result<Vec<ShelfPack>, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut packs = shelf_list(&crate::signin::portfolio(), &card_token()?)?;
+        for p in packs.iter_mut() {
+            p.installed = installed_manifest(&base, &p.id).map(|(m, _)| m.version);
+        }
+        Ok(packs)
+    })
+    .await
+    .map_err(|_| "The shelf could not be read.".to_string())?
+}
+
+/// Researches a pack on the shelf (points, when it has a price in points), then installs it.
+#[tauri::command]
+pub async fn pack_research_shelf(app: tauri::AppHandle, id: String) -> Result<Vec<PackInfo>, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (portfolio, token) = (crate::signin::portfolio(), card_token()?);
+        shelf_research(&portfolio, &token, &id)?;
+        let (bytes, said) = shelf_download(&portfolio, &token, &id)?;
+        verified().remove(&id);
+        install_download(&bytes, &said, &base, CASTLE_VERSION, SEAL_PUBLIC_KEY).map_err(|p| p.words())?;
+        Ok(listed(&app, &base))
+    })
+    .await
+    .map_err(|_| "The install stopped.".to_string())?
+}
+
+/// Installs (or updates) a pack the card owns or that is free, from the shelf.
+#[tauri::command]
+pub async fn pack_install_shelf(app: tauri::AppHandle, id: String) -> Result<Vec<PackInfo>, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (bytes, said) = shelf_download(&crate::signin::portfolio(), &card_token()?, &id)?;
+        verified().remove(&id);
+        install_download(&bytes, &said, &base, CASTLE_VERSION, SEAL_PUBLIC_KEY).map_err(|p| p.words())?;
+        Ok(listed(&app, &base))
+    })
+    .await
+    .map_err(|_| "The install stopped.".to_string())?
+}
+
 /// Whether the member's records behind a data permission are kept. FINANCE asks its table; a store
 /// Castle cannot ask (not reachable, or not built yet) counts as holding data, so nothing is lost.
 fn data_held(app: &tauri::AppHandle, permission: &str) -> bool {
@@ -1195,5 +1370,75 @@ mod tests {
         copy_tree(&real, &unsealed).unwrap();
         std::fs::remove_file(unsealed.join("pack.sig")).unwrap();
         assert!(matches!(install(&unsealed, &temp("calendar-base4"), CASTLE_VERSION).unwrap_err(), PackProblem::NeedsSeal(_)));
+    }
+
+    /// A one-request stand-in shelf: answers `status`, `headers` and `body`, hands back the request it saw.
+    fn shelf(status: u16, headers: &'static str, body: Vec<u8>) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 8192];
+            let n = stream.read(&mut buf).unwrap();
+            let request = String::from_utf8_lossy(&buf[..n]).to_string();
+            let head = format!("HTTP/1.1 {status} X\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&body).unwrap();
+            request
+        });
+        (base, handle)
+    }
+
+    fn zipped(src: &Path) -> Vec<u8> {
+        use std::io::Write;
+        let mut out = std::io::Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut out);
+            let options = zip::write::SimpleFileOptions::default();
+            for name in ["pack.json", "index.html", "assets/app.js"] {
+                zip.start_file(name, options).unwrap();
+                zip.write_all(&std::fs::read(src.join(name)).unwrap()).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        out.into_inner()
+    }
+
+    #[test]
+    fn the_shelf_is_read_with_the_card_and_its_words_are_kept() {
+        let body = br#"[{"id":"calendar","name":"Calendar","version":"1.0.0","maker":"kiyoraka","room":{"key":"pack-calendar","label":"Calendar","icon":"calendar"},"sizeBytes":120000,"needs":[],"uses":[],"permissions":["calendar"],"sealed":true,"fingerprint":"ab","price":{"kind":"points","points":200,"usd":null},"owned":false,"state":"available","waitingFor":[]}]"#.to_vec();
+        let (base, seen) = shelf(200, "Content-Type: application/json\r\n", body);
+        let packs = shelf_list(&base, "card-token").unwrap();
+        let request = seen.join().unwrap();
+        assert!(request.starts_with("GET /api/member/tech/packs "));
+        assert!(request.to_lowercase().contains("authorization: bearer card-token"));
+        assert_eq!((packs[0].id.as_str(), packs[0].price.points, packs[0].state.as_str()), ("calendar", Some(200), "available"));
+        // a refusal says the shelf's own words
+        let (base, seen) = shelf(409, "Content-Type: application/json\r\n", br#"{"error":"This technology needs 50 more points.","code":"not-enough-points"}"#.to_vec());
+        assert_eq!(shelf_research(&base, "t", "calendar").unwrap_err(), "This technology needs 50 more points.");
+        let _ = seen.join();
+        assert_eq!(shelf_words(503, ""), "The shelf cannot read that file right now. Try again later.");
+        assert!(shelf_research("http://127.0.0.1:1", "t", "../x").is_err());
+    }
+
+    #[test]
+    fn a_download_installs_only_when_its_fingerprint_and_files_match() {
+        let src = temp("shelf-src");
+        make_pack(&src, &["finance"], None);
+        let bytes = zipped(&src);
+        let fingerprint = sha256_hex(&std::fs::read(src.join("pack.json")).unwrap());
+        let (base_url, seen) = shelf(200, Box::leak(format!("Content-Type: application/zip\r\nX-Pack-Fingerprint: {fingerprint}\r\n").into_boxed_str()), bytes.clone());
+        let (got, said) = shelf_download(&base_url, "t", "finance").unwrap();
+        assert!(seen.join().unwrap().starts_with("GET /api/member/tech/packs/finance/download "));
+        assert_eq!((got.len(), said.as_str()), (bytes.len(), fingerprint.as_str()));
+        let base = temp("shelf-base");
+        assert_eq!(install_download(&got, &said, &base, "0.9.0", None).unwrap().id, "finance");
+        // a fingerprint that does not match what came down is refused, and nothing is installed
+        let base2 = temp("shelf-base2");
+        assert_eq!(install_download(&got, "00", &base2, "0.9.0", None).unwrap_err(), PackProblem::Changed);
+        assert!(list(&base2, "0.9.0").is_empty());
+        // a download that is not a pack is refused
+        assert!(install_download(b"not a zip", &fingerprint, &temp("shelf-base3"), "0.9.0", None).is_err());
     }
 }
