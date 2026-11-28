@@ -1317,8 +1317,15 @@ sometimes flag tools like this one; it touches only the game you pick.
 
 ### Finding a value
 
-1. Start your game, then open WORLDSMITH. Your open games are the round tiles at the bottom; press
-   yours to attach. A game you played before is marked **remembered**.
+1. Start your game, then open WORLDSMITH and press **Attach game** at the bottom. The picker lists
+   your open games under **Applications** (likely games, the ones you played before first) and every
+   titled window under **Windows** (and every program under **Processes**, with a helper that lists
+   them); search by name. A game with anti-cheat, or one Castle cannot check, is greyed with its reason
+   and never attaches. A game that only talks to the internet (it checks in with a launcher or saves to
+   the cloud) wears an amber **Online** pill: choose it and the warning shows - never use this while
+   playing online with other people - and **Attach anyway** goes ahead. Your yes is remembered for that
+   game (**You said yes**; **Forget** asks again). **Let my companion choose** asks your companion to
+   suggest one game with a short reason; you still press **Attach**.
 2. Press **F9** in the game (or **Screenshot** in the room). The picture fills the room and goes to
    your companion, who reads every number on it (health, gold, ammo) and searches for all of them.
 3. Change something in the game (take a hit, spend some gold) and press **F9** again. Each search
