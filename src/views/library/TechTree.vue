@@ -376,9 +376,14 @@ onBeforeUnmount(() => stopProgress?.())
     var(--board);
   box-shadow: inset 0 0 0 1px rgba(242, 193, 78, 0.12), inset 0 0 40px rgba(0, 0, 0, 0.6);
 }
+/* the tree sits in the middle of the board (his word, Nov 28); a big tree still scrolls from its top-left */
+.board {
+  display: flex;
+}
 .plane {
   position: relative;
-  margin: 0 auto;
+  flex: none;
+  margin: auto;
   z-index: 1;
 }
 .traces {
