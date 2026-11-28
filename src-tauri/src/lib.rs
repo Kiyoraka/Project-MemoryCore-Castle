@@ -737,8 +737,6 @@ pub fn run() {
             spiral::spiral_read,
             spiral::spiral_keep,
             spiral::spiral_kept,
-            spiral::spiral_tree,
-            spiral::spiral_research,
             packs::packs_list,
             packs::pack_install,
             packs::pack_remove,
