@@ -340,6 +340,67 @@ pub fn clear_settings(base: &Path, id: &str) -> Result<(), String> {
 
 const CASTLE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The packs that passed their check at this start: only these are served at the sealed address.
+static VERIFIED: std::sync::OnceLock<std::sync::Mutex<BTreeMap<String, VerifiedPack>>> = std::sync::OnceLock::new();
+
+fn verified() -> std::sync::MutexGuard<'static, BTreeMap<String, VerifiedPack>> {
+    VERIFIED.get_or_init(|| std::sync::Mutex::new(BTreeMap::new())).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The sealed address's own rules for every file of a pack: scripts and styles only from the pack
+/// itself, pictures from the pack or Castle's own picture door, no network at all, and only Castle
+/// may hold it in a frame.
+pub const PACK_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors tauri://localhost http://tauri.localhost http://localhost:*";
+
+fn content_type(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "wasm" => "application/wasm",
+        _ => "application/octet-stream",
+    }
+}
+
+/// One file of a verified pack, by its path in the address (`/<id>/<file>`): only a listed file, and
+/// only when its bytes still match `pack.json`. Answers the bytes and their type, or the HTTP
+/// status to answer (404 not listed or not verified, 409 changed since the check). Pure but for
+/// reading the file.
+pub fn serve(packs: &BTreeMap<String, VerifiedPack>, url_path: &str) -> Result<(Vec<u8>, &'static str), u16> {
+    let trimmed = url_path.trim_start_matches('/');
+    let (id, rest) = trimmed.split_once('/').unwrap_or((trimmed, ""));
+    let pack = packs.get(id).ok_or(404u16)?;
+    let file = if rest.is_empty() { pack.manifest.entry.as_str() } else { rest.split(['?', '#']).next().unwrap_or_default() };
+    if !safe_path(file) {
+        return Err(404);
+    }
+    let want = pack.manifest.files.get(file).ok_or(404u16)?;
+    let bytes = std::fs::read(pack.dir.join(file)).map_err(|_| 404u16)?;
+    if sha256_hex(&bytes) != want.to_lowercase() {
+        return Err(409);
+    }
+    Ok((bytes, content_type(file)))
+}
+
+/// The `castlepack` address (on Windows `http://castlepack.localhost/<id>/<file>`).
+pub fn protocol<R: tauri::Runtime>(_ctx: tauri::UriSchemeContext<'_, R>, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let path = request.uri().path().to_string();
+    let answer = serve(&verified(), &path);
+    let builder = tauri::http::Response::builder().header("Content-Security-Policy", PACK_CSP).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-store");
+    match answer {
+        Ok((bytes, kind)) => builder.status(200).header("Content-Type", kind).body(bytes),
+        Err(status) => builder.status(status).header("Content-Type", "text/plain; charset=utf-8").body(if status == 409 { b"This pack was changed since it was checked.".to_vec() } else { b"Not found.".to_vec() }),
+    }
+    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
 fn base_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
     app.path().app_data_dir().map_err(|_| "Castle's data folder could not be found.".to_string())
@@ -371,6 +432,7 @@ pub async fn pack_install(app: tauri::AppHandle, path: String) -> Result<PackInf
 pub async fn pack_remove(app: tauri::AppHandle, id: String) -> Result<Vec<PackInfo>, String> {
     let base = base_of(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
+        verified().remove(&id);
         remove(&base, &id)?;
         Ok(list(&base, CASTLE_VERSION))
     })
@@ -388,9 +450,16 @@ pub async fn pack_clear_settings(app: tauri::AppHandle, id: String) -> Result<()
 #[tauri::command]
 pub async fn pack_verify(app: tauri::AppHandle, id: String) -> Result<PackManifest, String> {
     let base = base_of(&app)?;
-    tauri::async_runtime::spawn_blocking(move || verify(&base, &id, CASTLE_VERSION).map(|v| v.manifest).map_err(|p| p.words()))
-        .await
-        .map_err(|_| "The pack could not be checked.".to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        // a pack that fails is no longer served; one that passes is served until the next check
+        verified().remove(&id);
+        let v = verify(&base, &id, CASTLE_VERSION).map_err(|p| p.words())?;
+        let manifest = v.manifest.clone();
+        verified().insert(id, v);
+        Ok(manifest)
+    })
+    .await
+    .map_err(|_| "The pack could not be checked.".to_string())?
 }
 
 #[cfg(test)]
@@ -520,5 +589,23 @@ mod tests {
         assert!(!base.join("pack-data/finance").exists());
         assert!(list(&base, "0.8.3").is_empty());
         let _ = std::fs::remove_file(zip_path);
+    }
+
+    #[test]
+    fn the_sealed_address_serves_only_listed_unchanged_files_of_a_checked_pack() {
+        let (src, base) = (temp("serve-src"), temp("serve-base"));
+        make_pack(&src, &["finance"], None);
+        install(&src, &base, "0.8.3").unwrap();
+        let mut packs = BTreeMap::new();
+        packs.insert("finance".to_string(), verify(&base, "finance", "0.8.3").unwrap());
+        let (bytes, kind) = serve(&packs, "/finance/assets/app.js").unwrap();
+        assert_eq!((bytes.as_slice(), kind), (b"console.log('finance')".as_slice(), "text/javascript; charset=utf-8"));
+        assert_eq!(serve(&packs, "/finance/").unwrap().1, "text/html; charset=utf-8", "the folder itself is the entry page");
+        assert_eq!(serve(&packs, "/finance/pack.json").unwrap_err(), 404, "pack.json is not a page");
+        assert_eq!(serve(&packs, "/finance/../packs/finance/installed.json").unwrap_err(), 404);
+        assert_eq!(serve(&packs, "/other/index.html").unwrap_err(), 404, "a pack not checked at this start is not served");
+        std::fs::write(base.join("packs/finance/1.0.0/assets/app.js"), b"changed()").unwrap();
+        assert_eq!(serve(&packs, "/finance/assets/app.js").unwrap_err(), 409, "changed after the check: refused");
+        assert!(PACK_CSP.contains("connect-src 'none'") && PACK_CSP.contains("script-src 'self'"));
     }
 }

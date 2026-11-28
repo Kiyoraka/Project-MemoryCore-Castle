@@ -286,7 +286,8 @@ mod tests {
         let csp = conf["app"]["security"]["csp"].as_str().unwrap();
         let frame = csp.split(';').map(str::trim).find(|d| d.starts_with("frame-src")).expect("frame-src is missing: the iPhone preview cannot show");
         let sources: Vec<&str> = frame.split_whitespace().skip(1).collect();
-        assert_eq!(sources, vec!["http://127.0.0.1:*"], "frame-src stays narrow: {frame}");
+        // the preview, and the sealed address packs are served from (packs.rs) - nothing wider
+        assert_eq!(sources, vec!["http://127.0.0.1:*", "castlepack:", "http://castlepack.localhost"], "frame-src stays narrow: {frame}");
         let port = free_preview_port(|_| false).unwrap();
         assert!(flutter_args(&Target::Preview(port)).windows(2).any(|w| w == ["--web-hostname", "127.0.0.1"]), "the preview is served where the CSP lets it be framed");
     }

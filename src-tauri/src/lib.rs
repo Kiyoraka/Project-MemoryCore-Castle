@@ -345,6 +345,8 @@ pub fn run() {
     #[cfg(feature = "official")]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
+        // the sealed address packs are served from (packs.rs): only checked packs' listed files
+        .register_uri_scheme_protocol("castlepack", packs::protocol)
         // Must come first: a second launch only brings the running Castle forward.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             tray::show_main(app);
