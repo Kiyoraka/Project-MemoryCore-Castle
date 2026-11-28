@@ -5,6 +5,7 @@ mod appearance;
 mod appearance_db;
 mod library_db;
 mod spiral;
+mod packs;
 mod mobile;
 mod emulator_grpc;
 mod emulator;
@@ -732,6 +733,11 @@ pub fn run() {
             spiral::spiral_kept,
             spiral::spiral_tree,
             spiral::spiral_research,
+            packs::packs_list,
+            packs::pack_install,
+            packs::pack_remove,
+            packs::pack_clear_settings,
+            packs::pack_verify,
             story::story_prepare,
             story::story_worlds,
             story::story_beat,

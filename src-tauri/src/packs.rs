@@ -1,0 +1,524 @@
+//! Packs: a part of Castle that comes as its own sealed bundle (Knowledge as Currency, the loader -
+//! his own packs only for now). A pack is a small web bundle with `pack.json`: who made it, the room
+//! it opens, the few things it may ask Castle for, and the sha256 of every file in it.
+//!
+//! - Installed into Castle's own data folder (`packs/<id>/<version>/`), its fingerprint (the sha256
+//!   of `pack.json`) recorded at install.
+//! - Checked before EVERY start: `pack.json` against the recorded fingerprint, every file against
+//!   `pack.json`, nothing unlisted, every permission known, a new enough Castle. A pack that fails
+//!   says why in plain words and what puts it right without changing it.
+//! - Its words are data: nothing a pack says is ever handed to the companion as an instruction.
+//! - It runs only in a sealed frame (see `PackRoom.vue`), asking through a bridge for what its
+//!   permissions name - never the internet, a terminal or CLI, keys, Settings, other rooms' data,
+//!   or files outside itself.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+
+/// The permissions a pack may ask for. Each opens a fixed, small set of Castle's doors
+/// (`src/packs/permissions.js` holds the same list for the bridge). Anything else is refused.
+pub const KNOWN_PERMISSIONS: [&str; 3] = ["finance", "media.open", "files.drop"];
+
+const MANIFEST: &str = "pack.json";
+const RECORD: &str = "installed.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackRoom {
+    pub key: String,
+    pub label: String,
+    #[serde(default)]
+    pub icon: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackManifest {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(default)]
+    pub maker: String,
+    pub room: PackRoom,
+    pub entry: String,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    /// path inside the pack -> sha256 (lowercase hex)
+    pub files: BTreeMap<String, String>,
+    /// the oldest Castle this pack works with ("0.9.0"), if it says
+    #[serde(default)]
+    pub min_castle: Option<String>,
+}
+
+/// What Castle recorded when it installed a pack.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct InstallRecord {
+    version: String,
+    fingerprint: String,
+}
+
+/// Why a pack will not start, with what puts it right without changing the pack.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PackProblem {
+    NotInstalled,
+    Changed,
+    NeedsNewerCastle(String),
+    UnknownPermission(String),
+    Broken(String),
+}
+
+impl PackProblem {
+    /// The plain words a member reads.
+    pub fn words(&self) -> String {
+        match self {
+            PackProblem::NotInstalled => "This pack is not installed.".into(),
+            PackProblem::Changed => "This pack was changed since it was installed, so it will not open. Download it again.".into(),
+            PackProblem::NeedsNewerCastle(v) => format!("This pack needs Castle {v} or newer. Update Castle."),
+            PackProblem::UnknownPermission(p) => format!("This pack asks for \"{p}\", which Castle does not give to packs. Ask its maker for a new version."),
+            PackProblem::Broken(why) => format!("This pack could not be read ({why}). Download it again."),
+        }
+    }
+    /// The one fix Castle can offer (none means a report to the maker).
+    pub fn fix(&self) -> Option<&'static str> {
+        match self {
+            PackProblem::NotInstalled | PackProblem::Changed | PackProblem::Broken(_) => Some("download-again"),
+            PackProblem::NeedsNewerCastle(_) => Some("update-castle"),
+            PackProblem::UnknownPermission(_) => None,
+        }
+    }
+}
+
+/// A pack that passed its check, ready to start.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VerifiedPack {
+    pub manifest: PackManifest,
+    pub fingerprint: String,
+    #[serde(skip)]
+    pub dir: PathBuf,
+}
+
+/// One installed pack as Settings and the rooms list show it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackInfo {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub maker: String,
+    pub room: Option<PackRoom>,
+    pub permissions: Vec<String>,
+    pub ok: bool,
+    pub problem: Option<String>,
+    pub fix: Option<String>,
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn safe_name(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !s.starts_with('.')
+}
+
+/// A path inside a pack: relative, forward slashes, no `..`, no root, no drive. Pure.
+pub fn safe_path(p: &str) -> bool {
+    if p.is_empty() || p.contains('\\') || p.starts_with('/') || p.contains(':') {
+        return false;
+    }
+    Path::new(p).components().all(|c| matches!(c, Component::Normal(_)))
+}
+
+fn version_parts(v: &str) -> Vec<u64> {
+    v.trim_start_matches('v').split(['.', '-']).take(3).map(|x| x.parse().unwrap_or(0)).collect()
+}
+
+/// Is `castle` at least `needed` ("0.9.0" against "0.8.3")? Pure.
+pub fn new_enough(castle: &str, needed: &str) -> bool {
+    let (a, b) = (version_parts(castle), version_parts(needed));
+    for i in 0..3 {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x > y;
+        }
+    }
+    true
+}
+
+/// Checks a manifest's own words (names, paths, permissions, entry), before any file is read.
+pub fn check_manifest(m: &PackManifest) -> Result<(), PackProblem> {
+    if !safe_name(&m.id) || !safe_name(&m.version) {
+        return Err(PackProblem::Broken("its name or version has characters a pack may not use".into()));
+    }
+    if m.room.key.trim().is_empty() || m.room.label.trim().is_empty() {
+        return Err(PackProblem::Broken("it names no room".into()));
+    }
+    if let Some(p) = m.permissions.iter().find(|p| !KNOWN_PERMISSIONS.contains(&p.as_str())) {
+        return Err(PackProblem::UnknownPermission(p.clone()));
+    }
+    if m.files.is_empty() || !m.files.contains_key(&m.entry) {
+        return Err(PackProblem::Broken("its first page is not among its files".into()));
+    }
+    if let Some(bad) = m.files.keys().find(|p| !safe_path(p) || p.as_str() == MANIFEST) {
+        return Err(PackProblem::Broken(format!("a file path is not allowed: {bad}")));
+    }
+    Ok(())
+}
+
+fn every_file(dir: &Path, base: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            every_file(&path, base, out)?;
+        } else if let Ok(rel) = path.strip_prefix(base) {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    Ok(())
+}
+
+/// Checks a pack folder whole: its manifest, every listed file's sha256, nothing unlisted, the
+/// Castle version. Answers the manifest and the fingerprint (the sha256 of `pack.json`).
+pub fn check_folder(dir: &Path, castle_version: &str) -> Result<(PackManifest, String), PackProblem> {
+    let bytes = std::fs::read(dir.join(MANIFEST)).map_err(|_| PackProblem::Broken("it has no pack.json".into()))?;
+    let manifest: PackManifest = serde_json::from_slice(&bytes).map_err(|_| PackProblem::Broken("its pack.json is not readable".into()))?;
+    check_manifest(&manifest)?;
+    if let Some(needed) = &manifest.min_castle {
+        if !new_enough(castle_version, needed) {
+            return Err(PackProblem::NeedsNewerCastle(needed.clone()));
+        }
+    }
+    for (path, want) in &manifest.files {
+        let got = std::fs::read(dir.join(path)).map_err(|_| PackProblem::Changed)?;
+        if sha256_hex(&got) != want.to_lowercase() {
+            return Err(PackProblem::Changed);
+        }
+    }
+    let mut present = Vec::new();
+    every_file(dir, dir, &mut present).map_err(|_| PackProblem::Broken("its folder could not be read".into()))?;
+    if present.iter().any(|p| p != MANIFEST && p != RECORD && !manifest.files.contains_key(p)) {
+        return Err(PackProblem::Changed);
+    }
+    Ok((manifest, sha256_hex(&bytes)))
+}
+
+/// Unpacks a `.castlepack` (a zip with `pack.json` at its top) into `into`, refusing any path that
+/// would leave it.
+pub fn unzip_pack(bytes: &[u8], into: &Path) -> Result<(), PackProblem> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| PackProblem::Broken("the file is not a pack".into()))?;
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).map_err(|_| PackProblem::Broken("the pack could not be read".into()))?;
+        let Some(inside) = file.enclosed_name() else { return Err(PackProblem::Broken("a path in the pack leaves it".into())) };
+        let out = into.join(inside);
+        if file.is_dir() {
+            std::fs::create_dir_all(&out).map_err(|_| PackProblem::Broken("a folder could not be made".into()))?;
+            continue;
+        }
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent).map_err(|_| PackProblem::Broken("a folder could not be made".into()))?;
+        }
+        let mut writer = std::fs::File::create(&out).map_err(|_| PackProblem::Broken("a file could not be written".into()))?;
+        std::io::copy(&mut file, &mut writer).map_err(|_| PackProblem::Broken("a file could not be written".into()))?;
+    }
+    Ok(())
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+fn packs_dir(base: &Path) -> PathBuf {
+    base.join("packs")
+}
+
+/// Installs a pack from a folder or a `.castlepack` into `base/packs/<id>/<version>/`, after a whole
+/// check, and records its fingerprint. A newer install replaces the older version.
+pub fn install(source: &Path, base: &Path, castle_version: &str) -> Result<PackManifest, PackProblem> {
+    let staging = packs_dir(base).join(".staging");
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|_| PackProblem::Broken("Castle's packs folder could not be made".into()))?;
+    let result = (|| {
+        if source.is_dir() {
+            copy_tree(source, &staging).map_err(|_| PackProblem::Broken("the pack folder could not be copied".into()))?;
+        } else {
+            let bytes = std::fs::read(source).map_err(|_| PackProblem::Broken("the pack file could not be read".into()))?;
+            unzip_pack(&bytes, &staging)?;
+        }
+        let (manifest, fingerprint) = check_folder(&staging, castle_version)?;
+        let home = packs_dir(base).join(&manifest.id);
+        let target = home.join(&manifest.version);
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).map_err(|_| PackProblem::Broken("the pack's folder could not be made".into()))?;
+        std::fs::rename(&staging, &target).or_else(|_| copy_tree(&staging, &target)).map_err(|_| PackProblem::Broken("the pack could not be put in place".into()))?;
+        let record = InstallRecord { version: manifest.version.clone(), fingerprint };
+        std::fs::write(home.join(RECORD), serde_json::to_vec_pretty(&record).unwrap_or_default()).map_err(|_| PackProblem::Broken("the install could not be recorded".into()))?;
+        Ok(manifest)
+    })();
+    let _ = std::fs::remove_dir_all(&staging);
+    result
+}
+
+/// The check before every start: the recorded fingerprint, then the whole folder.
+pub fn verify(base: &Path, id: &str, castle_version: &str) -> Result<VerifiedPack, PackProblem> {
+    if !safe_name(id) {
+        return Err(PackProblem::NotInstalled);
+    }
+    let home = packs_dir(base).join(id);
+    let record: InstallRecord = std::fs::read(home.join(RECORD)).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or(PackProblem::NotInstalled)?;
+    if !safe_name(&record.version) {
+        return Err(PackProblem::Changed);
+    }
+    let dir = home.join(&record.version);
+    let (manifest, fingerprint) = check_folder(&dir, castle_version)?;
+    if fingerprint != record.fingerprint || manifest.id != id || manifest.version != record.version {
+        return Err(PackProblem::Changed);
+    }
+    Ok(VerifiedPack { manifest, fingerprint, dir })
+}
+
+/// Every installed pack, each checked as it would be before a start.
+pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
+    let Ok(entries) = std::fs::read_dir(packs_dir(base)) else { return Vec::new() };
+    let mut out: Vec<PackInfo> = entries
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|id| safe_name(id))
+        .map(|id| match verify(base, &id, castle_version) {
+            Ok(v) => PackInfo {
+                id,
+                name: v.manifest.name,
+                version: v.manifest.version,
+                maker: v.manifest.maker,
+                room: Some(v.manifest.room),
+                permissions: v.manifest.permissions,
+                ok: true,
+                problem: None,
+                fix: None,
+            },
+            Err(p) => PackInfo { name: id.clone(), id, version: String::new(), maker: String::new(), room: None, permissions: Vec::new(), ok: false, problem: Some(p.words()), fix: p.fix().map(str::to_string) },
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// Removes an installed pack and its own saved settings.
+pub fn remove(base: &Path, id: &str) -> Result<(), String> {
+    if !safe_name(id) {
+        return Err("That is not a pack.".into());
+    }
+    let _ = std::fs::remove_dir_all(packs_dir(base).join(id));
+    clear_settings(base, id)
+}
+
+/// Clears a pack's own saved settings (its folder under `pack-data/`), nothing else.
+pub fn clear_settings(base: &Path, id: &str) -> Result<(), String> {
+    if !safe_name(id) {
+        return Err("That is not a pack.".into());
+    }
+    match std::fs::remove_dir_all(base.join("pack-data").join(id)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err("The pack's settings could not be cleared.".into()),
+    }
+}
+
+const CASTLE_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn base_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+    app.path().app_data_dir().map_err(|_| "Castle's data folder could not be found.".to_string())
+}
+
+#[tauri::command]
+pub async fn packs_list(app: tauri::AppHandle) -> Result<Vec<PackInfo>, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || list(&base, CASTLE_VERSION)).await.map_err(|_| "The packs could not be read.".to_string())
+}
+
+/// Installs a pack from a file or folder the member chose. His own packs only for now: a dev
+/// build alone may install (a member build gets packs from the Portfolio in a later stage).
+#[tauri::command]
+pub async fn pack_install(app: tauri::AppHandle, path: String) -> Result<PackInfo, String> {
+    if !cfg!(debug_assertions) {
+        return Err("Packs can be installed from a file only in a developer build for now.".into());
+    }
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let manifest = install(Path::new(&path), &base, CASTLE_VERSION).map_err(|p| p.words())?;
+        list(&base, CASTLE_VERSION).into_iter().find(|p| p.id == manifest.id).ok_or_else(|| "The pack was installed but could not be read back.".to_string())
+    })
+    .await
+    .map_err(|_| "The install stopped.".to_string())?
+}
+
+#[tauri::command]
+pub async fn pack_remove(app: tauri::AppHandle, id: String) -> Result<Vec<PackInfo>, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        remove(&base, &id)?;
+        Ok(list(&base, CASTLE_VERSION))
+    })
+    .await
+    .map_err(|_| "Removing the pack stopped.".to_string())?
+}
+
+#[tauri::command]
+pub async fn pack_clear_settings(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || clear_settings(&base, &id)).await.map_err(|_| "Clearing the settings stopped.".to_string())?
+}
+
+/// The check before a start: the pack's manifest when it passes; its plain reason when not.
+#[tauri::command]
+pub async fn pack_verify(app: tauri::AppHandle, id: String) -> Result<PackManifest, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || verify(&base, &id, CASTLE_VERSION).map(|v| v.manifest).map_err(|p| p.words()))
+        .await
+        .map_err(|_| "The pack could not be checked.".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("castle-packs-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A small good pack in a folder: index.html and assets/app.js, listed with their hashes.
+    fn make_pack(dir: &Path, permissions: &[&str], min_castle: Option<&str>) {
+        std::fs::create_dir_all(dir.join("assets")).unwrap();
+        std::fs::write(dir.join("index.html"), b"<!doctype html><script src=assets/app.js></script>").unwrap();
+        std::fs::write(dir.join("assets/app.js"), b"console.log('finance')").unwrap();
+        let mut files = BTreeMap::new();
+        files.insert("index.html".to_string(), sha256_hex(&std::fs::read(dir.join("index.html")).unwrap()));
+        files.insert("assets/app.js".to_string(), sha256_hex(&std::fs::read(dir.join("assets/app.js")).unwrap()));
+        let manifest = PackManifest {
+            id: "finance".into(),
+            name: "Finance".into(),
+            version: "1.0.0".into(),
+            maker: "kiyoraka".into(),
+            room: PackRoom { key: "pack-finance".into(), label: "Finance".into(), icon: "coin".into() },
+            entry: "index.html".into(),
+            permissions: permissions.iter().map(|s| s.to_string()).collect(),
+            files,
+            min_castle: min_castle.map(str::to_string),
+        };
+        std::fs::write(dir.join("pack.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_good_pack_installs_and_passes_its_check_before_every_start() {
+        let (src, base) = (temp("good-src"), temp("good-base"));
+        make_pack(&src, &["finance", "media.open"], Some("0.1.0"));
+        let m = install(&src, &base, "0.8.3").unwrap();
+        assert_eq!((m.id.as_str(), m.version.as_str()), ("finance", "1.0.0"));
+        let v = verify(&base, "finance", "0.8.3").unwrap();
+        assert_eq!(v.manifest.room.key, "pack-finance");
+        assert_eq!(v.fingerprint, sha256_hex(&std::fs::read(base.join("packs/finance/1.0.0/pack.json")).unwrap()));
+        let listed = list(&base, "0.8.3");
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].ok && listed[0].problem.is_none());
+    }
+
+    #[test]
+    fn one_changed_byte_and_the_pack_will_not_open() {
+        let (src, base) = (temp("tamper-src"), temp("tamper-base"));
+        make_pack(&src, &["finance"], None);
+        install(&src, &base, "0.8.3").unwrap();
+        std::fs::write(base.join("packs/finance/1.0.0/assets/app.js"), b"console.log('finance!')").unwrap();
+        let problem = verify(&base, "finance", "0.8.3").unwrap_err();
+        assert_eq!(problem, PackProblem::Changed);
+        assert_eq!(problem.fix(), Some("download-again"));
+        assert!(problem.words().contains("Download it again"));
+        // a pack.json rewritten to match the changed file still fails: the fingerprint was recorded
+        let (src2, base2) = (temp("refp-src"), temp("refp-base"));
+        make_pack(&src2, &["finance"], None);
+        install(&src2, &base2, "0.8.3").unwrap();
+        let dir = base2.join("packs/finance/1.0.0");
+        std::fs::write(dir.join("assets/app.js"), b"evil()").unwrap();
+        let mut m: PackManifest = serde_json::from_slice(&std::fs::read(dir.join("pack.json")).unwrap()).unwrap();
+        m.files.insert("assets/app.js".into(), sha256_hex(b"evil()"));
+        std::fs::write(dir.join("pack.json"), serde_json::to_vec(&m).unwrap()).unwrap();
+        assert_eq!(verify(&base2, "finance", "0.8.3").unwrap_err(), PackProblem::Changed);
+    }
+
+    #[test]
+    fn an_unlisted_file_or_a_path_that_leaves_the_pack_is_refused() {
+        let (src, base) = (temp("unlisted-src"), temp("unlisted-base"));
+        make_pack(&src, &["finance"], None);
+        std::fs::write(src.join("extra.js"), b"x").unwrap();
+        assert_eq!(install(&src, &base, "0.8.3").unwrap_err(), PackProblem::Changed);
+        for bad in ["../x.js", "/etc/x", "a/../../b", "C:/x", "a\\b", ""] {
+            assert!(!safe_path(bad), "{bad} should be refused");
+        }
+        assert!(safe_path("assets/app.js") && safe_path("index.html"));
+        let (src2, base2) = (temp("dots-src"), temp("dots-base"));
+        make_pack(&src2, &["finance"], None);
+        let mut m: PackManifest = serde_json::from_slice(&std::fs::read(src2.join("pack.json")).unwrap()).unwrap();
+        m.files.insert("../outside.js".into(), "00".into());
+        std::fs::write(src2.join("pack.json"), serde_json::to_vec(&m).unwrap()).unwrap();
+        assert!(matches!(install(&src2, &base2, "0.8.3").unwrap_err(), PackProblem::Broken(_)));
+    }
+
+    #[test]
+    fn an_unknown_permission_refuses_to_install_and_a_too_new_pack_says_update() {
+        let (src, base) = (temp("perm-src"), temp("perm-base"));
+        make_pack(&src, &["finance", "terminal"], None);
+        let p = install(&src, &base, "0.8.3").unwrap_err();
+        assert_eq!(p, PackProblem::UnknownPermission("terminal".into()));
+        assert_eq!(p.fix(), None, "no fix Castle can make: a report to its maker");
+        let (src2, base2) = (temp("new-src"), temp("new-base"));
+        make_pack(&src2, &["finance"], Some("9.0.0"));
+        let p = install(&src2, &base2, "0.8.3").unwrap_err();
+        assert_eq!(p, PackProblem::NeedsNewerCastle("9.0.0".into()));
+        assert_eq!(p.fix(), Some("update-castle"));
+        assert!(new_enough("0.8.3", "0.8.3") && new_enough("0.10.0", "0.9.9") && !new_enough("0.8.3", "0.9.0"));
+    }
+
+    #[test]
+    fn a_castlepack_zip_installs_and_a_removed_pack_is_gone_with_its_settings() {
+        use std::io::Write;
+        let (src, base) = (temp("zip-src"), temp("zip-base"));
+        make_pack(&src, &["finance"], None);
+        let zip_path = src.join("..").join(format!("finance-{}.castlepack", std::process::id()));
+        {
+            let file = std::fs::File::create(&zip_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            for name in ["pack.json", "index.html", "assets/app.js"] {
+                zip.start_file(name, options).unwrap();
+                zip.write_all(&std::fs::read(src.join(name)).unwrap()).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        install(&zip_path, &base, "0.8.3").unwrap();
+        assert!(verify(&base, "finance", "0.8.3").is_ok());
+        std::fs::create_dir_all(base.join("pack-data/finance")).unwrap();
+        std::fs::write(base.join("pack-data/finance/settings.json"), b"{}").unwrap();
+        remove(&base, "finance").unwrap();
+        assert_eq!(verify(&base, "finance", "0.8.3").unwrap_err(), PackProblem::NotInstalled);
+        assert!(!base.join("pack-data/finance").exists());
+        assert!(list(&base, "0.8.3").is_empty());
+        let _ = std::fs::remove_file(zip_path);
+    }
+}
