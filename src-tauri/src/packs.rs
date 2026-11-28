@@ -26,10 +26,10 @@ pub const KNOWN_PERMISSIONS: [&str; 3] = ["finance", "media.open", "files.drop"]
 /// for one of these without his seal is refused whole.
 pub const SEALED_PERMISSIONS: [&str; 3] = ["calendar", "library", "appearance"];
 
-/// The public half of his seal (Ed25519, base64). Harmless to publish; it only CHECKS a seal. None
-/// until he makes his key (`node "Castle Packs/seal.mjs" make-key` prints this line): until then no
-/// pack is first tier. The private half never leaves his PC.
-pub const SEAL_PUBLIC_KEY: Option<&str> = None;
+/// The public half of his seal (Ed25519, base64). Harmless to publish; it only CHECKS a seal. Made by
+/// him on Nov 28 2026 (`node "Castle Packs/seal.mjs" make-key`). The private half never leaves his PC:
+/// it is locked to his Windows login.
+pub const SEAL_PUBLIC_KEY: Option<&str> = Some("JhNsrRWMschdlGrfzexcY8SLDvfD0y1nvJm/eJR0HBs=");
 
 const MANIFEST: &str = "pack.json";
 const RECORD: &str = "installed.json";
@@ -1156,5 +1156,44 @@ mod tests {
         assert!(older.is_update());
         let newer = Carried { installed: Some("99.0.0".into()), ..found[0].clone() };
         assert!(!newer.is_update(), "a newer one installed is never taken back");
+    }
+
+    #[test]
+    fn his_seal_made_in_node_is_read_by_castle() {
+        // the CALENDAR pack's fingerprint and the seal seal.mjs wrote with his key (Nov 28 2026)
+        let fingerprint = "62d4af218fb531297f5774c0f14d2f43e7ebb38a15933ef7cacb90324854b6c5";
+        let seal = "X//iDSBoWNQWKPioa65VJHcoM6bsQOIlEicJkFsm6cO2ItN0fxbbHYERzrQ3qzD9j8ZL14Ay5PMkFTmPY033Dw==";
+        let key = SEAL_PUBLIC_KEY.expect("his public half is built in");
+        assert!(seal_matches(fingerprint, seal, key));
+        assert!(!seal_matches(&fingerprint.replace('6', "7"), seal, key), "another pack's fingerprint is refused");
+    }
+
+    #[test]
+    fn the_calendar_pack_installs_with_his_seal_and_a_changed_copy_never_does() {
+        // his real pack, beside the repo; a machine without it (CI) has nothing to prove here
+        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Castle Packs/calendar/dist");
+        if !real.join("pack.sig").is_file() {
+            return;
+        }
+        let base = temp("calendar-base");
+        let m = install(&real, &base, CASTLE_VERSION).expect("his sealed CALENDAR installs");
+        assert_eq!(m.permissions, vec!["calendar".to_string()]);
+        assert!(verify(&base, "calendar", CASTLE_VERSION).unwrap().sealed, "first tier");
+        // a copy with one file changed is refused
+        let changed = temp("calendar-changed");
+        copy_tree(&real, &changed).unwrap();
+        std::fs::write(changed.join("index.html"), b"<p>not his</p>").unwrap();
+        assert!(install(&changed, &temp("calendar-base2"), CASTLE_VERSION).is_err());
+        // a copy whose pack.json was rewritten no longer matches his seal
+        let forged = temp("calendar-forged");
+        copy_tree(&real, &forged).unwrap();
+        let text = std::fs::read_to_string(forged.join("pack.json")).unwrap().replace("\"Calendar\"", "\"Calendar!\"");
+        std::fs::write(forged.join("pack.json"), text).unwrap();
+        assert_eq!(install(&forged, &temp("calendar-base3"), CASTLE_VERSION).unwrap_err(), PackProblem::BadSeal);
+        // without his seal a first-tier pack is refused
+        let unsealed = temp("calendar-unsealed");
+        copy_tree(&real, &unsealed).unwrap();
+        std::fs::remove_file(unsealed.join("pack.sig")).unwrap();
+        assert!(matches!(install(&unsealed, &temp("calendar-base4"), CASTLE_VERSION).unwrap_err(), PackProblem::NeedsSeal(_)));
     }
 }
