@@ -147,9 +147,24 @@ export function myTechGroups(items = [], listings = {}) {
   return KIND_ORDER.map((kind) => ({
     kind,
     label: KIND_PLURAL[kind],
-    items: items.filter((t) => t.kind === kind).map((t) => ({ ...t, state: listings[`${t.kind}:${t.id}`] ?? 'private' })),
+    items: items.filter((t) => t.kind === kind).map((t) => {
+      const l = listings[`${t.kind}:${t.id}`]
+      return { ...t, state: (typeof l === 'string' ? l : l?.state) ?? 'private', offerId: l?.id ?? null, note: l?.note ?? '' }
+    }),
   })).filter((g) => g.items.length)
 }
 
-/** An offer state in words. */
-export const OFFER_WORDS = { private: 'Private', review: 'In review', sale: 'On sale', paused: 'Paused' }
+/** An offer state in words. `private`: not offered; `approved`: approved and switched off. */
+export const OFFER_WORDS = { private: 'Private', review: 'In review', approved: 'Approved, off sale', sale: 'On sale', paused: 'Paused', rejected: 'Rejected' }
+
+const SERVER_STATE = { pending: 'review', private: 'approved', 'on-sale': 'sale', paused: 'paused', rejected: 'rejected' }
+
+/** The Portfolio's offers/mine as "kind:itemRef" -> { state, id, note }. */
+export function offerStates(mine = []) {
+  const out = {}
+  for (const o of mine ?? []) {
+    if (!o?.kind || !o?.itemRef) continue
+    out[`${o.kind}:${o.itemRef}`] = { state: SERVER_STATE[o.status] ?? 'review', id: o.id, note: o.note ?? '' }
+  }
+  return out
+}

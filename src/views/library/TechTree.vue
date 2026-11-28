@@ -7,8 +7,8 @@
 import { computed, ref, watch } from 'vue'
 import sampleSky from '../../spacetech/sample-universe.json'
 import { readUniverse } from '../../spacetech/universe.js'
-import { MY_TECH, OFFER_WORDS, STATE_LABELS, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
-import { myTech } from '../../api/castle.js'
+import { MY_TECH, OFFER_WORDS, STATE_LABELS, offerStates, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
+import { myTech, techOfferSwitch, techOffersMine } from '../../api/castle.js'
 import OfferSheet from './OfferSheet.vue'
 
 const props = defineProps({
@@ -35,10 +35,22 @@ const isRuler = computed(() => !!props.ruler?.is)
 const tabs = computed(() => [...(isRuler.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []), ...treeTabs(mine.value, props.sky)])
 const onMyTech = computed(() => tab.value === MY_TECH && isRuler.value)
 const rulerLine = computed(() => (props.ruler?.how === 'hand' ? 'Made a ruler by Kiyo.' : props.ruler?.how === 'founder' ? 'The founder.' : props.ruler?.is ? 'A ruler by score.' : ''))
-const myGroups = computed(() => myTechGroups(madeByMe.value))
+const offers = ref({})
+const offerNote = ref('')
+const myGroups = computed(() => myTechGroups(madeByMe.value, offers.value))
+async function readOffers() {
+  offerNote.value = ''
+  offers.value = isRuler.value ? offerStates(await techOffersMine().catch((e) => ((offerNote.value = String(e?.message ?? e)), []))) : {}
+}
+async function switchOffer(t, on) {
+  offerNote.value = ''
+  await techOfferSwitch(t.offerId, on).catch((e) => (offerNote.value = String(e?.message ?? e)))
+  await readOffers()
+}
 const offering = ref(null) // the item whose offer sheet is open
 async function readMine() {
   madeByMe.value = isRuler.value ? await myTech().catch(() => []) : []
+  await readOffers()
 }
 watch(isRuler, readMine, { immediate: true })
 const tab = ref(remembered())
@@ -147,11 +159,16 @@ function research(item) {
             <span class="my-title">{{ t.title }}</span>
             <span class="tt-size">{{ t.line || techKindWords(t) }}</span>
             <span class="my-state" :class="t.state">{{ OFFER_WORDS[t.state] }}</span>
-            <button class="research small" :disabled="t.state !== 'private'" @click="offering = t">Offer</button>
+            <button v-if="t.state === 'private' || t.state === 'rejected'" class="research small" @click="offering = t">{{ t.state === 'rejected' ? 'Offer again' : 'Offer' }}</button>
+            <button v-else-if="t.state === 'approved'" class="research small" @click="switchOffer(t, true)">Put on sale</button>
+            <button v-else-if="t.state === 'sale'" class="research small" @click="switchOffer(t, false)">Take off sale</button>
+            <span v-else class="tt-size">{{ t.state === 'paused' ? 'Paused by reports' : 'Waiting for Kiyo' }}</span>
+            <span v-if="t.note" class="tt-size my-note">{{ t.note }}</span>
           </li>
         </ul>
       </div>
-      <OfferSheet v-if="offering" :key="`${offering.kind}:${offering.id}`" :item="offering" @close="offering = null" />
+      <OfferSheet v-if="offering" :key="`${offering.kind}:${offering.id}`" :item="offering" @close="offering = null" @sent="readOffers" />
+      <p v-if="offerNote" class="tt-empty" role="status">{{ offerNote }}</p>
       <p class="tt-empty">Everything starts private. You set the price, Kiyo reviews it, then it goes on sale.</p>
     </section>
     <div v-else class="tt-room">
@@ -628,6 +645,9 @@ function research(item) {
 .my-state.sale {
   border-color: var(--owned);
   color: var(--owned);
+}
+.my-note {
+  grid-column: 1 / -1;
 }
 .my-state.review {
   border-color: var(--ready);

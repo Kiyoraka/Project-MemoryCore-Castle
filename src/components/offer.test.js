@@ -17,8 +17,9 @@ describe('the offer sheet', () => {
     expect(offerProblem(o)).toMatch(/pictures/)
     o.pictures = ['a.png']
     expect(offerProblem(o)).toBe('')
-    // paid only in points: no money price needed
-    expect(offerProblem({ ...o, priceUsd: '', paidBy: 'points' })).toBe('')
+    // paid only in points: it still names a dollar price (its points are the dollars x 100)
+    expect(offerProblem({ ...o, priceUsd: '', paidBy: 'points' })).toMatch(/price/)
+    expect(offerProblem({ ...o, priceUsd: '3', paidBy: 'points' })).toBe('')
     expect(offerProblem(emptyOffer(null))).toMatch(/Choose/)
   })
 })

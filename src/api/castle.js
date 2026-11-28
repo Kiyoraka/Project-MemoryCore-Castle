@@ -453,8 +453,11 @@ export const packDependents = (id) => invoke('pack_dependents', { id })
 // installing one (or its update) by id -> the installed packs
 // MY TECH: what the member made in their own Castle -> [{ kind, id, title, line, blocks }]
 export const myTech = () => invoke('my_tech')
-// an offer for his review (the Portfolio's door; until it opens, this says so and sends nothing)
+// an offer for his review: { kind, id, title, priceUsd, paidBy, audience, words, pictures, needs } -> { id, status, version };
+// the member's own offers -> [{ id, kind, itemRef, title, status, note, priceUsd, paidBy, audience, switchedOn }]; the switch
 export const techOffer = (offer) => invoke('tech_offer', { offer })
+export const techOffersMine = () => invoke('tech_offers_mine')
+export const techOfferSwitch = (id, on) => invoke('tech_offer_switch', { id, on })
 export const packsCarried = () => invoke('packs_carried')
 export const packInstallCarried = (id) => invoke('pack_install_carried', { id })
 // the Portfolio's technology shelf -> [{ id, name, version, maker, room, sizeBytes, needs, uses, permissions, sealed,

@@ -649,6 +649,8 @@ pub fn run() {
             workflows::workflow_list,
             my_tech::my_tech,
             my_tech::tech_offer,
+            my_tech::tech_offers_mine,
+            my_tech::tech_offer_switch,
             workflows::workflow_check,
             workflows::workflow_save,
             workflows::workflow_duplicate,

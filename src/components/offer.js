@@ -32,10 +32,8 @@ export function buyerPays(cents) {
 /** What stops the offer from going to review, in plain words; '' when it may go. */
 export function offerProblem(o) {
   if (!o?.kind || !o?.id) return 'Choose one of your own technologies first.'
-  if (o.paidBy !== 'points') {
-    const c = priceCents(o.priceUsd)
-    if (c === null || c < 100) return 'Set a price of at least 1 US dollar.'
-  }
+  const c = priceCents(o.priceUsd)
+  if (c === null || c < 100 || c > 999900) return 'Set a price from 1 to 9,999 US dollars.'
   if (!String(o.words ?? '').trim()) return 'Say in a few words what it does.'
   if (String(o.words).length > 400) return 'Keep the words under 400 letters.'
   if ((o.pictures ?? []).length < 1 || o.pictures.length > 3) return 'Add one to three pictures of it.'

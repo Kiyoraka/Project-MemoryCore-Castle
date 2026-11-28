@@ -9,7 +9,7 @@ import { choosePicture, memberStatus, shopConnect, techOffer } from '../../api/c
 import { AUDIENCE, PAID_BY, buyerPays, emptyOffer, offerProblem, priceCents } from '../../components/offer.js'
 
 const props = defineProps({ item: { type: Object, required: true } })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'sent'])
 
 const offer = ref(emptyOffer(props.item))
 const connected = ref(true)
@@ -41,8 +41,9 @@ async function send() {
   sending.value = true
   note.value = ''
   try {
-    await techOffer(offer.value)
-    note.value = 'Sent for review. It goes on sale once Kiyo approves it.'
+    const answer = await techOffer(offer.value)
+    note.value = answer?.status === 'approved' ? 'Sent and approved. Switch it on in My tech to put it on sale.' : 'Sent for review. Once Kiyo approves it, switch it on in My tech to put it on sale.'
+    emit('sent')
   } catch (e) {
     note.value = String(e?.message ?? e)
   } finally {
@@ -64,10 +65,11 @@ const dollars = (cents) => (cents === null ? '' : `$${(cents / 100).toFixed(2)}`
         <button v-for="p in PAID_BY" :key="p.value" :class="{ on: offer.paidBy === p.value }" @click="offer.paidBy = p.value">{{ p.label }}</button>
       </span>
     </label>
-    <label v-if="offer.paidBy !== 'points'" class="row">
+    <label class="row">
       <span>Price (US dollars)</span>
       <input v-model="offer.priceUsd" inputmode="decimal" placeholder="2.00" aria-label="Price in US dollars" />
-      <span v-if="pays !== null" class="dim">The buyer pays {{ dollars(pays) }} (Kiyo's 10 percent on top); you receive {{ dollars(priceCents(offer.priceUsd)) }}, less Stripe's fee.</span>
+      <span v-if="offer.paidBy === 'points' && priceCents(offer.priceUsd) !== null" class="dim">Paid in points: {{ (priceCents(offer.priceUsd)).toLocaleString('en-US') }} points, landing on your card.</span>
+      <span v-else-if="pays !== null" class="dim">The buyer pays {{ dollars(pays) }} (Kiyo's 10 percent on top); you receive {{ dollars(priceCents(offer.priceUsd)) }}, less Stripe's fee.</span>
     </label>
     <label class="row">
       <span>For</span>

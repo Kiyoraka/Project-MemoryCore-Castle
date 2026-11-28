@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MY_TECH, OFFER_WORDS, edgesOf, myRuler, myTechGroups, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
+import { MY_TECH, OFFER_WORDS, edgesOf, offerStates, myRuler, myTechGroups, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
 
 const book = (ref, requires = [], extra = {}) => ({ ref, title: ref.toUpperCase(), requires, ...extra })
 
@@ -111,5 +111,21 @@ describe('MY TECH: what a ruler made', () => {
     expect(OFFER_WORDS.review).toBe('In review')
     expect(myTechGroups([])).toEqual([])
     expect(MY_TECH).toBe('my-tech')
+  })
+})
+
+describe('the Portfolio says where each offer stands', () => {
+  it('reads offers/mine into the states My tech shows', () => {
+    const states = offerStates([
+      { id: 7, kind: 'theme', itemRef: 'aurora', status: 'on-sale' },
+      { id: 8, kind: 'workflow', itemRef: 'crop', status: 'private', note: '' },
+      { id: 9, kind: 'skill', itemRef: 'mine/greet', status: 'rejected', note: 'It needs a clearer picture.' },
+      { id: 10, kind: 'world', itemRef: 'isle', status: 'pending' },
+    ])
+    expect(states['theme:aurora']).toEqual({ state: 'sale', id: 7, note: '' })
+    expect(states['workflow:crop'].state).toBe('approved')
+    expect(states['skill:mine/greet']).toMatchObject({ state: 'rejected', note: 'It needs a clearer picture.' })
+    const groups = myTechGroups([{ kind: 'world', id: 'isle', title: 'Isle' }, { kind: 'world', id: 'new', title: 'New' }], states)
+    expect(groups[0].items.map((t) => [t.id, t.state, t.offerId])).toEqual([['isle', 'review', 10], ['new', 'private', null]])
   })
 })

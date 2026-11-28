@@ -28,15 +28,15 @@ pub fn words_for(status: u16, body: &str) -> String {
     }
 }
 
-fn token() -> Result<String, String> {
+pub(crate) fn token() -> Result<String, String> {
     key::load("member").ok_or_else(|| "Sign in to the MemoryCore Foundation first (CHAT > Sign in).".to_string())
 }
 
-fn client(timeout: Duration) -> Result<reqwest::blocking::Client, String> {
+pub(crate) fn client(timeout: Duration) -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder().user_agent(USER_AGENT).timeout(timeout).build().map_err(|_| "Castle could not reach the internet.".to_string())
 }
 
-fn answer(response: Result<reqwest::blocking::Response, reqwest::Error>) -> Result<Value, String> {
+pub(crate) fn answer(response: Result<reqwest::blocking::Response, reqwest::Error>) -> Result<Value, String> {
     let response = response.map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
     let status = response.status().as_u16();
     let body = response.text().unwrap_or_default();
@@ -63,7 +63,7 @@ fn door(method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Valu
 }
 
 /// A listing id as the doors take it: letters, digits and dashes only.
-fn plain(id: &str) -> Result<&str, String> {
+pub(crate) fn plain(id: &str) -> Result<&str, String> {
     if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         Ok(id)
     } else {
@@ -106,7 +106,7 @@ fn listing_form(workflow: &Value, samples: &[String], price_usd: f64, descriptio
 }
 
 /// A picture to send (a sample, the keeper's picture, the backdrop): PNG, JPEG or WebP, 5 MB at most.
-fn picture_part(file: &str, what: &str) -> Result<reqwest::blocking::multipart::Part, String> {
+pub(crate) fn picture_part(file: &str, what: &str) -> Result<reqwest::blocking::multipart::Part, String> {
     let path = Path::new(file);
     let kind = match path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() {
         Some("png") => "image/png",
