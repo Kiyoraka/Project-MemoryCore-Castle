@@ -69,7 +69,15 @@ pub struct PackManifest {
     /// service, another technology, a Castle version
     #[serde(default)]
     pub needs: Vec<PackNeed>,
+    /// technologies it works better with but starts without (his word, Nov 28: "story ... will fallback
+    /// to the text without art"): removing one only warns
+    #[serde(default)]
+    pub uses: Vec<String>,
 }
+
+/// The permissions that reach the member's own records: a pack holding any of them, with records kept,
+/// is locked - it has no Remove (his word, Nov 28: "locked", while it holds your data).
+pub const DATA_PERMISSIONS: [&str; 3] = ["finance", "calendar", "library"];
 
 /// One thing a pack needs. Exactly one field is set.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -167,6 +175,66 @@ pub struct PackInfo {
     pub ok: bool,
     pub problem: Option<String>,
     pub fix: Option<String>,
+    /// bytes on disk of the installed version
+    pub size: u64,
+    pub needs: Vec<PackNeed>,
+    pub uses: Vec<String>,
+    /// its records are kept (asked of Castle's own stores by the command; false in the pure list)
+    pub holds_data: bool,
+}
+
+impl PackInfo {
+    /// The data permissions it holds.
+    pub fn data_permissions(&self) -> Vec<String> {
+        self.permissions.iter().filter(|p| DATA_PERMISSIONS.contains(&p.as_str())).cloned().collect()
+    }
+}
+
+/// Who leans on a pack: the installed packs that need it (they stop opening without it) and those that
+/// only use it (they work with less). Pure.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Dependents {
+    pub need: Vec<String>,
+    pub uses: Vec<String>,
+}
+
+pub fn dependents(packs: &[PackInfo], id: &str) -> Dependents {
+    let mut d = Dependents::default();
+    for p in packs.iter().filter(|p| p.id != id) {
+        if p.needs.iter().any(|n| n.technology.as_deref() == Some(id)) {
+            d.need.push(p.name.clone());
+        } else if p.uses.iter().any(|u| u == id) {
+            d.uses.push(p.name.clone());
+        }
+    }
+    d
+}
+
+/// Bytes on disk under a folder.
+fn size_of(dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => size_of(&e.path()),
+            Ok(_) => e.metadata().map(|m| m.len()).unwrap_or(0),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+/// The installed version's manifest, read without the checks (for a pack whose check failed, so the
+/// library can still say what it is and what it needs).
+fn installed_manifest(base: &Path, id: &str) -> Option<(PackManifest, PathBuf)> {
+    let home = packs_dir(base).join(id);
+    let record: InstallRecord = serde_json::from_slice(&std::fs::read(home.join(RECORD)).ok()?).ok()?;
+    if !safe_name(&record.version) {
+        return None;
+    }
+    let dir = home.join(&record.version);
+    let manifest = serde_json::from_slice(&std::fs::read(dir.join(MANIFEST)).ok()?).ok()?;
+    Some((manifest, dir))
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -233,6 +301,9 @@ pub fn check_manifest(m: &PackManifest) -> Result<(), PackProblem> {
                 return Err(PackProblem::Broken("it needs a technology with a name a pack may not use".into()));
             }
         }
+    }
+    if m.uses.iter().any(|u| !safe_name(u) || *u == m.id) {
+        return Err(PackProblem::Broken("it uses a technology with a name a pack may not use".into()));
     }
     Ok(())
 }
@@ -440,6 +511,7 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
         .filter(|id| safe_name(id))
         .map(|id| match verify(base, &id, castle_version) {
             Ok(v) => PackInfo {
+                size: size_of(&v.dir),
                 id,
                 name: v.manifest.name,
                 version: v.manifest.version,
@@ -450,8 +522,32 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
                 ok: true,
                 problem: None,
                 fix: None,
+                needs: v.manifest.needs,
+                uses: v.manifest.uses,
+                holds_data: false,
             },
-            Err(p) => PackInfo { name: id.clone(), id, version: String::new(), maker: String::new(), room: None, permissions: Vec::new(), sealed: false, ok: false, problem: Some(p.words()), fix: p.fix().map(str::to_string) },
+            Err(p) => {
+                // what it is and what it needs, as far as its own words can be read
+                let read = installed_manifest(base, &id);
+                let size = read.as_ref().map(|(_, dir)| size_of(dir)).unwrap_or(0);
+                let m = read.map(|(m, _)| m);
+                PackInfo {
+                    name: m.as_ref().map(|m| m.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone()),
+                    version: m.as_ref().map(|m| m.version.clone()).unwrap_or_default(),
+                    maker: m.as_ref().map(|m| m.maker.clone()).unwrap_or_default(),
+                    room: m.as_ref().map(|m| m.room.clone()),
+                    permissions: m.as_ref().map(|m| m.permissions.clone()).unwrap_or_default(),
+                    needs: m.as_ref().map(|m| m.needs.clone()).unwrap_or_default(),
+                    uses: m.as_ref().map(|m| m.uses.clone()).unwrap_or_default(),
+                    id,
+                    sealed: false,
+                    ok: false,
+                    problem: Some(p.words()),
+                    fix: p.fix().map(str::to_string),
+                    size,
+                    holds_data: false,
+                }
+            }
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -459,12 +555,17 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
 }
 
 /// Removes an installed pack and its own saved settings.
-pub fn remove(base: &Path, id: &str) -> Result<(), String> {
+/// Removes a pack's files; its own saved settings go too only when the member chose "Remove its data
+/// too" (kept, an install again finds them).
+pub fn remove(base: &Path, id: &str, remove_data: bool) -> Result<(), String> {
     if !safe_name(id) {
         return Err("That is not a pack.".into());
     }
     let _ = std::fs::remove_dir_all(packs_dir(base).join(id));
-    clear_settings(base, id)
+    if remove_data {
+        clear_settings(base, id)?;
+    }
+    Ok(())
 }
 
 /// Clears a pack's own saved settings (its folder under `pack-data/`), nothing else.
@@ -553,10 +654,41 @@ fn base_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|_| "Castle's data folder could not be found.".to_string())
 }
 
+/// Whether the member's records behind a data permission are kept. FINANCE asks its table; a store
+/// Castle cannot ask (not reachable, or not built yet) counts as holding data, so nothing is lost.
+fn data_held(app: &tauri::AppHandle, permission: &str) -> bool {
+    use mysql::prelude::Queryable;
+    use tauri::Manager;
+    match permission {
+        "finance" => {
+            let settings = app.state::<crate::settings::SettingsStore>();
+            let Ok(mut c) = crate::automations::room_connection(&settings) else { return true };
+            c.query_first::<u8, _>("SELECT 1 FROM finance_receipts LIMIT 1").map(|row| row.is_some()).unwrap_or(true)
+        }
+        _ => true,
+    }
+}
+
+/// Every installed pack, with whether it holds the member's records (then it is locked).
+fn listed(app: &tauri::AppHandle, base: &Path) -> Vec<PackInfo> {
+    let mut packs = list(base, CASTLE_VERSION);
+    for p in packs.iter_mut() {
+        p.holds_data = p.data_permissions().iter().any(|perm| data_held(app, perm));
+    }
+    packs
+}
+
 #[tauri::command]
 pub async fn packs_list(app: tauri::AppHandle) -> Result<Vec<PackInfo>, String> {
     let base = base_of(&app)?;
-    tauri::async_runtime::spawn_blocking(move || list(&base, CASTLE_VERSION)).await.map_err(|_| "The packs could not be read.".to_string())
+    tauri::async_runtime::spawn_blocking(move || listed(&app, &base)).await.map_err(|_| "The packs could not be read.".to_string())
+}
+
+/// Who leans on a pack, asked before its Remove is offered.
+#[tauri::command]
+pub async fn pack_dependents(app: tauri::AppHandle, id: String) -> Result<Dependents, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || dependents(&list(&base, CASTLE_VERSION), &id)).await.map_err(|_| "The packs could not be read.".to_string())
 }
 
 /// Installs a pack from a file or folder the member chose. His own packs only for now: a dev
@@ -575,13 +707,17 @@ pub async fn pack_install(app: tauri::AppHandle, path: String) -> Result<PackInf
     .map_err(|_| "The install stopped.".to_string())?
 }
 
+/// Removes a pack, never one that holds the member's records (asked again here, whatever the page showed).
 #[tauri::command]
-pub async fn pack_remove(app: tauri::AppHandle, id: String) -> Result<Vec<PackInfo>, String> {
+pub async fn pack_remove(app: tauri::AppHandle, id: String, remove_data: bool) -> Result<Vec<PackInfo>, String> {
     let base = base_of(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
+        if listed(&app, &base).iter().any(|p| p.id == id && p.holds_data) {
+            return Err("This room holds your data, so it stays. Its records are kept safe.".to_string());
+        }
         verified().remove(&id);
-        remove(&base, &id)?;
-        Ok(list(&base, CASTLE_VERSION))
+        remove(&base, &id, remove_data)?;
+        Ok(listed(&app, &base))
     })
     .await
     .map_err(|_| "Removing the pack stopped.".to_string())?
@@ -639,6 +775,7 @@ mod tests {
             files,
             min_castle: min_castle.map(str::to_string),
             needs: Vec::new(),
+            uses: Vec::new(),
         };
         std::fs::write(dir.join("pack.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
     }
@@ -732,7 +869,7 @@ mod tests {
         assert!(verify(&base, "finance", "0.8.3").is_ok());
         std::fs::create_dir_all(base.join("pack-data/finance")).unwrap();
         std::fs::write(base.join("pack-data/finance/settings.json"), b"{}").unwrap();
-        remove(&base, "finance").unwrap();
+        remove(&base, "finance", true).unwrap();
         assert_eq!(verify(&base, "finance", "0.8.3").unwrap_err(), PackProblem::NotInstalled);
         assert!(!base.join("pack-data/finance").exists());
         assert!(list(&base, "0.8.3").is_empty());
@@ -843,5 +980,63 @@ mod tests {
         assert!(matches!(check_manifest(&bad), Err(PackProblem::Broken(_))));
         bad.needs = vec![PackNeed { key: Some("seedance".into()), castle: Some("1.0.0".into()), ..Default::default() }];
         assert!(matches!(check_manifest(&bad), Err(PackProblem::Broken(_))));
+    }
+
+    fn info(id: &str, needs: &[&str], uses: &[&str]) -> PackInfo {
+        PackInfo {
+            id: id.into(),
+            name: id.to_uppercase(),
+            version: "1.0.0".into(),
+            maker: "Kiyo".into(),
+            room: None,
+            permissions: Vec::new(),
+            sealed: true,
+            ok: true,
+            problem: None,
+            fix: None,
+            size: 0,
+            needs: needs.iter().map(|t| PackNeed { technology: Some(t.to_string()), ..Default::default() }).collect(),
+            uses: uses.iter().map(|u| u.to_string()).collect(),
+            holds_data: false,
+        }
+    }
+
+    #[test]
+    fn who_leans_on_a_pack_is_said_before_it_goes() {
+        let packs = vec![info("art", &[], &[]), info("story", &[], &["art"]), info("comic", &["art"], &[]), info("calendar", &[], &[])];
+        assert_eq!(dependents(&packs, "art"), Dependents { need: vec!["COMIC".into()], uses: vec!["STORY".into()] });
+        assert_eq!(dependents(&packs, "calendar"), Dependents::default());
+        // a pack that holds the member's records names its data permissions
+        let mut finance = info("finance", &[], &[]);
+        finance.permissions = vec!["finance".into(), "media.open".into()];
+        assert_eq!(finance.data_permissions(), vec!["finance".to_string()]);
+    }
+
+    #[test]
+    fn a_pack_says_its_size_and_what_it_uses_and_keeps_its_settings_unless_asked() {
+        let base = temp("uses-base");
+        let src = temp("uses-src");
+        make_pack(&src, &["finance"], None);
+        install(&src, &base, "0.9.0").unwrap();
+        let listed = list(&base, "0.9.0");
+        assert!(listed[0].size > 0, "the installed files are counted");
+        assert!(listed[0].uses.is_empty() && !listed[0].holds_data);
+        // removed keeping its data: its settings wait for an install again
+        std::fs::create_dir_all(base.join("pack-data/finance")).unwrap();
+        std::fs::write(base.join("pack-data/finance/settings.json"), b"{}").unwrap();
+        remove(&base, "finance", false).unwrap();
+        assert!(list(&base, "0.9.0").is_empty());
+        assert!(base.join("pack-data/finance/settings.json").exists());
+        install(&src, &base, "0.9.0").unwrap();
+        remove(&base, "finance", true).unwrap();
+        assert!(!base.join("pack-data/finance").exists());
+        // a pack may not say it uses itself, or a name a pack may not use
+        let mut m: PackManifest = serde_json::from_slice(&std::fs::read(src.join("pack.json")).unwrap()).unwrap();
+        m.uses = vec!["art".into()];
+        assert!(check_manifest(&m).is_ok());
+        m.uses = vec![m.id.clone()];
+        assert!(matches!(check_manifest(&m), Err(PackProblem::Broken(_))));
+        m.uses = vec!["../x".into()];
+        assert!(matches!(check_manifest(&m), Err(PackProblem::Broken(_))));
     }
 }

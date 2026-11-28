@@ -446,7 +446,9 @@ export const memberEarnings = () => invoke('member_earnings')
 // install from a file or folder (a developer build only for now), remove, clear its own settings, and the check before a start -> its manifest
 export const packsList = () => invoke('packs_list')
 export const packInstall = (path) => invoke('pack_install', { path })
-export const packRemove = (id) => invoke('pack_remove', { id })
+export const packRemove = (id, removeData = false) => invoke('pack_remove', { id, removeData })
+// who leans on a pack -> { need: [names], uses: [names] }
+export const packDependents = (id) => invoke('pack_dependents', { id })
 export const packClearSettings = (id) => invoke('pack_clear_settings', { id })
 export const packVerify = (id) => invoke('pack_verify', { id })
 export const roomCompanionIn = (on) => invoke('room_companion_in', { on })

@@ -740,6 +740,7 @@ pub fn run() {
             packs::packs_list,
             packs::pack_install,
             packs::pack_remove,
+            packs::pack_dependents,
             packs::pack_clear_settings,
             packs::pack_verify,
             story::story_prepare,
