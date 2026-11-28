@@ -51,6 +51,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 tauri-plugin-updater = { version = "2", optional = true }
 # the browser sign-in (PKCE): a random secret and its SHA-256 fingerprint
 sha2 = "0.10"
+# the seal on his own packs (packs.rs): Ed25519 signatures, checked before every start
+ed25519-dalek = "2"
 getrandom = "0.3"
 # the browser's vault: each saved password sealed with AES-256-GCM, its key in the member's Credential Manager
 aes-gcm = "0.10"
