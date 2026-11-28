@@ -41,5 +41,5 @@ describe('explanations live in a (?), not on the page', () => {
   it('has no wall of grey text on any screen', () => {
     const found = vueFiles(src).flatMap((path) => longHints(readFileSync(path, 'utf8'), relative(src, path).replaceAll('\\', '/')))
     expect(found, `move these into a HelpTip:\n${found.join('\n')}`).toEqual([])
-  })
+  }, 30000) // it reads every screen: under a full run on a busy machine it takes ~9 s, alone ~1 s
 })

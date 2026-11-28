@@ -11,6 +11,19 @@ export const PROVIDERS = [
   { id: 'grok', label: 'Grok', offered: false, measured: false },
 ]
 
+// What each app's card says in Setup (its account, and how pictures are drawn).
+const CARD_WORDS = {
+  claude: 'Your Claude subscription. Pictures need a ChatGPT key.',
+  codex: 'Your ChatGPT account. Draws pictures by itself.',
+  gemini: 'Your Google account (Antigravity). Pictures need a ChatGPT key.',
+  grok: 'Your xAI account. Pictures need a ChatGPT key.',
+}
+
+/** The words under an app's name on its Setup card. */
+export function cardWords(cli) {
+  return CARD_WORDS[cli] ?? ''
+}
+
 /** The name shown for a provider id; an unknown id is shown as it is. */
 export function providerLabel(cli) {
   return PROVIDERS.find((p) => p.id === cli)?.label ?? String(cli ?? '')

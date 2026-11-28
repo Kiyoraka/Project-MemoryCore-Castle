@@ -10,7 +10,8 @@ import SettingChoice from '../../components/settings/SettingChoice.vue'
 import SettingText from '../../components/settings/SettingText.vue'
 import SettingPill from '../../components/settings/SettingPill.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
-import { providerSwitch, roomCompanionRefresh, avatarClear, avatarGet, avatarSet, chooseFolder, choosePicture, openUrl, setupApply, setupCheckCli, setupInspect, voiceStudioStatus } from '../../api/castle.js'
+import { providerSwitch, roomCompanionRefresh, avatarClear, avatarGet, avatarSet, chooseFolder, choosePicture, openUrl, setupApply, setupCheckCli, setupInspect, setupInstallCli, SETUP_INSTALL_EVENT, voiceStudioStatus } from '../../api/castle.js'
+import { listen } from '@tauri-apps/api/event'
 import { SETTINGS_PAGE } from './settingsPage.js'
 
 const { settings, locked, done, attempt, saveRow, save, rows, companionLabel, words, go, emit } = inject(SETTINGS_PAGE)
@@ -71,6 +72,28 @@ async function switchCli(cli) {
   })
 }
 
+// one click installs the chosen app (Claude Code or Codex); any other opens its maker's page
+const installing = ref(false)
+const installLine = ref('')
+async function installCli() {
+  const cli = cliCheck.value?.cli
+  if (!cli) return
+  installing.value = true
+  installLine.value = ''
+  const stop = await listen(SETUP_INSTALL_EVENT, (e) => {
+    if (e.payload?.cli === cli) installLine.value = String(e.payload.line ?? '').slice(0, 90)
+  }).catch(() => () => {})
+  try {
+    cliCheck.value = await setupInstallCli(cli)
+    done.value = `${cliCheck.value.label} is installed.`
+  } catch (e) {
+    installLine.value = String(e?.message ?? e)
+  } finally {
+    stop()
+    installing.value = false
+  }
+}
+
 async function changeAvatar() {
   const path = await choosePicture('Choose a picture for your companion')
   if (!path) return
@@ -111,7 +134,10 @@ onMounted(async () => {
   <SettingGroup id="thinking" title="Thinking">
     <SettingRow id="cli" label="Thinks with" description="Switching wakes your companion again with the other CLI.">
       <template v-if="cliCheck && !cliCheck.installed" #description>
-        <span class="warn">{{ cliCheck.label }} is not installed: <code>{{ cliCheck.installCommand }}</code></span>
+        <span class="warn">{{ cliCheck.label }} is not installed.</span>
+        <button v-if="cliCheck.canInstall" class="install" :disabled="installing" @click="installCli">{{ installing ? 'Installing…' : `Install ${cliCheck.label}` }}</button>
+        <button v-else-if="cliCheck.installPage" class="install" @click="openUrl(cliCheck.installPage)">Open install page</button>
+        <span v-if="installLine" class="install-line">{{ installLine }}</span>
       </template>
       <SettingChoice :model-value="settings.cli" :options="offeredProviders(settings.cli).map((p) => ({ value: p.id, label: p.label }))" label="Thinks with" :disabled="locked" @update:model-value="switchCli" />
     </SettingRow>

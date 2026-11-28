@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { PROVIDERS, drawsItself, offeredProviders, providerLabel, readsClaudeScreen, readsCodexAsk } from './providers.js'
+import { PROVIDERS, drawsItself, offeredProviders, providerLabel, readsClaudeScreen, readsCodexAsk, cardWords } from './providers.js'
 
 describe('providers', () => {
   it('holds the same four ids, in the same order, as Rust', () => {
@@ -30,5 +30,14 @@ describe('providers', () => {
     }
     expect(readsClaudeScreen('claude')).toBe(true)
     expect(readsCodexAsk('codex') && drawsItself('codex')).toBe(true)
+  })
+})
+
+describe('the Setup cards', () => {
+  it('has words for every app, and says which draw by themselves', () => {
+    for (const p of PROVIDERS) expect(cardWords(p.id)).not.toBe('')
+    expect(cardWords('codex')).toContain('Draws pictures by itself')
+    expect(cardWords('gemini')).toContain('ChatGPT key')
+    expect(cardWords('nobody')).toBe('')
   })
 })
