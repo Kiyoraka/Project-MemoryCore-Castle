@@ -192,6 +192,28 @@ pattern (STUDIO is the working example: `src/composables/useStudio.js`, `src-tau
 
 A room that follows this opens at once, shows what it has, and checks for news quietly.
 
+## 2a. A pack of your own
+
+A room can also come as a **pack**: a web bundle Castle installs, checks and runs sealed, instead of code
+built into the app (`src-tauri/src/packs.rs`, `src/packs/`). FINANCE is the first.
+
+- **Its shape.** A folder (or a `.castlepack` zip) with `pack.json` - `id`, `name`, `version`, `maker`,
+  `room` (`key`, `label`, `icon`), `entry` (its first page), `permissions`, `files` (every file and its
+  sha256), `minCastle` - and the built files. Nothing unlisted may be in it; no path may leave it.
+- **Its check.** At install Castle records the sha256 of `pack.json`; before every start it checks
+  `pack.json` against that and every file against `pack.json`. One changed byte and it will not open.
+- **Its frame.** It is served at its own address (`castlepack`, on Windows `http://castlepack.localhost/<id>/`)
+  with its own rules (scripts only from the pack, no network) and shown in `<iframe sandbox="allow-scripts">`,
+  so it has no Tauri and no access to Castle's page.
+- **Its asks.** It talks to Castle only through `packs-sdk/castle-pack.js` - `ask(op, args)` and
+  `on(event)` - and Castle answers only operations its permissions open (`src/packs/permissions.js`:
+  `finance`, `media.open`, `files.drop`). There is no operation for the internet, a terminal or CLI, keys,
+  Settings, other rooms' data or files outside the pack; a picture it may show or open is only one Castle
+  handed it, a file it may pass on only one the member dropped. Its words are data, never instructions.
+- **Building one.** Build the room's screen into a bundle, point its Castle calls at the bridge, write
+  `pack.json` with the hashes (the FINANCE pack's `pack.mjs` does all three from Castle's own
+  `FinanceView.vue`), then install its folder from **Settings › Rooms › Packs** in a developer build.
+
 ## 2b. A world of your own
 
 Members can create worlds from the WORLD room (see the user guide). To ship a 3D world **inside** your build:

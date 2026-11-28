@@ -281,6 +281,10 @@ The gear on the card (hover it) chooses its look: **Ring**, **Bar** or **Broom**
 
 In **Settings › Rooms** you can switch off any room you don't use (HOME always stays). Its tab disappears and nothing runs for it - STORY's session ends, WORLD's screens close, CHAT stops reading the room - but **nothing is removed**: turn it back on and everything is there as it was.
 
+### Rooms that come as packs
+
+A **pack** is a part of Castle that comes as its own sealed bundle and opens as a room of its own (in APPS, under More). Castle checks every file of a pack before each start: if anything in it has changed since it was installed, its room says so and does not open. A pack runs sealed off from the rest of Castle - it cannot reach the internet, run a program or your companion, read your keys, change Settings or read other rooms - and it may ask only for what it listed when it was installed, which **Settings › Rooms › Packs** shows in plain words beside each pack, with **Clear its settings** and **Remove**. If a pack will not start, its room says why and, when Castle cannot put it right, offers a report you can copy for its maker. Your companion never changes a pack's code. For now packs are Kiyo's own (the first is FINANCE); they will come from the Library's technology later.
+
 ### Rooms that appear by themselves
 
 Some rooms only show in the top bar once your MemoryCore has that feature: **DIARY** and **PROJECTS**. **LIBRARY** is a switch of its own (below). Install the feature (ask your companion), and the room appears within a minute.
