@@ -1,23 +1,24 @@
 <script setup>
 // SPACE TECH (Knowledge as Currency, Stage 5's scene, on a sample sky until the Portfolio's universe
 // door exists), by his rules of Nov 28: the universe of country galaxies; a galaxy's rulers as suns
-// paced by a year of commits; a ruler's GROUPS (as their own Castle arranges them) around their sun;
-// a group's ROOMS as planets, each with its moons (themes, worlds, skills, big workflows) and its
-// asteroids (small workflows). Books are not in the sky. Drawn by scene.js on Deep Space (recipe by
+// paced by a year of commits; a ruler's GROUPS (as their own Castle arranges them) around their sun.
+// A group is a planet of technology: opened, it goes to the TECH TREE (his word, 2:46 PM), where its
+// rooms are chips and their smaller technologies are researched. Books are not in the sky. Drawn by scene.js on Deep Space (recipe by
 // Ashran Helmi).
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import sampleSky from './sample-universe.json'
-import { GROUPS_SHOWN, QUALITIES, ROOMS_SHOWN, circling, qualityFor, readUniverse, roomsOf, searchUniverse, shownAndMore } from './universe.js'
+import { GROUPS_SHOWN, QUALITIES, ROOMS_SHOWN, qualityFor, readUniverse, roomsOf, searchUniverse, shownAndMore } from './universe.js'
 import { createSky } from './scene.js'
 import GlassSelect from '../components/GlassSelect.vue'
 import { galaxyLevel } from './galaxyLevel.js'
 import { starLevel } from './starLevel.js'
-import { groupLevel } from './groupLevel.js'
 
 const props = defineProps({
   active: { type: Boolean, default: true }, // false while the Library is covered: the GPU rests
   query: { type: String, default: '' }, // the Library's search box: light what holds it
+  returnTo: { type: Object, default: null }, // { galaxy, ruler } the star to come back to from the tree
 })
+const emit = defineEmits(['open-tree'])
 
 const QUALITY_KEY = 'castle.spacetech.quality'
 const QUALITY_OPTIONS = [
@@ -81,34 +82,24 @@ const here = computed(() => trail.value[trail.value.length - 1])
 
 function onPick(p) {
   picked.value = p
-  // a room clicked in its group: fly to it and spread what circles it
-  if (p?.kind === 'room' && here.value.level === 'group' && !p.room.private && here.value.room !== p.id) {
-    const at = trail.value.findLastIndex((s) => s.level === 'group' && !s.room)
-    trail.value = [...trail.value.slice(0, at + 1), { level: 'group', label: p.room.label, payload: trail.value[at].payload, room: p.id }]
-    sky.value?.current?.chooseRoom(p.id)
-  }
 }
 
-function visitGroup(ruler, group) {
-  if (!sky.value || group.private) return
-  const payload = { ruler, group }
-  trail.value = [...trail.value.filter((s) => s.level !== 'group'), { level: 'group', label: group.label, payload }]
-  picked.value = null
-  sky.value.show('group', payload)
+// a planet is a group of technology: it opens on the Tech tree, the sky keeping this star to come back to
+function galaxyOf(ruler) {
+  return universe.galaxies.find((g) => g.rulers.includes(ruler))?.key ?? ''
+}
+function openTree(ruler, group, room = null) {
+  if (group.private) return
+  emit('open-tree', { galaxy: galaxyOf(ruler), ruler, group, room })
 }
 
 function visitStar(ruler) {
   if (!sky.value || ruler.state === 'dwarf' || ruler.forming) return
   const payload = { ruler }
-  trail.value = [...trail.value.filter((s) => s.level !== 'star' && s.level !== 'group'), { level: 'star', label: ruler.name, payload }]
+  trail.value = [...trail.value.filter((s) => s.level !== 'star'), { level: 'star', label: ruler.name, payload }]
   picked.value = null
   sky.value.show('star', payload)
 }
-
-function chooseItem(room, item, circles) {
-  picked.value = { kind: 'item', id: item.id, item, room, circles }
-}
-const KIND_WORDS = { theme: 'A theme', world: 'A world', skill: 'A skill', workflow: 'A workflow', technology: 'A technology' }
 
 function enterGalaxy(key) {
   const g = universe.galaxies.find((x) => x.key === key)
@@ -121,13 +112,9 @@ function enterGalaxy(key) {
 
 function back(to = trail.value.length - 2) {
   if (to < 0) return
-  const leavingRoomOnly = here.value.room && trail.value[to].level === 'group' && !trail.value[to].room
   trail.value = trail.value.slice(0, to + 1)
   picked.value = null
-  // from a room back to its group: the eye flies out, the group is not built again
-  if (leavingRoomOnly) return sky.value?.current?.chooseRoom(null)
   sky.value?.show(here.value.level, here.value.payload)
-  if (here.value.room) sky.value?.current?.chooseRoom(here.value.room)
 }
 
 const roomCount = (r) => roomsOf(r).length
@@ -140,7 +127,7 @@ const moreRooms = (g) => shownAndMore(g.rooms, ROOMS_SHOWN).more
 const found = computed(() => searchUniverse(universe, props.query))
 watch(found, (f) => sky.value?.light(f.lit ? [...f.lit] : null))
 function jump(m) {
-  picked.value = { kind: 'item', id: m.item.id, item: m.item, room: m.room, circles: m.kind }
+  openTree(m.ruler, m.group, m.room.key)
 }
 
 function syncActive() {
@@ -155,10 +142,16 @@ onMounted(() => {
       quality: quality.value,
       onPick,
       onLabels: (list) => (labels.value = list),
-      levels: { galaxy: galaxyLevel, star: starLevel, group: groupLevel },
+      levels: { galaxy: galaxyLevel, star: starLevel },
     })
     sky.value = s
     s.show('universe')
+    // back from the tree: the same ruler's star
+    const ruler = props.returnTo && universe.galaxies.find((g) => g.key === props.returnTo.galaxy)?.rulers.find((r) => r.id === props.returnTo.ruler)
+    if (ruler) {
+      enterGalaxy(props.returnTo.galaxy)
+      visitStar(ruler)
+    }
     if (found.value.lit) s.light([...found.value.lit])
   } catch (reason) {
     problem.value = 'This computer could not start the 3D sky.'
@@ -249,37 +242,12 @@ defineExpose({ enterGalaxy })
             <span class="list">{{ picked.group.rooms.map((r) => r.label || 'hidden').slice(0, ROOMS_SHOWN).join(' · ') }}<template v-if="moreRooms(picked.group).length"> and {{ moreRooms(picked.group).length }} more</template></span>
           </template>
         </div>
-        <button v-if="here.level === 'star' && !picked.group.private" class="st-go" @click="visitGroup(picked.ruler, picked.group)">Visit group</button>
-      </template>
-      <template v-else-if="picked.kind === 'room'">
-        <span class="swatch planet"></span>
-        <div class="facts">
-          <strong>{{ picked.room.private ? 'A hidden room' : picked.room.label }}</strong>
-          <span v-if="picked.room.private">Its ruler keeps it out of the sky.</span>
-          <template v-else>
-            <span>{{ circling(picked.room).moons.length }} moons · {{ circling(picked.room).asteroids.length }} small workflows</span>
-            <span class="techs">
-              <button v-for="t in circling(picked.room).moons.slice(0, 8)" :key="t.id" @click="chooseItem(picked.room, t, 'moon')">{{ t.title }}</button>
-              <span v-if="circling(picked.room).moons.length > 8" class="more">and {{ circling(picked.room).moons.length - 8 }} more moons</span>
-              <button v-for="t in circling(picked.room).asteroids.slice(0, 6)" :key="t.id" class="small" @click="chooseItem(picked.room, t, 'asteroid')">{{ t.title }} · {{ t.blocks }} blocks</button>
-            </span>
-          </template>
-        </div>
-      </template>
-      <template v-else-if="picked.kind === 'item'">
-        <span class="swatch tech"></span>
-        <div class="facts">
-          <strong>{{ picked.item.title }}</strong>
-          <span>{{ KIND_WORDS[picked.item.kind] ?? 'A technology' }} of {{ picked.room.label }}<template v-if="picked.item.blocks !== null"> · {{ picked.item.blocks }} blocks</template> · {{ picked.circles === 'asteroid' ? 'an asteroid' : 'a moon' }}</span>
-          <span class="list">Research arrives with the loader: it comes down into your Castle as a sealed pack.</span>
-        </div>
+        <button v-if="here.level === 'star' && !picked.group.private" class="st-go" @click="openTree(picked.ruler, picked.group)">Open tech tree</button>
       </template>
     </section>
     <p v-else-if="here.level === 'universe'" class="st-hint">Every galaxy is a country. Click one to see its rulers.</p>
     <p v-else-if="here.level === 'galaxy'" class="st-hint">Every sun is a ruler, their groups circling it. Click a sun.</p>
-    <p v-else-if="here.level === 'star'" class="st-hint">These are the ruler's groups, as their Castle arranges them. Click one.</p>
-    <p v-else-if="here.level === 'group' && !here.room" class="st-hint">Every planet is a room. Click one to fly to it.</p>
-    <p v-else-if="here.room" class="st-hint">Moons are themes, worlds, skills and big workflows; the small rocks are small workflows.</p>
+    <p v-else-if="here.level === 'star'" class="st-hint">Every planet is a group of technology. Click one to open its tech tree.</p>
 
     <p class="credit">Deep Space - recipe by Ashran Helmi · ashranhelmi.com</p>
     <p v-if="problem" class="problem">{{ problem }}</p>

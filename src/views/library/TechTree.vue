@@ -7,15 +7,16 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { spiralResearch, spiralTree } from '../../api/castle.js'
-import { STATE_LABELS, edgesOf, placesOf, priceWords, researchState, shelfTabs, sizeWords } from '../../components/techtree.js'
+import { STATE_LABELS, edgesOf, placesOf, priceWords, researchState, shelfTabs, sizeWords, skyChips, skyKey, skyTab, techKindWords } from '../../components/techtree.js'
 
 const props = defineProps({
   shelves: { type: Array, default: () => [] }, // the Spiral Library's shelves: [{ key, label }]
   query: { type: String, default: '' },
   stamp: { type: Number, default: 0 }, // Refresh on the bar
-  focus: { type: Object, default: null }, // { ref, shelf } a book to open on (from the Space tech sky)
+  focus: { type: Object, default: null }, // { ref, shelf } a book to open on
+  sky: { type: Object, default: null }, // { ruler, group, room?, at } a planet of the Space tech sky opened here
 })
-const emit = defineEmits(['researched', 'sign-in'])
+const emit = defineEmits(['researched', 'sign-in', 'to-sky'])
 
 const TAB_KEY = 'castle.library.tree.shelf'
 const COL_W = 168
@@ -23,6 +24,7 @@ const ROW_H = 150
 const CHIP = 96
 
 const tree = ref({ researchOpen: false, balance: null, signedIn: false, books: [] })
+const read = ref(false) // the books were read: only then does "sign in" mean anything
 const loading = ref(false)
 const problem = ref('')
 const shelf = ref(remembered())
@@ -31,6 +33,7 @@ const asking = ref(false)
 const researching = ref(false)
 const progress = ref(null) // { received, total }
 const brokenCovers = ref(new Set())
+const skyAsked = ref('') // the smaller technology whose Research was pressed
 let stopProgress = null
 
 function remembered() {
@@ -48,11 +51,14 @@ watch(shelf, (s) => {
   }
   chosen.value = null
   asking.value = false
+  skyAsked.value = ''
 })
 
-const byRef = computed(() => new Map(tree.value.books.map((b) => [b.ref, b])))
-const tabs = computed(() => shelfTabs(tree.value.books, props.shelves))
-const shown = computed(() => tree.value.books.filter((b) => b.shelf === shelf.value))
+const rooms = computed(() => (props.sky ? skyChips(props.sky.group) : []))
+const onSky = computed(() => !!props.sky && shelf.value === skyKey(props.sky.ruler, props.sky.group))
+const byRef = computed(() => new Map([...tree.value.books, ...rooms.value].map((b) => [b.ref, b])))
+const tabs = computed(() => [...(props.sky ? [skyTab(props.sky.ruler, props.sky.group)] : []), ...shelfTabs(tree.value.books, props.shelves)])
+const shown = computed(() => (onSky.value ? rooms.value : tree.value.books.filter((b) => b.shelf === shelf.value)))
 const layout = computed(() => placesOf(shown.value))
 const boardWidth = computed(() => Math.max(1, layout.value.width) * COL_W + 80)
 const boardHeight = computed(() => Math.max(1, layout.value.height) * ROW_H + 40)
@@ -94,7 +100,10 @@ async function load() {
   loading.value = !tree.value.books.length
   try {
     tree.value = await spiralTree()
-    if (props.focus && byRef.value.has(props.focus.ref)) {
+    read.value = true
+    if (onSky.value) {
+      // a planet opened here keeps its tab
+    } else if (props.focus && byRef.value.has(props.focus.ref)) {
       openOn(props.focus.ref)
     } else if (!tabs.value.some((t) => t.key === shelf.value)) {
       // open on the first shelf that still has something to research
@@ -105,6 +114,7 @@ async function load() {
     const said = String(e?.message ?? e)
     // a Portfolio without the tree's door yet (Stage 2 not live there) answers Not Found
     problem.value = /not found|404/i.test(said) ? 'The tech tree is not open on the Portfolio yet.' : said
+    read.value = false
   } finally {
     loading.value = false
   }
@@ -149,6 +159,19 @@ function openOn(ref_) {
   setTimeout(() => (chosen.value = ref_))
 }
 
+// a planet of the sky: its tab, and its room when the sky named one (search)
+function openSky() {
+  if (!props.sky) return
+  shelf.value = skyKey(props.sky.ruler, props.sky.group)
+  const room = props.sky.room ? `room:${props.sky.room}` : null
+  setTimeout(() => (chosen.value = room && byRef.value.has(room) ? room : null))
+}
+watch(() => props.sky?.at, openSky, { immediate: true })
+
+function researchSky(item) {
+  skyAsked.value = item.id
+}
+
 watch(() => props.stamp, load)
 watch(
   () => props.focus?.at,
@@ -171,8 +194,11 @@ onBeforeUnmount(() => stopProgress?.())
       <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="shelf === t.key" :class="{ on: shelf === t.key }" @click="shelf = t.key">
         {{ t.label }}<span class="n">{{ t.count }}</span>
       </button>
+      <button v-if="sky" class="tt-back" @click="emit('to-sky')">Back to the sky</button>
       <span class="spacer"></span>
-      <span v-if="!tree.signedIn" class="note">Sign in with your Library card to research. <button class="link" @click="emit('sign-in')">Sign in</button></span>
+      <span v-if="onSky" class="note">Made by {{ sky.ruler.name }}. Choose a room to see what you can research.</span>
+      <span v-else-if="!read" class="note"></span>
+      <span v-else-if="!tree.signedIn" class="note">Sign in with your Library card to research. <button class="link" @click="emit('sign-in')">Sign in</button></span>
       <span v-else-if="!tree.researchOpen" class="note">Research opens soon.</span>
     </nav>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
@@ -180,7 +206,8 @@ onBeforeUnmount(() => stopProgress?.())
     <div class="tt-room">
       <section class="board" aria-label="Tech tree">
         <p v-if="loading" class="tt-empty">Reading the tree…</p>
-        <p v-else-if="!shown.length" class="tt-empty">No books in the tree here yet.</p>
+        <p v-else-if="!shown.length && onSky" class="tt-empty">No rooms in this group yet.</p>
+        <p v-else-if="!shown.length" class="tt-empty">{{ problem ? 'The books cannot be read right now.' : 'No books in the tree here yet.' }}</p>
         <div v-else class="plane" :style="{ width: `${boardWidth}px`, height: `${boardHeight}px` }">
           <svg class="traces" :width="boardWidth" :height="boardHeight" aria-hidden="true">
             <g v-for="t in traces" :key="t.key" :class="{ lit: t.lit }">
@@ -222,7 +249,26 @@ onBeforeUnmount(() => stopProgress?.())
     </div>
 
     <section class="tt-panel" aria-live="polite">
-      <template v-if="picked">
+      <template v-if="picked?.room">
+        <span class="chip mini available">
+          <span class="tt-face"><span class="initial">{{ (picked.title ?? '?').trim().charAt(0) }}</span></span>
+        </span>
+        <div class="facts">
+          <strong>{{ picked.title }}</strong>
+          <span class="tt-size">{{ picked.room.items.length }} {{ picked.room.items.length === 1 ? 'technology' : 'technologies' }} · by {{ sky.ruler.name }}</span>
+        </div>
+        <ul v-if="picked.room.items.length" class="tt-techs">
+          <li v-for="t in picked.room.items" :key="t.id">
+            <span class="tt-tech-name">{{ t.title }}</span>
+            <span class="tt-size">{{ techKindWords(t) }}</span>
+            <span class="price">◈ {{ priceWords(t.price) || 'No price yet' }}</span>
+            <span v-if="skyAsked === t.id" class="why">Research arrives with the shelf. Nothing is charged.</span>
+            <button v-else class="research small" :disabled="!priceWords(t.price)" @click="researchSky(t)">Research</button>
+          </li>
+        </ul>
+        <span v-else class="why">Nothing made for this room yet.</span>
+      </template>
+      <template v-else-if="picked">
         <span class="chip mini" :class="picked.state">
           <span class="tt-face">
             <img v-if="coverShown(picked)" :src="picked.coverUrl" :alt="''" />
@@ -607,6 +653,38 @@ onBeforeUnmount(() => stopProgress?.())
   filter: grayscale(0.9) brightness(0.6);
   cursor: default;
   box-shadow: none;
+}
+.tt-techs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.tt-techs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 120px 150px;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ready) 14%, transparent);
+}
+.tt-tech-name {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+.research.small {
+  min-width: 0;
+  padding: 6px 14px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.tt-back {
+  border-style: dashed !important;
 }
 .ask {
   display: inline-flex;

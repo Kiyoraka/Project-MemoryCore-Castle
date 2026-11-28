@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgesOf, placesOf, priceWords, researchState, rowsOf, shelfTabs, sizeWords } from './techtree.js'
+import { edgesOf, placesOf, priceWords, researchState, rowsOf, shelfTabs, sizeWords, skyChips, skyKey, skyTab, techKindWords } from './techtree.js'
 
 const book = (ref, requires = [], extra = {}) => ({ ref, title: ref.toUpperCase(), requires, ...extra })
 
@@ -55,5 +55,40 @@ describe('the tech tree', () => {
       { key: 'mobile', label: 'Mobile', count: 2 },
       { key: 'odd-one', label: 'Odd One', count: 1 },
     ])
+  })
+})
+
+describe('a planet of the sky on the tree', () => {
+  const ruler = { id: 'kiyoraka', name: 'Kiyoraka' }
+  const group = {
+    key: 'create',
+    label: 'Create',
+    rooms: [
+      { key: 'photo', label: 'Photo', requires: [], items: [{ id: 'crop', title: 'Auto crop', kind: 'workflow', blocks: 2, price: 100 }] },
+      { key: 'studio', label: 'Studio', requires: ['photo', 'gone', 'studio'], items: [] },
+      { key: 'vault', label: '', private: true, requires: [], items: [] },
+    ],
+  }
+
+  it('makes the group a tab and its rooms chips, hidden rooms left out', () => {
+    expect(skyTab(ruler, group)).toEqual({ key: 'sky:kiyoraka:create', label: 'Kiyoraka \u203a Create', count: 2, sky: true })
+    expect(skyKey(ruler, group)).toBe('sky:kiyoraka:create')
+    const chips = skyChips(group)
+    expect(chips.map((c) => c.ref)).toEqual(['room:photo', 'room:studio'])
+    expect(chips[1].requires).toEqual(['room:photo']) // only rooms of this group, never itself
+    expect(chips[0].subtitle).toBe('Auto crop') // the search finds a room by what it holds
+    expect(chips[0].room.items[0].price).toBe(100)
+  })
+
+  it('places a room after the room it requires', () => {
+    const rows = rowsOf(skyChips(group))
+    expect(rows.get('room:studio')).toBe(rows.get('room:photo') + 1)
+  })
+
+  it('says what a smaller technology is', () => {
+    expect(techKindWords({ kind: 'workflow', blocks: 4 })).toBe('Workflow \u00b7 4 blocks')
+    expect(techKindWords({ kind: 'workflow', blocks: 1 })).toBe('Workflow \u00b7 1 block')
+    expect(techKindWords({ kind: 'skill', blocks: null })).toBe('Skill')
+    expect(techKindWords({})).toBe('Technology')
   })
 })

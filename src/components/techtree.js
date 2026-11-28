@@ -112,3 +112,41 @@ export function sizeWords(bytes) {
   if (!bytes) return ''
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
+
+// A planet of the sky opens here (his rule, Nov 28: "planet is a group of technology"): the group is a
+// tab of the tree, each of its rooms a chip, and a room's smaller technologies are researched from the
+// panel under the board.
+
+/** The tab key of a ruler's group. */
+export const skyKey = (ruler, group) => `sky:${ruler?.id ?? ''}:${group?.key ?? ''}`
+
+/** The group's tab: { key, label: "Kiyoraka > Create", count, sky: true }. */
+export function skyTab(ruler, group) {
+  const rooms = (group?.rooms ?? []).filter((r) => !r.private)
+  return { key: skyKey(ruler, group), label: `${ruler?.name ?? 'A ruler'} \u203a ${group?.label || 'Group'}`, count: rooms.length, sky: true }
+}
+
+/**
+ * The group's rooms as chips: a room is a technology on the board, placed after the rooms of the
+ * same group it requires; its smaller technologies' titles are searchable. A hidden room is not shown.
+ */
+export function skyChips(group) {
+  const rooms = (group?.rooms ?? []).filter((r) => !r.private)
+  const keys = new Set(rooms.map((r) => r.key))
+  return rooms.map((r) => ({
+    ref: `room:${r.key}`,
+    title: r.label,
+    subtitle: (r.items ?? []).map((t) => t.title).join(' '),
+    requires: (r.requires ?? []).filter((k) => keys.has(k) && k !== r.key).map((k) => `room:${k}`),
+    state: 'available',
+    room: r,
+  }))
+}
+
+const KIND_WORDS = { theme: 'Theme', world: 'World', skill: 'Skill', workflow: 'Workflow', technology: 'Technology' }
+
+/** What a smaller technology is, in words: "Workflow · 4 blocks", "Skill". */
+export function techKindWords(item) {
+  const kind = KIND_WORDS[item?.kind] ?? 'Technology'
+  return Number.isFinite(item?.blocks) && item.kind === 'workflow' ? `${kind} \u00b7 ${item.blocks} ${item.blocks === 1 ? 'block' : 'blocks'}` : kind
+}

@@ -281,8 +281,16 @@ function refresh() {
 
 // the TECH TREE: read again on Refresh, sign-in and sign-out; a research brings My books and the balance
 const treeStamp = ref(0)
-// the tree can open on one chip (its `focus`); the sky will use it for technologies once the tree holds them
+// the tree can open on one chip (its `focus`)
 const treeFocus = ref(null)
+// a planet of the Space tech sky opens on the tree (his rule, Nov 28); the sky comes back to that ruler's star
+const treeSky = ref(null)
+const skyPlace = ref(null)
+function openTree(p) {
+  treeSky.value = { ruler: p.ruler, group: p.group, room: p.room ?? null, at: Date.now() }
+  skyPlace.value = { galaxy: p.galaxy, ruler: p.ruler.id }
+  side.value = 'tree'
+}
 async function researched(done) {
   if (Array.isArray(done?.books)) mine.value = done.books
   loadKept()
@@ -369,8 +377,8 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <SpaceTech v-if="side === 'space'" :query="query" />
-    <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" :focus="treeFocus" @researched="researched" @sign-in="signIn" />
+    <SpaceTech v-if="side === 'space'" :query="query" :return-to="skyPlace" @open-tree="openTree" />
+    <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" :focus="treeFocus" :sky="treeSky" @researched="researched" @sign-in="signIn" @to-sky="side = 'space'" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
         <button v-for="s in shelves" :key="s.key" :class="{ on: shelf === s.key }" @click="shelf = s.key">
