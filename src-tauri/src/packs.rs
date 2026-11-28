@@ -654,6 +654,104 @@ fn base_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|_| "Castle's data folder could not be found.".to_string())
 }
 
+/// A pack Castle carries (a folder with its pack.json) that can be installed from the library: what
+/// it is, and the version installed now if any.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Carried {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub maker: String,
+    pub room: PackRoom,
+    pub permissions: Vec<String>,
+    pub sealed: bool,
+    pub needs: Vec<PackNeed>,
+    pub uses: Vec<String>,
+    pub size: u64,
+    /// the version installed now; None when it is not installed
+    pub installed: Option<String>,
+}
+
+impl Carried {
+    /// A newer version than the one installed.
+    pub fn is_update(&self) -> bool {
+        self.installed.as_deref().is_some_and(|v| v != self.version && new_enough(&self.version, v))
+    }
+}
+
+/// The packs in the carried folders, each checked whole like an install (a broken one is left out),
+/// with the version installed now. Pure but for reading the folders.
+pub fn carried(places: &[PathBuf], base: &Path, castle_version: &str, public_key: Option<&str>) -> Vec<Carried> {
+    let mut out: Vec<Carried> = Vec::new();
+    for dir in places {
+        let Ok((manifest, fingerprint)) = check_folder(dir, castle_version) else { continue };
+        let Ok(sealed) = tier_of(dir, &manifest, &fingerprint, public_key) else { continue };
+        if out.iter().any(|c| c.id == manifest.id) {
+            continue;
+        }
+        let installed = installed_manifest(base, &manifest.id).map(|(m, _)| m.version);
+        out.push(Carried {
+            id: manifest.id.clone(),
+            name: manifest.name,
+            version: manifest.version,
+            maker: manifest.maker,
+            room: manifest.room,
+            permissions: manifest.permissions,
+            sealed,
+            needs: manifest.needs,
+            uses: manifest.uses,
+            size: size_of(dir),
+            installed,
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// Where Castle's carried packs are: the app's own `packs` folder, and in a developer build his
+/// `Castle Packs/<pack>/dist` beside the repo (never inside it: packs are not part of the open repo).
+fn carried_places(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    use tauri::Manager;
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Ok(res) = app.path().resource_dir() {
+        if let Ok(entries) = std::fs::read_dir(res.join("packs")) {
+            roots.extend(entries.flatten().map(|e| e.path()).filter(|p| p.join(MANIFEST).is_file()));
+        }
+    }
+    if cfg!(debug_assertions) {
+        let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("Castle Packs");
+        if let Ok(entries) = std::fs::read_dir(packs) {
+            roots.extend(entries.flatten().map(|e| e.path().join("dist")).filter(|p| p.join(MANIFEST).is_file()));
+        }
+    }
+    roots
+}
+
+#[tauri::command]
+pub async fn packs_carried(app: tauri::AppHandle) -> Result<Vec<Carried>, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || carried(&carried_places(&app), &base, CASTLE_VERSION, SEAL_PUBLIC_KEY)).await.map_err(|_| "The packs could not be read.".to_string())
+}
+
+/// Installs (or updates) a pack Castle carries, by its id: his own packs, checked whole first.
+#[tauri::command]
+pub async fn pack_install_carried(app: tauri::AppHandle, id: String) -> Result<Vec<PackInfo>, String> {
+    let base = base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let places = carried_places(&app);
+        let dir = places
+            .iter()
+            .find(|d| check_folder(d, CASTLE_VERSION).is_ok_and(|(m, _)| m.id == id))
+            .ok_or_else(|| "That room is not among the rooms Castle carries.".to_string())?;
+        verified().remove(&id);
+        install(dir, &base, CASTLE_VERSION).map_err(|p| p.words())?;
+        Ok(listed(&app, &base))
+    })
+    .await
+    .map_err(|_| "The install stopped.".to_string())?
+}
+
 /// Whether the member's records behind a data permission are kept. FINANCE asks its table; a store
 /// Castle cannot ask (not reachable, or not built yet) counts as holding data, so nothing is lost.
 fn data_held(app: &tauri::AppHandle, permission: &str) -> bool {
@@ -1038,5 +1136,25 @@ mod tests {
         assert!(matches!(check_manifest(&m), Err(PackProblem::Broken(_))));
         m.uses = vec!["../x".into()];
         assert!(matches!(check_manifest(&m), Err(PackProblem::Broken(_))));
+    }
+
+    #[test]
+    fn a_carried_pack_offers_an_install_then_an_update() {
+        let base = temp("carried-base");
+        let src = temp("carried-src");
+        make_pack(&src, &["finance"], None);
+        let found = carried(&[src.clone(), temp("carried-empty")], &base, "0.9.0", None);
+        assert_eq!(found.len(), 1, "an empty folder is left out");
+        assert_eq!((found[0].id.as_str(), found[0].installed.as_deref(), found[0].is_update()), ("finance", None, false));
+        assert!(found[0].size > 0);
+        install(&src, &base, "0.9.0").unwrap();
+        let found = carried(&[src.clone()], &base, "0.9.0", None);
+        let v = found[0].version.clone();
+        assert_eq!(found[0].installed.as_deref(), Some(v.as_str()));
+        assert!(!found[0].is_update(), "the same version is no update");
+        let older = Carried { installed: Some("0.0.1".into()), ..found[0].clone() };
+        assert!(older.is_update());
+        let newer = Carried { installed: Some("99.0.0".into()), ..found[0].clone() };
+        assert!(!newer.is_update(), "a newer one installed is never taken back");
     }
 }

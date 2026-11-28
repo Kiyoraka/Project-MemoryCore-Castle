@@ -17,8 +17,10 @@ const props = defineProps({
   dev: { type: Boolean, default: false },
   note: { type: String, default: '' },
   permissionWords: { type: Function, default: () => '' },
+  carried: { type: Array, default: () => [] }, // the rooms Castle carries (packs_carried)
+  installing: { type: String, default: '' }, // the id being installed now
 })
-const emit = defineEmits(['switch-room', 'remove', 'clear', 'install'])
+const emit = defineEmits(['switch-room', 'remove', 'clear', 'install', 'install-carried'])
 
 const TABS = [
   { id: 'installed', label: 'Installed' },
@@ -27,7 +29,8 @@ const TABS = [
 ]
 const tab = ref('installed')
 const entries = computed(() => libraryEntries(props.builtIn, props.packs, props.rooms))
-const shown = computed(() => entriesFor(tab.value, entries.value))
+const shown = computed(() => entriesFor(tab.value, entries.value, props.carried))
+const updates = computed(() => entriesFor('updates', entries.value, props.carried).length)
 const chosenKey = ref('')
 const chosen = computed(() => shown.value.find((e) => e.key === chosenKey.value) ?? shown.value[0] ?? null)
 const badge = computed(() => badgeOf(chosen.value))
@@ -63,13 +66,13 @@ const initial = (label) => String(label ?? '?').trim().charAt(0)
 <template>
   <div class="library">
     <div class="lib-tabs" role="tablist" aria-label="Which rooms">
-      <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="tab = t.id">{{ t.label }}</button>
+      <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="tab = t.id">{{ t.label }}<span v-if="t.id === 'updates' && updates" class="lib-count">{{ updates }}</span></button>
       <span class="spacer"></span>
       <button v-if="dev && tab === 'installed'" class="lib-install" @click="emit('install')">Install from a folder</button>
     </div>
 
     <div v-if="!shown.length" class="lib-empty">
-      {{ tab === 'available' ? 'Nothing to download yet. New rooms arrive with the Portfolio\'s shelf.' : 'Every room is up to date.' }}
+      {{ tab === 'available' ? 'Every room Castle carries is installed. New rooms arrive with the Portfolio\'s shelf.' : 'Every room is up to date.' }}
     </div>
     <div v-else class="lib-body">
       <ul class="lib-list" aria-label="Rooms">
@@ -94,7 +97,7 @@ const initial = (label) => String(label ?? '?').trim().charAt(0)
         <p v-if="chosen.line" class="lib-line">{{ chosen.line }}</p>
 
         <dl v-if="chosen.pack" class="lib-facts">
-          <div><dt>Version</dt><dd>{{ chosen.pack.version || '-' }}</dd></div>
+          <div><dt>Version</dt><dd>{{ chosen.update ? `${chosen.pack.installed} → ${chosen.pack.version}` : chosen.pack.version || '-' }}</dd></div>
           <div><dt>Size</dt><dd>{{ sizeWords(chosen.pack.size) || '-' }}</dd></div>
           <div><dt>Maker</dt><dd>{{ chosen.pack.maker || '-' }}</dd></div>
         </dl>
@@ -110,6 +113,7 @@ const initial = (label) => String(label ?? '?').trim().charAt(0)
         <div class="lib-actions">
           <SettingSwitch v-if="chosen.kind === 'builtin'" :model-value="chosen.shown" :label="`Show ${chosen.label}`" :disabled="locked" @update:model-value="(on) => emit('switch-room', chosen.id, on)" />
           <span v-if="chosen.kind === 'builtin'" class="lib-line">Off takes its tab away and stops it. Nothing is removed.</span>
+          <button v-if="chosen.kind === 'carried'" class="lib-get" :disabled="!!installing" @click="emit('install-carried', chosen.id)">{{ installing === chosen.id ? 'Installing…' : chosen.update ? 'Update' : 'Install' }}</button>
           <template v-if="chosen.kind === 'pack'">
             <button v-if="chosen.pack.ok" class="lib-quiet" @click="emit('clear', chosen.id)">Clear its settings</button>
             <button v-if="canRemove(chosen) && !asking" class="lib-remove" @click="askRemove">Remove</button>
@@ -365,6 +369,29 @@ const initial = (label) => String(label ?? '?').trim().charAt(0)
   color: #f2c14e;
   font: inherit;
   cursor: pointer;
+}
+.lib-get {
+  padding: 8px 26px;
+  border: 1px solid #f2c14e;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #e4b04a, #a8771f);
+  color: #1d1300;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lib-get:disabled {
+  filter: grayscale(0.6) brightness(0.8);
+  cursor: default;
+}
+.lib-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #f2c14e;
+  color: #1d1300;
+  font-size: 11px;
+  font-weight: 700;
 }
 .lib-quiet {
   padding: 8px 14px;

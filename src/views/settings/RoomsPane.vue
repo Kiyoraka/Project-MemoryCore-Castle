@@ -12,7 +12,7 @@ import SettingConfirm from '../../components/settings/SettingConfirm.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
 import { DIARY_LOOKS, lookOf } from '../../components/diaryviews.js'
 import { PROFILE_LOOKS, profileLookOf } from '../profile/profile.js'
-import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings } from '../../api/castle.js'
+import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings, packsCarried, packInstallCarried } from '../../api/castle.js'
 import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
 import RoomsLibrary from './RoomsLibrary.vue'
@@ -117,8 +117,27 @@ const DEV = import.meta.env.DEV
 const packs = ref([])
 const packNote = ref('')
 const packAsking = ref('')
+const carried = ref([])
+const installingCarried = ref('')
 async function readPacks() {
   packs.value = await packsList().catch(() => [])
+  carried.value = await packsCarried().catch(() => [])
+}
+// a room Castle carries, installed or updated from the library
+async function installCarried(id) {
+  installingCarried.value = id
+  packNote.value = ''
+  try {
+    packs.value = await packInstallCarried(id)
+    const p = packs.value.find((x) => x.id === id)
+    packNote.value = p ? `${p.name} ${p.version} is installed. Its room is in APPS.` : ''
+    carried.value = await packsCarried().catch(() => carried.value)
+    packsChanged()
+  } catch (e) {
+    packNote.value = String(e?.message ?? e)
+  } finally {
+    installingCarried.value = ''
+  }
 }
 function packsChanged() {
   window.dispatchEvent(new Event('castle-packs-changed'))
@@ -140,6 +159,7 @@ async function removePack(id, removeData = false) {
   packAsking.value = ''
   packNote.value = ''
   packs.value = await packRemove(id, removeData).catch((e) => ((packNote.value = String(e?.message ?? e)), packs.value))
+  carried.value = await packsCarried().catch(() => carried.value)
   packsChanged()
 }
 async function clearPack(id) {
@@ -227,6 +247,9 @@ onMounted(async () => {
       @remove="removePack"
       @clear="clearPack"
       @install="installPack"
+      :carried="carried"
+      :installing="installingCarried"
+      @install-carried="installCarried"
     >
       <template #extra="{ entry }">
         <SettingRow v-if="entry?.id === 'scriptorium'" id="scriptorium-layout" label="Layout" description="Classic: a ribbon over the page and the chat on the right. Studio: an icon rail, an inspector and the chat along the bottom.">

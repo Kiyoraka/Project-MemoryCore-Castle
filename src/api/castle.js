@@ -449,6 +449,10 @@ export const packInstall = (path) => invoke('pack_install', { path })
 export const packRemove = (id, removeData = false) => invoke('pack_remove', { id, removeData })
 // who leans on a pack -> { need: [names], uses: [names] }
 export const packDependents = (id) => invoke('pack_dependents', { id })
+// the rooms Castle carries -> [{ id, name, version, maker, room, sealed, needs, uses, size, installed }];
+// installing one (or its update) by id -> the installed packs
+export const packsCarried = () => invoke('packs_carried')
+export const packInstallCarried = (id) => invoke('pack_install_carried', { id })
 export const packClearSettings = (id) => invoke('pack_clear_settings', { id })
 export const packVerify = (id) => invoke('pack_verify', { id })
 export const roomCompanionIn = (on) => invoke('room_companion_in', { on })

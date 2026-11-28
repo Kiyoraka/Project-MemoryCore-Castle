@@ -28,6 +28,7 @@ export function libraryEntries(builtIn = [], packs = [], rooms = {}) {
 /** What a room is, on its row and its panel: { text, tone }. */
 export function badgeOf(entry) {
   if (!entry) return { text: '', tone: '' }
+  if (entry.kind === 'carried') return entry.pack.sealed ? { text: 'Sealed by Kiyo', tone: 'sealed' } : { text: '', tone: '' }
   if (entry.kind !== 'pack') return { text: 'Part of Castle', tone: 'core' }
   const p = entry.pack
   if (p.holdsData) return { text: 'Locked - holds your data', tone: 'locked' }
@@ -63,7 +64,26 @@ export function sizeWords(bytes) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
-/** The list for one tab: Installed holds every room; Available and Updates hold what can be fetched. */
-export function entriesFor(tab, entries) {
-  return tab === 'installed' ? entries : []
+/** A newer version than the one installed: '1.2.0' over '1.1.9'. */
+export function isNewer(version, than) {
+  const parts = (v) => String(v ?? '').split('.').map((n) => parseInt(n, 10) || 0)
+  const a = parts(version)
+  const b = parts(than)
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0)
+  }
+  return false
+}
+
+/** A carried pack as a library entry: one that can be installed, or updated. */
+function carriedEntry(c, update) {
+  const pack = { ...c, ok: true, holdsData: false, problem: null }
+  return { key: `${update ? 'update' : 'carried'}:${c.id}`, kind: 'carried', id: c.id, label: c.room?.label || c.name, line: '', tip: '', shown: null, pack, update }
+}
+
+/** The list for one tab: Installed holds every room; Available the carried packs not installed; Updates the newer ones. */
+export function entriesFor(tab, entries, carried = []) {
+  if (tab === 'installed') return entries
+  if (tab === 'available') return carried.filter((c) => !c.installed).map((c) => carriedEntry(c, false))
+  return carried.filter((c) => c.installed && isNewer(c.version, c.installed)).map((c) => carriedEntry(c, true))
 }

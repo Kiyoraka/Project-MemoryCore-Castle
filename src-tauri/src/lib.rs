@@ -741,6 +741,8 @@ pub fn run() {
             packs::pack_install,
             packs::pack_remove,
             packs::pack_dependents,
+            packs::packs_carried,
+            packs::pack_install_carried,
             packs::pack_clear_settings,
             packs::pack_verify,
             story::story_prepare,

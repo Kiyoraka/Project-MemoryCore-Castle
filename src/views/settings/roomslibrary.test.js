@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CORE_ROOMS, badgeOf, canRemove, entriesFor, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
+import { CORE_ROOMS, badgeOf, canRemove, entriesFor, isNewer, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
 const pack = (id, extra = {}) => ({ id, name: id.toUpperCase(), version: '1.0.0', maker: 'Kiyo', room: { label: id.toUpperCase() }, ok: true, sealed: false, holdsData: false, needs: [], uses: [], size: 0, ...extra })
 
@@ -33,11 +33,20 @@ describe('the rooms library', () => {
     expect(removeWarnings(null, 'ART')).toEqual([])
   })
 
-  it('names sizes, and keeps Available and Updates empty until there is a shelf', () => {
+  it('names sizes, and fills Available and Updates from the rooms Castle carries', () => {
     expect([sizeWords(0), sizeWords(300), sizeWords(2_200_000)]).toEqual(['', '1 KB', '2.1 MB'])
     const entries = libraryEntries([], [], {})
     expect(entriesFor('installed', entries)).toBe(entries)
     expect(entriesFor('available', entries)).toEqual([])
-    expect(entriesFor('updates', entries)).toEqual([])
+    const carried = [
+      { id: 'calendar', name: 'Calendar', version: '1.0.0', room: { label: 'CALENDAR' }, sealed: true, installed: null, needs: [], uses: [] },
+      { id: 'finance', name: 'Finance', version: '1.2.0', room: { label: 'FINANCE' }, sealed: true, installed: '1.1.9', needs: [], uses: [] },
+      { id: 'photo', name: 'Photo', version: '1.0.0', room: { label: 'PHOTO' }, sealed: false, installed: '1.0.0', needs: [], uses: [] },
+    ]
+    expect(entriesFor('available', entries, carried).map((e) => e.id)).toEqual(['calendar'])
+    const updates = entriesFor('updates', entries, carried)
+    expect(updates.map((e) => [e.id, e.update])).toEqual([['finance', true]])
+    expect(badgeOf(updates[0]).text).toBe('Sealed by Kiyo')
+    expect([isNewer('1.2.0', '1.1.9'), isNewer('1.10.0', '1.9.9'), isNewer('1.0.0', '1.0.0'), isNewer('0.9.0', '1.0.0')]).toEqual([true, true, false, false])
   })
 })
