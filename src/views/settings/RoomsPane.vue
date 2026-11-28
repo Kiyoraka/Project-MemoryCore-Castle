@@ -11,7 +11,8 @@ import SettingConfirm from '../../components/settings/SettingConfirm.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
 import { DIARY_LOOKS, lookOf } from '../../components/diaryviews.js'
 import { PROFILE_LOOKS, profileLookOf } from '../profile/profile.js'
-import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList } from '../../api/castle.js'
+import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings } from '../../api/castle.js'
+import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
 import { panelAfterPin } from '../../components/settings/browserpanel.js'
 import { browserCloseAll } from '../../api/castle.js'
@@ -108,7 +109,43 @@ async function switchRoom(id, on) {
   }
 }
 
+// Packs (the loader): rooms that came as their own sealed bundles. His own packs only for now: a
+// developer build alone installs one, from its folder.
+const DEV = import.meta.env.DEV
+const packs = ref([])
+const packNote = ref('')
+const packAsking = ref('')
+async function readPacks() {
+  packs.value = await packsList().catch(() => [])
+}
+function packsChanged() {
+  window.dispatchEvent(new Event('castle-packs-changed'))
+}
+async function installPack() {
+  packNote.value = ''
+  const folder = await chooseFolder('Choose the pack folder (the one with pack.json)').catch(() => null)
+  if (!folder) return
+  try {
+    const p = await packInstall(folder)
+    packNote.value = `${p.name} ${p.version} is installed. Its room is in APPS.`
+    await readPacks()
+    packsChanged()
+  } catch (e) {
+    packNote.value = String(e?.message ?? e)
+  }
+}
+async function removePack(id) {
+  packAsking.value = ''
+  packs.value = await packRemove(id).catch((e) => ((packNote.value = String(e?.message ?? e)), packs.value))
+  packsChanged()
+}
+async function clearPack(id) {
+  await packClearSettings(id).then(() => (packNote.value = 'Its settings were cleared.')).catch((e) => (packNote.value = String(e?.message ?? e)))
+}
+const permissionWords = (list) => (list ?? []).map((p) => PERMISSION_WORDS[p] ?? p).join('; ')
+
 onMounted(async () => {
+  readPacks()
   vaultList().then((list) => (vault.value = list)).catch(() => {})
   await readLink()
 })
@@ -130,6 +167,21 @@ onMounted(async () => {
         </div>
       </template>
     </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup id="packs" title="Packs" :note="`A pack is a part of Castle that comes as its own sealed bundle. It is checked before every start and may ask only for what it lists. No pack may ever ${NEVER.join(', ')}.`">
+    <SettingRow v-for="p in packs" :id="`pack-${p.id}`" :key="p.id" :label="p.name" :description="p.ok ? `${p.version}${p.maker ? ` by ${p.maker}` : ''} - may ${permissionWords(p.permissions) || 'ask for nothing'}` : p.problem">
+      <span v-if="packAsking === p.id" class="pack-ask">Remove {{ p.name }}? <button class="danger" @click="removePack(p.id)">Yes</button> <button @click="packAsking = ''">No</button></span>
+      <template v-else>
+        <button v-if="p.ok" @click="clearPack(p.id)">Clear its settings</button>
+        <button @click="packAsking = p.id">Remove</button>
+      </template>
+    </SettingRow>
+    <SettingRow v-if="!packs.length" id="packs-none" label="No packs yet" description="Packs will come from the Library's technology. For now only Kiyo's own packs exist." />
+    <SettingRow v-if="DEV" id="pack-install" label="Install a pack from a folder" description="Developer build only: a pack folder with its pack.json. It is checked whole before it is installed.">
+      <button @click="installPack">Choose folder</button>
+    </SettingRow>
+    <p v-if="packNote" class="pack-note" role="status">{{ packNote }}</p>
   </SettingGroup>
 
   <SettingGroup id="top-bar" title="Top bar" note="HOME and APPS always show. Pinned rooms sit beside them; every other room opens from APPS.">
@@ -254,6 +306,17 @@ onMounted(async () => {
   color: inherit;
   cursor: pointer;
   transition: transform 0.15s;
+}
+.pack-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.pack-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-dim);
 }
 .chevron:hover {
   background: rgba(255, 255, 255, 0.08);

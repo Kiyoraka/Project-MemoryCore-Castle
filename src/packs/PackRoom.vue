@@ -8,7 +8,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { packVerify } from '../api/castle.js'
-import { isAsk, packAddress, picturesIn, resolveAsk } from './permissions.js'
+import { isAsk, makerReport, packAddress, picturesIn, resolveAsk } from './permissions.js'
 
 const props = defineProps({
   id: { type: String, required: true },
@@ -62,6 +62,18 @@ async function start() {
   }
 }
 
+// when Castle cannot put it right without changing the pack: a report its member may send the maker
+const copied = ref(false)
+async function copyReport() {
+  const text = makerReport({ id: props.id, name: manifest.value?.name, problem: problem.value })
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = true
+  } catch {
+    copied.value = false
+  }
+}
+
 function onDragDrop(event) {
   if (!props.active || !manifest.value?.permissions.includes('files.drop')) return
   const drop = event.payload
@@ -89,7 +101,10 @@ onBeforeUnmount(() => {
     <div v-else-if="problem" class="pack-problem" role="alert">
       <strong>{{ manifest?.name ?? id }} will not open</strong>
       <p>{{ problem }}</p>
-      <button @click="start">Check again</button>
+      <p class="pack-actions">
+        <button @click="start">Check again</button>
+        <button @click="copyReport">{{ copied ? 'Copied - send it to its maker' : 'Copy a report for its maker' }}</button>
+      </p>
     </div>
     <p v-else class="pack-wait">Checking the pack…</p>
   </div>
@@ -120,6 +135,10 @@ iframe {
 .pack-problem p {
   color: var(--text-dim);
   font-size: 13px;
+}
+.pack-actions {
+  display: flex;
+  gap: 8px;
 }
 .pack-problem button {
   padding: 6px 14px;

@@ -18,7 +18,7 @@ import CreditWidget from './components/widgets/CreditWidget.vue'
 import DatabaseOffer from './components/DatabaseOffer.vue'
 import { shouldOffer } from './components/database.js'
 import CompanionHeader from './components/CompanionHeader.vue'
-import { alertActiveRoom, browserOpen, nodePrepare, onBrowserPutInChat, onBrowserShowRoom, onBrowserUnread, onNodeInstall, onOpenChat, onOpenRoom, onProviderChanged } from './api/castle.js'
+import { packsList, alertActiveRoom, browserOpen, nodePrepare, onBrowserPutInChat, onBrowserShowRoom, onBrowserUnread, onNodeInstall, onOpenChat, onOpenRoom, onProviderChanged } from './api/castle.js'
 import { prepareStudio } from './composables/useStudio.js'
 import { prepareLibrary } from './composables/useLibrary.js'
 import { loadUserThemes } from './composables/useThemes.js'
@@ -38,6 +38,8 @@ import AutomationsView from './views/AutomationsView.vue'
 import CalendarView from './views/CalendarView.vue'
 import FinanceView from './views/FinanceView.vue'
 import LauncherView from './views/LauncherView.vue'
+import PackRoom from './packs/PackRoom.vue'
+import { isPackRoom, packIdOf, packTabsOf } from './packs/packrooms.js'
 import { DEFAULT_PINS, badgesFor, cleanPins, headerTabs, opensLauncher, setPinned, windowRoom } from './launcher.js'
 import { calendarCard, prepareCalendar, refreshCalendarCard } from './composables/useCalendar.js'
 import { automations, prepareAutomations } from './composables/useAutomations.js'
@@ -205,9 +207,18 @@ const drag = ref(null) // { id, x, y, dx, dy, box }
 const homeEl = ref(null)
 // the member's own tab order (dragged in the top bar); empty = Castle's order
 const tabOrder = ref([])
+// rooms that came as packs (the loader): installed packs, each a room of its own after the built-in ones
+const packTabs = ref([])
+async function loadPacks() {
+  try {
+    packTabs.value = packTabsOf(await packsList())
+  } catch {
+    packTabs.value = []
+  }
+}
 const tabs = computed(() =>
   // APPS shows EVERY room; the per-room switches in Settings no longer hide a room here or in the top bar (the member pins what they use). Only a room whose MemoryCore feature is missing stays out.
-  orderTabs(allTabs, tabOrder.value).filter((tab) => !tab.needs || home.value?.features?.[tab.needs]),
+  orderTabs([...allTabs, ...packTabs.value], tabOrder.value).filter((tab) => !tab.needs || home.value?.features?.[tab.needs]),
 )
 // Chats waiting for the member's approval (Telegram, Discord, WhatsApp): the badge on MESSAGING.
 const pendingChats = ref(0)
@@ -271,7 +282,7 @@ const wallpaperMotion = ref(false)
 // Settings > Rooms > Wallpaper sounds (wallpaperSound): a theme's looping sound (ThemeSound), on unless turned off
 const wallpaperSound = ref(false)
 const themeNotice = ref('')
-const activeLabel = computed(() => allTabs.find((t) => t.id === active.value)?.label ?? '')
+const activeLabel = computed(() => tabs.value.find((t) => t.id === active.value)?.label ?? '')
 const widgets = computed(() => theme.value?.widgets ?? {})
 // The keys saved in Settings > Keys: a credit widget shows only once its key is there.
 const savedKeys = ref([])
@@ -663,6 +674,9 @@ let stopProviderEvents
 let stopOpenChat
 let stopOpenRoom
 onMounted(async () => {
+  // rooms that came as packs; Settings > Rooms says when they change (install, remove)
+  loadPacks()
+  window.addEventListener('castle-packs-changed', loadPacks)
   onBrowserPutInChat((url) => {
     active.value = 'home'
     homePanel.value?.addText(url)
@@ -835,8 +849,9 @@ watch(settingsStamp, () => {
       <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />
       <CalendarView v-if="active === 'calendar'" @open="(room) => (active = room)" />
       <FinanceView v-if="active === 'finance'" :companion="companion" />
+      <PackRoom v-if="isPackRoom(active)" :key="active" :id="packIdOf(active)" />
       <MessagingView v-if="active === 'messaging'" :companion="companion" />
-      <div v-if="!BUILT.has(active)" class="room-soon">
+      <div v-if="!BUILT.has(active) && !isPackRoom(active)" class="room-soon">
         <p>{{ activeLabel }}</p>
       </div>
       <p v-if="themeNotice" class="theme-notice">{{ themeNotice }}</p>

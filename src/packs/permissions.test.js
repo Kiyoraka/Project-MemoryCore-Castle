@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE, NEVER, PERMISSION_WORDS, isAsk, packAddress, picturesIn, resolveAsk } from './permissions.js'
+import { CATALOGUE, NEVER, PERMISSION_WORDS, isAsk, makerReport, packAddress, picturesIn, resolveAsk } from './permissions.js'
 
 const ctx = (pictures = [], dropped = []) => ({ pictures: new Set(pictures), dropped: new Set(dropped) })
 
@@ -47,4 +47,10 @@ describe('what a pack may ask for', () => {
     expect(NEVER.some((n) => /internet/.test(n)) && NEVER.some((n) => /terminal/.test(n))).toBe(true)
     expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['files.drop', 'finance', 'media.open'])
   })
+
+  it('writes a plain report for a pack\'s maker, facts only', () => {
+    const r = makerReport({ id: 'finance', name: 'Finance', problem: 'This pack asks for "terminal".', castle: '0.8.3', when: new Date('2026-11-28T00:10:00Z') })
+    expect(r).toBe('Pack: Finance (finance)\nWhat happened: This pack asks for "terminal".\nCastle: 0.8.3\nWhen: 2026-11-28 00:10 UTC')
+  })
 })
+

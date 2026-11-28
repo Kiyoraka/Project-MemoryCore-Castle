@@ -83,3 +83,19 @@ export function packAddress(id, windows = /windows/i.test(globalThis.navigator?.
   const safe = encodeURIComponent(String(id))
   return windows ? `http://castlepack.localhost/${safe}/` : `castlepack://localhost/${safe}/`
 }
+
+/**
+ * The report a member may send a pack's maker when Castle cannot put it right without changing the
+ * pack (nothing is sent by itself; the member copies it). Plain facts only - never their files or data.
+ */
+export function makerReport({ id, name, problem, castle, when = new Date() }) {
+  return [
+    `Pack: ${name || id} (${id})`,
+    `What happened: ${problem}`,
+    castle ? `Castle: ${castle}` : null,
+    `When: ${when.toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
