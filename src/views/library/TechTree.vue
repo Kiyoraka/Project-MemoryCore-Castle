@@ -9,6 +9,7 @@ import sampleSky from '../../spacetech/sample-universe.json'
 import { readUniverse } from '../../spacetech/universe.js'
 import { MY_TECH, OFFER_WORDS, STATE_LABELS, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
 import { myTech } from '../../api/castle.js'
+import OfferSheet from './OfferSheet.vue'
 
 const props = defineProps({
   query: { type: String, default: '' },
@@ -31,6 +32,7 @@ const madeByMe = ref([])
 const tabs = computed(() => [...(mine.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []), ...treeTabs(mine.value, props.sky)])
 const onMyTech = computed(() => tab.value === MY_TECH && !!mine.value)
 const myGroups = computed(() => myTechGroups(madeByMe.value))
+const offering = ref(null) // the item whose offer sheet is open
 async function readMine() {
   madeByMe.value = mine.value ? await myTech().catch(() => []) : []
 }
@@ -140,11 +142,12 @@ function research(item) {
             <span class="my-title">{{ t.title }}</span>
             <span class="tt-size">{{ t.line || techKindWords(t) }}</span>
             <span class="my-state" :class="t.state">{{ OFFER_WORDS[t.state] }}</span>
-            <button class="research small" disabled title="Offers open when the Portfolio's shelf is ready">Offer</button>
+            <button class="research small" :disabled="t.state !== 'private'" @click="offering = t">Offer</button>
           </li>
         </ul>
       </div>
-      <p class="tt-empty">Everything starts private. Offering opens when the Portfolio's shelf is ready: you set the price, Kiyo reviews it, then it goes on sale.</p>
+      <OfferSheet v-if="offering" :key="`${offering.kind}:${offering.id}`" :item="offering" @close="offering = null" />
+      <p class="tt-empty">Everything starts private. You set the price, Kiyo reviews it, then it goes on sale.</p>
     </section>
     <div v-else class="tt-room">
       <section class="board" aria-label="Tech tree">

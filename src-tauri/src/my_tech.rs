@@ -104,6 +104,14 @@ pub async fn my_tech(store: tauri::State<'_, crate::settings::SettingsStore>) ->
     tauri::async_runtime::spawn_blocking(move || collect(&folder, memory.as_deref())).await.map_err(|_| "Your technology could not be read.".to_string())
 }
 
+/// Sends an offer for Kiyo's review. The door is the Portfolio's (Stage 4's contract) and is not open
+/// yet: until it is, nothing is sent and the item stays private. The offer is never kept by Castle.
+#[tauri::command]
+pub async fn tech_offer(offer: serde_json::Value) -> Result<(), String> {
+    let _ = offer;
+    Err("The Portfolio's shelf is not open yet, so nothing was sent. It stays private until offers open.".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

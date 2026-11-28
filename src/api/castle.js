@@ -453,6 +453,8 @@ export const packDependents = (id) => invoke('pack_dependents', { id })
 // installing one (or its update) by id -> the installed packs
 // MY TECH: what the member made in their own Castle -> [{ kind, id, title, line, blocks }]
 export const myTech = () => invoke('my_tech')
+// an offer for his review (the Portfolio's door; until it opens, this says so and sends nothing)
+export const techOffer = (offer) => invoke('tech_offer', { offer })
 export const packsCarried = () => invoke('packs_carried')
 export const packInstallCarried = (id) => invoke('pack_install_carried', { id })
 export const packClearSettings = (id) => invoke('pack_clear_settings', { id })

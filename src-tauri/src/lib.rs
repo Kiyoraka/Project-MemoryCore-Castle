@@ -648,6 +648,7 @@ pub fn run() {
             calendar::calendar_notice_dismiss,
             workflows::workflow_list,
             my_tech::my_tech,
+            my_tech::tech_offer,
             workflows::workflow_check,
             workflows::workflow_save,
             workflows::workflow_duplicate,
