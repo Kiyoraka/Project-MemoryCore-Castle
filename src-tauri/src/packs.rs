@@ -65,7 +65,27 @@ pub struct PackManifest {
     /// the oldest Castle this pack works with ("0.9.0"), if it says
     #[serde(default)]
     pub min_castle: Option<String>,
+    /// what it needs to start, shown before research (his rule, Nov 28): a member's own key for a named
+    /// service, another technology, a Castle version
+    #[serde(default)]
+    pub needs: Vec<PackNeed>,
 }
+
+/// One thing a pack needs. Exactly one field is set.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PackNeed {
+    /// a service key the member keeps in their own Settings (one of SERVICE_KEYS)
+    pub key: Option<String>,
+    /// another technology (a pack id) that must be installed
+    pub technology: Option<String>,
+    /// a Castle version
+    pub castle: Option<String>,
+}
+
+/// The service keys a pack may say it needs: the member's OWN keys, kept in their Credential Manager
+/// (key.rs). A pack never reads one: Castle only asks whether it is there, and uses it itself.
+pub const SERVICE_KEYS: [(&str, &str); 5] = [("openai", "ChatGPT (OpenAI)"), ("seedance", "Seedance"), ("suno", "Suno"), ("elevenlabs", "ElevenLabs"), ("google-safe-browsing", "Google Safe Browsing")];
 
 /// What Castle recorded when it installed a pack.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -86,6 +106,10 @@ pub enum PackProblem {
     NeedsSeal(String),
     /// carries a seal that is not his, or not for this pack
     BadSeal,
+    /// needs the member's own key for a service (its label)
+    NeedsKey(String),
+    /// needs another technology installed first (its id)
+    NeedsTechnology(String),
     Broken(String),
 }
 
@@ -99,6 +123,8 @@ impl PackProblem {
             PackProblem::UnknownPermission(p) => format!("This pack asks for \"{p}\", which Castle does not give to packs. Ask its maker for a new version."),
             PackProblem::NeedsSeal(p) => format!("This pack asks for \"{p}\", which only Kiyo's own sealed packs may have, and it carries no seal of his. It will not open."),
             PackProblem::BadSeal => "This pack's seal does not match, so it will not open. Download it again.".into(),
+            PackProblem::NeedsKey(label) => format!("This room needs your own {label} key. Add it in Settings \u{203a} Keys."),
+            PackProblem::NeedsTechnology(id) => format!("This needs the technology \"{id}\" first. Research it first."),
             PackProblem::Broken(why) => format!("This pack could not be read ({why}). Download it again."),
         }
     }
@@ -107,6 +133,8 @@ impl PackProblem {
         match self {
             PackProblem::NotInstalled | PackProblem::Changed | PackProblem::Broken(_) | PackProblem::BadSeal => Some("download-again"),
             PackProblem::NeedsNewerCastle(_) => Some("update-castle"),
+            PackProblem::NeedsKey(_) => Some("open-keys"),
+            PackProblem::NeedsTechnology(_) => Some("research-first"),
             PackProblem::UnknownPermission(_) | PackProblem::NeedsSeal(_) => None,
         }
     }
@@ -190,7 +218,52 @@ pub fn check_manifest(m: &PackManifest) -> Result<(), PackProblem> {
     if let Some(bad) = m.files.keys().find(|p| !safe_path(p) || p.as_str() == MANIFEST) {
         return Err(PackProblem::Broken(format!("a file path is not allowed: {bad}")));
     }
+    for need in &m.needs {
+        let set = [need.key.is_some(), need.technology.is_some(), need.castle.is_some()].iter().filter(|x| **x).count();
+        if set != 1 {
+            return Err(PackProblem::Broken("one of its needs says nothing, or more than one thing".into()));
+        }
+        if let Some(k) = &need.key {
+            if !SERVICE_KEYS.iter().any(|(id, _)| id == k) {
+                return Err(PackProblem::Broken(format!("it needs a key Castle does not keep: {k}")));
+            }
+        }
+        if let Some(t) = &need.technology {
+            if !safe_name(t) {
+                return Err(PackProblem::Broken("it needs a technology with a name a pack may not use".into()));
+            }
+        }
+    }
     Ok(())
+}
+
+/// What a pack needs before it may start: each key present among the member's own (asked by name,
+/// never read for a pack), each technology installed, the Castle new enough. Pure but for the two asks.
+pub fn check_needs(m: &PackManifest, castle_version: &str, has_key: impl Fn(&str) -> bool, installed: impl Fn(&str) -> bool) -> Result<(), PackProblem> {
+    for need in &m.needs {
+        if let Some(k) = &need.key {
+            if !has_key(k) {
+                let label = SERVICE_KEYS.iter().find(|(id, _)| id == k).map(|(_, l)| *l).unwrap_or(k);
+                return Err(PackProblem::NeedsKey(label.to_string()));
+            }
+        }
+        if let Some(t) = &need.technology {
+            if !installed(t) {
+                return Err(PackProblem::NeedsTechnology(t.clone()));
+            }
+        }
+        if let Some(v) = &need.castle {
+            if !new_enough(castle_version, v) {
+                return Err(PackProblem::NeedsNewerCastle(v.clone()));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Is the member's own key for `account` kept (key.rs)? Only whether it is there; the value is dropped at once.
+fn member_has_key(account: &str) -> bool {
+    crate::key::load(account).is_some()
 }
 
 fn every_file(dir: &Path, base: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
@@ -352,6 +425,8 @@ pub fn verify_with(base: &Path, id: &str, castle_version: &str, public_key: Opti
         return Err(PackProblem::Changed);
     }
     let sealed = tier_of(&dir, &manifest, &fingerprint, public_key)?;
+    let packs = packs_dir(base);
+    check_needs(&manifest, castle_version, member_has_key, |t| safe_name(t) && packs.join(t).join(RECORD).exists())?;
     Ok(VerifiedPack { manifest, fingerprint, sealed, dir })
 }
 
@@ -563,6 +638,7 @@ mod tests {
             permissions: permissions.iter().map(|s| s.to_string()).collect(),
             files,
             min_castle: min_castle.map(str::to_string),
+            needs: Vec::new(),
         };
         std::fs::write(dir.join("pack.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
     }
@@ -739,5 +815,33 @@ mod tests {
         assert_eq!(verify_with(&base, "finance", "0.8.3", Some(&public)).unwrap_err(), PackProblem::Changed);
         assert!(!seal_matches("abc", "not base64!", &public));
         assert!(PackProblem::BadSeal.words().contains("Download it again") && PackProblem::NeedsSeal("x".into()).fix().is_none());
+    }
+
+    #[test]
+    fn a_technology_says_what_it_needs_and_starts_only_when_it_has_it() {
+        let mut m: PackManifest = {
+            let src = temp("needs-src");
+            make_pack(&src, &["finance"], None);
+            serde_json::from_slice(&std::fs::read(src.join("pack.json")).unwrap()).unwrap()
+        };
+        m.needs = vec![
+            PackNeed { key: Some("seedance".into()), ..Default::default() },
+            PackNeed { technology: Some("calendar".into()), ..Default::default() },
+            PackNeed { castle: Some("0.9.0".into()), ..Default::default() },
+        ];
+        assert!(check_manifest(&m).is_ok());
+        let no_key = check_needs(&m, "0.9.0", |_| false, |_| true).unwrap_err();
+        assert_eq!(no_key, PackProblem::NeedsKey("Seedance".into()));
+        assert_eq!(no_key.fix(), Some("open-keys"));
+        assert!(no_key.words().contains("Settings"));
+        assert_eq!(check_needs(&m, "0.9.0", |_| true, |_| false).unwrap_err(), PackProblem::NeedsTechnology("calendar".into()));
+        assert_eq!(check_needs(&m, "0.8.3", |_| true, |_| true).unwrap_err(), PackProblem::NeedsNewerCastle("0.9.0".into()));
+        assert!(check_needs(&m, "0.9.0", |_| true, |_| true).is_ok());
+        // a key Castle does not keep, or a need that says two things, is refused at install
+        let mut bad = m.clone();
+        bad.needs = vec![PackNeed { key: Some("bank-password".into()), ..Default::default() }];
+        assert!(matches!(check_manifest(&bad), Err(PackProblem::Broken(_))));
+        bad.needs = vec![PackNeed { key: Some("seedance".into()), castle: Some("1.0.0".into()), ..Default::default() }];
+        assert!(matches!(check_manifest(&bad), Err(PackProblem::Broken(_))));
     }
 }
