@@ -24,6 +24,7 @@ import SettingPill from '../components/settings/SettingPill.vue'
 import { ROW_STATUS, createRowStatus } from '../components/settings/rowstatus.js'
 import { valueOf } from '../components/settings/settingsDefaults.js'
 import { SETTINGS_SECTIONS, pageOf, parseTarget, sectionOf, stepPage, stepSection, subtitleOf } from '../components/settings/settingsnav.js'
+import { buildIndex, searchSettings } from '../components/settings/settingsearch.js'
 import { isMac } from '../platform.js'
 import { automationProgramPick, automationProgramsSave, getSettings, keyStatus, openUrl, releasesPage, saveSettings, installCopies } from '../api/castle.js'
 import { copiesLine } from '../components/copies.js'
@@ -83,6 +84,21 @@ function go(target) {
   anchor.value = next.anchor
 }
 watch(() => props.section, go)
+
+// Search settings: the panes' own words, read the first time the box is used
+const query = ref('')
+const searchIndex = ref([])
+const PANE_SOURCES = import.meta.glob(['./settings/*Pane.vue', './SettingsView.vue', './AlertsPane.vue', './SentinelSettings.vue', './ComfySettings.vue', './WidgetsView.vue'], { query: '?raw', import: 'default' })
+async function readIndex() {
+  if (searchIndex.value.length) return
+  const files = Object.fromEntries(await Promise.all(Object.entries(PANE_SOURCES).map(async ([path, load]) => [path, await load()])))
+  searchIndex.value = buildIndex(files)
+}
+const found = computed(() => searchSettings(searchIndex.value, query.value))
+function openFound(f) {
+  query.value = ''
+  go(`${f.page}#${f.anchor}`)
+}
 
 // the section on the sidebar; a section opens on its first tab
 const section = computed(() => sectionOf(tab.value))
@@ -265,7 +281,9 @@ onMounted(async () => {
   <ModalSheet title="Settings" :body-key="tab" @close="emit('close')">
     <div v-if="settings" class="settings-frame">
      <div class="settings">
-      <nav class="sidebar" aria-label="Settings sections" @keydown="onNavKey">
+      <nav class="sidebar" aria-label="Settings sections">
+        <input v-model="query" class="settings-search" type="search" placeholder="Search settings" aria-label="Search settings" @focus="readIndex" @keydown.enter="found[0] && openFound(found[0])" @keydown.escape="query = ''" />
+        <div class="sections" @keydown="onNavKey">
         <button
           v-for="s in SETTINGS_SECTIONS"
           :key="s.id"
@@ -279,9 +297,17 @@ onMounted(async () => {
           <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="SECTION_ICONS[s.id]" /></svg>
           {{ s.label }}
         </button>
+        </div>
       </nav>
 
       <div id="settings-panel" ref="panel" class="panel" role="tabpanel" :aria-labelledby="`settings-tab-${tab}`" tabindex="0">
+        <section v-if="query.trim()" class="search-results" aria-live="polite">
+          <p v-if="!found.length" class="search-none">Nothing in Settings matches that.</p>
+          <button v-for="f in found" :key="`${f.page}#${f.anchor}#${f.label}`" class="search-hit" @click="openFound(f)">
+            <span class="hit-label">{{ f.label }}</span>
+            <span class="hit-where">{{ sectionOf(f.page).label }} › {{ f.pageLabel }}<template v-if="f.group"> › {{ f.group }}</template></span>
+          </button>
+        </section>
         <div v-if="section.pages.length > 1" class="section-tabs" role="tablist" :aria-label="`${section.label} pages`" @keydown="onTabKey">
           <button
             v-for="p in section.pages"
