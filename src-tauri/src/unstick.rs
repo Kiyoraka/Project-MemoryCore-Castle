@@ -7,6 +7,11 @@
 //! - A compact the member typed in a DEV tab (or Claude Code's own) is carried on too: when the
 //!   compact's line is near the end and the screen has stayed still for 30 seconds, `continue` is typed
 //!   once. A screen that changes (the member typing) gets nothing; one compact is answered once.
+//! - A DEV tab that stops by itself near the end of its context to ask for a fresh start ends its turn
+//!   with the one line `ALICE ASKS: FRESH START` (dev_tabs.rs tells it so). When that line stands alone
+//!   among the last lines and the screen has stayed still for 30 seconds, the tab is compacted and then
+//!   `continue` is typed, within the same cap. A tab still writing is never interrupted; one ask is
+//!   answered once (the Keep's S-1128-19, his word Nov 28 2026; ported as S-1128-20).
 //! - The companion's home chat is never compacted: there the talk is the memory, so a stuck home chat
 //!   starts fresh instead (fresh_start.rs), the talk kept in Chat and carried word for word.
 //!
@@ -126,6 +131,15 @@ fn is_stuck_line(line: &str) -> bool {
         || (words.contains("api error") && words.contains("prompt is too long"))
 }
 
+/// The line a DEV tab writes when it stops by itself to ask for a fresh start: one contract with the Keep.
+pub const FRESH_LINE: &str = "ALICE ASKS: FRESH START";
+
+/// The line is the fresh-start ask and nothing else (a bullet or prompt mark before it is allowed), so a
+/// sentence or a line of code that merely mentions it is not taken for it.
+fn is_fresh_line(line: &str) -> bool {
+    words(line) == FRESH_LINE.to_lowercase()
+}
+
 fn is_compacting_line(line: &str) -> bool {
     words(line).contains("compacting conversation")
 }
@@ -166,6 +180,25 @@ pub fn compacted_recently(screen_plain: &str) -> bool {
     let lines = tail_lines(screen_plain, TAIL_LINES);
     let at = lines.iter().rposition(|line| is_compacted_line(line));
     compacted(screen_plain) && at.is_some_and(|i| lines.len() - i <= NEAR_END)
+}
+
+/// True when the fresh-start ask is among the last few lines and nothing came after it: no stuck line and
+/// no compact, running or done. Pure.
+pub fn asks_fresh(screen_plain: &str) -> bool {
+    let lines = tail_lines(screen_plain, TAIL_LINES);
+    let Some(at) = lines.iter().rposition(|line| is_fresh_line(line)) else {
+        return false;
+    };
+    let (stuck, compacting, compacted) = marks(screen_plain);
+    lines.len() - at <= NEAR_END && [stuck, compacting, compacted].iter().all(|m| m.is_none_or(|i| i < at))
+}
+
+/// True when a compact done is the last word: no stuck line, running compact or fresh-start ask came
+/// after it. An older compact still on the screen above a newer ask is not taken for the new one. Pure.
+pub fn compact_finished(screen_plain: &str) -> bool {
+    let lines = tail_lines(screen_plain, TAIL_LINES);
+    let last = |is: fn(&str) -> bool| lines.iter().rposition(|line| is(line));
+    last(is_compacted_line).is_some_and(|done| [last(is_stuck_line), last(is_compacting_line), last(is_fresh_line)].iter().all(|m| m.is_none_or(|i| i < done)))
 }
 
 /// The tail of a screen as one number, so a still screen is known. Pure.
@@ -234,6 +267,27 @@ impl Tab {
             }
         }
     }
+
+    /// The screen's tail has stayed the same for QUIET seconds and was not answered yet; when it has,
+    /// it is marked answered so one screen is answered once.
+    fn settled(&mut self, screen_plain: &str, now: u64) -> bool {
+        let hash = tail_hash(screen_plain);
+        if self.answered == Some(hash) {
+            return false;
+        }
+        match self.idle {
+            Some((h, since)) if h == hash && now.saturating_sub(since) >= QUIET => {
+                self.idle = None;
+                self.answered = Some(hash);
+                true
+            }
+            Some((h, _)) if h == hash => false,
+            _ => {
+                self.idle = Some((hash, now));
+                false
+            }
+        }
+    }
 }
 
 /// One reading of a tab's screen at `now` (unix seconds): moves its watch on and says what to do. Pure.
@@ -244,38 +298,34 @@ pub fn step(tab: &mut Tab, screen_plain: &str, now: u64) -> Action {
                 tab.idle = None;
                 return tab.stuck(now);
             }
-            let cleared = std::mem::take(&mut tab.gave_up);
+            // a tab asking for a fresh start is still waiting: its gave-up line stays until it moves on
+            let asking = asks_fresh(screen_plain);
+            let cleared = !asking && std::mem::take(&mut tab.gave_up);
             if tab.state == State::Resumed && !compacted(screen_plain) {
                 tab.state = State::Watching;
             }
+            // a tab that stopped by itself to ask for a fresh start: compacted like a stuck one, once the
+            // screen is still, within the same cap
+            if asking {
+                return if tab.settled(screen_plain, now) { tab.stuck(now) } else { Action::Nothing };
+            }
+            // the gave-up line goes first; a carry-on waits for the next reading
+            if cleared {
+                return Action::Clear;
+            }
             // a compact Castle did not type (the member's own /compact): carried on once the screen is still
-            let mut carry_on = false;
             if tab.state == State::Watching && compacted_recently(screen_plain) {
-                let hash = tail_hash(screen_plain);
-                if tab.answered != Some(hash) {
-                    match tab.idle {
-                        Some((h, since)) if h == hash && now.saturating_sub(since) >= QUIET => carry_on = true,
-                        Some((h, _)) if h == hash => {}
-                        _ => tab.idle = Some((hash, now)),
-                    }
+                if tab.settled(screen_plain, now) {
+                    tab.state = State::Resumed;
+                    return Action::Continue;
                 }
             } else {
                 tab.idle = None;
             }
-            // the gave-up line goes first; the carry-on waits for the next reading
-            if cleared {
-                return Action::Clear;
-            }
-            if carry_on {
-                tab.idle = None;
-                tab.answered = Some(tail_hash(screen_plain));
-                tab.state = State::Resumed;
-                return Action::Continue;
-            }
             Action::Nothing
         }
         State::Compacting { since } => {
-            if compacted(screen_plain) && !stuck(screen_plain) {
+            if compact_finished(screen_plain) {
                 tab.state = State::Resumed;
                 return Action::Continue;
             }
@@ -538,5 +588,71 @@ mod tests {
     fn the_given_up_line_names_what_to_do() {
         assert!(GAVE_UP_LINE.contains("Start a new session in this tab"));
         assert!(!GAVE_UP_LINE.to_lowercase().contains("alice"));
+    }
+
+    const FRESH: &str = "\x1b[1m●\x1b[0m ALICE ASKS: FRESH START\r\n";
+
+    #[test]
+    fn the_fresh_start_ask_is_read_only_when_it_stands_alone() {
+        assert!(is_fresh_line("● ALICE ASKS: FRESH START"));
+        assert!(is_fresh_line("  alice asks: fresh start."));
+        assert!(!is_fresh_line("  42 + if line.contains(\"ALICE ASKS: FRESH START\") {"));
+        assert!(!is_fresh_line("● When I am done I write ALICE ASKS: FRESH START"));
+        assert!(asks_fresh(&screen(&["● Task 3 sealed.\r\n", FRESH, BOX])));
+        // far up the screen, or a compact after it, is not an ask
+        let mut parts = vec![FRESH];
+        parts.extend(std::iter::repeat_n("● more work\r\n", NEAR_END));
+        assert!(!asks_fresh(&screen(&parts)));
+        assert!(!asks_fresh(&screen(&[FRESH, RUNNING])));
+        assert!(!asks_fresh(&screen(&[FRESH, DONE, BOX])));
+    }
+
+    #[test]
+    fn a_tab_that_asks_for_a_fresh_start_is_compacted_when_still_then_carried_on() {
+        // an older compact is still on the screen above the ask
+        let asked = screen(&[DONE, "> continue\r\n", "● Task 3 sealed.\r\n", FRESH, BOX]);
+        assert!(asks_fresh(&asked) && !stuck(&asked) && !compacted_recently(&asked));
+        let mut tab = Tab::default();
+        assert_eq!(step(&mut tab, &asked, 1000), Action::Nothing); // first seen
+        assert_eq!(step(&mut tab, &asked, 1015), Action::Nothing); // still, not long enough
+        assert_eq!(step(&mut tab, &asked, 1031), Action::Compact); // still for 30 s
+        assert_eq!(tab.state, State::Compacting { since: 1031 });
+        // the old compact above the ask is not taken for the new one
+        assert_eq!(step(&mut tab, &asked, 1046), Action::Nothing);
+        assert_eq!(step(&mut tab, &screen(&[DONE, FRESH, "> /compact\r\n", RUNNING]), 1061), Action::Nothing);
+        assert_eq!(step(&mut tab, &screen(&[RUNNING, DONE, BOX]), 1076), Action::Continue);
+        assert_eq!(tab.state, State::Resumed);
+        assert_eq!(step(&mut tab, &screen(&[DONE, "> continue\r\n", BOX]), 1091), Action::Nothing);
+        assert_eq!(tab.compacts, vec![1031]);
+    }
+
+    #[test]
+    fn a_tab_still_writing_after_its_ask_is_never_interrupted() {
+        let mut tab = Tab::default();
+        for (i, now) in [0u64, 15, 30, 45, 60].iter().enumerate() {
+            let spinner = format!("✻ Thinking… ({i}s)\r\n");
+            let moving = screen(&[FRESH, spinner.as_str()]);
+            assert_eq!(step(&mut tab, &moving, *now), Action::Nothing);
+        }
+        // one ask is answered once, even when the tab sits on it
+        let asked = screen(&[FRESH, BOX]);
+        let mut tab = Tab::default();
+        assert_eq!(step(&mut tab, &asked, 0), Action::Nothing);
+        assert_eq!(step(&mut tab, &asked, 30), Action::Compact);
+        tab.state = State::Watching; // the compact went nowhere and was given up on
+        assert_eq!(step(&mut tab, &asked, 45), Action::Nothing);
+        assert_eq!(step(&mut tab, &asked, 90), Action::Nothing);
+    }
+
+    #[test]
+    fn a_fresh_start_ask_shares_the_cap() {
+        let asked = screen(&[FRESH, BOX]);
+        let mut tab = Tab { compacts: vec![0, 1, 2], ..Tab::default() };
+        assert_eq!(step(&mut tab, &asked, 10), Action::Nothing);
+        assert_eq!(step(&mut tab, &asked, 40), Action::GiveUp);
+        assert_eq!(step(&mut tab, &asked, 55), Action::Nothing); // the line stays while it still asks
+        assert_eq!(tab.compacts, vec![0, 1, 2]);
+        // the member moves the tab on: its gave-up line is cleared
+        assert_eq!(step(&mut tab, &screen(&["> a new word\r\n", BOX]), 70), Action::Clear);
     }
 }

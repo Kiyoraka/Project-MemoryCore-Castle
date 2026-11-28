@@ -182,6 +182,10 @@ pub fn dev_block(companion: &str, member: &str, project: &str, memory_loaded: bo
          ## Long files\n\
          When a code file you edit passes 1,000 lines, run `castle-memory skill show --plugin castle --name shard` \
          and follow it: you propose how to split it, {member} decides, and nothing is split before their yes.\n\n\
+         ## A fresh start\n\
+         When you would stop and wait for a fresh start because your context is nearly full, finish the task in \
+         hand, then end your turn with this exact line alone as your last line, and stop: `ALICE ASKS: FRESH START`. \
+         Castle then compacts this tab and types `continue`, so the work carries on by itself.\n\n\
          ## After a push\n\
          A `PUSHED:` line from Castle means {member} just pushed. Say it once, in one line (how many commits, \
          where). If this project names its live address (its CLAUDE.md, or the plan), open it once and say whether \
