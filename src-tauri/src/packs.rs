@@ -393,7 +393,13 @@ pub fn serve(packs: &BTreeMap<String, VerifiedPack>, url_path: &str) -> Result<(
 pub fn protocol<R: tauri::Runtime>(_ctx: tauri::UriSchemeContext<'_, R>, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     let path = request.uri().path().to_string();
     let answer = serve(&verified(), &path);
-    let builder = tauri::http::Response::builder().header("Content-Security-Policy", PACK_CSP).header("X-Content-Type-Options", "nosniff").header("Cache-Control", "no-store");
+    // a sealed frame has no origin of its own ("null"), and its module scripts load in CORS mode:
+    // the pack's own files may be read by it (they are not secret; the pack still reaches no network)
+    let builder = tauri::http::Response::builder()
+        .header("Content-Security-Policy", PACK_CSP)
+        .header("Access-Control-Allow-Origin", "*")
+        .header("X-Content-Type-Options", "nosniff")
+        .header("Cache-Control", "no-store");
     match answer {
         Ok((bytes, kind)) => builder.status(200).header("Content-Type", kind).body(bytes),
         Err(status) => builder.status(status).header("Content-Type", "text/plain; charset=utf-8").body(if status == 409 { b"This pack was changed since it was checked.".to_vec() } else { b"Not found.".to_vec() }),
