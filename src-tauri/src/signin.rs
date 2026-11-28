@@ -215,6 +215,30 @@ pub struct MemberStatus {
     pub earned: Vec<Earned>,
     /// the member's GitHub link (Knowledge as Currency, Stage 1)
     pub github: GithubLink,
+    /// whether the card is a ruler (Stage 4): only a ruler offers paid technology
+    pub ruler: Ruler,
+}
+
+/// What /me says of ruling (Stage 4, E.150): `how` is founder | score | hand; a ruler by his hand is
+/// shown only as "made a ruler by Kiyo" (his rule).
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Ruler {
+    pub is: bool,
+    pub how: Option<String>,
+    pub score: i64,
+    pub needed: i64,
+}
+
+/// The card's ruler block, wherever /me carries it (`card.ruler`, or `ruler` at the top).
+fn ruler_of(v: &Value) -> Ruler {
+    let r = v.pointer("/card/ruler").or_else(|| v.get("ruler")).cloned().unwrap_or(Value::Null);
+    Ruler {
+        is: r.get("is").and_then(Value::as_bool).unwrap_or(false),
+        how: r.get("how").and_then(Value::as_str).filter(|h| ["founder", "score", "hand"].contains(h)).map(str::to_string),
+        score: r.get("score").and_then(Value::as_i64).unwrap_or(0),
+        needed: r.get("needed").and_then(Value::as_i64).unwrap_or(100),
+    }
 }
 
 /// One source of points on the card: `source` is /me's key (welcome, stars, forks, pulls, ...).
@@ -294,6 +318,7 @@ pub fn status_from_me(status: u16, body: &str) -> MemberStatus {
             s.points = v.get("points").and_then(Value::as_i64);
             s.earned = earned_of(&v);
             s.github = github_of(&v);
+            s.ruler = ruler_of(&v);
         }
         401 => {
             s.signed_in = false;
@@ -719,5 +744,15 @@ mod tests {
         let (base, seen) = mock(401, "");
         assert_eq!(earnings_from(&base, "t").unwrap_err(), "Your sign-in has run out - sign in again.");
         let _ = seen.join();
+    }
+
+    #[test]
+    fn the_card_says_whether_it_is_a_ruler_and_how() {
+        let me = |body: &str| status_from_me(200, body).ruler;
+        assert_eq!(me(r#"{"card":{"ruler":{"is":true,"how":"hand","score":12,"needed":100}}}"#), Ruler { is: true, how: Some("hand".into()), score: 12, needed: 100 });
+        assert_eq!(me(r#"{"ruler":{"is":true,"how":"founder","score":0,"needed":100}}"#).how.as_deref(), Some("founder"));
+        assert_eq!(me(r#"{"card":{"ruler":{"is":false,"how":null,"score":37}}}"#), Ruler { is: false, how: None, score: 37, needed: 100 });
+        assert_eq!(me(r#"{"ruler":{"is":true,"how":"bribe"}}"#).how, None, "an unknown way is not shown");
+        assert_eq!(me("{}"), Ruler { is: false, how: None, score: 0, needed: 100 }, "an older Portfolio: not a ruler");
     }
 }

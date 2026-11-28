@@ -15,6 +15,7 @@ const props = defineProps({
   query: { type: String, default: '' },
   login: { type: String, default: '' }, // the GitHub login on the member's card: their ruler in the sky
   signedIn: { type: Boolean, default: false },
+  ruler: { type: Object, default: null }, // the card's ruler block { is, how, score, needed } (Stage 4)
   sky: { type: Object, default: null }, // { ruler, group, room?, at } a planet of the Space tech sky opened here
 })
 const emit = defineEmits(['sign-in', 'to-sky'])
@@ -29,14 +30,17 @@ const universe = readUniverse(sampleSky)
 const mine = computed(() => myRuler(universe, props.login))
 // a ruler's tree opens on My tech: what they made in their own Castle, to offer (Stage 4)
 const madeByMe = ref([])
-const tabs = computed(() => [...(mine.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []), ...treeTabs(mine.value, props.sky)])
-const onMyTech = computed(() => tab.value === MY_TECH && !!mine.value)
+// My tech: for a ruler the card names (founder, score 100, or his hand)
+const isRuler = computed(() => !!props.ruler?.is)
+const tabs = computed(() => [...(isRuler.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []), ...treeTabs(mine.value, props.sky)])
+const onMyTech = computed(() => tab.value === MY_TECH && isRuler.value)
+const rulerLine = computed(() => (props.ruler?.how === 'hand' ? 'Made a ruler by Kiyo.' : props.ruler?.how === 'founder' ? 'The founder.' : props.ruler?.is ? 'A ruler by score.' : ''))
 const myGroups = computed(() => myTechGroups(madeByMe.value))
 const offering = ref(null) // the item whose offer sheet is open
 async function readMine() {
-  madeByMe.value = mine.value ? await myTech().catch(() => []) : []
+  madeByMe.value = isRuler.value ? await myTech().catch(() => []) : []
 }
-watch(mine, readMine, { immediate: true })
+watch(isRuler, readMine, { immediate: true })
 const tab = ref(remembered())
 const chosen = ref(null) // ref of the chip in the panel
 const asked = ref('') // the smaller technology whose Research was pressed
@@ -134,6 +138,7 @@ function research(item) {
     </nav>
 
     <section v-if="onMyTech" class="my-tech" aria-label="My tech">
+      <p v-if="rulerLine" class="tt-empty">{{ rulerLine }}</p>
       <p v-if="!myGroups.length" class="tt-empty">Nothing of your own yet. Themes, worlds, skills and workflows you make in Castle show here, ready to offer.</p>
       <div v-for="g in myGroups" :key="g.kind" class="my-kind">
         <h4>{{ g.label }}</h4>
