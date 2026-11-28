@@ -26,8 +26,11 @@ export const chooseFolder = (title) => invoke('choose_folder', { title })
 // First-run setup. -> FolderState { exists, isMemorycore, needsNames, entryFile, companionName }
 export const setupInspect = (folder) => invoke('setup_inspect', { folder })
 export const setupCreate = (folder) => invoke('setup_create', { folder })
-// -> { cli, label, installed, version, signedIn, installCommand, signInHint }
+// -> { cli, label, installed, version, signedIn, installCommand, signInHint, canInstall, installPage }
 export const setupCheckCli = (cli) => invoke('setup_check_cli', { cli })
+// one click installs Claude Code or Codex with npm -> the fresh check; each npm line comes on the event
+export const setupInstallCli = (cli) => invoke('setup_install_cli', { cli })
+export const SETUP_INSTALL_EVENT = 'setup-install-progress'
 export const setupApply = (folder, companion, member, style) => invoke('setup_apply', { folder, companion, member, style })
 // Keys the member already keeps in the memory folder's .env (masked), and keeping them in Castle.
 export const setupFoundKeys = (folder) => invoke('setup_found_keys', { folder })

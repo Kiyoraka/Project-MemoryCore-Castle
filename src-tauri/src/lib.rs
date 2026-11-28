@@ -335,6 +335,10 @@ pub fn run() {
     }
     #[cfg(target_os = "macos")]
     env::adopt_login_path();
+    // a CLI Castle installed with its own Node lives in that Node's folder: every room finds it there
+    if let Some(own) = node_runtime::own_folder_in_use() {
+        env::adopt_folder_last(&own);
+    }
     // before any webview is made: Smooth GPU drawing off starts WebView2 without GPU compositing (#82)
     settings::apply_gpu_choice();
     let builder = tauri::Builder::default();
@@ -852,6 +856,7 @@ pub fn run() {
             setup::setup_inspect,
             setup::setup_create,
             setup::setup_check_cli,
+            setup::setup_install_cli,
             setup::setup_apply,
             setup::setup_found_keys,
             setup::setup_import_keys,

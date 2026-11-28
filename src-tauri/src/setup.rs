@@ -300,6 +300,29 @@ pub struct CliCheck {
     pub signed_in: Option<bool>,
     pub install_command: &'static str,
     pub sign_in_hint: &'static str,
+    /// Castle can install it itself (an npm package, run with the Node Castle has)
+    pub can_install: bool,
+    /// the maker's own install page, for an app that does not come from npm
+    pub install_page: Option<&'static str>,
+}
+
+/// The npm package each app installs from, or None when its maker installs it another way.
+pub fn npm_package(cli: Cli) -> Option<&'static str> {
+    match cli {
+        Cli::Claude => Some("@anthropic-ai/claude-code"),
+        Cli::Codex => Some("@openai/codex"),
+        Cli::Gemini | Cli::Grok => None,
+    }
+}
+
+/// The maker's install page, for an app Castle does not install itself (Castle never runs a script
+/// from the web: the member installs it from the page, then presses Check again).
+pub fn install_page(cli: Cli) -> Option<&'static str> {
+    match cli {
+        Cli::Gemini => Some("https://antigravity.google/docs/install"),
+        Cli::Grok => Some("https://x.ai/cli"),
+        Cli::Claude | Cli::Codex => None,
+    }
 }
 
 /// macOS: Claude Code keeps its sign-in in the Keychain, not in a file. Only whether the entry
@@ -361,7 +384,131 @@ pub fn check_cli(cli: Cli) -> CliCheck {
         signed_in: signed_in(cli),
         install_command,
         sign_in_hint,
+        can_install: npm_package(cli).is_some(),
+        install_page: install_page(cli),
     }
+}
+
+/// The event each line of an install's output is sent on: { cli, line }.
+pub const INSTALL_EVENT: &str = "setup-install-progress";
+const INSTALL_LIMIT: Duration = Duration::from_secs(600);
+
+/// npm's own script beside a Node program: Windows keeps it next to node.exe; macOS and Linux under
+/// the folder above, in lib.
+pub fn npm_cli_of(node: &Path) -> Option<PathBuf> {
+    let dir = node.parent()?;
+    let mut places = vec![dir.join("node_modules").join("npm").join("bin").join("npm-cli.js")];
+    if let Some(up) = dir.parent() {
+        places.push(up.join("lib").join("node_modules").join("npm").join("bin").join("npm-cli.js"));
+    }
+    places.into_iter().find(|p| p.is_file())
+}
+
+/// npm's global install of `package`, run as node + npm's own script: no shell, so nothing in the
+/// words can become a command of its own.
+pub fn install_args(npm_cli: &Path, package: &str) -> Vec<std::ffi::OsString> {
+    vec![npm_cli.as_os_str().to_owned(), "install".into(), "--global".into(), package.into(), "--no-fund".into(), "--no-audit".into()]
+}
+
+/// Plain words for an install that failed, from the last lines npm wrote.
+pub fn install_failure_words(label: &str, said: &str) -> String {
+    let low = said.to_lowercase();
+    if ["eacces", "eperm", "permission denied", "operation not permitted"].iter().any(|w| low.contains(w)) {
+        return format!("This computer did not let npm write where {label} goes. Try again, or install it from the command below in a terminal opened as administrator.");
+    }
+    if ["enotfound", "etimedout", "econnreset", "econnrefused", "network", "getaddrinfo"].iter().any(|w| low.contains(w)) {
+        return "Castle could not reach npm's servers. Check the internet connection and try again.".to_string();
+    }
+    if low.contains("enospc") {
+        return "The disk is full. Make some room and try again.".to_string();
+    }
+    match said.lines().map(str::trim).filter(|l| !l.is_empty()).last() {
+        Some(last) => format!("{label} could not be installed: {last}"),
+        None => format!("{label} could not be installed. Try again."),
+    }
+}
+
+/// Where npm puts global programs for this Node (`npm prefix -g`; outside Windows, its bin).
+fn global_bin(node: &Path, npm_cli: &Path) -> Option<PathBuf> {
+    let prefix = first_line(node, &[npm_cli.to_str()?, "prefix", "--global"], Duration::from_secs(30))?;
+    let prefix = PathBuf::from(prefix);
+    Some(if cfg!(windows) { prefix } else { prefix.join("bin") })
+}
+
+/// Installs the member's app with npm and the Node Castle uses (theirs, or Castle's own), each line
+/// of npm's output to `progress`; ten minutes at most. Then the app is looked for again, its folder
+/// put on Castle's PATH so every room finds it.
+pub fn install_cli(cli: Cli, progress: impl Fn(&str) + Send + Sync + 'static) -> Result<CliCheck, String> {
+    use std::io::{BufRead, BufReader};
+    use std::sync::{Arc, Mutex};
+    let label = cli.label();
+    let package = npm_package(cli).ok_or_else(|| format!("{label} installs from its maker's own page, not from Castle."))?;
+    let node = env::node_program().ok_or_else(|| "Castle's helpers are still getting ready. Wait for \"Helpers ready\", then try again.".to_string())?;
+    let npm_cli = npm_cli_of(&node).ok_or_else(|| "npm was not found beside Node on this computer. Install Node.js from nodejs.org, then try again.".to_string())?;
+    let mut command = Command::new(&node);
+    command
+        .args(install_args(&npm_cli, package))
+        .env("NO_UPDATE_NOTIFIER", "1")
+        .env("npm_config_update_notifier", "false")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // no console window
+    }
+    let mut child = command.spawn().map_err(|_| "npm could not be started.".to_string())?;
+    progress(&format!("Installing {label}…"));
+    let progress = Arc::new(progress);
+    let said = Arc::new(Mutex::new(Vec::<String>::new()));
+    let readers: Vec<_> = [child.stdout.take().map(|o| Box::new(o) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|e| Box::new(e) as Box<dyn std::io::Read + Send>)]
+        .into_iter()
+        .flatten()
+        .map(|out| {
+            let (progress, said) = (progress.clone(), said.clone());
+            std::thread::spawn(move || {
+                for line in BufReader::new(out).lines().map_while(Result::ok) {
+                    let line = line.trim().to_string();
+                    if line.is_empty() {
+                        continue;
+                    }
+                    progress(&line);
+                    let mut kept = said.lock().unwrap_or_else(|e| e.into_inner());
+                    kept.push(line);
+                    if kept.len() > 40 {
+                        kept.remove(0);
+                    }
+                }
+            })
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < INSTALL_LIMIT => std::thread::sleep(Duration::from_millis(200)),
+            _ => {
+                let _ = child.kill();
+                return Err(format!("Installing {label} took longer than ten minutes, so Castle stopped it. Check the internet connection and try again."));
+            }
+        }
+    };
+    for reader in readers {
+        let _ = reader.join();
+    }
+    let said = said.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
+    if !status.success() {
+        return Err(install_failure_words(label, &said));
+    }
+    if let Some(bin) = global_bin(&node, &npm_cli) {
+        env::adopt_folder_last(&bin);
+    }
+    let check = check_cli(cli);
+    if !check.installed {
+        return Err(format!("npm finished, but Castle still cannot find {label}. Close Castle, open it again, and press Check again."));
+    }
+    Ok(check)
 }
 
 /// Creates a fresh MemoryCore folder at `target` from the public MemoryCore repository.
@@ -520,6 +667,20 @@ pub async fn setup_check_cli(cli: Cli) -> Result<CliCheck, String> {
     tauri::async_runtime::spawn_blocking(move || check_cli(cli))
         .await
         .map_err(|_| "The check stopped unexpectedly.".to_string())
+}
+
+/// One click installs the member's app (Claude Code or Codex) with npm; each line of npm's output
+/// is sent on INSTALL_EVENT, and the fresh check comes back when it is done.
+#[tauri::command]
+pub async fn setup_install_cli(app: tauri::AppHandle, cli: Cli) -> Result<CliCheck, String> {
+    use tauri::Emitter;
+    tauri::async_runtime::spawn_blocking(move || {
+        install_cli(cli, move |line| {
+            let _ = app.emit(INSTALL_EVENT, serde_json::json!({ "cli": cli.id(), "line": line }));
+        })
+    })
+    .await
+    .map_err(|_| "The install stopped unexpectedly.".to_string())?
 }
 
 /// Writes the names into the memory (when its placeholders are still there) and Castle's block
@@ -711,5 +872,54 @@ SUNOAPI_ORG_KEY='suno-real-ish-123'
         let check = check_cli(Cli::Codex);
         assert!(check.install_command.contains("@openai/codex"));
         assert_eq!(check.label, "Codex");
+    }
+
+    #[test]
+    fn castle_installs_claude_code_and_codex_and_points_to_the_page_for_the_others() {
+        assert_eq!(npm_package(Cli::Claude), Some("@anthropic-ai/claude-code"));
+        assert_eq!(npm_package(Cli::Codex), Some("@openai/codex"));
+        assert_eq!(npm_package(Cli::Gemini), None);
+        assert_eq!(npm_package(Cli::Grok), None);
+        for cli in Cli::ALL {
+            // every app either installs in one click or has its maker's page, never neither
+            assert!(npm_package(cli).is_some() != install_page(cli).is_some(), "{cli:?}");
+            assert!(install_page(cli).is_none_or(|p| p.starts_with("https://")));
+        }
+        let check = check_cli(Cli::Gemini);
+        assert!(!check.can_install);
+        assert_eq!(check.install_page, Some("https://antigravity.google/docs/install"));
+    }
+
+    #[test]
+    fn the_install_runs_npms_own_script_with_no_shell() {
+        let args = install_args(Path::new("C:/castle/node/node_modules/npm/bin/npm-cli.js"), "@openai/codex");
+        let words: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert_eq!(words, ["C:/castle/node/node_modules/npm/bin/npm-cli.js", "install", "--global", "@openai/codex", "--no-fund", "--no-audit"]);
+    }
+
+    #[test]
+    fn npm_is_found_beside_node_on_windows_and_under_lib_elsewhere() {
+        let root = std::env::temp_dir().join(format!("castle-npm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let win = root.join("win");
+        std::fs::create_dir_all(win.join("node_modules/npm/bin")).unwrap();
+        std::fs::write(win.join("node_modules/npm/bin/npm-cli.js"), "").unwrap();
+        assert_eq!(npm_cli_of(&win.join("node.exe")), Some(win.join("node_modules").join("npm").join("bin").join("npm-cli.js")));
+        let mac = root.join("mac");
+        std::fs::create_dir_all(mac.join("bin")).unwrap();
+        std::fs::create_dir_all(mac.join("lib/node_modules/npm/bin")).unwrap();
+        std::fs::write(mac.join("lib/node_modules/npm/bin/npm-cli.js"), "").unwrap();
+        assert_eq!(npm_cli_of(&mac.join("bin").join("node")), Some(mac.join("lib").join("node_modules").join("npm").join("bin").join("npm-cli.js")));
+        assert_eq!(npm_cli_of(&root.join("none").join("node")), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_install_says_why_in_plain_words() {
+        assert!(install_failure_words("Codex", "npm ERR! code EACCES\nnpm ERR! syscall mkdir").contains("did not let npm write"));
+        assert!(install_failure_words("Codex", "npm ERR! code ENOTFOUND").contains("could not reach npm"));
+        assert!(install_failure_words("Codex", "npm ERR! code ENOSPC").contains("disk is full"));
+        assert_eq!(install_failure_words("Codex", "something odd\nthe last line"), "Codex could not be installed: the last line");
+        assert_eq!(install_failure_words("Codex", ""), "Codex could not be installed. Try again.");
     }
 }

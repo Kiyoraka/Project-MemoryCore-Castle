@@ -54,6 +54,27 @@ fn session_path(base: &std::ffi::OsStr, tools: Option<&Path>, node: Option<(&Pat
     std::env::join_paths(parts).ok().map(|p| p.to_string_lossy().into_owned())
 }
 
+/// `base` with `folder` added at its end, or None when it is already there. Last, so a Node or a
+/// program the member's own projects use is never shadowed.
+pub fn with_folder_last(base: &std::ffi::OsStr, folder: &Path) -> Option<std::ffi::OsString> {
+    let key = |p: &Path| if cfg!(windows) { p.display().to_string().trim_end_matches(['\\', '/']).to_lowercase() } else { p.display().to_string().trim_end_matches('/').to_string() };
+    let mut parts: Vec<PathBuf> = std::env::split_paths(base).filter(|p| !p.as_os_str().is_empty()).collect();
+    if folder.as_os_str().is_empty() || parts.iter().any(|p| key(p) == key(folder)) {
+        return None;
+    }
+    parts.push(folder.to_path_buf());
+    std::env::join_paths(parts).ok()
+}
+
+/// Puts `folder` at the end of Castle's own PATH (once): a CLI installed there (Castle's own Node's
+/// global programs, or the folder an install just wrote) is found by every room that looks for it.
+pub fn adopt_folder_last(folder: &Path) {
+    let base = std::env::var_os("PATH").unwrap_or_default();
+    if let Some(path) = with_folder_last(&base, folder) {
+        std::env::set_var("PATH", path);
+    }
+}
+
 /// Node, or the bare name so the error says what is missing.
 pub fn node() -> PathBuf {
     node_program().unwrap_or_else(|| PathBuf::from("node"))
@@ -305,6 +326,15 @@ mod tests {
         let path = split(get(&vars, "PATH").unwrap());
         assert_eq!(path[0], PathBuf::from("/castle/node/24.22.2"));
         assert_eq!(path.iter().filter(|p| **p == PathBuf::from("/castle/node/24.22.2")).count(), 1);
+    }
+
+    #[test]
+    fn a_folder_goes_last_on_path_once() {
+        let base = joined(&["/a", "/b"]);
+        let grown = with_folder_last(&base, Path::new("/c")).unwrap();
+        assert_eq!(split(&grown.to_string_lossy()), vec![PathBuf::from("/a"), PathBuf::from("/b"), PathBuf::from("/c")]);
+        assert_eq!(with_folder_last(&grown, Path::new("/c")), None, "already there: PATH is left alone");
+        assert_eq!(with_folder_last(&base, Path::new("")), None);
     }
 
     #[cfg(not(windows))]
