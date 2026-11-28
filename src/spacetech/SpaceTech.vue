@@ -130,8 +130,10 @@ function jump(m) {
   openTree(m.ruler, m.group, m.room.key)
 }
 
+// the sky draws only while it is seen AND Castle's window is the one he is using: typing in another
+// window must not share the graphics card with it (Home's finding, Nov 28)
 function syncActive() {
-  sky.value?.setActive(props.active && document.visibilityState !== 'hidden')
+  sky.value?.setActive(props.active && document.visibilityState !== 'hidden' && document.hasFocus())
 }
 
 onMounted(() => {
@@ -159,6 +161,8 @@ onMounted(() => {
     return
   }
   document.addEventListener('visibilitychange', syncActive)
+  window.addEventListener('focus', syncActive)
+  window.addEventListener('blur', syncActive)
   syncActive()
 })
 
@@ -166,6 +170,8 @@ watch(() => props.active, syncActive)
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', syncActive)
+  window.removeEventListener('focus', syncActive)
+  window.removeEventListener('blur', syncActive)
   sky.value?.dispose()
   sky.value = null
 })

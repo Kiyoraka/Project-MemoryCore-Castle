@@ -212,11 +212,13 @@ export function rulersIn(galaxy) {
   return (galaxy?.rulers ?? []).filter((r) => !r.forming).length
 }
 
+// `ratio` caps the pixels drawn per screen pixel and `fps` the frames a second: the sky's cost on the
+// graphics card (Home measured 73 percent at Medium on his PC, Nov 28, and his typing stuttered)
 export const QUALITIES = {
-  still: { stars: 1500, swirl: 9000, trails: false, belts: 0.4, motion: false },
-  low: { stars: 2500, swirl: 18000, trails: false, belts: 0.5, motion: true },
-  medium: { stars: 3800, swirl: 36000, trails: true, belts: 0.8, motion: true },
-  high: { stars: 6000, swirl: 70000, trails: true, belts: 1, motion: true },
+  still: { stars: 1500, swirl: 9000, trails: false, belts: 0.4, motion: false, ratio: 0.75, fps: 8 },
+  low: { stars: 2500, swirl: 18000, trails: false, belts: 0.5, motion: true, ratio: 0.75, fps: 24 },
+  medium: { stars: 3800, swirl: 36000, trails: true, belts: 0.8, motion: true, ratio: 1, fps: 30 },
+  high: { stars: 6000, swirl: 70000, trails: true, belts: 1, motion: true, ratio: 1.5, fps: 30 },
 }
 
 /**

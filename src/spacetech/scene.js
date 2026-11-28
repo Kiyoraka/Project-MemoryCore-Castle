@@ -10,7 +10,6 @@ import * as THREE from 'three'
 import { createSpaceBackdrop, seeded } from '../world3d/space.js'
 import { QUALITIES, rulersIn } from './universe.js'
 
-const FRAME_MS = 1000 / 30
 const CLICK_PX = 6 // a drag longer than this is a turn of the view, not a click
 
 // the galaxies' colours: core, arm, dust (one per galaxy, by its place in the list)
@@ -564,10 +563,11 @@ export function particleSun({ radius, count, seed = 1, size = 1 }) {
   return { points: sun, uniforms }
 }
 
-/** The renderer, the scene and its 30-frames-a-second loop (Deep Space's way). */
-function createWorld(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+/** The renderer, the scene and its loop, its frames a second and pixels set by the quality (Deep Space's way). */
+function createWorld(canvas, { ratio = 1, fps = 30 } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'default' })
+  let frameMs = 1000 / fps
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ratio))
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   const scene = new THREE.Scene()
@@ -592,7 +592,7 @@ function createWorld(canvas) {
   function frame(time) {
     if (!running || disposed) return
     handle = requestAnimationFrame(frame)
-    if (time - last < FRAME_MS) return
+    if (time - last < frameMs) return
     last = time
     const dt = Math.min(clock.getDelta(), 0.1)
     for (const update of updates) update(dt, clock.elapsedTime)
@@ -606,6 +606,11 @@ function createWorld(canvas) {
     onUpdate: (fn) => updates.push(fn),
     offUpdate: (fn) => updates.splice(updates.indexOf(fn) >>> 0, 1),
     onDispose: (fn) => disposers.push(fn),
+    setCost({ ratio: r = 1, fps: f = 30 } = {}) {
+      frameMs = 1000 / f
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, r))
+      resize()
+    },
     setRunning(on) {
       if (!!on === running || disposed) return
       running = !!on
@@ -697,9 +702,9 @@ class FlyingEye {
  * `levels` = { universe, galaxy, star } builders (each (sky, payload) -> level).
  */
 export function createSky(canvas, { universe, quality = 'medium', onPick, onLabels, levels = {} }) {
-  const world = createWorld(canvas)
-  const eye = new FlyingEye(world.camera, canvas)
   let q = QUALITIES[quality] ?? QUALITIES.medium
+  const world = createWorld(canvas, q)
+  const eye = new FlyingEye(world.camera, canvas)
   const backdrop = createSpaceBackdrop(world, { palette: 'kociverse', brightness: 0.5, seed: 11 })
   const raycaster = new THREE.Raycaster()
   raycaster.params.Points = { threshold: 0.5 }
@@ -833,6 +838,7 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
     },
     setQuality(name) {
       q = QUALITIES[name] ?? q
+      world.setCost(q)
     },
     setActive: (on) => world.setRunning(on),
     light(keys) {

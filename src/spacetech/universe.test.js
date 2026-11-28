@@ -141,6 +141,13 @@ describe('the universe', () => {
     expect(qualityFor({ cores: 16, gpu: 'Google SwiftShader' })).toBe('still')
     expect(qualityFor({ cores: 16, gpu: 'NVIDIA', reducedMotion: true })).toBe('still')
     expect(Object.keys(QUALITIES)).toEqual(['still', 'low', 'medium', 'high'])
+    // a lower quality never draws more pixels or more frames than a higher one
+    const order = ['still', 'low', 'medium', 'high'].map((k) => QUALITIES[k])
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i].ratio).toBeGreaterThanOrEqual(order[i - 1].ratio)
+      expect(order[i].fps).toBeGreaterThanOrEqual(order[i - 1].fps)
+    }
+    expect(QUALITIES.medium.ratio).toBe(1)
   })
 })
 
