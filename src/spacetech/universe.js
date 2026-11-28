@@ -29,6 +29,8 @@ function itemOf(t) {
     title: words(t.title, t.id),
     kind: KINDS.includes(t.kind) ? t.kind : 'technology',
     blocks: Number.isFinite(t.blocks) ? Math.max(0, Math.round(t.blocks)) : null,
+    // its ruler's price in points (his rule, Nov 28: a ruler prices what they make; 0 = free); null = no price yet
+    price: Number.isFinite(t.price) && t.price >= 0 ? Math.round(t.price) : null,
   }
 }
 
@@ -39,6 +41,8 @@ function roomOf(r, i) {
     label: hidden ? '' : words(r?.label, words(r?.key, 'Room')),
     private: hidden,
     items: hidden ? [] : list(r?.items).filter((t) => words(t?.id)).map(itemOf),
+    // the rooms of the same group this one comes after on the tech tree (their keys)
+    requires: hidden ? [] : list(r?.requires).filter((k) => typeof k === 'string' && k.trim()).map((k) => k.trim()),
   }
 }
 
@@ -75,6 +79,12 @@ export function readUniverse(json) {
     galaxies.get(key).rulers.push(...rulers)
   }
   return { sample: json?.sample === true, galaxies: [...galaxies.values()].filter((g) => g.rulers.length) }
+}
+
+/** What a technology costs, in words: "300 points", "Free", or "No price yet". */
+export function priceWords(item) {
+  if (!Number.isFinite(item?.price)) return 'No price yet'
+  return item.price === 0 ? 'Free' : `${item.price.toLocaleString('en-US')} points`
 }
 
 /** Moon or asteroid: a workflow of `line` blocks or fewer is an asteroid; everything else a moon. */

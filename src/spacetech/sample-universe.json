@@ -23,17 +23,20 @@
                     {
                       "id": "rider",
                       "title": "Rider",
-                      "kind": "skill"
+                      "kind": "skill",
+                      "price": 500
                     },
                     {
                       "id": "caster",
                       "title": "Caster",
-                      "kind": "skill"
+                      "kind": "skill",
+                      "price": 500
                     },
                     {
                       "id": "aegis",
                       "title": "Aegis",
-                      "kind": "skill"
+                      "kind": "skill",
+                      "price": 500
                     }
                   ]
                 },
@@ -45,7 +48,8 @@
                       "id": "wardrobe-day",
                       "title": "Wardrobe of the day",
                       "kind": "workflow",
-                      "blocks": 4
+                      "blocks": 4,
+                      "price": 200
                     }
                   ]
                 },
@@ -57,13 +61,15 @@
                       "id": "receipt-reader",
                       "title": "Receipt reader",
                       "kind": "workflow",
-                      "blocks": 4
+                      "blocks": 4,
+                      "price": 200
                     },
                     {
                       "id": "monthly-summary",
                       "title": "Monthly summary",
                       "kind": "workflow",
-                      "blocks": 7
+                      "blocks": 7,
+                      "price": 350
                     }
                   ]
                 }
@@ -80,13 +86,15 @@
                     {
                       "id": "report-pack",
                       "title": "Report pack",
-                      "kind": "theme"
+                      "kind": "theme",
+                      "price": 200
                     },
                     {
                       "id": "meeting-notes",
                       "title": "Meeting notes",
                       "kind": "workflow",
-                      "blocks": 3
+                      "blocks": 3,
+                      "price": 150
                     }
                   ]
                 },
@@ -98,7 +106,8 @@
                       "id": "week-plan",
                       "title": "Week planner",
                       "kind": "workflow",
-                      "blocks": 5
+                      "blocks": 5,
+                      "price": 250
                     }
                   ]
                 },
@@ -110,13 +119,15 @@
                       "id": "morning-brief",
                       "title": "Morning brief",
                       "kind": "workflow",
-                      "blocks": 9
+                      "blocks": 9,
+                      "price": 450
                     },
                     {
                       "id": "backup-nightly",
                       "title": "Nightly backup",
                       "kind": "workflow",
-                      "blocks": 2
+                      "blocks": 2,
+                      "price": 100
                     }
                   ]
                 },
@@ -128,7 +139,8 @@
                       "id": "release-flow",
                       "title": "Release flow",
                       "kind": "workflow",
-                      "blocks": 12
+                      "blocks": 12,
+                      "price": 600
                     }
                   ]
                 }
@@ -146,26 +158,33 @@
                       "id": "poster-flow",
                       "title": "Poster flow",
                       "kind": "workflow",
-                      "blocks": 8
+                      "blocks": 8,
+                      "price": 400
                     },
                     {
                       "id": "cover-art",
                       "title": "Cover art",
                       "kind": "workflow",
-                      "blocks": 11
+                      "blocks": 11,
+                      "price": 550
                     },
                     {
                       "id": "quick-sketch",
                       "title": "Quick sketch",
                       "kind": "workflow",
-                      "blocks": 3
+                      "blocks": 3,
+                      "price": 150
                     },
                     {
                       "id": "voice-line",
                       "title": "Voice line",
                       "kind": "workflow",
-                      "blocks": 2
+                      "blocks": 2,
+                      "price": 100
                     }
+                  ],
+                  "requires": [
+                    "photo"
                   ]
                 },
                 {
@@ -176,13 +195,15 @@
                       "id": "portrait-retouch",
                       "title": "Portrait retouch",
                       "kind": "workflow",
-                      "blocks": 6
+                      "blocks": 6,
+                      "price": 300
                     },
                     {
                       "id": "auto-crop",
                       "title": "Auto crop",
                       "kind": "workflow",
-                      "blocks": 2
+                      "blocks": 2,
+                      "price": 100
                     }
                   ]
                 },
@@ -194,8 +215,12 @@
                       "id": "album-maker",
                       "title": "Album maker",
                       "kind": "workflow",
-                      "blocks": 7
+                      "blocks": 7,
+                      "price": 350
                     }
+                  ],
+                  "requires": [
+                    "photo"
                   ]
                 },
                 {
@@ -205,17 +230,20 @@
                     {
                       "id": "deep-space",
                       "title": "Deep Space",
-                      "kind": "world"
+                      "kind": "world",
+                      "price": 400
                     },
                     {
                       "id": "crystal-isle",
                       "title": "Crystal Isle",
-                      "kind": "world"
+                      "kind": "world",
+                      "price": 400
                     },
                     {
                       "id": "memory-isles",
                       "title": "Memory Isles",
-                      "kind": "world"
+                      "kind": "world",
+                      "price": 400
                     }
                   ]
                 },
@@ -226,8 +254,12 @@
                     {
                       "id": "helper-kit",
                       "title": "Game helper kit",
-                      "kind": "skill"
+                      "kind": "skill",
+                      "price": 500
                     }
+                  ],
+                  "requires": [
+                    "world"
                   ]
                 }
               ]
@@ -244,7 +276,8 @@
                       "id": "reply-rules",
                       "title": "Reply rules",
                       "kind": "workflow",
-                      "blocks": 4
+                      "blocks": 4,
+                      "price": 200
                     }
                   ]
                 }
@@ -261,17 +294,20 @@
                     {
                       "id": "constellation",
                       "title": "Constellation",
-                      "kind": "theme"
+                      "kind": "theme",
+                      "price": 200
                     },
                     {
                       "id": "crystal",
                       "title": "Crystal",
-                      "kind": "theme"
+                      "kind": "theme",
+                      "price": 200
                     },
                     {
                       "id": "kociverse",
                       "title": "Kociverse",
-                      "kind": "theme"
+                      "kind": "theme",
+                      "price": 200
                     }
                   ]
                 }
@@ -312,13 +348,15 @@
                     {
                       "id": "s1-1",
                       "title": "Sample theme 1",
-                      "kind": "theme"
+                      "kind": "theme",
+                      "price": 200
                     },
                     {
                       "id": "s1-2",
                       "title": "Sample workflow 2",
                       "kind": "workflow",
-                      "blocks": 3
+                      "blocks": 3,
+                      "price": 150
                     }
                   ]
                 }
@@ -336,7 +374,8 @@
                       "id": "s1-3",
                       "title": "Sample workflow 3",
                       "kind": "workflow",
-                      "blocks": 8
+                      "blocks": 8,
+                      "price": 400
                     }
                   ]
                 }
@@ -368,18 +407,21 @@
                     {
                       "id": "s2-1",
                       "title": "Sample world 1",
-                      "kind": "world"
+                      "kind": "world",
+                      "price": 400
                     },
                     {
                       "id": "s2-2",
                       "title": "Sample world 2",
-                      "kind": "world"
+                      "kind": "world",
+                      "price": 400
                     },
                     {
                       "id": "s2-3",
                       "title": "Sample workflow 3",
                       "kind": "workflow",
-                      "blocks": 2
+                      "blocks": 2,
+                      "price": 100
                     }
                   ]
                 },
@@ -391,7 +433,8 @@
                       "id": "s2-4",
                       "title": "Sample workflow 4",
                       "kind": "workflow",
-                      "blocks": 6
+                      "blocks": 6,
+                      "price": 300
                     }
                   ]
                 }
@@ -408,7 +451,8 @@
                     {
                       "id": "s2-5",
                       "title": "Sample theme 5",
-                      "kind": "theme"
+                      "kind": "theme",
+                      "price": 200
                     }
                   ]
                 }
@@ -441,12 +485,14 @@
                       "id": "s3-1",
                       "title": "Sample workflow 1",
                       "kind": "workflow",
-                      "blocks": 7
+                      "blocks": 7,
+                      "price": 350
                     },
                     {
                       "id": "s3-2",
                       "title": "Sample skill 2",
-                      "kind": "skill"
+                      "kind": "skill",
+                      "price": 500
                     }
                   ]
                 }
@@ -479,7 +525,8 @@
                       "id": "s4-1",
                       "title": "Sample workflow 1",
                       "kind": "workflow",
-                      "blocks": 4
+                      "blocks": 4,
+                      "price": 200
                     }
                   ]
                 }
@@ -496,7 +543,8 @@
                     {
                       "id": "s4-2",
                       "title": "Sample skill 2",
-                      "kind": "skill"
+                      "kind": "skill",
+                      "price": 500
                     }
                   ]
                 }

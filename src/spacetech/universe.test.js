@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import sample from './sample-universe.json'
 import {
+  priceWords,
   ASTEROID_LINE,
   GROUPS_SHOWN,
   QUALITIES,
@@ -140,5 +141,25 @@ describe('the universe', () => {
     expect(qualityFor({ cores: 16, gpu: 'Google SwiftShader' })).toBe('still')
     expect(qualityFor({ cores: 16, gpu: 'NVIDIA', reducedMotion: true })).toBe('still')
     expect(Object.keys(QUALITIES)).toEqual(['still', 'low', 'medium', 'high'])
+  })
+})
+
+describe('a technology has its price and a room its place', () => {
+  it('reads a price in points, free at 0, none when unsaid or wrong', () => {
+    const u = readUniverse({ galaxies: [{ key: 'MY', rulers: [{ id: 'a', groups: [{ key: 'g', rooms: [{ key: 'r', requires: ['q', '', 7], items: [
+      { id: 'x', price: 300 }, { id: 'y', price: 0 }, { id: 'z' }, { id: 'w', price: -5 },
+    ] }] }] }] }] })
+    const room = u.galaxies[0].rulers[0].groups[0].rooms[0]
+    expect(room.items.map((t) => t.price)).toEqual([300, 0, null, null])
+    expect(room.items.map(priceWords)).toEqual(['300 points', 'Free', 'No price yet', 'No price yet'])
+    expect(room.requires).toEqual(['q'])
+    expect(priceWords({ price: 1500 })).toBe('1,500 points')
+  })
+
+  it('prices every technology of the sample sky', () => {
+    const u = readUniverse(sample)
+    const items = u.galaxies.flatMap((g) => g.rulers.flatMap((r) => r.groups.flatMap((gr) => gr.rooms.flatMap((ro) => ro.items))))
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.every((t) => Number.isFinite(t.price))).toBe(true)
   })
 })
