@@ -10,6 +10,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import TerminalPanel from '../components/TerminalPanel.vue'
+import AttachGamePicker from './worldsmith/AttachGamePicker.vue'
 import {
   onWorldsmithInstall,
   onWorldsmithLines,
@@ -213,12 +214,21 @@ async function loadGames() {
   }
 }
 
-async function attach(game) {
+// the Attach game picker (his pick attach-game-1): one button opens it; the member presses Attach there
+const picking = ref(false)
+const terminal = ref(null)
+const askCompanion = (word) => terminal.value?.writeToSession(word) ?? Promise.resolve()
+function attachPicked(game, args) {
+  picking.value = false
+  attach(game, args)
+}
+
+async function attach(game, args = null) {
   if (game.refused) return say(game.reason)
   say('')
   note.value = ''
   try {
-    const answer = await worldsmithCall('attach', [game.pid])
+    const answer = await worldsmithCall('attach', args ?? [game.pid])
     attached.value = game
     if (answer?.note) note.value = answer.note
     gameId.value = await worldsmithGame(game.exe, game.title, game.stamp)
@@ -473,27 +483,19 @@ watch(attached, (game) => game || stopAuto())
       </section>
 
       <section class="chat" aria-label="WORLDSMITH's chat" style="--panel-left: 0px; --panel-top: 0px; --panel-bottom: 0px; --panel-width: 100%">
-        <TerminalPanel v-if="ready" room="worldsmith" :settings-stamp="stamp" :companion="companion" :cli="cli" @setup="prepare" @settings="prepare" />
+        <TerminalPanel v-if="ready" ref="terminal" room="worldsmith" :settings-stamp="stamp" :companion="companion" :cli="cli" @setup="prepare" @settings="prepare" />
       </section>
     </div>
 
     <footer class="dock">
-      <div class="games" role="list" aria-label="Your games">
-        <button
-          v-for="game in games"
-          :key="game.pid"
-          role="listitem"
-          class="game"
-          :class="{ on: attached?.pid === game.pid, refused: game.refused }"
-          :title="game.refused ? game.reason : game.title"
-          @click="attach(game)"
-        >
-          <span class="initial">{{ game.title.slice(0, 1) }}</span>
-          <span class="name">{{ game.title }}</span>
-          <small v-if="game.remembered" class="remembered">remembered</small>
+      <div class="games" aria-label="Your game">
+        <button v-if="attached" class="game on" :title="attached.title" @click="picking = true">
+          <span class="initial">{{ attached.title.slice(0, 1) }}</span>
+          <span class="name">{{ attached.title }}</span>
         </button>
-        <p v-if="helper?.installed && !games.length" class="hint">No game window is open. Start your game, then <button class="link" @click="loadGames">look again</button>.</p>
+        <button class="game attach-game" :disabled="!helper?.installed" @click="picking = true">{{ attached ? 'Another game' : 'Attach game' }}</button>
       </div>
+      <AttachGamePicker v-if="picking" :remembered="memory.games" :can-processes="features.includes('processes')" :companion="companion" :ask="ready ? askCompanion : null" @close="picking = false" @attach="attachPicked" />
       <div v-if="tool === 'values'" class="recipes" aria-label="Recipes">
         <button v-for="r in keptRecipes" :key="r.id" class="recipe" :disabled="!attached" @click="useRecipe(r)">{{ r.name }}</button>
         <div v-for="r in proposed" :key="r.id" class="recipe proposed">
