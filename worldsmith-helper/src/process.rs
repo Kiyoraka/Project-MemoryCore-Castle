@@ -12,8 +12,8 @@ use windows_sys::Win32::NetworkManagement::IpHelper::{
 };
 use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, MODULEENTRY32W, TH32CS_SNAPMODULE,
-    TH32CS_SNAPMODULE32,
+    CreateToolhelp32Snapshot, Module32FirstW, Module32NextW, Process32FirstW, Process32NextW, MODULEENTRY32W,
+    PROCESSENTRY32W, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -220,9 +220,10 @@ pub fn tcp_remotes() -> BTreeMap<u32, Vec<IpAddr>> {
     map
 }
 
-/// Why Worldsmith refuses this process, or None.
-pub fn refusal(pid: u32, remotes: &BTreeMap<u32, Vec<IpAddr>>) -> Option<String> {
-    let Some(mods) = modules(pid) else { return Some(refuse::unreadable()) };
+/// Whether Worldsmith refuses this process (anti-cheat, or modules it could not read) or only warns
+/// (a connection to the internet: the player decides).
+pub fn verdict(pid: u32, remotes: &BTreeMap<u32, Vec<IpAddr>>) -> refuse::Verdict {
+    let Some(mods) = modules(pid) else { return refuse::Verdict { refused: Some(refuse::unreadable()), warning: None } };
     let empty = Vec::new();
     refuse::check(&mods, remotes.get(&pid).unwrap_or(&empty))
 }
@@ -233,11 +234,11 @@ pub struct Game {
     pub title: String,
     pub stamp: String,
     pub refused: Option<String>,
+    pub warning: Option<String>,
 }
 
-/// Processes with a visible top-level window, one entry each, with their refusal pre-computed.
-pub fn games() -> Vec<Game> {
-    let me = unsafe { GetCurrentProcessId() };
+/// Each process's biggest top-level window, leaving out this helper's own.
+fn biggest_windows(me: u32) -> BTreeMap<u32, WindowInfo> {
     let mut by_pid: BTreeMap<u32, WindowInfo> = BTreeMap::new();
     for w in windows() {
         if w.pid == 0 || w.pid == me {
@@ -250,6 +251,13 @@ pub fn games() -> Vec<Game> {
             }
         }
     }
+    by_pid
+}
+
+/// Processes with a visible top-level window, one entry each, with their refusal pre-computed.
+pub fn games() -> Vec<Game> {
+    let me = unsafe { GetCurrentProcessId() };
+    let by_pid = biggest_windows(me);
     let remotes = tcp_remotes();
     let mut out = Vec::new();
     for (pid, w) in by_pid {
@@ -259,8 +267,49 @@ pub fn games() -> Vec<Game> {
             continue;
         }
         let stamp = stamp(path.as_deref());
-        let refused = refusal(pid, &remotes);
-        out.push(Game { pid, exe, title: w.title, stamp, refused });
+        let refuse::Verdict { refused, warning } = verdict(pid, &remotes);
+        out.push(Game { pid, exe, title: w.title, stamp, refused, warning });
     }
+    out
+}
+
+pub struct Proc {
+    pub pid: u32,
+    pub exe: String,
+    /// Its biggest window's title, or empty for a process with no window.
+    pub title: String,
+    pub refused: Option<String>,
+    pub warning: Option<String>,
+}
+
+/// Every running process (ToolHelp), windowless ones too, by exe name; the system's idle and kernel entries,
+/// this helper and the shell's own processes left out, each with the same refusal as `games`.
+pub fn processes() -> Vec<Proc> {
+    let me = unsafe { GetCurrentProcessId() };
+    let windows = biggest_windows(me);
+    let remotes = tcp_remotes();
+    let mut out = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return out;
+        }
+        let mut pe: PROCESSENTRY32W = std::mem::zeroed();
+        pe.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snap, &mut pe);
+        while ok != 0 {
+            let pid = pe.th32ProcessID;
+            let len = pe.szExeFile.iter().position(|&c| c == 0).unwrap_or(pe.szExeFile.len());
+            let exe = String::from_utf16_lossy(&pe.szExeFile[..len]);
+            if pid > 4 && pid != me && !exe.is_empty() && !SYSTEM_EXES.contains(&exe.to_ascii_lowercase().as_str()) {
+                let title = windows.get(&pid).map(|w| w.title.clone()).unwrap_or_default();
+                let refuse::Verdict { refused, warning } = verdict(pid, &remotes);
+                out.push(Proc { pid, exe, title, refused, warning });
+            }
+            ok = Process32NextW(snap, &mut pe);
+        }
+        CloseHandle(snap);
+    }
+    out.sort_by(|a, b| a.exe.to_ascii_lowercase().cmp(&b.exe.to_ascii_lowercase()).then(a.pid.cmp(&b.pid)));
     out
 }

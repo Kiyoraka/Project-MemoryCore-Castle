@@ -1,5 +1,9 @@
-//! When Worldsmith refuses a game: an anti-cheat module is loaded, or the game is talking to a
-//! remote server. Pure rules; the OS side gathers module names and remote addresses.
+//! When Worldsmith refuses a game, and when it only warns. Anti-cheat is a refusal with no way round it:
+//! a guarded game is where an account is lost and where other players are harmed. A game that is only
+//! talking to the internet is a warning the player decides on (his word Nov 28 2026: "some game just put
+//! the false flag for connecting but it actually no so we turn off and let the player decide"): a
+//! single-player game that checks in with a launcher or saves to the cloud holds such a link too.
+//! Pure rules; the OS side gathers module names and remote addresses.
 
 use std::net::IpAddr;
 
@@ -44,21 +48,33 @@ pub fn is_online_peer(remote: IpAddr) -> bool {
     }
 }
 
-/// The refusal line for a game, or None when Worldsmith may attach.
-/// `modules` are the loaded module names; `remotes` the remote ends of its ESTABLISHED TCP links.
-pub fn check(modules: &[String], remotes: &[IpAddr]) -> Option<String> {
+/// The warning on a game that is talking to the internet: the player's to decide.
+pub const ONLINE_WARNING: &str = "This game is talking to the internet. If it is a single-player game that only checks in or saves to the cloud, go ahead. Never use this while playing online with other people.";
+
+/// What Worldsmith thinks of one game: a refusal (no way round), a warning (the player confirms), or
+/// neither.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Verdict {
+    pub refused: Option<String>,
+    pub warning: Option<String>,
+}
+
+/// The verdict for a game. `modules` are the loaded module names; `remotes` the remote ends of its
+/// ESTABLISHED TCP links. Anti-cheat refuses whatever else is true; a connection alone only warns.
+pub fn check(modules: &[String], remotes: &[IpAddr]) -> Verdict {
     if let Some(ac) = modules.iter().find_map(|m| anti_cheat_in(m)) {
-        return Some(format!(
-            "Worldsmith only works with offline single-player games - this one runs anti-cheat ({ac})."
-        ));
+        return Verdict {
+            refused: Some(format!("Worldsmith only works with offline single-player games - this one runs anti-cheat ({ac}).")),
+            warning: None,
+        };
     }
-    if remotes.iter().any(|r| is_online_peer(*r)) {
-        return Some(
-            "Worldsmith only works with offline single-player games - this one is connected to an online server."
-                .to_string(),
-        );
-    }
-    None
+    let online = remotes.iter().any(|r| is_online_peer(*r));
+    Verdict { refused: None, warning: online.then(|| ONLINE_WARNING.to_string()) }
+}
+
+/// The line `attach` answers for a warned game when the player has not confirmed it.
+pub fn needs_confirm() -> String {
+    format!("{ONLINE_WARNING} Attach again with the player's yes (attach <pid> --online-ok).")
 }
 
 /// The refusal when the module list couldn't be read at all.
@@ -89,20 +105,29 @@ mod tests {
             ("x3.xem", "XIGNCODE3"),
             ("EOSSDK-Win64-AntiCheat.dll", "EOS Anti-Cheat"),
         ] {
-            let r = check(&mods(&["kernel32.dll", name]), &[]).expect(name);
+            let v = check(&mods(&["kernel32.dll", name]), &[]);
+            let r = v.refused.expect(name);
             assert!(r.contains(ac), "{name}: {r}");
             assert!(r.starts_with("Worldsmith only works with offline single-player games"));
+            assert_eq!(v.warning, None);
         }
+    }
+
+    #[test]
+    fn anti_cheat_with_a_connection_is_still_refused_never_only_warned() {
+        let v = check(&mods(&["Game.exe", "BEClient_x64.dll"]), &[IpAddr::V4(Ipv4Addr::new(52, 1, 2, 3))]);
+        assert!(v.refused.is_some_and(|r| r.contains("BattlEye")));
+        assert_eq!(v.warning, None);
     }
 
     #[test]
     fn ordinary_games_pass() {
         let m = mods(&["Game.exe", "kernel32.dll", "d3d11.dll", "EOSSDK-Win64-Shipping.dll", "steam_api64.dll"]);
-        assert_eq!(check(&m, &[]), None);
+        assert_eq!(check(&m, &[]), Verdict::default());
     }
 
     #[test]
-    fn loopback_is_offline_but_a_remote_peer_is_not() {
+    fn loopback_is_offline_but_a_remote_peer_only_warns() {
         let m = mods(&["Game.exe"]);
         let lo: Vec<IpAddr> = vec![
             IpAddr::V4(Ipv4Addr::LOCALHOST),
@@ -111,9 +136,11 @@ mod tests {
             IpAddr::V6(Ipv4Addr::LOCALHOST.to_ipv6_mapped()),
             IpAddr::V4(Ipv4Addr::UNSPECIFIED),
         ];
-        assert_eq!(check(&m, &lo), None);
-        let online = check(&m, &[IpAddr::V4(Ipv4Addr::new(52, 1, 2, 3))]).unwrap();
-        assert!(online.contains("online"));
-        assert!(check(&m, &[IpAddr::V6(Ipv4Addr::new(8, 8, 8, 8).to_ipv6_mapped())]).is_some());
+        assert_eq!(check(&m, &lo), Verdict::default());
+        let online = check(&m, &[IpAddr::V4(Ipv4Addr::new(52, 1, 2, 3))]);
+        assert_eq!(online.refused, None);
+        assert!(online.warning.is_some_and(|w| w.contains("talking to the internet")));
+        assert!(check(&m, &[IpAddr::V6(Ipv4Addr::new(8, 8, 8, 8).to_ipv6_mapped())]).warning.is_some());
+        assert!(needs_confirm().contains("--online-ok"));
     }
 }

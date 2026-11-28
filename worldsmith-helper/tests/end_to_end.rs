@@ -152,10 +152,18 @@ fn scan_narrow_write_freeze_detach() {
     ok(&games, "games");
     assert!(games["games"].is_array());
 
+    // every process, windowless ones too: this test's own process is among them
+    let procs = client(&pipe, &["processes"]);
+    ok(&procs, "processes");
+    let list = procs["processes"].as_array().expect("processes lists the running processes");
+    assert!(list.iter().any(|p| p["pid"] == std::process::id()), "the test process is listed");
+    assert!(list.iter().all(|p| p["exe"].is_string() && p["refused"].is_boolean() && p["warning"].is_string()));
+    assert!(games["games"].as_array().unwrap().iter().all(|g| g["warning"].is_string()));
+
     // caps needs no game
     let caps = client(&pipe, &["caps"]);
     ok(&caps, "caps");
-    assert_eq!(caps["version"], "1.0.0");
+    assert_eq!(caps["version"], "1.1.0");
     let verbs = caps["verbs"].as_array().expect("caps lists its verbs");
     for v in ["thumb", "shot", "caps", "scan", "state"] {
         assert!(verbs.iter().any(|x| x == v), "caps is missing {v}: {caps}");

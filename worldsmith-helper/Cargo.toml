@@ -1,6 +1,6 @@
 [package]
 name = "worldsmith-helper"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 license = "MIT"
 description = "The user-mode memory helper for WORLDSMITH - for your own offline single-player games only."

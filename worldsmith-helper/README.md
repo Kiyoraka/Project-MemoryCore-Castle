@@ -11,9 +11,12 @@ single-player games** on Windows. MIT licence, like the rest of this repo.
   no debugger, no anti-cheat bypass of any kind.
 - `attach` refuses a game that has an anti-cheat module loaded (EasyAntiCheat, BattlEye, Riot
   Vanguard, nProtect GameGuard, XIGNCODE3, EOS Anti-Cheat or any module naming itself anti-cheat),
-  a game whose modules can't be listed, and a game with a live ESTABLISHED TCP link to a
-  non-loopback address. `games` shows the same verdict per game. (Valve's VAC can't be seen from
-  user mode.)
+  and a game whose modules can't be listed, with no way round either. A game with a live
+  ESTABLISHED TCP link to a non-loopback address is only *warned*: a single-player game that checks
+  in with a launcher or saves to the cloud holds such a link too, so the player decides.
+  `attach <pid>` answers the warning; `attach <pid> --online-ok` (passed only after the player's yes)
+  attaches it. `games` and `processes` show the same verdict per game. (Valve's VAC can't be seen
+  from user mode.)
 - When the parent app exits, the game exits or you `detach`, every freeze stops and the handle is
   dropped.
 
@@ -30,8 +33,9 @@ Addresses are `0x` + uppercase hex. With no server running, the reply is
 
 | Verb | Reply |
 | --- | --- |
-| `games` | `games: [{pid, exe, title, stamp, refused, reason}]` (windowed processes; `stamp` = exe `<size>-<mtime>`) |
-| `attach <pid>` | `{pid, exe, title}` or the refusal |
+| `games` | `games: [{pid, exe, title, stamp, refused, reason, warning}]` (windowed processes; `stamp` = exe `<size>-<mtime>`; `refused` only for anti-cheat or unreadable, `warning` the internet line or empty) |
+| `processes` | `processes: [{pid, exe, title, refused, reason, warning}]` - every running process, windowless ones too (`title` empty then), by exe name, with the same refusal as `games` (the picker's Processes tab) |
+| `attach <pid> [--online-ok]` | `{pid, exe, title}`, the refusal, or the warning when `--online-ok` is missing |
 | `detach` | stops freezes, drops the handle and every label |
 | `shot` | `{path, via, rect: {x, y, w, h}}` - a PNG of the game's window in `%TEMP%\worldsmith-shots\shot-<unix ms>.png`; `rect` is the screen area the picture shows (see below) |
 | `thumb` | `{thumb, w: 32, h: 18, via}` - the window captured like `shot` but never saved: 576 hex characters, one 4-bit grey level per cell, row-major |

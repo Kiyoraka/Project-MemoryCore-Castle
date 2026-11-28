@@ -119,7 +119,8 @@ impl Server {
         let t = self.target();
         match req {
             Request::Games => games(),
-            Request::Attach { pid } => self.attach(pid),
+            Request::Processes => processes(),
+            Request::Attach { pid, online_ok } => self.attach(pid, online_ok),
             Request::Detach => {
                 self.shared.detach();
                 self.labels.clear();
@@ -160,15 +161,21 @@ impl Server {
         }
     }
 
-    fn attach(&mut self, pid: u32) -> Value {
+    /// A refusal (anti-cheat, unreadable) stands whatever the flag; a game only talking to the internet
+    /// is attached once the player has confirmed it (`online_ok`).
+    fn attach(&mut self, pid: u32, online_ok: bool) -> Value {
         if pid == std::process::id() {
             return err("Worldsmith can't attach to itself.");
         }
         let Some(path) = process::exe_path(pid) else {
             return err(&format!("There's no process {pid} that Worldsmith can open."));
         };
-        if let Some(reason) = process::refusal(pid, &process::tcp_remotes()) {
+        let verdict = process::verdict(pid, &process::tcp_remotes());
+        if let Some(reason) = verdict.refused {
             return err(&reason);
+        }
+        if verdict.warning.is_some() && !online_ok {
+            return err(&crate::refuse::needs_confirm());
         }
         let proc = match Proc::open(pid) {
             Ok(p) => p,
@@ -339,10 +346,30 @@ fn games() -> Value {
                 "stamp": g.stamp,
                 "refused": g.refused.is_some(),
                 "reason": g.refused.map(|r| proto::one_line(&r)).unwrap_or_default(),
+                "warning": g.warning.map(|w| proto::one_line(&w)).unwrap_or_default(),
             })
         })
         .collect();
     ok_with(json!({ "games": list }))
+}
+
+/// Every running process, windowless ones too, each with its window title when it has one and the same
+/// refusal `games` gives (the picker's Processes tab, Nov 28 2026).
+fn processes() -> Value {
+    let list: Vec<Value> = process::processes()
+        .into_iter()
+        .map(|p| {
+            json!({
+                "pid": p.pid,
+                "exe": p.exe,
+                "title": p.title,
+                "refused": p.refused.is_some(),
+                "reason": p.refused.map(|r| proto::one_line(&r)).unwrap_or_default(),
+                "warning": p.warning.map(|w| proto::one_line(&w)).unwrap_or_default(),
+            })
+        })
+        .collect();
+    ok_with(json!({ "processes": list }))
 }
 
 fn shot(t: &Attached) -> Value {

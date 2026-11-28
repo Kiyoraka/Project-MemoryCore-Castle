@@ -14,19 +14,26 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Every client verb `parse_args` knows (`serve` is not one: it starts the server).
 pub const VERBS: &[&str] = &[
-    "games", "attach", "detach", "shot", "thumb", "scan", "next", "list", "write", "freeze",
+    "games", "processes", "attach", "detach", "shot", "thumb", "scan", "next", "list", "write", "freeze",
     "unfreeze", "state", "caps",
 ];
 
 /// What this helper can do beyond the first contract, as `caps` reports it.
-pub const FEATURES: &[&str] = &["rect", "thumb", "unknown-scan", "stamp"];
+pub const FEATURES: &[&str] = &["rect", "thumb", "unknown-scan", "stamp", "processes", "online-ok"];
 
 /// One request, as sent over the pipe (one JSON line).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "verb", rename_all = "lowercase")]
 pub enum Request {
     Games,
-    Attach { pid: u32 },
+    /// Every running process, windowless ones too (the Processes tab, Nov 28 2026).
+    Processes,
+    /// `online_ok`: the player confirmed a game that is only talking to the internet (never a refusal).
+    Attach {
+        pid: u32,
+        #[serde(default)]
+        online_ok: bool,
+    },
     Detach,
     Shot,
     Scan {
@@ -215,13 +222,17 @@ pub fn parse_args(args: &[String]) -> Result<Request, String> {
     let rest = &args[1..];
     match verb.to_ascii_lowercase().as_str() {
         "games" => positional(rest, 0, "games").map(|_| Request::Games),
+        "processes" => positional(rest, 0, "processes").map(|_| Request::Processes),
         "detach" => positional(rest, 0, "detach").map(|_| Request::Detach),
         "shot" => positional(rest, 0, "shot").map(|_| Request::Shot),
         "state" => positional(rest, 0, "state").map(|_| Request::State),
         "caps" => positional(rest, 0, "caps").map(|_| Request::Caps),
         "thumb" => positional(rest, 0, "thumb").map(|_| Request::Thumb),
         "attach" => {
-            positional(rest, 1, "attach <pid>")?;
+            let online_ok = rest.len() == 2 && rest[1].trim() == "--online-ok";
+            if !online_ok {
+                positional(rest, 1, "attach <pid> [--online-ok]")?;
+            }
             let pid: u32 = rest[0]
                 .trim()
                 .parse()
@@ -229,7 +240,7 @@ pub fn parse_args(args: &[String]) -> Result<Request, String> {
             if pid == 0 {
                 return Err("Process id 0 can't be attached.".into());
             }
-            Ok(Request::Attach { pid })
+            Ok(Request::Attach { pid, online_ok })
         }
         "scan" => {
             let f = parse_flags(rest, &["--label", "--type", "--value", "--transform", "--unknown"])?;
@@ -343,7 +354,14 @@ mod tests {
     #[test]
     fn simple_verbs() {
         assert_eq!(parse_args(&argv("games")).unwrap(), Request::Games);
-        assert_eq!(parse_args(&argv("attach 123")).unwrap(), Request::Attach { pid: 123 });
+        assert_eq!(parse_args(&argv("processes")).unwrap(), Request::Processes);
+        assert!(parse_args(&argv("processes all")).is_err());
+        assert_eq!(parse_args(&argv("attach 123")).unwrap(), Request::Attach { pid: 123, online_ok: false });
+        assert_eq!(parse_args(&argv("attach 123 --online-ok")).unwrap(), Request::Attach { pid: 123, online_ok: true });
+        assert!(parse_args(&argv("attach 123 --anything")).is_err());
+        assert!(parse_args(&argv("attach --online-ok 123")).is_err());
+        let old: Request = serde_json::from_str(r#"{"verb":"attach","pid":5}"#).unwrap();
+        assert_eq!(old, Request::Attach { pid: 5, online_ok: false });
         assert!(parse_args(&argv("attach")).is_err());
         assert!(parse_args(&argv("attach abc")).is_err());
         assert!(parse_args(&argv("games extra")).is_err());
@@ -361,7 +379,7 @@ mod tests {
         // every verb parse_args knows, spelled out once here: adding a verb means adding it to
         // VERBS too, or this fails
         let known = [
-            "games", "attach", "detach", "shot", "thumb", "scan", "next", "list", "write", "freeze",
+            "games", "processes", "attach", "detach", "shot", "thumb", "scan", "next", "list", "write", "freeze",
             "unfreeze", "state", "caps",
         ];
         for v in known {
@@ -373,8 +391,8 @@ mod tests {
             assert!(!e.contains("Unknown verb"), "{v} isn't a parse_args verb");
         }
         assert!(parse_args(&[]).unwrap_err().contains("caps"));
-        assert_eq!(VERSION, "1.0.0");
-        assert!(FEATURES.contains(&"rect") && FEATURES.contains(&"thumb"));
+        assert_eq!(VERSION, "1.1.0");
+        assert!(FEATURES.contains(&"rect") && FEATURES.contains(&"thumb") && FEATURES.contains(&"online-ok"));
     }
 
     #[test]
@@ -446,7 +464,9 @@ mod tests {
     fn requests_survive_the_pipe() {
         for line in [
             "games",
+            "processes",
             "attach 7",
+            "attach 7 --online-ok",
             "scan --label G --type f64 --value 3 --transform x100",
             "scan --label G --type f32 --unknown",
             "next --label G --value 4",
