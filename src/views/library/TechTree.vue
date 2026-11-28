@@ -7,7 +7,8 @@
 import { computed, ref, watch } from 'vue'
 import sampleSky from '../../spacetech/sample-universe.json'
 import { readUniverse } from '../../spacetech/universe.js'
-import { STATE_LABELS, edgesOf, myRuler, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
+import { MY_TECH, OFFER_WORDS, STATE_LABELS, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
+import { myTech } from '../../api/castle.js'
 
 const props = defineProps({
   query: { type: String, default: '' },
@@ -25,7 +26,15 @@ const CHIP = 96
 // the sample sky until the Portfolio sends the real universe (Stage 5), the same one Space tech draws
 const universe = readUniverse(sampleSky)
 const mine = computed(() => myRuler(universe, props.login))
-const tabs = computed(() => treeTabs(mine.value, props.sky))
+// a ruler's tree opens on My tech: what they made in their own Castle, to offer (Stage 4)
+const madeByMe = ref([])
+const tabs = computed(() => [...(mine.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []), ...treeTabs(mine.value, props.sky)])
+const onMyTech = computed(() => tab.value === MY_TECH && !!mine.value)
+const myGroups = computed(() => myTechGroups(madeByMe.value))
+async function readMine() {
+  madeByMe.value = mine.value ? await myTech().catch(() => []) : []
+}
+watch(mine, readMine, { immediate: true })
 const tab = ref(remembered())
 const chosen = ref(null) // ref of the chip in the panel
 const asked = ref('') // the smaller technology whose Research was pressed
@@ -122,7 +131,22 @@ function research(item) {
       <span v-if="current" class="note">{{ current.ruler === mine ? 'Your technology.' : `Made by ${current.ruler.name}.` }} Choose a room to see what you can research.<template v-if="universe.sample"> (Sample sky)</template></span>
     </nav>
 
-    <div class="tt-room">
+    <section v-if="onMyTech" class="my-tech" aria-label="My tech">
+      <p v-if="!myGroups.length" class="tt-empty">Nothing of your own yet. Themes, worlds, skills and workflows you make in Castle show here, ready to offer.</p>
+      <div v-for="g in myGroups" :key="g.kind" class="my-kind">
+        <h4>{{ g.label }}</h4>
+        <ul>
+          <li v-for="t in g.items" :key="t.id" class="my-item">
+            <span class="my-title">{{ t.title }}</span>
+            <span class="tt-size">{{ t.line || techKindWords(t) }}</span>
+            <span class="my-state" :class="t.state">{{ OFFER_WORDS[t.state] }}</span>
+            <button class="research small" disabled title="Offers open when the Portfolio's shelf is ready">Offer</button>
+          </li>
+        </ul>
+      </div>
+      <p class="tt-empty">Everything starts private. Offering opens when the Portfolio's shelf is ready: you set the price, Kiyo reviews it, then it goes on sale.</p>
+    </section>
+    <div v-else class="tt-room">
       <section class="board" aria-label="Tech tree">
         <p v-if="!tabs.length && !signedIn" class="tt-empty">Sign in with your Library card to see your technology. <button class="link" @click="emit('sign-in')">Sign in</button></p>
         <p v-else-if="!tabs.length" class="tt-empty">Your technology shows here once you are a ruler with your GitHub linked. Open a planet in the sky to research another ruler's.</p>
@@ -547,6 +571,59 @@ function research(item) {
   filter: grayscale(0.9) brightness(0.6);
   cursor: default;
   box-shadow: none;
+}
+.my-tech {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--trace) 55%, transparent);
+  border-radius: 14px;
+  background: var(--board);
+  overflow-y: auto;
+  flex: 1;
+}
+.my-kind h4 {
+  margin: 0 0 8px;
+  color: var(--trace-lit);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.my-kind ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.my-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 100px 110px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ready) 14%, transparent);
+}
+.my-title {
+  font-size: 14px;
+}
+.my-state {
+  padding: 2px 10px;
+  border: 1px solid var(--waiting);
+  border-radius: 99px;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: center;
+}
+.my-state.sale {
+  border-color: var(--owned);
+  color: var(--owned);
+}
+.my-state.review {
+  border-color: var(--ready);
+  color: var(--ready);
 }
 .tt-techs {
   flex: 1;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgesOf, myRuler, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
+import { MY_TECH, OFFER_WORDS, edgesOf, myRuler, myTechGroups, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
 
 const book = (ref, requires = [], extra = {}) => ({ ref, title: ref.toUpperCase(), requires, ...extra })
 
@@ -94,5 +94,22 @@ describe('the tree holds only technology: my groups, then an opened ruler', () =
     expect(treeTabs(kiyo, { ruler: other, group: other.groups[0] }).map((t) => t.key)).toEqual(['sky:kiyoraka:work', 'sky:sample-1:create'])
     expect(treeTabs(kiyo, { ruler: kiyo, group: kiyo.groups[0] })).toHaveLength(1) // my own planet is already a tab
     expect(treeTabs(null, { ruler: other, group: other.groups[0] }).map((t) => t.label)).toEqual(['Aria \u203a Create'])
+  })
+})
+
+describe('MY TECH: what a ruler made', () => {
+  it('groups by kind in a fixed order, private unless the Portfolio says otherwise', () => {
+    const items = [
+      { kind: 'workflow', id: 'crop', title: 'Auto crop', blocks: 2 },
+      { kind: 'theme', id: 'aurora', title: 'Aurora' },
+      { kind: 'skill', id: 'mine/greet', title: 'greet' },
+    ]
+    const groups = myTechGroups(items, { 'theme:aurora': 'sale' })
+    expect(groups.map((g) => g.label)).toEqual(['Themes', 'Skills', 'Workflows'])
+    expect(groups[0].items[0].state).toBe('sale')
+    expect(groups[2].items[0].state).toBe('private')
+    expect(OFFER_WORDS.review).toBe('In review')
+    expect(myTechGroups([])).toEqual([])
+    expect(MY_TECH).toBe('my-tech')
   })
 })

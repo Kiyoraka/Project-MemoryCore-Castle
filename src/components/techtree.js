@@ -131,3 +131,25 @@ export function treeTabs(mine, opened) {
   }
   return tabs
 }
+
+/** The My tech tab's key: the first tab of a ruler's tree (Stage 4). */
+export const MY_TECH = 'my-tech'
+
+const KIND_ORDER = ['theme', 'world', 'skill', 'workflow']
+const KIND_PLURAL = { theme: 'Themes', world: 'Worlds', skill: 'Skills', workflow: 'Workflows' }
+
+/**
+ * What a ruler made, grouped by kind in a fixed order, each with its offer state:
+ * [{ kind, label, items: [{ ...item, state: 'private' | 'review' | 'sale' | 'paused' }] }].
+ * `listings` (the Portfolio's, once it answers) maps "kind:id" -> state; anything not listed is private.
+ */
+export function myTechGroups(items = [], listings = {}) {
+  return KIND_ORDER.map((kind) => ({
+    kind,
+    label: KIND_PLURAL[kind],
+    items: items.filter((t) => t.kind === kind).map((t) => ({ ...t, state: listings[`${t.kind}:${t.id}`] ?? 'private' })),
+  })).filter((g) => g.items.length)
+}
+
+/** An offer state in words. */
+export const OFFER_WORDS = { private: 'Private', review: 'In review', sale: 'On sale', paused: 'Paused' }
