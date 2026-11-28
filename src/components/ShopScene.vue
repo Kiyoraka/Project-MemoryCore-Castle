@@ -117,7 +117,7 @@ watch(
       <div v-if="step === 'items'" class="counter-items">
         <button v-for="c in shop.items" :key="c.id" class="frame" @click="pick(c)">
           <img v-if="c.sample" :src="c.sample" :alt="c.name" />
-          <span class="tag">{{ c.name }}<br />{{ priceText(c.priceMyr) }}</span>
+          <span class="tag">{{ c.name }}<br />{{ priceText(c.priceUsd) }}</span>
         </button>
       </div>
 

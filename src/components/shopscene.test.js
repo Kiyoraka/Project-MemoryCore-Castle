@@ -9,13 +9,13 @@ const detail = {
   greeting: 'Welcome to my atelier!',
   keeperCard: 'Mira paints postcards.',
   seller: { name: 'Mira' },
-  items: [{ id: 42, name: 'Sakura Postcard', priceMyr: 9.9 }],
+  items: [{ id: 42, name: 'Sakura Postcard', priceUsd: 9.9 }],
 }
 const postcard = {
   id: 42,
   name: 'Sakura Postcard',
   description: 'Turns your picture into a sakura postcard.',
-  priceMyr: 9.9,
+  priceUsd: 9.9,
   votes: { up: 12, down: 1 },
   updatedAt: '2026-11-19T12:00:00Z',
   seller: { name: 'Mira' },
@@ -56,7 +56,7 @@ describe('a visit to a shop', () => {
     const facts = itemFacts(postcard)
     expect(facts).toEqual({
       id: '42', name: 'Sakura Postcard', kind: 'workflow', description: 'Turns your picture into a sakura postcard.',
-      priceMyr: 9.9, votesUp: 12, votesDown: 1, updatedAt: '2026-11-19T12:00:00Z',
+      priceUsd: 9.9, votesUp: 12, votesDown: 1, updatedAt: '2026-11-19T12:00:00Z',
       blocks: [{ type: 'picture', label: 'Your picture' }, { type: 'describe', label: 'Write prompt' }, { type: 'chips', label: '' }, { type: 'create', label: '' }],
     })
     expect(JSON.stringify(facts)).not.toContain('SECRET')
@@ -65,7 +65,7 @@ describe('a visit to a shop', () => {
 
   it('each step offers its own choices', () => {
     expect(choicesFor('greet').map((c) => c.id)).toEqual(['items', 'question', 'leave'])
-    expect(choicesFor('explain', postcard).map((c) => c.label)).toEqual(['Ask a question', 'Buy for RM 9.90', 'See other items'])
+    expect(choicesFor('explain', postcard).map((c) => c.label)).toEqual(['Ask a question', 'Buy for $9.90', 'See other items'])
     expect(choicesFor('question', postcard).map((c) => c.id)).toEqual(['buy', 'items'])
     expect(choicesFor('explain', null).map((c) => c.id)).toEqual(['question', 'items'])
   })

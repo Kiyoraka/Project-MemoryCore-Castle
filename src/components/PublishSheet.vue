@@ -46,7 +46,7 @@ async function publish() {
         <img v-for="s in samples" :key="s" :src="convertFileSrc(s)" alt="A sample" />
         <button v-if="samples.length < 3" class="add" @click="addSample">＋ Sample picture</button>
       </div>
-      <label><span class="label">Price (RM)</span><input v-model="price" type="number" min="1" step="0.5" /></label>
+      <label><span class="label">Price (US dollars)</span><input v-model="price" type="number" min="1" max="9999" step="0.5" /></label>
       <label><span class="label">What it makes</span><textarea v-model="words" rows="3" maxlength="300"></textarea></label>
       <p v-if="problem" role="alert" class="problem">{{ problem }}</p>
       <div class="row">

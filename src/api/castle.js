@@ -370,7 +370,7 @@ export const shopVote = (listing, up) => invoke('market_shop_vote', { listing, u
 export const shopConnect = () => invoke('market_shop_connect')
 export const shopMine = () => invoke('market_shop_mine')
 // listing: null for a new listing, or the listing to send a new version of
-export const shopPublish = (workflow, listing, samples, priceMyr, description) => invoke('market_shop_publish', { workflow, listing, samples, priceMyr, description })
+export const shopPublish = (workflow, listing, samples, priceUsd, description) => invoke('market_shop_publish', { workflow, listing, samples, priceUsd, description })
 export const shopWithdraw = (listing) => invoke('market_shop_withdraw', { listing })
 // the town's shops ({ items, missing: true } until the Portfolio's shops door answers), one shop by its slug
 export const townShops = (query = '', page = 0) => invoke('market_shop_shops', { query, page })
@@ -379,7 +379,7 @@ export const townShop = (slug) => invoke('market_shop_shop', { slugName: slug })
 export const myShop = () => invoke('market_shop_my_shop')
 // the shopkeeper speaks (one short run of the member's own CLI, public facts only): explain the item, or
 // answer the visitor's question. shop { name, keeperName, keeperCard, seller }; item { id, name, kind,
-// description, priceMyr, votesUp, votesDown, blocks: [{ type, label }], updatedAt }
+// description, priceUsd, votesUp, votesDown, blocks: [{ type, label }], updatedAt }
 export const keeperSay = (explain, shop, item, question = null) => invoke('keeper_say', { explain, shop, item, question })
 export const myShopSave = (fields, keeperPicture = null, backdrop = null) => invoke('market_shop_my_shop_save', { fields, keeperPicture, backdrop })
 // Opens a file from the memory folder in its own app, or its folder with the file selected. A file a

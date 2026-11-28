@@ -86,18 +86,18 @@ pub fn listings_path(query: &str, page: u32) -> String {
 }
 
 /// The multipart a listing is published with: the workflow file, its samples, the price and words.
-fn listing_form(workflow: &Value, samples: &[String], price_myr: f64, description: &str) -> Result<reqwest::blocking::multipart::Form, String> {
+fn listing_form(workflow: &Value, samples: &[String], price_usd: f64, description: &str) -> Result<reqwest::blocking::multipart::Form, String> {
     use reqwest::blocking::multipart::{Form, Part};
     if samples.is_empty() || samples.len() > MAX_SAMPLES {
         return Err("Add one to three sample pictures made with this workflow.".into());
     }
-    if !(price_myr.is_finite() && price_myr > 0.0) {
-        return Err("Give the workflow a price.".into());
+    if !(price_usd.is_finite() && (1.0..=9999.0).contains(&price_usd)) {
+        return Err("Give the workflow a price from 1 to 9,999 US dollars.".into());
     }
     let file = serde_json::to_vec_pretty(workflow).map_err(|_| "The workflow could not be read.".to_string())?;
     let mut form = Form::new()
         .part("workflow", Part::bytes(file).file_name("workflow.json").mime_str("application/json").map_err(|_| "The workflow could not be sent.".to_string())?)
-        .text("priceMyr", format!("{price_myr:.2}"))
+        .text("priceUsd", format!("{price_usd:.2}"))
         .text("description", description.trim().chars().take(300).collect::<String>());
     for sample in samples {
         form = form.part("samples", picture_part(sample, "sample")?);
@@ -281,7 +281,7 @@ pub async fn market_shop_mine(store: State<'_, SettingsStore>) -> Result<Value, 
 
 /// Publish one of the member's own workflows (a new listing), or a new version of a listing.
 #[tauri::command]
-pub async fn market_shop_publish(workflow: String, listing: Option<String>, samples: Vec<String>, price_myr: f64, description: String, store: State<'_, SettingsStore>) -> Result<Value, String> {
+pub async fn market_shop_publish(workflow: String, listing: Option<String>, samples: Vec<String>, price_usd: f64, description: String, store: State<'_, SettingsStore>) -> Result<Value, String> {
     crate::rooms::need(&store, "studio")?;
     let folder = store.folder();
     blocking(move || {
@@ -289,7 +289,7 @@ pub async fn market_shop_publish(workflow: String, listing: Option<String>, samp
         if entry.source != "yours" {
             return Err("Only your own workflows can be sold.".into());
         }
-        let form = listing_form(&file, &samples, price_myr, &description)?;
+        let form = listing_form(&file, &samples, price_usd, &description)?;
         match listing {
             Some(id) => send_listing(reqwest::Method::PUT, &format!("/api/member/market/listings/{}", plain(&id)?), form),
             None => send_listing(reqwest::Method::POST, "/api/member/market/listings", form),
@@ -450,6 +450,7 @@ mod tests {
         assert!(listing_form(&w, &[], 5.0, "").unwrap_err().contains("one to three"));
         assert!(listing_form(&w, &vec![one[0].clone(); 4], 5.0, "").unwrap_err().contains("one to three"));
         assert!(listing_form(&w, &one, 0.0, "").unwrap_err().contains("price"));
+        assert!(listing_form(&w, &one, 10000.0, "").unwrap_err().contains("9,999"), "the Portfolio takes USD 1 to 9,999");
         assert!(listing_form(&w, &[gif.display().to_string()], 5.0, "").unwrap_err().contains("PNG, JPEG or WebP"));
         assert!(listing_form(&w, &one, 9.9, "Two cats in the garden").is_ok());
     }

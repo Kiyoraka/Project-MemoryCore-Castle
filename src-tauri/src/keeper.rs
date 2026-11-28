@@ -48,7 +48,7 @@ pub struct ItemFacts {
     pub name: String,
     pub kind: String,
     pub description: String,
-    pub price_myr: Option<f64>,
+    pub price_usd: Option<f64>,
     pub votes_up: u32,
     pub votes_down: u32,
     pub blocks: Vec<BlockFact>,
@@ -77,8 +77,8 @@ pub fn words(explain: bool, shop: &ShopFacts, item: &ItemFacts, question: &str) 
     let mut w = String::new();
     w.push_str(&format!("Shop: {}\nKeeper: {}\nSeller: {}\n\nKeeper card:\n{}\n\n", cut(&shop.name, 60), cut(&shop.keeper_name, 40), cut(&shop.seller, 60), cut(&shop.keeper_card, MAX_CARD)));
     w.push_str(&format!("The item on the counter:\n- Name: {}\n- Kind: {}\n", cut(&item.name, 80), if item.kind.trim().is_empty() { "workflow" } else { item.kind.trim() }));
-    if let Some(price) = item.price_myr.filter(|p| p.is_finite()) {
-        w.push_str(&format!("- Price: RM {price:.2}\n"));
+    if let Some(price) = item.price_usd.filter(|p| p.is_finite()) {
+        w.push_str(&format!("- Price: ${price:.2}\n"));
     }
     w.push_str(&format!("- Votes from buyers: {} up, {} down\n", item.votes_up, item.votes_down));
     let asks: Vec<String> = item.blocks.iter().filter_map(asks_for).collect();
@@ -193,7 +193,7 @@ mod tests {
         // what the page might send, including a field that must never reach the keeper
         serde_json::from_value(json!({
             "id": "42", "name": "Sakura Postcard", "kind": "workflow", "description": "Turns your picture into a sakura postcard.",
-            "priceMyr": 9.9, "votesUp": 12, "votesDown": 1, "updatedAt": "2026-11-19T12:00:00Z",
+            "priceUsd": 9.9, "votesUp": 12, "votesDown": 1, "updatedAt": "2026-11-19T12:00:00Z",
             "prompt": "SECRET-RECIPE a sakura postcard of {{photo}}",
             "blocks": [ { "type": "picture", "label": "Your picture" }, { "type": "describe", "label": "Write prompt" },
                         { "type": "chips", "label": "Style" }, { "type": "create", "label": "", "prompt": "SECRET-RECIPE" } ]
@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn the_keeper_is_handed_public_facts_and_never_a_prompt() {
         let w = words(true, &mira(), &postcard_from_the_page(), "");
-        assert!(w.contains("Mira paints postcards") && w.contains("Sakura Postcard") && w.contains("RM 9.90") && w.contains("12 up, 1 down"));
+        assert!(w.contains("Mira paints postcards") && w.contains("Sakura Postcard") && w.contains("$9.90") && w.contains("12 up, 1 down"));
         assert!(w.contains("It asks for: a picture: \"Your picture\"; a choice: \"Style\""), "{w}");
         assert!(!w.contains("SECRET-RECIPE"), "a prompt the page sends is dropped before the words are built");
         assert!(!w.contains("Write prompt"), "the steps are how it works, not what it asks for");

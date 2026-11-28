@@ -124,7 +124,7 @@ onMounted(search)
         <button v-for="c in cards" :key="c.id" class="card" @click="enterWithItem(c)">
           <img v-if="c.sample" :src="c.sample" :alt="c.name" loading="lazy" />
           <strong>{{ c.name }}</strong>
-          <span class="hint">{{ c.shop?.name ?? c.seller?.name }} · {{ priceText(c.priceMyr) }}</span>
+          <span class="hint">{{ c.shop?.name ?? c.seller?.name }} · {{ priceText(c.priceUsd) }}</span>
           <span class="hint">{{ votesText(c.votes) }}</span>
         </button>
         <p v-if="!cards.length && !busy" class="empty">No workflows for sale yet.</p>
@@ -159,7 +159,7 @@ onMounted(search)
       <div v-for="l in mine" :key="l.id" class="row">
         <strong>{{ l.name }}</strong>
         <span class="tag">{{ STATUS_WORDS[l.status] ?? l.status }}</span>
-        <span class="hint">{{ priceText(l.priceMyr) }} · {{ votesText(l.votes) }} · {{ l.sales ?? 0 }} sold · {{ priceText(l.earnedMyr ?? 0) }} earned</span>
+        <span class="hint">{{ priceText(l.priceUsd) }} · {{ votesText(l.votes) }} · {{ l.sales ?? 0 }} sold · {{ priceText(l.earnedUsd ?? 0) }} earned</span>
         <span class="spacer"></span>
         <button @click="withdraw(l)">Withdraw</button>
         <p v-if="l.note" class="note">{{ l.note }}</p>

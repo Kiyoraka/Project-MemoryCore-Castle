@@ -47,7 +47,7 @@ export function itemFacts(listing) {
     name: listing?.name ?? '',
     kind: listing?.kind ?? 'workflow',
     description: listing?.description ?? '',
-    priceMyr: Number.isFinite(Number(listing?.priceMyr)) ? Number(listing.priceMyr) : null,
+    priceUsd: Number.isFinite(Number(listing?.priceUsd)) ? Number(listing.priceUsd) : null,
     votesUp: Number(listing?.votes?.up ?? 0),
     votesDown: Number(listing?.votes?.down ?? 0),
     blocks: (listing?.blocks ?? []).map((b) => ({ type: String(b.type ?? ''), label: String(b.label ?? '') })),
@@ -57,7 +57,7 @@ export function itemFacts(listing) {
 
 /** The choices under the dialogue box at each step. */
 export function choicesFor(step, item) {
-  const buy = item ? { id: 'buy', label: `Buy for RM ${Number(item.priceMyr ?? 0).toFixed(2)}` } : null
+  const buy = item ? { id: 'buy', label: `Buy for $${Number(item.priceUsd ?? 0).toFixed(2)}` } : null
   switch (step) {
     case 'greet':
       return [{ id: 'items', label: 'Show me your items' }, { id: 'question', label: 'Ask a question' }, { id: 'leave', label: 'Leave' }]

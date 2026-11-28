@@ -23,7 +23,7 @@ describe('the Marketplace on the page', () => {
   })
 
   it('prices and votes read as words', () => {
-    expect(priceText(9.9)).toBe('RM 9.90')
+    expect(priceText(9.9)).toBe('$9.90')
     expect(priceText('x')).toBe('')
     expect(votesText({ up: 0, down: 0 })).toBe('No votes yet')
     expect(votesText({ up: 12, down: 1 })).toBe('👍 12 · 👎 1')

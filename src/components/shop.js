@@ -18,7 +18,7 @@ export function publishAction(status, entry) {
   return { show: true, enabled: true, label: 'Publish' }
 }
 
-export const priceText = (myr) => (Number.isFinite(Number(myr)) ? `RM ${Number(myr).toFixed(2)}` : '')
+export const priceText = (usd) => (Number.isFinite(Number(usd)) ? `$${Number(usd).toFixed(2)}` : '')
 
 export function votesText(votes) {
   const up = Number(votes?.up ?? 0)
