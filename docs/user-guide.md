@@ -289,7 +289,7 @@ Settings keeps everything in five places down its left side - **You** (Companion
 - **A pack** - a room that came as its own sealed bundle (below), with its version, size, maker, Kiyo's seal when it carries it, and what it **needs** (your own key for a service, another technology, a newer Castle) and **uses** (works better with, starts without). **Remove** asks first: **Keep my data** (picked for you; install it again and its settings are back) or **Remove its data too**, which asks once more. Before it goes, the rooms that lean on it are named: one that needs it stops opening until it is back; one that only uses it keeps working, with less.
 - **Locked - holds your data** - a pack that keeps your records (FINANCE with receipts) has no Remove. Your records are kept safe.
 
-**Available** and **Updates** fill when rooms come from the Portfolio's shelf; until then they say so.
+**Available** lists the packs the Portfolio's shelf offers your Library card (sign in first): a free one says **Install**, one priced in points says **Research (N points)** - the points are spent on the Portfolio, then it comes down - and one that needs another technology first says which. **Updates** shows a newer version on the shelf than the one you have. Every download is checked before it installs: its fingerprint, every file and Kiyo's seal; anything that does not match is refused and says why. A room you removed comes back under Available as yours and installs again without paying twice.
 
 ### Your own groups
 
