@@ -852,7 +852,7 @@ watch(settingsStamp, () => {
       <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" :arrangement="roomGroups" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />
       <CalendarView v-if="active === 'calendar'" @open="(room) => (active = room)" />
       <FinanceView v-if="active === 'finance'" :companion="companion" />
-      <PackRoom v-if="isPackRoom(active)" :key="active" :id="packIdOf(active)" />
+      <PackRoom v-if="isPackRoom(active)" :key="active" :id="packIdOf(active)" @open="(room) => (active = room)" />
       <MessagingView v-if="active === 'messaging'" :companion="companion" />
       <div v-if="!BUILT.has(active) && !isPackRoom(active)" class="room-soon">
         <p>{{ activeLabel }}</p>

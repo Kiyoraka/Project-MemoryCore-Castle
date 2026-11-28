@@ -10,6 +10,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { packVerify } from '../api/castle.js'
 import { isAsk, makerReport, packAddress, picturesIn, resolveAsk } from './permissions.js'
 
+const emit = defineEmits(['open'])
 const props = defineProps({
   id: { type: String, required: true },
   active: { type: Boolean, default: true }, // the room is shown: drops go to it only then
@@ -42,6 +43,10 @@ async function onMessage(e) {
   }
   try {
     if (plan.local === 'url') return answer(id, true, convertFileSrc(plan.args.path))
+    if (plan.local === 'open-room') {
+      emit('open', plan.args.room)
+      return answer(id, true, null)
+    }
     const value = await invoke(plan.command, plan.args)
     picturesIn(value, ctx.pictures)
     answer(id, true, value)

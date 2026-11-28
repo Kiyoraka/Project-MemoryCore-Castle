@@ -16,7 +16,9 @@ describe('what a pack may ask for', () => {
       expect(resolveAsk(['finance', 'media.open', 'files.drop'], op, {}).error).toMatch(/cannot ask/)
     }
     const doors = Object.values(CATALOGUE).map((e) => e.command).filter(Boolean)
-    expect(doors.every((d) => /^(finance_|media_open$)/.test(d))).toBe(true)
+    expect(doors.every((d) => /^(finance_|media_open$|calendar_)/.test(d))).toBe(true)
+    // the calendar's doors open only for the calendar permission, which installs only with his seal (packs.rs SEALED_PERMISSIONS)
+    expect(Object.values(CATALOGUE).filter((e) => /^calendar_/.test(e.command ?? '')).every((e) => e.permission === 'calendar')).toBe(true)
   })
 
   it('opens or shows only pictures Castle handed it, and passes on only files the member dropped', () => {
@@ -45,7 +47,7 @@ describe('what a pack may ask for', () => {
 
   it('says what never happens and what each permission means', () => {
     expect(NEVER.some((n) => /internet/.test(n)) && NEVER.some((n) => /terminal/.test(n))).toBe(true)
-    expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['files.drop', 'finance', 'media.open'])
+    expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['calendar', 'files.drop', 'finance', 'media.open'])
   })
 
   it('writes a plain report for a pack\'s maker, facts only', () => {
@@ -54,3 +56,19 @@ describe('what a pack may ask for', () => {
   })
 })
 
+
+describe('the CALENDAR pack (first tier)', () => {
+  it('opens Castle\'s calendar doors only for a pack holding calendar', () => {
+    expect(resolveAsk(['calendar'], 'calendar.range', { from: '2026-11-01', to: '2026-11-30' })).toEqual({ command: 'calendar_range', args: { from: '2026-11-01', to: '2026-11-30' } })
+    expect(resolveAsk(['calendar'], 'calendar.event.skip', { id: 4, occurrence: '2026-11-28' })).toEqual({ command: 'calendar_event_skip', args: { id: 4, occurrence: '2026-11-28', undo: false } })
+    expect(resolveAsk(['finance'], 'calendar.range', {}).error).toMatch(/did not ask for "calendar"/)
+    expect(resolveAsk(['calendar'], 'calendar.event.save', {}).error).toBeTruthy()
+    expect(PERMISSION_WORDS.calendar).toBeTruthy()
+  })
+
+  it('opens only the rooms a calendar item belongs to', () => {
+    expect(resolveAsk(['calendar'], 'room.open', { room: 'projects' })).toEqual({ local: 'open-room', args: { room: 'projects' } })
+    expect(resolveAsk(['calendar'], 'room.open', { room: 'settings' }).error).toBeTruthy()
+    expect(resolveAsk(['calendar'], 'room.open', { room: 'dev' }).error).toBeTruthy()
+  })
+})

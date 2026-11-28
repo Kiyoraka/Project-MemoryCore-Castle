@@ -20,9 +20,13 @@ export const NEVER = [
 /** What each permission means, in words a member reads. */
 export const PERMISSION_WORDS = {
   finance: 'read and keep the receipts in FINANCE',
+  calendar: 'read and keep your calendar: your events, reminders, holidays, and what has a date in your other rooms',
   'media.open': 'show and open the pictures FINANCE gives it',
   'files.drop': 'receive files you drop on its room',
 }
+
+/** The rooms a calendar item may open (calendar.js ownerRoom). */
+export const CALENDAR_ROOMS = ['home', 'projects', 'automations', 'diary']
 
 /**
  * op -> { permission, command (a Castle door) or local (answered by the room itself), args (the
@@ -44,6 +48,30 @@ export const CATALOGUE = {
     args: (a) => ({ paths: a.paths }),
     check: (a, ctx) => Array.isArray(a?.paths) && a.paths.length > 0 && a.paths.every((p) => ctx.dropped.has(p)),
   },
+  // CALENDAR (first tier: a pack holding `calendar` installs only with his seal)
+  'calendar.range': { permission: 'calendar', command: 'calendar_range', args: (a) => ({ from: String(a?.from ?? ''), to: String(a?.to ?? '') }) },
+  'calendar.home': { permission: 'calendar', command: 'calendar_home', args: () => ({}) },
+  'calendar.event.get': { permission: 'calendar', command: 'calendar_event_get', args: (a) => ({ id: a?.id }) },
+  'calendar.event.save': { permission: 'calendar', command: 'calendar_event_save', args: (a) => ({ event: a?.event }), check: (a) => !!a?.event && typeof a.event === 'object' },
+  'calendar.event.delete': { permission: 'calendar', command: 'calendar_event_delete', args: (a) => ({ id: a?.id }) },
+  'calendar.event.move': { permission: 'calendar', command: 'calendar_event_move', args: (a) => ({ id: a?.id, occurrence: a?.occurrence ?? null, newStartsAt: a?.newStartsAt }) },
+  'calendar.event.skip': { permission: 'calendar', command: 'calendar_event_skip', args: (a) => ({ id: a?.id, occurrence: a?.occurrence, undo: a?.undo === true }) },
+  'calendar.quickadd': { permission: 'calendar', command: 'calendar_quickadd_preview', args: (a) => ({ text: String(a?.text ?? '') }) },
+  'calendar.subs': { permission: 'calendar', command: 'calendar_subs', args: () => ({}) },
+  'calendar.sub.add': { permission: 'calendar', command: 'calendar_sub_add', args: (a) => ({ preset: a?.preset ?? null, name: a?.name ?? null, url: a?.url ?? null }) },
+  'calendar.sub.set': { permission: 'calendar', command: 'calendar_sub_set', args: (a) => ({ id: a?.id, enabled: a?.enabled === true, region: a?.region ?? null }) },
+  'calendar.sub.remove': { permission: 'calendar', command: 'calendar_sub_remove', args: (a) => ({ id: a?.id }) },
+  'calendar.sub.refresh': { permission: 'calendar', command: 'calendar_sub_refresh', args: (a) => ({ id: a?.id }) },
+  // a calendar file: Castle's own file dialog picks it; the pack never names a path
+  'calendar.ics.preview': { permission: 'calendar', command: 'calendar_ics_preview', args: () => ({}) },
+  'calendar.ics.import': { permission: 'calendar', command: 'calendar_ics_import', args: (a) => ({ token: a?.token }) },
+  'calendar.ics.discard': { permission: 'calendar', command: 'calendar_ics_discard', args: () => ({}) },
+  'calendar.ics.export': { permission: 'calendar', command: 'calendar_ics_export', args: (a) => ({ includeDated: a?.includeDated === true }) },
+  'calendar.jobs': { permission: 'calendar', command: 'calendar_link_jobs', args: () => ({}) },
+  'calendar.proposals': { permission: 'calendar', command: 'calendar_proposals', args: () => ({}) },
+  'calendar.proposal.decide': { permission: 'calendar', command: 'calendar_proposal_decide', args: (a) => ({ id: a?.id, approve: a?.approve === true, event: a?.event ?? null }) },
+  // a date's own room opens beside it (only the rooms a calendar item belongs to)
+  'room.open': { permission: 'calendar', local: 'open-room', args: (a) => ({ room: a?.room }), check: (a) => CALENDAR_ROOMS.includes(a?.room) },
   // only pictures Castle itself handed this pack in an answer
   'media.open': { permission: 'media.open', command: 'media_open', args: (a) => ({ path: a.path, folder: false }), check: (a, ctx) => ctx.pictures.has(a?.path) },
   'media.url': { permission: 'media.open', local: 'url', args: (a) => ({ path: a.path }), check: (a, ctx) => ctx.pictures.has(a?.path) },
