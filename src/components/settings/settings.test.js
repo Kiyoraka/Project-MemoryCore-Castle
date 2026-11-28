@@ -46,6 +46,7 @@ describe('deep links', () => {
     expect(parseTarget('rooms#link')).toEqual({ page: 'link', anchor: 'link' })
     expect(parseTarget('rooms#groups')).toEqual({ page: 'groups', anchor: 'groups' })
     expect(parseTarget('rooms')).toEqual({ page: 'rooms', anchor: '' })
+    expect(parseTarget('rooms#packs')).toEqual({ page: 'rooms', anchor: 'library' }) // folded into the library
     for (const to of Object.values(MOVED)) expect(SETTINGS_PAGES.some((p) => p.id === to)).toBe(true)
   })
 

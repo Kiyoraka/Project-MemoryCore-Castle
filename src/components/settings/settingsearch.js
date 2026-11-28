@@ -17,7 +17,7 @@ export const PANE_PAGES = {
 // files holding groups of several pages: the group's id -> its page
 export const GROUP_PAGES = {
   // RoomsPane.vue
-  packs: 'rooms',
+  library: 'rooms',
   groups: 'groups',
   'top-bar': 'look',
   look: 'look',

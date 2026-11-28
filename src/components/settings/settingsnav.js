@@ -57,6 +57,9 @@ export const SETTINGS_SECTIONS = [
 /** A group that moved to another page in the redesign: an old link 'rooms#top-bar' lands on 'look#top-bar'. */
 export const MOVED = { 'rooms#groups': 'groups', 'rooms#top-bar': 'look', 'rooms#look': 'look', 'rooms#link': 'link' }
 
+/** A group that was folded into another on its page: its old anchor opens the one that holds it now. */
+export const FOLDED = { packs: 'library', 'your-rooms': 'library', 'make-rooms': 'library' }
+
 export const SETTINGS_PAGES = SETTINGS_SECTIONS.flatMap((section) => section.pages.map((page) => ({ ...page, section: section.id })))
 
 export const FIRST_PAGE = SETTINGS_PAGES[0].id
@@ -77,7 +80,7 @@ export function subtitleOf(id, companion = 'your companion') {
 export function parseTarget(target) {
   if (typeof target !== 'string' || !target.trim()) return { page: FIRST_PAGE, anchor: '' }
   const [rawPage, ...rest] = target.trim().split('#')
-  const anchor = rest.join('#')
+  const anchor = FOLDED[rest.join('#')] ?? rest.join('#')
   const page = MOVED[`${rawPage}#${anchor}`] ?? rawPage
   const known = SETTINGS_PAGES.some((p) => p.id === page)
   return { page: known ? page : FIRST_PAGE, anchor: known ? anchor : '' }

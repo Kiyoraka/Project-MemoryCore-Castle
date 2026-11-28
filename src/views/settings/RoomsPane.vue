@@ -15,6 +15,7 @@ import { PROFILE_LOOKS, profileLookOf } from '../profile/profile.js'
 import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings } from '../../api/castle.js'
 import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
+import RoomsLibrary from './RoomsLibrary.vue'
 import { panelAfterPin } from '../../components/settings/browserpanel.js'
 import { browserCloseAll } from '../../api/castle.js'
 
@@ -91,8 +92,6 @@ const pinnable = computed(() => pinRows(Object.fromEntries([...ROOM_GROUPS.flatM
 const pinnedNow = computed(() => settings.value?.pinnedRooms ?? DEFAULT_PINS)
 // BROWSER's fold-out panel: the chevron opens it, and pinning BROWSER opens it by itself
 const browserPanel = ref(false)
-// SCRIPTORIUM's fold-out under its room row: the Layout
-const scriptoriumPanel = ref(false)
 function setPin(id, on) {
   if (id === 'browser') browserPanel.value = panelAfterPin(pinnedNow.value.includes('browser'), on, browserPanel.value)
   return saveRow('pins', { pinnedRooms: setPinned(pinnedNow.value, id, on, pinnable.value.map((r) => r.id)) })
@@ -137,9 +136,10 @@ async function installPack() {
     packNote.value = String(e?.message ?? e)
   }
 }
-async function removePack(id) {
+async function removePack(id, removeData = false) {
   packAsking.value = ''
-  packs.value = await packRemove(id).catch((e) => ((packNote.value = String(e?.message ?? e)), packs.value))
+  packNote.value = ''
+  packs.value = await packRemove(id, removeData).catch((e) => ((packNote.value = String(e?.message ?? e)), packs.value))
   packsChanged()
 }
 async function clearPack(id) {
@@ -214,21 +214,26 @@ onMounted(async () => {
 </script>
 
 <template>
-  <SettingGroup v-for="g in props.part === 'library' ? ROOM_GROUPS : []" :id="g.id" :key="g.id" :title="g.title" :note="roomsNote">
-    <SettingRow v-for="r in g.rooms" :id="`room-${r.id}`" :key="r.id" :label="r.label" :description="r.line || ''" :tip="r.tip || ''">
-      <!-- SCRIPTORIUM's own settings fold out under its row, like BROWSER's -->
-      <button v-if="r.id === 'scriptorium'" class="chevron" :class="{ open: scriptoriumPanel }" :aria-expanded="scriptoriumPanel" aria-controls="scriptorium" :title="scriptoriumPanel ? 'Hide SCRIPTORIUM\'s settings' : 'Show SCRIPTORIUM\'s settings'" @click="scriptoriumPanel = !scriptoriumPanel">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-      </button>
-      <SettingSwitch :model-value="settings.rooms?.[r.id] !== false" :label="r.label" :disabled="locked" @update:model-value="(on) => switchRoom(r.id, on)" />
-      <template v-if="r.id === 'scriptorium' && scriptoriumPanel" #below>
-        <div id="scriptorium" class="browser-panel" role="group" aria-label="SCRIPTORIUM's settings">
-          <SettingRow id="scriptorium-layout" label="Layout" description="Classic: a ribbon over the page and the chat on the right. Studio: an icon rail and your recent files, an inspector on the right, and the chat along the bottom.">
-            <SettingChoice :model-value="valueOf(settings, 'scriptoriumLayout')" :options="[{ value: 'classic', label: 'Classic' }, { value: 'studio', label: 'Studio' }]" label="Layout" :disabled="locked" @update:model-value="(v) => saveRow('scriptorium-layout', { scriptoriumLayout: v })" />
-          </SettingRow>
-        </div>
+  <SettingGroup v-if="props.part === 'library'" id="library" title="Your rooms" free>
+    <RoomsLibrary
+      :built-in="ROOM_GROUPS.flatMap((g) => g.rooms)"
+      :packs="packs"
+      :rooms="settings.rooms ?? {}"
+      :locked="locked"
+      :dev="DEV"
+      :note="packNote"
+      :permission-words="permissionWords"
+      @switch-room="switchRoom"
+      @remove="removePack"
+      @clear="clearPack"
+      @install="installPack"
+    >
+      <template #extra="{ entry }">
+        <SettingRow v-if="entry?.id === 'scriptorium'" id="scriptorium-layout" label="Layout" description="Classic: a ribbon over the page and the chat on the right. Studio: an icon rail, an inspector and the chat along the bottom.">
+          <SettingChoice :model-value="valueOf(settings, 'scriptoriumLayout')" :options="[{ value: 'classic', label: 'Classic' }, { value: 'studio', label: 'Studio' }]" label="Layout" :disabled="locked" @update:model-value="(v) => saveRow('scriptorium-layout', { scriptoriumLayout: v })" />
+        </SettingRow>
       </template>
-    </SettingRow>
+    </RoomsLibrary>
   </SettingGroup>
 
   <SettingGroup v-if="props.part === 'groups'" id="groups" title="Groups" note="How APPS orders your rooms - your Castle, your rule. When you are a ruler, these groups are what your star shows in SPACE TECH; a group or a room you hide shows there dark and unnamed.">
@@ -248,21 +253,6 @@ onMounted(async () => {
     <SettingRow v-if="arranged" id="groups-reset" label="Back to Castle's groups" description="Companion, Work, Create, Connect and System, as built.">
       <button :disabled="locked" @click="saveGroups(EMPTY_GROUPS)">Put back</button>
     </SettingRow>
-  </SettingGroup>
-
-  <SettingGroup v-if="props.part === 'library'" id="packs" title="Packs" :note="`A pack is a part of Castle that comes as its own sealed bundle. It is checked before every start and may ask only for what it lists. No pack may ever ${NEVER.join(', ')}.`">
-    <SettingRow v-for="p in packs" :id="`pack-${p.id}`" :key="p.id" :label="p.name" :description="p.ok ? `${p.version}${p.maker ? ` by ${p.maker}` : ''} - may ${permissionWords(p.permissions) || 'ask for nothing'}` : p.problem">
-      <span v-if="packAsking === p.id" class="pack-ask">Remove {{ p.name }}? <button class="danger" @click="removePack(p.id)">Yes</button> <button @click="packAsking = ''">No</button></span>
-      <template v-else>
-        <button v-if="p.ok" @click="clearPack(p.id)">Clear its settings</button>
-        <button @click="packAsking = p.id">Remove</button>
-      </template>
-    </SettingRow>
-    <SettingRow v-if="!packs.length" id="packs-none" label="No packs yet" description="Packs will come from the Library's technology. For now only Kiyo's own packs exist." />
-    <SettingRow v-if="DEV" id="pack-install" label="Install a pack from a folder" description="Developer build only: a pack folder with its pack.json. It is checked whole before it is installed.">
-      <button @click="installPack">Choose folder</button>
-    </SettingRow>
-    <p v-if="packNote" class="pack-note" role="status">{{ packNote }}</p>
   </SettingGroup>
 
   <SettingGroup v-if="props.part === 'look'" id="top-bar" title="Top bar" note="HOME and APPS always show. Pinned rooms sit beside them; every other room opens from APPS.">
