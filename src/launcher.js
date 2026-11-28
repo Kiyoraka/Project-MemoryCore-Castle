@@ -71,17 +71,47 @@ export function windowRoom(id, opens = 'window') {
   return Object.hasOwn(WINDOW_ROOMS, id ?? '') ? { ...WINDOW_ROOMS[id] } : null
 }
 
-/** The rooms (the visible tabs) in their groups. A room appears exactly once; one this list does not know
- * lands in a last group, so a room added later is never lost. Empty groups are left out. */
-export function groupRooms(tabs) {
-  const byId = new Map((tabs ?? []).map((t) => [t.id, t]))
-  const used = new Set()
-  const groups = GROUPS.map((g) => ({
+/** The built-in group a room belongs to, or '' (pure). */
+export function builtInGroupOf(id) {
+  return GROUPS.find((g) => g.rooms.includes(id))?.id ?? ''
+}
+
+/**
+ * The groups as they apply: the member's own (Settings `roomGroups`: his castle, his rule) or Castle's
+ * five as built when the member has arranged nothing. [{ id, label }]
+ */
+export function groupsOf(arrangement) {
+  const own = (arrangement?.groups ?? []).filter((g) => g && g.id && g.label)
+  return own.length ? own.map((g) => ({ id: g.id, label: g.label })) : GROUPS.map((g) => ({ id: g.id, label: g.label }))
+}
+
+/**
+ * The group a room sits in: the member's choice first, then a pack's suggestion (`tab.group`), then
+ * Castle's own group for it - each only if that group exists - else '' (More).
+ */
+export function groupOfRoom(tab, arrangement) {
+  const ids = new Set(groupsOf(arrangement).map((g) => g.id))
+  const chosen = arrangement?.groups?.length ? arrangement.rooms?.[tab.id] : undefined
+  for (const id of [chosen, tab.group, builtInGroupOf(tab.id)]) if (id && ids.has(id)) return id
+  return ''
+}
+
+/** The rooms (the visible tabs) in their groups. A room appears exactly once; one no group takes lands in
+ * a last group, so a room added later is never lost. Empty groups are left out. Within a group the rooms
+ * keep Castle's order for its own rooms, then the member's tab order. `arrangement` is Settings'
+ * `roomGroups` (empty: Castle's five groups). */
+export function groupRooms(tabs, arrangement = null) {
+  const list = tabs ?? []
+  const order = (t) => {
+    const builtIn = GROUPS.flatMap((g) => g.rooms).indexOf(t.id)
+    return builtIn >= 0 ? builtIn : 1000 + list.indexOf(t)
+  }
+  const groups = groupsOf(arrangement).map((g) => ({
     id: g.id,
     label: g.label,
-    tabs: g.rooms.filter((id) => byId.has(id) && !used.has(id)).map((id) => (used.add(id), byId.get(id))),
+    tabs: list.filter((t) => groupOfRoom(t, arrangement) === g.id).sort((a, b) => order(a) - order(b)),
   }))
-  const loose = (tabs ?? []).filter((t) => !used.has(t.id))
+  const loose = list.filter((t) => !groupOfRoom(t, arrangement))
   if (loose.length) groups.push({ ...OTHER, tabs: loose })
   return groups.filter((g) => g.tabs.length)
 }

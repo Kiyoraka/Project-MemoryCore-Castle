@@ -2,7 +2,8 @@
 // Settings > Rooms: the rooms that can be switched off, the top bar's pins, the Browser, look and tabs, and the Neural Link.
 // Cut from SettingsView.vue (Shard): the page's shared state comes through SETTINGS_PAGE.
 import { computed, inject, onMounted, ref } from 'vue'
-import { DEFAULT_PINS, pinRows, setPinned } from '../../launcher.js'
+import { DEFAULT_PINS, builtInGroupOf, groupOfRoom, groupsOf, pinRows, setPinned } from '../../launcher.js'
+import GlassSelect from '../../components/GlassSelect.vue'
 import SettingGroup from '../../components/settings/SettingGroup.vue'
 import SettingRow from '../../components/settings/SettingRow.vue'
 import SettingSwitch from '../../components/settings/SettingSwitch.vue'
@@ -144,6 +145,65 @@ async function clearPack(id) {
 }
 const permissionWords = (list) => (list ?? []).map((p) => PERMISSION_WORDS[p] ?? p).join('; ')
 
+// Groups (his castle, his rule): how APPS orders the rooms, and - for a ruler - the groups of their sky.
+// Arranged nothing: Castle's five groups. The first change starts from those five, so nothing jumps.
+const EMPTY_GROUPS = { groups: [], rooms: {}, hidden: [] }
+const arrangement = computed(() => settings.value?.roomGroups ?? EMPTY_GROUPS)
+const arranged = computed(() => (arrangement.value.groups ?? []).length > 0)
+const shownGroups = computed(() => groupsOf(arrangement.value))
+const groupRoomsList = computed(() => {
+  const seen = new Set()
+  return [...ROOM_GROUPS.flatMap((g) => g.rooms), ...PIN_ONLY, ...packs.value.map((p) => ({ id: `pack-${p.id}`, label: (p.room?.label || p.name).toUpperCase(), group: p.room?.group }))].filter((r) => !seen.has(r.id) && seen.add(r.id))
+})
+const groupChoices = computed(() => [...shownGroups.value.map((g) => ({ value: g.id, label: g.label })), { value: '', label: 'More' }])
+const newGroupName = ref('')
+function startingPoint() {
+  if (arranged.value) return { groups: [...arrangement.value.groups], rooms: { ...arrangement.value.rooms }, hidden: [...(arrangement.value.hidden ?? [])] }
+  const rooms = {}
+  for (const r of groupRoomsList.value) {
+    const g = builtInGroupOf(r.id) || r.group
+    if (g) rooms[r.id] = g
+  }
+  return { groups: shownGroups.value.map((g) => ({ ...g })), rooms, hidden: [] }
+}
+const saveGroups = (next) => saveRow('room-groups', { roomGroups: next })
+function moveRoom(roomId, groupId) {
+  const next = startingPoint()
+  if (groupId) next.rooms[roomId] = groupId
+  else delete next.rooms[roomId]
+  return saveGroups(next)
+}
+function renameGroup(id, label) {
+  const name = String(label ?? '').trim()
+  if (!name) return
+  const next = startingPoint()
+  next.groups = next.groups.map((g) => (g.id === id ? { ...g, label: name.slice(0, 24) } : g))
+  return saveGroups(next)
+}
+function addGroup() {
+  const name = newGroupName.value.trim()
+  if (!name) return
+  const next = startingPoint()
+  let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'group'
+  while (next.groups.some((g) => g.id === id)) id = `${id}-2`
+  next.groups.push({ id, label: name.slice(0, 24) })
+  newGroupName.value = ''
+  return saveGroups(next)
+}
+function removeGroup(id) {
+  const next = startingPoint()
+  next.groups = next.groups.filter((g) => g.id !== id)
+  for (const [room, g] of Object.entries(next.rooms)) if (g === id) delete next.rooms[room]
+  next.hidden = next.hidden.filter((h) => h !== id)
+  return saveGroups(next.groups.length ? next : EMPTY_GROUPS)
+}
+const isHidden = (id) => (arrangement.value.hidden ?? []).includes(id)
+function hideFromSky(id, hide) {
+  const next = startingPoint()
+  next.hidden = hide ? [...new Set([...next.hidden, id])] : next.hidden.filter((h) => h !== id)
+  return saveGroups(next)
+}
+
 onMounted(async () => {
   readPacks()
   vaultList().then((list) => (vault.value = list)).catch(() => {})
@@ -166,6 +226,25 @@ onMounted(async () => {
           </SettingRow>
         </div>
       </template>
+    </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup id="groups" title="Groups" note="How APPS orders your rooms - your Castle, your rule. When you are a ruler, these groups are what your star shows in SPACE TECH; a group or a room you hide shows there dark and unnamed.">
+    <SettingRow v-for="g in shownGroups" :id="`group-${g.id}`" :key="g.id" :label="g.label">
+      <input class="group-name" :value="g.label" :aria-label="`Name of ${g.label}`" maxlength="24" :disabled="locked" @change="(e) => renameGroup(g.id, e.target.value)" />
+      <SettingSwitch :model-value="isHidden(g.id)" label="Hide from my sky" :disabled="locked" @update:model-value="(on) => hideFromSky(g.id, on)" />
+      <button :disabled="locked || shownGroups.length < 2" title="Its rooms go back to where Castle would put them" @click="removeGroup(g.id)">Remove</button>
+    </SettingRow>
+    <SettingRow id="group-add" label="A new group">
+      <input v-model="newGroupName" class="group-name" placeholder="Its name" maxlength="24" aria-label="New group's name" :disabled="locked" @keydown.enter="addGroup" />
+      <button :disabled="locked || !newGroupName.trim()" @click="addGroup">Add</button>
+    </SettingRow>
+    <SettingRow v-for="r in groupRoomsList" :id="`room-group-${r.id}`" :key="`rg-${r.id}`" :label="r.label">
+      <GlassSelect :model-value="groupOfRoom(r, arrangement)" :options="groupChoices" :aria-label="`Group of ${r.label}`" :disabled="locked" @update:model-value="(v) => moveRoom(r.id, v)" />
+      <SettingSwitch :model-value="isHidden(r.id)" label="Hide from my sky" :disabled="locked" @update:model-value="(on) => hideFromSky(r.id, on)" />
+    </SettingRow>
+    <SettingRow v-if="arranged" id="groups-reset" label="Back to Castle's groups" description="Companion, Work, Create, Connect and System, as built.">
+      <button :disabled="locked" @click="saveGroups(EMPTY_GROUPS)">Put back</button>
     </SettingRow>
   </SettingGroup>
 
@@ -306,6 +385,17 @@ onMounted(async () => {
   color: inherit;
   cursor: pointer;
   transition: transform 0.15s;
+}
+.group-name {
+  width: 150px;
+  margin-right: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
 }
 .pack-ask {
   display: inline-flex;

@@ -248,6 +248,8 @@ const badges = computed(() => badgesFor({
 }))
 // The rooms pinned to the top bar (Settings `pinnedRooms`); every other room opens from APPS, the room launcher.
 const pins = ref([...DEFAULT_PINS])
+// the member's own groups for APPS (Settings roomGroups); null: Castle's five
+const roomGroups = ref(null)
 // What the top bar holds: HOME, APPS, the pinned rooms, and the open room if it is not pinned.
 const barTabs = computed(() => headerTabs(tabs.value, pins.value, active.value))
 // A room that is not in the bar can still have something new (the story speaking): APPS says so.
@@ -439,6 +441,7 @@ async function loadSettingsAndTheme() {
     widgetPrefs.value = { widgetsOff: view.settings.widgetsOff ?? [], widgetsOn: view.settings.widgetsOn ?? [], widgetSizes: view.settings.widgetSizes ?? {}, widgetPlaces: view.settings.widgetPlaces ?? {} }
     tabOrder.value = view.settings.tabOrder ?? []
     pins.value = cleanPins(view.settings.pinnedRooms ?? DEFAULT_PINS)
+    roomGroups.value = view.settings.roomGroups ?? null
     browserOpens.value = view.settings.browserOpens === 'castle' ? 'castle' : 'window'
     scriptoriumLayout.value = view.settings.scriptoriumLayout === 'studio' ? 'studio' : 'classic'
     // back to its own window: the room closes (its pages were closed by Settings)
@@ -846,7 +849,7 @@ watch(settingsStamp, () => {
       <LibraryView v-if="active === 'library'" :companion="companion" :stamp="memoryStamp" />
       <MarketView v-if="active === 'market'" :companion="companion" />
       <AutomationsView v-if="active === 'automations'" @settings="openSettings" />
-      <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />
+      <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" :arrangement="roomGroups" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />
       <CalendarView v-if="active === 'calendar'" @open="(room) => (active = room)" />
       <FinanceView v-if="active === 'finance'" :companion="companion" />
       <PackRoom v-if="isPackRoom(active)" :key="active" :id="packIdOf(active)" />

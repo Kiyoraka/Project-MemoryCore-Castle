@@ -16,6 +16,8 @@ const props = defineProps({
   // what is waiting in each room: { roomId: { count, tone, text } }
   badges: { type: Object, default: () => ({}) },
   current: { type: String, default: '' },
+  // the member's own groups (Settings roomGroups); empty: Castle's five
+  arrangement: { type: Object, default: null },
   // opened with Ctrl+K: the cursor goes to the search box; opened any other way it does not
   searchOnOpen: { type: Boolean, default: false },
 })
@@ -26,7 +28,7 @@ const root = ref(null)
 // One flat grid like a phone's home screen: the groups still decide the ORDER (Companion,
 // Work, Create, Connect, System) but are not drawn, so the keyboard sees a single run of tiles.
 const shown = computed(() => {
-  const all = filterGroups(groupRooms(props.tabs), query.value).flatMap((g) => g.tabs)
+  const all = filterGroups(groupRooms(props.tabs, props.arrangement), query.value).flatMap((g) => g.tabs)
   return all.length ? [{ id: 'all', label: 'All rooms', tabs: all }] : []
 })
 const sizes = computed(() => shown.value.map((g) => g.tabs.length))

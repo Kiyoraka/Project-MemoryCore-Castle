@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { windowRoom as windowRoomOf } from './launcher.js'
-import { DEFAULT_PINS, FIXED, GROUPS, HINTS, LAUNCHER_TAB, cleanPins, pinRows, groupRooms, headerTabs, initialOf, setPinned, tipDelay, TIP_FIRST_MS, windowRoom } from './launcher.js'
+import { DEFAULT_PINS, FIXED, GROUPS, HINTS, LAUNCHER_TAB, cleanPins, pinRows, groupRooms, groupOfRoom, groupsOf, headerTabs, initialOf, setPinned, tipDelay, TIP_FIRST_MS, windowRoom } from './launcher.js'
 
 const room = (id, label = id.toUpperCase()) => ({ id, label })
 const all = ['home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'appearance', 'studio', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'browser', 'artifacts', 'worldsmith', 'scriptorium', 'photo', 'music'].map((id) => room(id))
@@ -336,4 +336,28 @@ describe('the browser inside Castle', () => {
     expect(windowRoomOf('browser', 'window')).toEqual({ url: null })
     expect(windowRoomOf('browser')).toEqual({ url: null }, 'its own window to begin with')
   })
+
+  it('groups rooms the member\'s own way - his castle, his rule - and a pack only suggests', () => {
+    const room = (id, label, group) => ({ id, label, ...(group ? { group } : {}) })
+    const tabs = [room('home', 'HOME'), room('photo', 'PHOTO'), room('dev', 'DEV'), room('pack-finance', 'FINANCE', 'companion'), room('pack-odd', 'ODD', 'nowhere')]
+    // nothing arranged: Castle's five, a pack in the group it suggests, an unknown suggestion under More
+    const plain = groupRooms(tabs)
+    expect(plain.map((g) => [g.id, g.tabs.map((t) => t.id)])).toEqual([
+      ['companion', ['home', 'pack-finance']],
+      ['work', ['dev']],
+      ['create', ['photo']],
+      ['more', ['pack-odd']],
+    ])
+    // his own groups: his names, his order, his choice wins over the pack's suggestion
+    const mine = { groups: [{ id: 'daily', label: 'Daily' }, { id: 'make', label: 'Make' }], rooms: { photo: 'make', 'pack-finance': 'daily', home: 'daily' } }
+    expect(groupsOf(mine)).toEqual([{ id: 'daily', label: 'Daily' }, { id: 'make', label: 'Make' }])
+    expect(groupRooms(tabs, mine).map((g) => [g.id, g.tabs.map((t) => t.id)])).toEqual([
+      ['daily', ['home', 'pack-finance']],
+      ['make', ['photo']],
+      ['more', ['dev', 'pack-odd']],
+    ])
+    expect(groupOfRoom(room('pack-x', 'X', 'make'), mine)).toBe('make') // a pack's suggestion, when the group exists
+    expect(groupsOf({ groups: [] }).length).toBe(5)
+  })
 })
+

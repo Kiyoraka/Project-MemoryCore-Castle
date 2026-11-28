@@ -7,7 +7,7 @@ const PREFIX = 'pack-'
 export function packTabsOf(list = []) {
   return (list ?? [])
     .filter((p) => p && typeof p.id === 'string' && p.id)
-    .map((p) => ({ id: PREFIX + p.id, label: String(p.room?.label || p.name || p.id).toUpperCase(), pack: p.id }))
+    .map((p) => ({ id: PREFIX + p.id, label: String(p.room?.label || p.name || p.id).toUpperCase(), pack: p.id, ...(p.room?.group ? { group: p.room.group } : {}) }))
 }
 
 /** Is this room a pack's? */

@@ -525,6 +525,10 @@ pub struct Settings {
     /// The rooms pinned to the top bar beside HOME and APPS (the room launcher). Every other room opens from
     /// APPS. A settings file without this key gets Castle's first pins; an empty list means none.
     pub pinned_rooms: Vec<String>,
+    /// The member's own groups for their rooms in APPS (his castle, his rule - Nov 28 2026): the groups'
+    /// names and order, and which group each room sits in. Empty means Castle's five groups as built.
+    /// The same arrangement is the member's sky in SPACE TECH when they become a ruler.
+    pub room_groups: RoomGroups,
     /// HOME's widgets the member switched off in WIDGETS. USAGE is not listed here: its switch is
     /// `show_usage_card`, which also stops Castle asking the CLIs.
     pub widgets_off: Vec<String>,
@@ -605,6 +609,50 @@ fn default_pinned_rooms() -> Vec<String> {
 /// HOME and the launcher are always in the top bar and are never "pinned"; `widgets` is not a tab.
 const ALWAYS_SHOWN: [&str; 3] = ["home", "launcher", "widgets"];
 const TAB_ID_MAX: usize = 32;
+
+/// One of the member's own groups in APPS: its id and its name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoomGroup {
+    pub id: String,
+    pub label: String,
+}
+
+/// The member's own groups and which room sits in each (`rooms`: room id -> group id).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RoomGroups {
+    pub groups: Vec<RoomGroup>,
+    pub rooms: std::collections::BTreeMap<String, String>,
+    /// groups and rooms the member keeps out of their sky when they are a ruler (ids)
+    pub hidden: Vec<String>,
+}
+
+const ROOM_GROUPS_MAX: usize = 16;
+const GROUP_LABEL_MAX: usize = 24;
+
+impl RoomGroups {
+    /// Plain ids, named groups each once (at most 16), each room in a group that exists, hidden ids that exist.
+    pub fn normalized(mut self) -> Self {
+        let mut seen = std::collections::BTreeSet::new();
+        self.groups = std::mem::take(&mut self.groups)
+            .into_iter()
+            .map(|g| RoomGroup { id: g.id.trim().to_string(), label: g.label.trim().chars().take(GROUP_LABEL_MAX).collect() })
+            .filter(|g| plain_id(&g.id) && !g.label.is_empty() && seen.insert(g.id.clone()))
+            .take(ROOM_GROUPS_MAX)
+            .collect();
+        let ids: std::collections::BTreeSet<String> = self.groups.iter().map(|g| g.id.clone()).collect();
+        self.rooms.retain(|room, group| plain_id(room) && ids.contains(group));
+        let known: std::collections::BTreeSet<String> = ids.iter().cloned().chain(self.rooms.keys().cloned()).collect();
+        let mut hid = std::collections::BTreeSet::new();
+        self.hidden = std::mem::take(&mut self.hidden).into_iter().filter(|h| known.contains(h) && hid.insert(h.clone())).collect();
+        if self.groups.is_empty() {
+            self.rooms.clear();
+            self.hidden.clear();
+        }
+        self
+    }
+}
 
 pub const DIARY_LOOKS: [&str; 3] = ["list", "calendar", "book"];
 pub const MAIN_STARTS: [&str; 3] = ["continue", "rested", "fresh"];
@@ -726,6 +774,7 @@ impl Default for Settings {
             dev_root: None,
             tab_order: Vec::new(),
             pinned_rooms: default_pinned_rooms(),
+            room_groups: RoomGroups::default(),
             widgets_off: Vec::new(),
             widgets_on: Vec::new(),
             widget_sizes: std::collections::BTreeMap::new(),
@@ -780,6 +829,7 @@ impl Settings {
         self.whatsapp_guests.retain(|g| !g.chat_id.trim().is_empty());
         self.last_seen_version = clean(self.last_seen_version);
         self.dev_root = clean(self.dev_root);
+        self.room_groups = std::mem::take(&mut self.room_groups).normalized();
         // the tab order: plain ids only, each once
         let mut seen = std::collections::BTreeSet::new();
         self.tab_order = std::mem::take(&mut self.tab_order)
@@ -1125,6 +1175,22 @@ mod tests {
     }
 
     #[test]
+    fn room_groups_keep_named_groups_and_rooms_only_in_groups_that_exist() {
+        assert_eq!(Settings::default().room_groups, RoomGroups::default(), "Castle's five groups until the member arranges");
+        let messy: Settings = serde_json::from_str(
+            r#"{"roomGroups":{"groups":[{"id":"mine","label":"  My rooms  "},{"id":"mine","label":"again"},{"id":"../x","label":"bad"},{"id":"empty","label":"  "},{"id":"play","label":"A very long group name that goes on"}],
+                "rooms":{"photo":"mine","dev":"nowhere","../x":"mine","pack-finance":"play"},"hidden":["play","photo","ghost","play"]}}"#,
+        )
+        .unwrap();
+        let g = messy.normalized().room_groups;
+        assert_eq!(g.groups, vec![RoomGroup { id: "mine".into(), label: "My rooms".into() }, RoomGroup { id: "play".into(), label: "A very long group name t".into() }]);
+        assert_eq!(g.rooms.into_iter().collect::<Vec<_>>(), vec![("pack-finance".to_string(), "play".to_string()), ("photo".to_string(), "mine".to_string())]);
+        assert_eq!(g.hidden, vec!["play", "photo"]);
+        let none: Settings = serde_json::from_str(r#"{"roomGroups":{"groups":[],"rooms":{"photo":"x"}}}"#).unwrap();
+        assert_eq!(none.normalized().room_groups, RoomGroups::default());
+    }
+
+    #[test]
     fn pinned_rooms_keep_only_real_rooms_once_each_and_never_home_or_the_launcher() {
         let messy: Settings = serde_json::from_str(r#"{"pinnedRooms":[" dev ","home","launcher","widgets","dev","../x","","nothing","calendar","apps","chat"]}"#).unwrap();
         assert_eq!(messy.clone().normalized().pinned_rooms, vec!["dev", "calendar", "apps", "chat"]);
@@ -1368,6 +1434,7 @@ mod tests {
             dev_root: Some("D:/Projects".into()),
             tab_order: vec!["dev".into(), "home".into(), "chat".into()],
             pinned_rooms: vec!["dev".into(), "calendar".into()],
+            room_groups: RoomGroups::default(),
             widgets_off: vec!["growth".into()],
             widgets_on: vec!["weather".into()],
             widget_sizes: [("clock".to_string(), "l".to_string())].into_iter().collect(),
