@@ -176,7 +176,7 @@ The first time Castle opens, it walks you through six short steps. You can open 
 | Step | What you do |
 |------|-------------|
 | **Folder** | Choose your MemoryCore folder, or press **Create it** to download a fresh MemoryCore into a new folder |
-| **Companion app** | Pick **Claude Code** or **Codex**. Castle checks that it is installed and signed in, and shows the install command to copy if it is not |
+| **Companion app** | Pick **Claude Code** or **Codex**. Castle checks that it is installed and signed in. Not installed? Press **Install** - Castle installs it by itself with the Node it already has, shows the line it is on, and says when it is done (the command is still there to copy, for a terminal). An app that installs from its maker's own page gets **Open install page**, then **Check again**. The same button is in Settings › Companion |
 | **Names** | Your companion's name, your name, and how your companion should be (a friendly partner, a calm mentor, ... or your own words). Add a picture if you like; without one your companion is a glowing crystal |
 | **Keys** | Optional keys for extra powers (see below). Skip any you don't have |
 | **Look** | Choose a theme, and whether Castle starts with Windows and wakes your companion when it opens. Press **Save and continue** |
