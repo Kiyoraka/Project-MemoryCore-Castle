@@ -5,7 +5,7 @@
 //   universe  -> galaxies: one per country a ruler declared, and Wanderers for those who did not say
 //   galaxy    -> rulers: each a star (shining, or a white dwarf that stays still; forming = on the way)
 //   ruler     -> planets: one per category; a private one shows dark and unnamed
-//   planet    -> books (its asteroid belt) and technologies (its moons)
+//   planet    -> a category of technology; its moons are the technologies (books are not in the sky)
 
 export const WANDERERS = { key: '', label: 'Wanderers' }
 
@@ -18,7 +18,6 @@ function planetOf(p, i) {
     key: words(p?.key, `planet-${i}`),
     label: isPrivate ? '' : words(p?.label, words(p?.key, 'Planet')),
     private: isPrivate,
-    books: isPrivate ? [] : list(p?.books).filter((b) => words(b?.ref)).map((b) => ({ ref: b.ref, title: words(b.title, b.ref.split('/').pop()) })),
     technologies: isPrivate ? [] : list(p?.technologies).filter((t) => words(t?.id)).map((t) => ({ id: t.id, title: words(t.title, t.id) })),
   }
 }
@@ -49,13 +48,13 @@ export function readUniverse(json) {
 
 /** How brightly a planet glows: 0.25 for an empty one up to 1 for one that holds a great deal. */
 export function glowOf(planet) {
-  const held = (planet?.books?.length ?? 0) + 2 * (planet?.technologies?.length ?? 0)
+  const held = 3 * (planet?.technologies?.length ?? 0)
   return planet?.private ? 0.12 : Math.min(1, 0.25 + Math.log2(1 + held) / 6)
 }
 
-/** What a planet holds, for its orbit: each book counts 1, each technology 2; a private planet 0. */
+/** What a planet holds, for its orbit and size: its technologies; a private planet 0. */
 export function weightOf(planet) {
-  return planet?.private ? 0 : (planet?.books?.length ?? 0) + 2 * (planet?.technologies?.length ?? 0)
+  return planet?.private ? 0 : planet?.technologies?.length ?? 0
 }
 
 /**
@@ -67,7 +66,7 @@ export function orbitOrder(planets = []) {
   return planets.map((p, i) => ({ p, i })).sort((a, b) => weightOf(b.p) - weightOf(a.p) || a.i - b.i).map(({ p }) => p)
 }
 
-/** Everything a ruler holds, all planets together (books 1, technologies 2). */
+/** Everything a ruler holds, all planets together: their technologies. */
 export function rulerWeight(ruler) {
   return (ruler?.planets ?? []).reduce((n, p) => n + weightOf(p), 0)
 }
@@ -80,7 +79,7 @@ export function sunGrowth(total) {
 /**
  * How fast a ruler's sun travels for what it holds (his word, Nov 28: no cap on speed): an easy pace
  * at 10, twice that at 100, three times at 1,000, four at 10,000 - it never stops growing, but each
- * book adds a little less, so a great library never streaks the sun across the galaxy.
+ * technology adds a little less, so a great maker never streaks the sun across the galaxy.
  */
 export function sunSpeed(total) {
   const t = Math.max(0, total)
@@ -88,16 +87,14 @@ export function sunSpeed(total) {
 }
 
 /**
- * Search the universe by keyword (every word must appear in a book's or a technology's title, or in
- * its planet's or ruler's name). Answers the keys to keep lit - `galaxy:<key>`, `ruler:<id>`,
- * `planet:<key>` - and the matches themselves, books first, at most `limit`. A private planet is
- * never searched. Pure.
+ * Search the universe by keyword (every word must appear in a technology's title, or in its planet's
+ * or ruler's name). Answers the keys to keep lit - `galaxy:<key>`, `ruler:<id>`, `planet:<key>` -
+ * and the matching technologies, at most `limit`. A private planet is never searched. Pure.
  */
 export function searchUniverse(universe, query, limit = 8) {
   const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return { lit: null, matches: [] }
   const lit = new Set()
-  const books = []
   const techs = []
   for (const galaxy of universe?.galaxies ?? []) {
     for (const ruler of galaxy.rulers) {
@@ -112,12 +109,11 @@ export function searchUniverse(universe, query, limit = 8) {
           list.push({ kind, item, planet, ruler, galaxy })
           lit.add(`galaxy:${galaxy.key}`).add(`ruler:${ruler.id}`).add(`planet:${planet.key}`)
         }
-        for (const b of planet.books) if (hits(b.title)) found('book', b, books)
         for (const t of planet.technologies) if (hits(t.title)) found('tech', t, techs)
       }
     }
   }
-  return { lit, matches: [...books, ...techs].slice(0, limit), total: books.length + techs.length }
+  return { lit, matches: techs.slice(0, limit), total: techs.length }
 }
 
 /** The ruler count a galaxy's card says, the forming members left out. */

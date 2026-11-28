@@ -1,12 +1,13 @@
 <script setup>
 // SPACE TECH (Knowledge as Currency, Stage 5's scene, on a sample sky until the Portfolio's universe
 // door exists): the universe of country galaxies, then a galaxy's rulers as stars, then a star's
-// planets with their asteroid belts of books and their moons of technologies; a book opens the
-// TECH TREE on its chip. The sky is drawn by scene.js on Deep Space (recipe by Ashran Helmi).
+// planets - each a category of TECHNOLOGY with its technologies as moons (settled Nov 28: books are
+// not in the sky). The sky is drawn by scene.js on Deep Space (recipe by Ashran Helmi).
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import sampleSky from './sample-universe.json'
 import { QUALITIES, qualityFor, readUniverse, searchUniverse } from './universe.js'
 import { createSky } from './scene.js'
+import GlassSelect from '../components/GlassSelect.vue'
 import { galaxyLevel } from './galaxyLevel.js'
 import { starLevel } from './starLevel.js'
 
@@ -14,9 +15,14 @@ const props = defineProps({
   active: { type: Boolean, default: true }, // false while the Library is covered: the GPU rests
   query: { type: String, default: '' }, // the Library's search box: light what holds it
 })
-const emit = defineEmits(['open-book'])
 
 const QUALITY_KEY = 'castle.spacetech.quality'
+const QUALITY_OPTIONS = [
+  { value: 'still', label: 'Still' },
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+]
 const universe = readUniverse(sampleSky)
 const canvas = ref(null)
 const sky = shallowRef(null)
@@ -88,15 +94,8 @@ function visitStar(ruler) {
   sky.value.show('star', payload)
 }
 
-function chooseBook(planet, book) {
-  picked.value = { kind: 'book', id: book.ref, book, planet }
-}
-
-const isSample = (ref) => String(ref).startsWith('sample/')
-
-function openBook(p) {
-  if (isSample(p.book.ref)) return
-  emit('open-book', { ref: p.book.ref, shelf: p.planet.key })
+function chooseTech(planet, tech) {
+  picked.value = { kind: 'tech', id: tech.id, tech, planet }
 }
 
 function enterGalaxy(key) {
@@ -120,15 +119,14 @@ function back(to = trail.value.length - 2) {
 }
 
 const planetCount = (r) => r.planets.length
-const bookCount = (r) => r.planets.reduce((n, p) => n + p.books.length, 0)
-const leftBehind = (r) => r.planets.flatMap((p) => [...p.technologies.map((t) => t.title), ...p.books.map((b) => b.title)]).slice(0, 6).join(' · ')
+const techCount = (r) => r.planets.reduce((n, p) => n + p.technologies.length, 0)
+const leftBehind = (r) => r.planets.flatMap((p) => p.technologies.map((t) => t.title)).slice(0, 6).join(' · ')
 
-// search: the stars and galaxies that hold the words stay lit, the rest dim; a match jumps to its book
+// search: the stars and galaxies that hold the words stay lit, the rest dim; a match opens its technology
 const found = computed(() => searchUniverse(universe, props.query))
 watch(found, (f) => sky.value?.light(f.lit ? [...f.lit] : null))
 function jump(m) {
-  if (m.kind === 'book' && !isSample(m.item.ref)) emit('open-book', { ref: m.item.ref, shelf: m.planet.key })
-  else picked.value = m.kind === 'book' ? { kind: 'book', id: m.item.ref, book: m.item, planet: m.planet } : { kind: 'tech', id: m.item.id, tech: m.item, planet: m.planet }
+  picked.value = { kind: 'tech', id: m.item.id, tech: m.item, planet: m.planet }
 }
 
 function syncActive() {
@@ -190,12 +188,7 @@ defineExpose({ enterGalaxy })
       <span v-if="universe.sample" class="sample" title="The real universe arrives from the Portfolio in a later stage">Sample sky</span>
       <label class="quality">
         Quality
-        <select v-model="quality" aria-label="Sky quality">
-          <option value="still">Still</option>
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-        </select>
+        <GlassSelect v-model="quality" :options="QUALITY_OPTIONS" aria-label="Sky quality" />
       </label>
     </div>
 
@@ -203,7 +196,7 @@ defineExpose({ enterGalaxy })
       <p class="found-head">{{ found.total ? `${found.total} found in the sky` : 'Nothing in the sky holds that.' }}</p>
       <button v-for="(m, i) in found.matches" :key="i" @click="jump(m)">
         <span class="found-title">{{ m.item.title }}</span>
-        <span class="found-where">{{ m.kind === 'tech' ? 'technology · ' : '' }}{{ m.planet.label }} · {{ m.ruler.name }} · {{ m.galaxy.label }}</span>
+        <span class="found-where">{{ m.planet.label }} · {{ m.ruler.name }} · {{ m.galaxy.label }}</span>
       </button>
     </section>
 
@@ -225,7 +218,7 @@ defineExpose({ enterGalaxy })
             <span class="list">{{ leftBehind(picked.ruler) || 'No technology' }}</span>
           </template>
           <span v-else-if="picked.ruler.forming">On the way to ruler · {{ picked.ruler.score }} of 100</span>
-          <span v-else>{{ planetCount(picked.ruler) }} planets · {{ bookCount(picked.ruler) }} books</span>
+          <span v-else>{{ planetCount(picked.ruler) }} planets · {{ techCount(picked.ruler) }} technologies</span>
         </div>
         <button v-if="here.level === 'galaxy' && picked.ruler.state !== 'dwarf' && !picked.ruler.forming" class="st-go" @click="visitStar(picked.ruler)">Visit star</button>
       </template>
@@ -235,34 +228,27 @@ defineExpose({ enterGalaxy })
           <strong>{{ picked.planet.private ? 'A private planet' : picked.planet.label }}</strong>
           <span v-if="picked.planet.private">Its maker keeps it to themselves.</span>
           <template v-else>
-            <span>{{ picked.planet.books.length }} books · {{ picked.planet.technologies.length }} moons</span>
-            <span class="books">
-              <button v-for="b in picked.planet.books.slice(0, 8)" :key="b.ref" @click="chooseBook(picked.planet, b)">{{ b.title }}</button>
-              <span v-if="picked.planet.books.length > 8" class="more">and {{ picked.planet.books.length - 8 }} more in the belt</span>
+            <span>{{ picked.planet.technologies.length }} {{ picked.planet.technologies.length === 1 ? 'technology' : 'technologies' }}</span>
+            <span class="techs">
+              <button v-for="t in picked.planet.technologies.slice(0, 8)" :key="t.id" @click="chooseTech(picked.planet, t)">{{ t.title }}</button>
+              <span v-if="picked.planet.technologies.length > 8" class="more">and {{ picked.planet.technologies.length - 8 }} more moons</span>
             </span>
           </template>
         </div>
-      </template>
-      <template v-else-if="picked.kind === 'book'">
-        <span class="swatch book"></span>
-        <div class="facts">
-          <strong class="title">{{ picked.book.title }}</strong>
-          <span>A book of {{ picked.planet.label }}</span>
-        </div>
-        <button class="st-go" :disabled="isSample(picked.book.ref)" :title="isSample(picked.book.ref) ? 'A sample book' : ''" @click="openBook(picked)">Open in Tech tree</button>
       </template>
       <template v-else-if="picked.kind === 'tech'">
         <span class="swatch tech"></span>
         <div class="facts">
           <strong>{{ picked.tech.title }}</strong>
           <span>A technology of {{ picked.planet.label }}</span>
+          <span class="list">Research arrives with the loader: a technology comes down into your Castle as a sealed pack.</span>
         </div>
       </template>
     </section>
     <p v-else-if="here.level === 'universe'" class="st-hint">Every galaxy is a country. Click one to see its rulers.</p>
     <p v-else-if="here.level === 'galaxy'" class="st-hint">Every star is a ruler, its planets behind it. Click a star.</p>
-    <p v-else-if="here.level === 'star' && !here.planet" class="st-hint">Every planet is a category. Click one to fly to it.</p>
-    <p v-else-if="here.planet" class="st-hint">Its asteroid belt is its books, its moons are technologies. Click a rock.</p>
+    <p v-else-if="here.level === 'star' && !here.planet" class="st-hint">Every planet is a category of technology. Click one to fly to it.</p>
+    <p v-else-if="here.planet" class="st-hint">Every moon is a technology. Click one.</p>
 
     <p class="credit">Deep Space - recipe by Ashran Helmi · ashranhelmi.com</p>
     <p v-if="problem" class="problem">{{ problem }}</p>
@@ -387,14 +373,6 @@ canvas:active {
   gap: 6px;
   color: rgba(220, 230, 255, 0.8);
 }
-.quality select {
-  padding: 3px 6px;
-  border: 1px solid rgba(96, 160, 255, 0.45);
-  border-radius: 6px;
-  background: rgba(3, 8, 24, 0.85);
-  color: #e6ecff;
-  font: inherit;
-}
 .st-card {
   position: absolute;
   right: 16px;
@@ -430,15 +408,11 @@ canvas:active {
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #9fd0ff 0%, #3c7be0 45%, #0a1a40 100%);
 }
-.swatch.book {
-  border-radius: 40% 55% 45% 60%;
-  background: radial-gradient(circle at 40% 40%, #efe2c8 0%, #a8916b 60%, #3a2f22 100%);
-}
 .swatch.tech {
   border-radius: 50%;
   background: radial-gradient(circle at 40% 40%, #ffffff 0%, #cfd8ff 40%, #2a3360 100%);
 }
-.books {
+.techs {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -446,7 +420,7 @@ canvas:active {
   max-height: 150px;
   overflow: auto;
 }
-.books button {
+.techs button {
   border: 0;
   padding: 0;
   background: none;
@@ -458,7 +432,7 @@ canvas:active {
   text-align: left;
   cursor: pointer;
 }
-.books button:hover {
+.techs button:hover {
   color: #ffd56b;
 }
 .more {

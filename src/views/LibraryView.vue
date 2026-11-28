@@ -281,12 +281,8 @@ function refresh() {
 
 // the TECH TREE: read again on Refresh, sign-in and sign-out; a research brings My books and the balance
 const treeStamp = ref(0)
-// a book clicked in the Space tech sky opens the tree on its chip
+// the tree can open on one chip (its `focus`); the sky will use it for technologies once the tree holds them
 const treeFocus = ref(null)
-function openFromSky({ ref, shelf }) {
-  treeFocus.value = { ref, shelf, at: Date.now() }
-  side.value = 'tree'
-}
 async function researched(done) {
   if (Array.isArray(done?.books)) mine.value = done.books
   loadKept()
@@ -373,7 +369,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <SpaceTech v-if="side === 'space'" :query="query" @open-book="openFromSky" />
+    <SpaceTech v-if="side === 'space'" :query="query" />
     <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" :focus="treeFocus" @researched="researched" @sign-in="signIn" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">

@@ -1,8 +1,7 @@
 // SPACE TECH, the STAR level: one ruler's star with its planets on their orbits. A planet is one of
-// the ruler's categories; it glows by how much it holds. Its books are its asteroid belt (one rock a
-// book) and its technologies are its moons. Clicking a planet flies the eye to it and spreads the
-// belt so each book can be clicked; a book then opens in the TECH TREE. A private planet is dark and
-// unnamed, with nothing inside (his answer).
+// the ruler's categories of TECHNOLOGY and its moons are the technologies in it (settled Nov 28: books
+// are not in the sky). A planet glows by how much it holds. Clicking a planet flies the eye to it and
+// spreads its moons so each can be clicked. A private planet is dark and unnamed, with nothing inside.
 import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
 import { glowSprite } from './scene.js'
@@ -15,12 +14,9 @@ export function planetOrbit(j) {
   return { radius, speed: 0.22 / Math.sqrt(radius / 20), tilt: ((j * 37) % 11) / 100 - 0.05 }
 }
 
-/** Where rock i of n sits in a belt around its planet, spread wider when the planet is chosen. Pure. */
-export function beltPlace(i, n, inner, spread, seed = 1) {
-  const rand = seeded(seed * 1000 + i + 1)
-  const angle = (i / Math.max(1, n)) * Math.PI * 2 + (rand() - 0.5) * 0.4
-  const r = inner + rand() * spread
-  return { x: Math.cos(angle) * r, y: (rand() - 0.5) * 0.35, z: Math.sin(angle) * r, angle }
+/** Where moon k circles its planet: further out for each, and wider when the planet is chosen. Pure. */
+export function moonOrbit(k, inner, spread) {
+  return { radius: inner + 1.2 + spread * 2.4 + k * (0.6 + spread * 0.5), speed: 0.9 - Math.min(0.6, k * 0.12), start: k * 2.1 }
 }
 
 const bandCache = new Map()
@@ -51,7 +47,7 @@ export function starLevel(sky, { ruler }) {
   const labels = []
   const movers = []
   let chosenPlanet = null // the planet the eye follows
-  let chosenBook = null // `${planetKey}:${ref}`
+  let chosenTech = null // `${planetKey}:${techId}`
 
   // the star: a gold heart in a wide corona
   const corona = glowSprite('#ffcf5a', 40, 0.9)
@@ -80,44 +76,17 @@ export function starLevel(sky, { ruler }) {
     holder.add(halo, body)
     pickables.push(body)
 
-    // the belt: one rock per book
-    const n = planet.books.length
-    let belt = null
-    const inner = size + 0.9
-    if (n) {
-      belt = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: '#c9b79a' }), n)
-      belt.userData.pickInstance = (i) => ({ kind: 'book', id: planet.books[i].ref, book: planet.books[i], planet, ruler })
-      holder.add(belt)
-      pickables.push(belt)
-    }
-    const dummy = new THREE.Object3D()
-    let spread = 0 // 0 = close and tidy, 1 = spread for clicking
-    const placeBelt = (t) => {
-      if (!belt) return
-      for (let i = 0; i < n; i++) {
-        const p = beltPlace(i, n, inner + spread * size * 1.2, 0.9 + spread * 2.2, j + 3)
-        const turn = t * 0.25
-        const c = Math.cos(turn)
-        const s = Math.sin(turn)
-        dummy.position.set(p.x * c - p.z * s, p.y, p.x * s + p.z * c)
-        dummy.rotation.set(i, i * 1.7, t * 0.3 + i)
-        const chosen = chosenBook === `${planet.key}:${planet.books[i].ref}`
-        dummy.scale.setScalar((1 + spread * 1.6) * (chosen ? 2.2 : 1))
-        dummy.updateMatrix()
-        belt.setMatrixAt(i, dummy.matrix)
-      }
-      belt.instanceMatrix.needsUpdate = true
-      belt.computeBoundingSphere()
-    }
-
     // the moons: one per technology
+    const inner = size + 0.6
+    let spread = 0 // 0 = close, 1 = spread for clicking when the planet is chosen
     const moons = planet.technologies.map((tech, k) => {
-      const moon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), new THREE.MeshBasicMaterial({ color: '#e9edff' }))
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshBasicMaterial({ color: '#e9edff' }))
       moon.userData.pick = { kind: 'tech', id: tech.id, tech, planet, ruler }
-      holder.add(moon, glowSprite('#cfd8ff', 0.9, 0.5))
+      const glow = glowSprite('#cfd8ff', 1.1, 0.55)
+      holder.add(moon, glow)
       pickables.push(moon)
-      labels.push({ id: tech.id, kind: 'tech', text: tech.title, at: () => holder.localToWorld(moon.position.clone().add(new THREE.Vector3(0, 0.8, 0))), visible: () => chosenPlanet === planet.key })
-      return { moon, glow: holder.children[holder.children.length - 1], k }
+      labels.push({ id: tech.id, kind: 'tech', text: tech.title, at: () => holder.localToWorld(moon.position.clone().add(new THREE.Vector3(0, 0.7, 0))), visible: () => chosenPlanet === planet.key })
+      return { moon, glow, k, tech }
     })
 
     const where = new THREE.Vector3()
@@ -129,23 +98,16 @@ export function starLevel(sky, { ruler }) {
       body.rotation.y = t * 0.4
       const want = chosenPlanet === planet.key ? 1 : 0
       spread += (want - spread) * Math.min(1, dt * 3)
-      placeBelt(t)
-      moons.forEach(({ moon, glow, k }) => {
-        const m = t * (0.9 - k * 0.15) + k * 2.1
-        const r = inner + 1.8 + spread * 2.4 + k * 0.6
-        moon.position.set(Math.cos(m) * r, Math.sin(m * 0.7) * 0.6, Math.sin(m) * r)
+      moons.forEach(({ moon, glow, k, tech }) => {
+        const o = moonOrbit(k, inner, spread)
+        const m = o.start + t * o.speed
+        moon.position.set(Math.cos(m) * o.radius, Math.sin(m * 0.7) * 0.5, Math.sin(m) * o.radius)
+        moon.scale.setScalar(chosenTech === `${planet.key}:${tech.id}` ? 1.8 : 1)
         glow.position.copy(moon.position)
       })
     })
-    labels.push({ id: planet.key, kind: 'planet', text: planet.private ? '' : planet.label, sub: planet.private ? '' : `${n} books`, at: () => holder.localToWorld(new THREE.Vector3(0, size + 1.2, 0)), visible: () => !planet.private })
-    planet.books.forEach((book) => {
-      labels.push({ id: book.ref, kind: 'book', text: book.title, at: () => {
-        const i = planet.books.indexOf(book)
-        const m = new THREE.Matrix4()
-        belt.getMatrixAt(i, m)
-        return holder.localToWorld(new THREE.Vector3().setFromMatrixPosition(m).add(new THREE.Vector3(0, 0.6, 0)))
-      }, visible: () => chosenBook === `${planet.key}:${book.ref}` })
-    })
+    const count = planet.technologies.length
+    labels.push({ id: planet.key, kind: 'planet', text: planet.private ? '' : planet.label, sub: planet.private ? '' : `${count} ${count === 1 ? 'technology' : 'technologies'}`, at: () => holder.localToWorld(new THREE.Vector3(0, size + 1.2, 0)), visible: () => !planet.private })
     return { planet, holder, size }
   })
 
@@ -157,10 +119,10 @@ export function starLevel(sky, { ruler }) {
     labels,
     enter: { distance: 220 },
     focus: { point: new THREE.Vector3(0, 0, 0), distance: 90 + ruler.planets.length * 6, limits: [8, 240] },
-    /** Fly to a planet (its key) and spread its belt; null flies back out to the whole star. */
+    /** Fly to a planet (its key) and spread its moons; null flies back out to the whole star. */
     choosePlanet(key) {
       chosenPlanet = key
-      chosenBook = null
+      chosenTech = null
       const p = planets.find((x) => x.planet.key === key)
       if (p) eye.flyTo(p.holder.position, 7 + p.size * 5, [3, 240])
       else eye.flyTo(new THREE.Vector3(0, 0, 0), 90 + ruler.planets.length * 6, [8, 240])
@@ -169,8 +131,7 @@ export function starLevel(sky, { ruler }) {
       return chosenPlanet
     },
     picked(p) {
-      if (p?.kind === 'book') chosenBook = `${p.planet.key}:${p.book.ref}`
-      else if (p?.kind !== 'tech') chosenBook = null
+      chosenTech = p?.kind === 'tech' ? `${p.planet.key}:${p.tech.id}` : null
     },
     update(dt, t) {
       for (const move of movers) move(t, dt)

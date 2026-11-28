@@ -122,7 +122,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     // a shining ruler, as a real solar system moves (his video, Nov 28): the star travels on, each
     // planet circles it on its own orbit (the fullest closest and fastest), and because the star keeps
     // moving each planet's trail of stardust winds into a coil behind it. Star, planets and trails
-    // are all particles; a planet grows with its books but never reaches its star.
+    // are all particles; a planet grows with its technologies but never reaches its star.
     const growth = sunGrowth(total)
     const starRadius = 0.85 * scale * growth
     // the sun: a seething surface of white-gold grains with its corona streaming off it

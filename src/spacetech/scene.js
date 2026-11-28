@@ -326,10 +326,10 @@ export function dustTrail({ count, colour, seed = 1, size = 0.9 }) {
 
 /**
  * How big a planet is beside its star (his rule, Nov 28): it grows with what it holds (`weight`:
- * books, technologies counted twice), but never reaches its star - at most 3/10 of the star's size (his word). Pure.
+ * its technologies), but never reaches its star - at most 3/10 of the star's size (his word). Pure.
  */
 export function planetRadius(weight, starRadius) {
-  return starRadius * Math.min(0.3, 0.1 + 0.05 * Math.sqrt(Math.max(0, weight)))
+  return starRadius * Math.min(0.3, 0.12 + 0.06 * Math.sqrt(Math.max(0, weight)))
 }
 
 const PLANET_VERTEX = `
@@ -689,7 +689,7 @@ export function createSky(canvas, { universe, quality = 'medium', onPick, onLabe
     const rect = canvas.getBoundingClientRect()
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(pointer, world.camera)
-    // a belt of rocks is one instanced mesh: each rock says which book it is
+    // an instanced mesh (many alike things in one) says which of them was hit
     const hit = raycaster.intersectObjects(level.pickables, false).find((h) => h.object.userData.pick || (h.object.userData.pickInstance && h.instanceId !== undefined))
     const picked = hit ? (hit.object.userData.pickInstance && hit.instanceId !== undefined ? hit.object.userData.pickInstance(hit.instanceId) : hit.object.userData.pick) : null
     sky.selected = picked ? `${picked.kind}:${picked.id}` : null
