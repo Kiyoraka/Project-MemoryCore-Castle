@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRowStatus, LIT_MS, SAVED_MS } from './rowstatus.js'
 import { SETTINGS_DEFAULTS, differsFromDefault, valueOf } from './settingsDefaults.js'
-import { FIRST_PAGE, SETTINGS_GROUPS, SETTINGS_PAGES, pageOf, parseTarget, stepPage, subtitleOf } from './settingsnav.js'
+import { FIRST_PAGE, MOVED, SETTINGS_PAGES, SETTINGS_SECTIONS, pageOf, parseTarget, sectionOf, stepPage, stepSection, subtitleOf } from './settingsnav.js'
 
 describe('the sidebar map', () => {
-  it('keeps the five groups in their fixed order', () => {
-    expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(['You', 'Home', 'Connect', 'Data', 'App'])
+  it('keeps the five sections in their fixed order, each a few tabs', () => {
+    expect(SETTINGS_SECTIONS.map((s) => s.label)).toEqual(['You', 'Rooms', 'Connect', 'Data', 'App'])
+    for (const section of SETTINGS_SECTIONS) expect(section.pages.length).toBeLessThanOrEqual(4)
+    expect(sectionOf('alerts').id).toBe('app')
+    expect(sectionOf('link').id).toBe('connect')
+    expect(sectionOf('widgets').id).toBe('rooms')
   })
 
   it('still has every page Castle opens Settings at', () => {
@@ -37,6 +41,14 @@ describe('deep links', () => {
     expect(parseTarget('keys')).toEqual({ page: 'keys', anchor: '' })
   })
 
+  it('lands an old link on the page its group moved to', () => {
+    expect(parseTarget('rooms#top-bar')).toEqual({ page: 'look', anchor: 'top-bar' })
+    expect(parseTarget('rooms#link')).toEqual({ page: 'link', anchor: 'link' })
+    expect(parseTarget('rooms#groups')).toEqual({ page: 'groups', anchor: 'groups' })
+    expect(parseTarget('rooms')).toEqual({ page: 'rooms', anchor: '' })
+    for (const to of Object.values(MOVED)) expect(SETTINGS_PAGES.some((p) => p.id === to)).toBe(true)
+  })
+
   it('opens the first page for anything unknown', () => {
     expect(parseTarget('nowhere#x')).toEqual({ page: FIRST_PAGE, anchor: '' })
     expect(parseTarget(undefined)).toEqual({ page: FIRST_PAGE, anchor: '' })
@@ -45,15 +57,19 @@ describe('deep links', () => {
   })
 })
 
-describe('moving through the sidebar with keys', () => {
-  it('steps down and up, and wraps', () => {
-    const last = SETTINGS_PAGES.at(-1).id
-    expect(stepPage(FIRST_PAGE, 'ArrowDown')).toBe(SETTINGS_PAGES[1].id)
-    expect(stepPage(FIRST_PAGE, 'ArrowUp')).toBe(last)
-    expect(stepPage(last, 'ArrowDown')).toBe(FIRST_PAGE)
-    expect(stepPage('keys', 'Home')).toBe(FIRST_PAGE)
-    expect(stepPage('keys', 'End')).toBe(last)
-    expect(stepPage('keys', 'a')).toBe(null)
+describe('moving through the sidebar and the tabs with keys', () => {
+  it('steps through the sections, and wraps', () => {
+    expect(stepSection('you', 'ArrowDown')).toBe('rooms')
+    expect(stepSection('you', 'ArrowUp')).toBe('app')
+    expect(stepSection('app', 'ArrowDown')).toBe('you')
+    expect(stepSection('data', 'Home')).toBe('you')
+    expect(stepSection('data', 'a')).toBe(null)
+  })
+
+  it('steps through a section\'s tabs only', () => {
+    expect(stepPage('keys', 'ArrowRight')).toBe('comfy')
+    expect(stepPage('link', 'ArrowRight')).toBe('keys')
+    expect(stepPage('companion', 'End')).toBe('quick')
   })
 })
 

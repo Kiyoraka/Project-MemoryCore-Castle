@@ -7,7 +7,7 @@ The pieces live in `src/components/settings/`.
 
 | Level | Component | Rule |
 |---|---|---|
-| Page | `SettingsPage` | One per sidebar item. A title and one subtitle line saying what lives there. The sidebar sits in five fixed groups: You · Home · Connect · Data · App (`settingsnav.js`). |
+| Page | `SettingsPage` | One per tab. A title and one subtitle line saying what lives there. The sidebar holds five fixed sections - You · Rooms · Connect · Data · App - each a few pages (four at most) shown as tabs on top (`settingsnav.js`). A group that moves to another page keeps its old link through `MOVED`. |
 | Group | `SettingGroup` | A card with a title, 2 to 7 rows. More than 7 means split it. A page has no rows outside a group. |
 | Row | `SettingRow` | Label on the left, control on the right. Sentence case, 5 words or fewer. Optional `tip` (a HelpTip) beside the label. |
 | Description | `description` prop | One line, 90 characters at most. What changes, not how it works. Anything longer goes in the tip. |
@@ -44,7 +44,7 @@ Don't: paragraph hints under a row; "Enable…", "Toggle…", "Configure…" in 
 
 ## Adding a setting
 
-1. Find its page on the sidebar map. If it really fits none, ask before adding a page.
+1. Find its page on the map (section, then tab). If it really fits none, ask before adding a page.
 2. Put it in an existing group, or start a new group of at least 2 rows.
 3. Pick the control from the kit. Need something new? Add it to the kit first.
 4. Write the label (5 words or fewer) and at most one description line. More goes in the tip.

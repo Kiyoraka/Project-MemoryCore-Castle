@@ -19,6 +19,8 @@ import { panelAfterPin } from '../../components/settings/browserpanel.js'
 import { browserCloseAll } from '../../api/castle.js'
 
 const { settings, locked, saving, saveRow, rows, companionLabel, words, emit } = inject(SETTINGS_PAGE)
+// which tab of the Rooms section shows this pane: library (rooms and packs), groups, look, link
+const props = defineProps({ part: { type: String, default: 'library' } })
 
 // Settings > Rooms > BROWSER > Saved passwords: sites and usernames only, never a password
 const vault = ref([])
@@ -212,7 +214,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <SettingGroup v-for="g in ROOM_GROUPS" :id="g.id" :key="g.id" :title="g.title" :note="roomsNote">
+  <SettingGroup v-for="g in props.part === 'library' ? ROOM_GROUPS : []" :id="g.id" :key="g.id" :title="g.title" :note="roomsNote">
     <SettingRow v-for="r in g.rooms" :id="`room-${r.id}`" :key="r.id" :label="r.label" :description="r.line || ''" :tip="r.tip || ''">
       <!-- SCRIPTORIUM's own settings fold out under its row, like BROWSER's -->
       <button v-if="r.id === 'scriptorium'" class="chevron" :class="{ open: scriptoriumPanel }" :aria-expanded="scriptoriumPanel" aria-controls="scriptorium" :title="scriptoriumPanel ? 'Hide SCRIPTORIUM\'s settings' : 'Show SCRIPTORIUM\'s settings'" @click="scriptoriumPanel = !scriptoriumPanel">
@@ -229,7 +231,7 @@ onMounted(async () => {
     </SettingRow>
   </SettingGroup>
 
-  <SettingGroup id="groups" title="Groups" note="How APPS orders your rooms - your Castle, your rule. When you are a ruler, these groups are what your star shows in SPACE TECH; a group or a room you hide shows there dark and unnamed.">
+  <SettingGroup v-if="props.part === 'groups'" id="groups" title="Groups" note="How APPS orders your rooms - your Castle, your rule. When you are a ruler, these groups are what your star shows in SPACE TECH; a group or a room you hide shows there dark and unnamed.">
     <SettingRow v-for="g in shownGroups" :id="`group-${g.id}`" :key="g.id" :label="g.label">
       <input class="group-name" :value="g.label" :aria-label="`Name of ${g.label}`" maxlength="24" :disabled="locked" @change="(e) => renameGroup(g.id, e.target.value)" />
       <SettingSwitch :model-value="isHidden(g.id)" label="Hide from my sky" :disabled="locked" @update:model-value="(on) => hideFromSky(g.id, on)" />
@@ -248,7 +250,7 @@ onMounted(async () => {
     </SettingRow>
   </SettingGroup>
 
-  <SettingGroup id="packs" title="Packs" :note="`A pack is a part of Castle that comes as its own sealed bundle. It is checked before every start and may ask only for what it lists. No pack may ever ${NEVER.join(', ')}.`">
+  <SettingGroup v-if="props.part === 'library'" id="packs" title="Packs" :note="`A pack is a part of Castle that comes as its own sealed bundle. It is checked before every start and may ask only for what it lists. No pack may ever ${NEVER.join(', ')}.`">
     <SettingRow v-for="p in packs" :id="`pack-${p.id}`" :key="p.id" :label="p.name" :description="p.ok ? `${p.version}${p.maker ? ` by ${p.maker}` : ''} - may ${permissionWords(p.permissions) || 'ask for nothing'}` : p.problem">
       <span v-if="packAsking === p.id" class="pack-ask">Remove {{ p.name }}? <button class="danger" @click="removePack(p.id)">Yes</button> <button @click="packAsking = ''">No</button></span>
       <template v-else>
@@ -263,7 +265,7 @@ onMounted(async () => {
     <p v-if="packNote" class="pack-note" role="status">{{ packNote }}</p>
   </SettingGroup>
 
-  <SettingGroup id="top-bar" title="Top bar" note="HOME and APPS always show. Pinned rooms sit beside them; every other room opens from APPS.">
+  <SettingGroup v-if="props.part === 'look'" id="top-bar" title="Top bar" note="HOME and APPS always show. Pinned rooms sit beside them; every other room opens from APPS.">
     <SettingRow v-for="r in pinnable" :id="`pin-${r.id}`" :key="r.id" :label="r.label">
       <!-- BROWSER's own settings fold out under its row, pinned or not (the pick rooms-accordion-1) -->
       <button v-if="r.id === 'browser'" class="chevron" :class="{ open: browserPanel }" :aria-expanded="browserPanel" aria-controls="browser" :title="browserPanel ? 'Hide the browser\'s settings' : 'Show the browser\'s settings'" @click="browserPanel = !browserPanel">
@@ -323,7 +325,7 @@ onMounted(async () => {
   </SettingGroup>
 
 
-  <SettingGroup id="look" title="Look and tabs">
+  <SettingGroup v-if="props.part === 'look'" id="look" title="Look and tabs">
     <SettingRow id="theme" label="Theme" description="The look is chosen in the THEME room.">
       <button @click="emit('open-room', 'theme')">Open THEME</button>
     </SettingRow>
@@ -344,7 +346,7 @@ onMounted(async () => {
     </SettingRow>
   </SettingGroup>
 
-  <SettingGroup id="link" title="Neural Link" tip="Your terminals leave each other notes in the memory folder's link folder. Nothing in the link folder leaves this computer.">
+  <SettingGroup v-if="props.part === 'link'" id="link" title="Neural Link" tip="Your terminals leave each other notes in the memory folder's link folder. Nothing in the link folder leaves this computer.">
     <SettingRow id="link-on" label="Neural Link" description="Your terminals leave each other notes.">
       <SettingSwitch :model-value="valueOf(settings, 'linkOn')" label="Neural Link" :disabled="locked" @update:model-value="(on) => switchLink('link-on', { linkOn: on })" />
     </SettingRow>

@@ -23,7 +23,7 @@ import SettingConfirm from '../components/settings/SettingConfirm.vue'
 import SettingPill from '../components/settings/SettingPill.vue'
 import { ROW_STATUS, createRowStatus } from '../components/settings/rowstatus.js'
 import { valueOf } from '../components/settings/settingsDefaults.js'
-import { SETTINGS_GROUPS, pageOf, parseTarget, stepPage, subtitleOf } from '../components/settings/settingsnav.js'
+import { SETTINGS_SECTIONS, pageOf, parseTarget, sectionOf, stepPage, stepSection, subtitleOf } from '../components/settings/settingsnav.js'
 import { isMac } from '../platform.js'
 import { automationProgramPick, automationProgramsSave, getSettings, keyStatus, openUrl, releasesPage, saveSettings, installCopies } from '../api/castle.js'
 import { copiesLine } from '../components/copies.js'
@@ -84,12 +84,33 @@ function go(target) {
 }
 watch(() => props.section, go)
 
+// the section on the sidebar; a section opens on its first tab
+const section = computed(() => sectionOf(tab.value))
+function openSection(id) {
+  const target = SETTINGS_SECTIONS.find((s) => s.id === id)
+  if (target && target.id !== section.value.id) go(target.pages[0].id)
+}
 function onNavKey(event) {
+  const next = stepSection(section.value.id, event.key)
+  if (!next) return
+  event.preventDefault()
+  openSection(next)
+  event.currentTarget.querySelector(`[data-section="${next}"]`)?.focus()
+}
+function onTabKey(event) {
   const next = stepPage(tab.value, event.key)
   if (!next) return
   event.preventDefault()
   tab.value = next
-  event.currentTarget.querySelector(`[data-section="${next}"]`)?.focus()
+  event.currentTarget.querySelector(`[data-page="${next}"]`)?.focus()
+}
+// one small line drawing per section (24-unit box, stroked)
+const SECTION_ICONS = {
+  you: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  rooms: 'M4 21V9l4-3v3l4-3 4 3V6l4 3v12zM10 21v-5h4v5',
+  connect: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+  app: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
 }
 
 // scroll to and light the row a deep link names, once its page is drawn
@@ -244,15 +265,30 @@ onMounted(async () => {
   <ModalSheet title="Settings" :body-key="tab" @close="emit('close')">
     <div v-if="settings" class="settings-frame">
      <div class="settings">
-      <nav class="sidebar" role="tablist" aria-orientation="vertical" aria-label="Settings pages" @keydown="onNavKey">
-        <template v-for="g in SETTINGS_GROUPS" :key="g.id">
-          <span class="nav-group" aria-hidden="true">{{ g.label }}</span>
+      <nav class="sidebar" aria-label="Settings sections" @keydown="onNavKey">
+        <button
+          v-for="s in SETTINGS_SECTIONS"
+          :key="s.id"
+          class="section"
+          :data-section="s.id"
+          :aria-current="section.id === s.id ? 'page' : undefined"
+          :tabindex="section.id === s.id ? 0 : -1"
+          :class="{ active: section.id === s.id }"
+          @click="openSection(s.id)"
+        >
+          <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="SECTION_ICONS[s.id]" /></svg>
+          {{ s.label }}
+        </button>
+      </nav>
+
+      <div id="settings-panel" ref="panel" class="panel" role="tabpanel" :aria-labelledby="`settings-tab-${tab}`" tabindex="0">
+        <div v-if="section.pages.length > 1" class="section-tabs" role="tablist" :aria-label="`${section.label} pages`" @keydown="onTabKey">
           <button
-            v-for="p in g.pages"
+            v-for="p in section.pages"
             :id="`settings-tab-${p.id}`"
             :key="p.id"
             role="tab"
-            :data-section="p.id"
+            :data-page="p.id"
             :aria-selected="tab === p.id"
             aria-controls="settings-panel"
             :tabindex="tab === p.id ? 0 : -1"
@@ -261,10 +297,7 @@ onMounted(async () => {
           >
             {{ p.label }}
           </button>
-        </template>
-      </nav>
-
-      <div id="settings-panel" ref="panel" class="panel" role="tabpanel" :aria-labelledby="`settings-tab-${tab}`" tabindex="0">
+        </div>
         <SettingsPage :title="title" :subtitle="subtitle">
           <!-- ============ Companion ============ -->
           <CompanionPane v-if="tab === 'companion'" />
@@ -288,7 +321,10 @@ onMounted(async () => {
           </template>
 
           <!-- ============ Rooms ============ -->
-          <RoomsPane v-else-if="tab === 'rooms'" />
+          <RoomsPane v-else-if="tab === 'rooms'" part="library" />
+          <RoomsPane v-else-if="tab === 'groups'" part="groups" />
+          <RoomsPane v-else-if="tab === 'look'" part="look" />
+          <RoomsPane v-else-if="tab === 'link'" part="link" />
 
           <!-- ============ Quick actions ============ -->
           <template v-else-if="tab === 'quick'">
