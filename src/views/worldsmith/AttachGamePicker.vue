@@ -108,6 +108,8 @@ onBeforeUnmount(() => stopListening?.())
 </script>
 
 <template>
+  <!-- over the whole window, centred: the room's dock (with its blur) would otherwise box it in -->
+  <Teleport to="body">
   <div class="ag-backdrop" @click.self="emit('close')">
     <section class="ag" role="dialog" aria-modal="true" aria-label="Attach a game">
       <h3>Attach a game</h3>
@@ -145,13 +147,18 @@ onBeforeUnmount(() => stopListening?.())
       </footer>
     </section>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .ag-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 1000;
+  --accent: #b7a6ff;
+  --line: rgba(183, 166, 255, 0.28);
+  --text: #eef0ff;
+  --text-dim: #a9afd0;
   display: grid;
   place-items: center;
   background: rgba(2, 4, 14, 0.62);

@@ -417,7 +417,7 @@ watch(attached, (game) => game || stopAuto())
             <img v-if="shotSrc" :src="shotSrc" alt="The game's newest screenshot" />
             <div v-else class="empty">
               <p v-if="attached">Press <kbd>F9</kbd> in the game, or the Screenshot button, and {{ companion }} reads its numbers.</p>
-              <p v-else>Pick your game below to begin. Only your own offline single-player games.</p>
+              <p v-else>Press <strong>Attach game</strong> below to begin. Only your own single-player games.</p>
             </div>
             <div
               v-for="tag in tags"
@@ -702,6 +702,21 @@ watch(attached, (game) => game || stopAuto())
 }
 .game.refused {
   opacity: 0.45;
+}
+.game.attach-game {
+  display: inline-flex;
+  align-items: center;
+  padding: 12px 24px;
+  border: 1px solid #f2c14e;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f5cf6a, #d9a53a);
+  color: #1d1300;
+  font: inherit;
+  font-weight: 700;
+}
+.game.attach-game:disabled {
+  filter: grayscale(0.6) brightness(0.7);
+  cursor: default;
 }
 .remembered {
   font-size: 0.7rem;
