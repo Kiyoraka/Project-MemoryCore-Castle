@@ -198,7 +198,7 @@ A room can also come as a **pack**: a web bundle Castle installs, checks and run
 built into the app (`src-tauri/src/packs.rs`, `src/packs/`). FINANCE is the first.
 
 - **Its shape.** A folder (or a `.castlepack` zip) with `pack.json` - `id`, `name`, `version`, `maker`,
-  `room` (`key`, `label`, `icon`), `entry` (its first page), `permissions`, `files` (every file and its
+  `room` (`key`, `label`, `icon`, and `group` - the launcher group it suggests; the member's own groups win), `entry` (its first page), `permissions`, `files` (every file and its
   sha256), `minCastle` - and the built files. Nothing unlisted may be in it; no path may leave it.
 - **Its check.** At install Castle records the sha256 of `pack.json`; before every start it checks
   `pack.json` against that and every file against `pack.json`. One changed byte and it will not open.

@@ -31,6 +31,9 @@ pub struct PackRoom {
     pub label: String,
     #[serde(default)]
     pub icon: String,
+    /// the launcher group the pack suggests (companion, work, create...); the member's own groups win
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -492,7 +495,7 @@ mod tests {
             name: "Finance".into(),
             version: "1.0.0".into(),
             maker: "kiyoraka".into(),
-            room: PackRoom { key: "pack-finance".into(), label: "Finance".into(), icon: "coin".into() },
+            room: PackRoom { key: "pack-finance".into(), label: "Finance".into(), icon: "coin".into(), group: Some("companion".into()) },
             entry: "index.html".into(),
             permissions: permissions.iter().map(|s| s.to_string()).collect(),
             files,
