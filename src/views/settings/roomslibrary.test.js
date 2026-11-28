@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CORE_ROOMS, badgeOf, canRemove, entriesFor, isNewer, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
+import { CORE_ROOMS, badgeOf, canRemove, downAction, downloadable, entriesFor, isNewer, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
 const pack = (id, extra = {}) => ({ id, name: id.toUpperCase(), version: '1.0.0', maker: 'Kiyo', room: { label: id.toUpperCase() }, ok: true, sealed: false, holdsData: false, needs: [], uses: [], size: 0, ...extra })
 
@@ -48,5 +48,29 @@ describe('the rooms library', () => {
     expect(updates.map((e) => [e.id, e.update])).toEqual([['finance', true]])
     expect(badgeOf(updates[0]).text).toBe('Sealed by Kiyo')
     expect([isNewer('1.2.0', '1.1.9'), isNewer('1.10.0', '1.9.9'), isNewer('1.0.0', '1.0.0'), isNewer('0.9.0', '1.0.0')]).toEqual([true, true, false, false])
+  })
+})
+
+describe('rooms from the shelf', () => {
+  const shelf = [
+    { id: 'calendar', name: 'Calendar', version: '1.0.0', sizeBytes: 120000, room: { label: 'CALENDAR' }, sealed: true, price: { kind: 'free' }, owned: false, state: 'free', waitingFor: [] },
+    { id: 'finance', name: 'Finance', version: '1.0.0', room: { label: 'FINANCE' }, sealed: true, price: { kind: 'points', points: 1200 }, owned: false, state: 'available', waitingFor: [] },
+    { id: 'story', name: 'Story', version: '1.0.0', room: { label: 'STORY' }, sealed: true, price: { kind: 'points', points: 300 }, owned: false, state: 'locked', waitingFor: ['art'] },
+  ]
+
+  it('puts the shelf first and keeps a carried room only when the shelf has none of it', () => {
+    const all = downloadable(shelf, [{ id: 'calendar', version: '0.9.0' }, { id: 'photo', version: '1.0.0' }])
+    expect(all.map((c) => [c.id, c.source])).toEqual([['calendar', 'shelf'], ['finance', 'shelf'], ['story', 'shelf'], ['photo', 'carried']])
+    expect(all[0].size).toBe(120000)
+  })
+
+  it('says what each button does: install, research for points, or wait', () => {
+    const [calendar, finance, story] = downloadable(shelf)
+    expect(downAction(calendar)).toEqual({ act: 'install', label: 'Install', why: '' })
+    expect(downAction(finance)).toEqual({ act: 'research', label: 'Research (1,200 points)', why: '' })
+    expect(downAction(story)).toEqual({ act: 'none', label: 'Install', why: 'Research art first.' })
+    expect(downAction({ ...finance, owned: true }, true)).toEqual({ act: 'install', label: 'Update', why: '' })
+    expect(downAction({ ...finance, price: { kind: 'money', usd: '9.99' } }).act).toBe('none')
+    expect(downAction({ id: 'photo', source: 'carried' })).toEqual({ act: 'install', label: 'Install', why: '' })
   })
 })

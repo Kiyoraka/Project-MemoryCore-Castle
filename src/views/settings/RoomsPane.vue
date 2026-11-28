@@ -12,7 +12,8 @@ import SettingConfirm from '../../components/settings/SettingConfirm.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
 import { DIARY_LOOKS, lookOf } from '../../components/diaryviews.js'
 import { PROFILE_LOOKS, profileLookOf } from '../profile/profile.js'
-import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings, packsCarried, packInstallCarried } from '../../api/castle.js'
+import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings, packsCarried, packInstallCarried, packsShelf, packInstallShelf, packResearchShelf } from '../../api/castle.js'
+import { downloadable } from './roomslibrary.js'
 import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
 import RoomsLibrary from './RoomsLibrary.vue'
@@ -117,11 +118,35 @@ const DEV = import.meta.env.DEV
 const packs = ref([])
 const packNote = ref('')
 const packAsking = ref('')
-const carried = ref([])
+const carriedHere = ref([])
+const shelf = ref([])
+const shelfNote = ref('')
+const carried = computed(() => downloadable(shelf.value, carriedHere.value))
 const installingCarried = ref('')
+async function readDownloadable() {
+  carriedHere.value = await packsCarried().catch(() => [])
+  shelfNote.value = ''
+  shelf.value = await packsShelf().catch((e) => ((shelfNote.value = String(e?.message ?? e)), []))
+}
 async function readPacks() {
   packs.value = await packsList().catch(() => [])
-  carried.value = await packsCarried().catch(() => [])
+  await readDownloadable()
+}
+// from the Portfolio's shelf: install (owned or free), or research for points first, then install
+async function fromShelf(id, research) {
+  installingCarried.value = id
+  packNote.value = ''
+  try {
+    packs.value = await (research ? packResearchShelf(id) : packInstallShelf(id))
+    const p = packs.value.find((x) => x.id === id)
+    packNote.value = p ? `${p.name} ${p.version} is installed. Its room is in APPS.` : ''
+    await readDownloadable()
+    packsChanged()
+  } catch (e) {
+    packNote.value = String(e?.message ?? e)
+  } finally {
+    installingCarried.value = ''
+  }
 }
 // a room Castle carries, installed or updated from the library
 async function installCarried(id) {
@@ -131,7 +156,7 @@ async function installCarried(id) {
     packs.value = await packInstallCarried(id)
     const p = packs.value.find((x) => x.id === id)
     packNote.value = p ? `${p.name} ${p.version} is installed. Its room is in APPS.` : ''
-    carried.value = await packsCarried().catch(() => carried.value)
+    await readDownloadable()
     packsChanged()
   } catch (e) {
     packNote.value = String(e?.message ?? e)
@@ -159,7 +184,7 @@ async function removePack(id, removeData = false) {
   packAsking.value = ''
   packNote.value = ''
   packs.value = await packRemove(id, removeData).catch((e) => ((packNote.value = String(e?.message ?? e)), packs.value))
-  carried.value = await packsCarried().catch(() => carried.value)
+  await readDownloadable()
   packsChanged()
 }
 async function clearPack(id) {
@@ -241,7 +266,7 @@ onMounted(async () => {
       :rooms="settings.rooms ?? {}"
       :locked="locked"
       :dev="DEV"
-      :note="packNote"
+      :note="packNote || shelfNote"
       :permission-words="permissionWords"
       @switch-room="switchRoom"
       @remove="removePack"
@@ -250,6 +275,8 @@ onMounted(async () => {
       :carried="carried"
       :installing="installingCarried"
       @install-carried="installCarried"
+      @install-shelf="(id) => fromShelf(id, false)"
+      @research-shelf="(id) => fromShelf(id, true)"
     >
       <template #extra="{ entry }">
         <SettingRow v-if="entry?.id === 'scriptorium'" id="scriptorium-layout" label="Layout" description="Classic: a ribbon over the page and the chat on the right. Studio: an icon rail, an inspector and the chat along the bottom.">

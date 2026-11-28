@@ -87,3 +87,30 @@ export function entriesFor(tab, entries, carried = []) {
   if (tab === 'available') return carried.filter((c) => !c.installed).map((c) => carriedEntry(c, false))
   return carried.filter((c) => c.installed && isNewer(c.version, c.installed)).map((c) => carriedEntry(c, true))
 }
+
+/**
+ * The rooms that can come down: the shelf's packs (from the Portfolio) and, in a developer build, the
+ * carried folders - one per id, the shelf's first. A shelf pack keeps its price, state and waits.
+ */
+export function downloadable(shelf = [], carried = []) {
+  const fromShelf = shelf.map((p) => ({ ...p, size: p.sizeBytes ?? p.size ?? 0, source: 'shelf' }))
+  const ids = new Set(fromShelf.map((p) => p.id))
+  return [...fromShelf, ...carried.filter((c) => !ids.has(c.id)).map((c) => ({ ...c, source: 'carried' }))]
+}
+
+/**
+ * What the button of a room that can come down does: { act: 'install' | 'research' | 'none', label, why }.
+ * Owned or free: install (or update). Points not yet owned: research, then it comes down. Waiting for
+ * another technology: nothing until that one is researched. Money waits for Stage 4.
+ */
+export function downAction(c, update = false) {
+  const go = update ? 'Update' : 'Install'
+  if (!c || c.source !== 'shelf') return { act: 'install', label: go, why: '' }
+  if (c.state === 'locked' || (c.waitingFor ?? []).length) {
+    const first = (c.waitingFor ?? []).join(' and ') || 'another technology'
+    return { act: 'none', label: go, why: `Research ${first} first.` }
+  }
+  if (c.owned || c.state === 'owned' || c.state === 'free' || c.price?.kind === 'free') return { act: 'install', label: go, why: '' }
+  if (c.price?.kind === 'points') return { act: 'research', label: `Research (${Number(c.price.points ?? 0).toLocaleString('en-US')} points)`, why: '' }
+  return { act: 'none', label: go, why: 'Selling with money opens later.' }
+}

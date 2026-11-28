@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue'
 import SettingSwitch from '../../components/settings/SettingSwitch.vue'
 import { packDependents } from '../../api/castle.js'
 import { NEVER } from '../../packs/permissions.js'
-import { badgeOf, canRemove, entriesFor, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
+import { badgeOf, canRemove, downAction, entriesFor, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
 const props = defineProps({
   builtIn: { type: Array, default: () => [] }, // Castle's rooms with a switch: [{ id, label, line, tip }]
@@ -20,7 +20,7 @@ const props = defineProps({
   carried: { type: Array, default: () => [] }, // the rooms Castle carries (packs_carried)
   installing: { type: String, default: '' }, // the id being installed now
 })
-const emit = defineEmits(['switch-room', 'remove', 'clear', 'install', 'install-carried'])
+const emit = defineEmits(['switch-room', 'remove', 'clear', 'install', 'install-carried', 'install-shelf', 'research-shelf'])
 
 const TABS = [
   { id: 'installed', label: 'Installed' },
@@ -61,6 +61,14 @@ function confirmRemove() {
 }
 
 const initial = (label) => String(label ?? '?').trim().charAt(0)
+
+// a room that can come down: from the shelf (install, or research for points first) or the carried folder
+function get(entry) {
+  const a = downAction(entry.pack, entry.update)
+  if (a.act === 'none') return
+  if (entry.pack.source !== 'shelf') return emit('install-carried', entry.id)
+  emit(a.act === 'research' ? 'research-shelf' : 'install-shelf', entry.id)
+}
 </script>
 
 <template>
@@ -113,7 +121,10 @@ const initial = (label) => String(label ?? '?').trim().charAt(0)
         <div class="lib-actions">
           <SettingSwitch v-if="chosen.kind === 'builtin'" :model-value="chosen.shown" :label="`Show ${chosen.label}`" :disabled="locked" @update:model-value="(on) => emit('switch-room', chosen.id, on)" />
           <span v-if="chosen.kind === 'builtin'" class="lib-line">Off takes its tab away and stops it. Nothing is removed.</span>
-          <button v-if="chosen.kind === 'carried'" class="lib-get" :disabled="!!installing" @click="emit('install-carried', chosen.id)">{{ installing === chosen.id ? 'Installing…' : chosen.update ? 'Update' : 'Install' }}</button>
+          <template v-if="chosen.kind === 'carried'">
+            <button class="lib-get" :disabled="!!installing || downAction(chosen.pack, chosen.update).act === 'none'" @click="get(chosen)">{{ installing === chosen.id ? 'Installing…' : downAction(chosen.pack, chosen.update).label }}</button>
+            <span v-if="downAction(chosen.pack, chosen.update).why" class="lib-line">{{ downAction(chosen.pack, chosen.update).why }}</span>
+          </template>
           <template v-if="chosen.kind === 'pack'">
             <button v-if="chosen.pack.ok" class="lib-quiet" @click="emit('clear', chosen.id)">Clear its settings</button>
             <button v-if="canRemove(chosen) && !asking" class="lib-remove" @click="askRemove">Remove</button>
