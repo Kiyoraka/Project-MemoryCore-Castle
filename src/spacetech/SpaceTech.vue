@@ -5,7 +5,7 @@
 // not in the sky). The sky is drawn by scene.js on Deep Space (recipe by Ashran Helmi).
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import sampleSky from './sample-universe.json'
-import { QUALITIES, qualityFor, readUniverse, searchUniverse } from './universe.js'
+import { QUALITIES, circling, qualityFor, readUniverse, roomsOf, searchUniverse } from './universe.js'
 import { createSky } from './scene.js'
 import GlassSelect from '../components/GlassSelect.vue'
 import { galaxyLevel } from './galaxyLevel.js'
@@ -118,15 +118,15 @@ function back(to = trail.value.length - 2) {
   if (here.value.planet) sky.value?.current?.choosePlanet(here.value.planet)
 }
 
-const planetCount = (r) => r.planets.length
-const techCount = (r) => r.planets.reduce((n, p) => n + p.technologies.length, 0)
-const leftBehind = (r) => r.planets.flatMap((p) => p.technologies.map((t) => t.title)).slice(0, 6).join(' · ')
+const planetCount = (r) => roomsOf(r).length
+const techCount = (r) => roomsOf(r).reduce((n, p) => n + p.items.length, 0)
+const leftBehind = (r) => roomsOf(r).flatMap((p) => p.items.map((t) => t.title)).slice(0, 6).join(' · ')
 
 // search: the stars and galaxies that hold the words stay lit, the rest dim; a match opens its technology
 const found = computed(() => searchUniverse(universe, props.query))
 watch(found, (f) => sky.value?.light(f.lit ? [...f.lit] : null))
 function jump(m) {
-  picked.value = { kind: 'tech', id: m.item.id, tech: m.item, planet: m.planet }
+  picked.value = { kind: 'tech', id: m.item.id, tech: m.item, planet: m.room }
 }
 
 function syncActive() {
@@ -196,7 +196,7 @@ defineExpose({ enterGalaxy })
       <p class="found-head">{{ found.total ? `${found.total} found in the sky` : 'Nothing in the sky holds that.' }}</p>
       <button v-for="(m, i) in found.matches" :key="i" @click="jump(m)">
         <span class="found-title">{{ m.item.title }}</span>
-        <span class="found-where">{{ m.planet.label }} · {{ m.ruler.name }} · {{ m.galaxy.label }}</span>
+        <span class="found-where">{{ m.room.label }} · {{ m.group.label }} · {{ m.ruler.name }} · {{ m.galaxy.label }}</span>
       </button>
     </section>
 
@@ -228,10 +228,10 @@ defineExpose({ enterGalaxy })
           <strong>{{ picked.planet.private ? 'A private planet' : picked.planet.label }}</strong>
           <span v-if="picked.planet.private">Its maker keeps it to themselves.</span>
           <template v-else>
-            <span>{{ picked.planet.technologies.length }} {{ picked.planet.technologies.length === 1 ? 'technology' : 'technologies' }}</span>
+            <span>{{ circling(picked.planet).moons.length }} moons · {{ circling(picked.planet).asteroids.length }} small workflows</span>
             <span class="techs">
-              <button v-for="t in picked.planet.technologies.slice(0, 8)" :key="t.id" @click="chooseTech(picked.planet, t)">{{ t.title }}</button>
-              <span v-if="picked.planet.technologies.length > 8" class="more">and {{ picked.planet.technologies.length - 8 }} more moons</span>
+              <button v-for="t in circling(picked.planet).moons.slice(0, 8)" :key="t.id" @click="chooseTech(picked.planet, t)">{{ t.title }}</button>
+              <span v-if="circling(picked.planet).moons.length > 8" class="more">and {{ circling(picked.planet).moons.length - 8 }} more moons</span>
             </span>
           </template>
         </div>

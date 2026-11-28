@@ -2,23 +2,53 @@
 // sky reads the universe through readUniverse, so when the Portfolio's universe door arrives (and
 // Stage 4 settles what a ruler is) only this file changes. Today the sky reads sample-universe.json.
 //
-//   universe  -> galaxies: one per country a ruler declared, and Wanderers for those who did not say
-//   galaxy    -> rulers: each a star (shining, or a white dwarf that stays still; forming = on the way)
-//   ruler     -> planets: one per category; a private one shows dark and unnamed
-//   planet    -> a category of technology; its moons are the technologies (books are not in the sky)
+// The sky's rules as he settled them (Nov 28, 9:28 and 11:55 AM; his castle, his rule):
+//   universe -> galaxies: one per country a ruler declared, and Wanderers for those who did not say
+//   galaxy   -> rulers: each a sun (shining, or a white dwarf that stays still; forming = on the way),
+//               travelling at a pace from their commits of the last year
+//   ruler    -> groups: as their own Castle arranges its rooms (a hidden one shows dark and unnamed)
+//   group    -> rooms: each room is a planet (a new room is a new planet)
+//   room     -> what was made for it: themes, worlds, skills and workflows of more than five blocks
+//               are moons; a workflow of five blocks or fewer is an asteroid
+// Books are not in the sky.
 
 export const WANDERERS = { key: '', label: 'Wanderers' }
+/** A workflow of this many blocks or fewer is an asteroid (a setting: no workflow has sold yet to say). */
+export const ASTEROID_LINE = 5
+/** How many groups a sun shows, and rooms a group, before "and N more" (his answer, 11:55 AM). */
+export const GROUPS_SHOWN = 8
+export const ROOMS_SHOWN = 12
 
+const KINDS = ['technology', 'theme', 'world', 'skill', 'workflow']
 const list = (v) => (Array.isArray(v) ? v : [])
 const words = (v, fallback = '') => (typeof v === 'string' && v.trim() ? v.trim() : fallback)
 
-function planetOf(p, i) {
-  const isPrivate = p?.private === true
+function itemOf(t) {
   return {
-    key: words(p?.key, `planet-${i}`),
-    label: isPrivate ? '' : words(p?.label, words(p?.key, 'Planet')),
-    private: isPrivate,
-    technologies: isPrivate ? [] : list(p?.technologies).filter((t) => words(t?.id)).map((t) => ({ id: t.id, title: words(t.title, t.id) })),
+    id: t.id,
+    title: words(t.title, t.id),
+    kind: KINDS.includes(t.kind) ? t.kind : 'technology',
+    blocks: Number.isFinite(t.blocks) ? Math.max(0, Math.round(t.blocks)) : null,
+  }
+}
+
+function roomOf(r, i) {
+  const hidden = r?.private === true
+  return {
+    key: words(r?.key, `room-${i}`),
+    label: hidden ? '' : words(r?.label, words(r?.key, 'Room')),
+    private: hidden,
+    items: hidden ? [] : list(r?.items).filter((t) => words(t?.id)).map(itemOf),
+  }
+}
+
+function groupOf(g, i) {
+  const hidden = g?.private === true
+  return {
+    key: words(g?.key, `group-${i}`),
+    label: hidden ? '' : words(g?.label, words(g?.key, 'Group')),
+    private: hidden,
+    rooms: hidden ? [] : list(g?.rooms).map(roomOf),
   }
 }
 
@@ -29,7 +59,8 @@ function rulerOf(r) {
     state: r?.state === 'dwarf' ? 'dwarf' : 'shining',
     forming: r?.forming === true,
     score: Number.isFinite(r?.score) ? r.score : 0,
-    planets: list(r?.planets).map(planetOf),
+    commitsYear: Number.isFinite(r?.commitsYear) ? Math.max(0, r.commitsYear) : 0,
+    groups: list(r?.groups).map(groupOf),
   }
 }
 
@@ -46,29 +77,55 @@ export function readUniverse(json) {
   return { sample: json?.sample === true, galaxies: [...galaxies.values()].filter((g) => g.rulers.length) }
 }
 
-/** How brightly a planet glows: 0.25 for an empty one up to 1 for one that holds a great deal. */
-export function glowOf(planet) {
-  const held = 3 * (planet?.technologies?.length ?? 0)
-  return planet?.private ? 0.12 : Math.min(1, 0.25 + Math.log2(1 + held) / 6)
+/** Moon or asteroid: a workflow of `line` blocks or fewer is an asteroid; everything else a moon. */
+export function kindOf(item, line = ASTEROID_LINE) {
+  return item?.kind === 'workflow' && Number.isFinite(item.blocks) && item.blocks <= line ? 'asteroid' : 'moon'
 }
 
-/** What a planet holds, for its orbit and size: its technologies; a private planet 0. */
-export function weightOf(planet) {
-  return planet?.private ? 0 : planet?.technologies?.length ?? 0
+/** A room's moons and asteroids. */
+export function circling(room, line = ASTEROID_LINE) {
+  const items = room?.items ?? []
+  return { moons: items.filter((t) => kindOf(t, line) === 'moon'), asteroids: items.filter((t) => kindOf(t, line) === 'asteroid') }
 }
 
 /**
- * The planets in orbit order (his rule, Nov 28): the fuller a planet, the closer it circles its star
- * and so the faster it goes round, as the inner planets of a real solar system do. Ties keep their
- * first order. A new array; the ruler's own list is untouched.
+ * What a room or a group holds, for its orbit and size (his answer: an asteroid counts half a moon); a
+ * group holds its rooms; a hidden one counts nothing.
  */
-export function orbitOrder(planets = []) {
-  return planets.map((p, i) => ({ p, i })).sort((a, b) => weightOf(b.p) - weightOf(a.p) || a.i - b.i).map(({ p }) => p)
+export function weightOf(body) {
+  if (!body || body.private) return 0
+  if (Array.isArray(body.rooms)) return body.rooms.reduce((n, r) => n + weightOf(r), 0)
+  const { moons, asteroids } = circling(body)
+  return moons.length + asteroids.length / 2
 }
 
-/** Everything a ruler holds, all planets together: their technologies. */
+/** How brightly a body glows: 0.25 for an empty one up to 1 for one that holds a great deal. */
+export function glowOf(body) {
+  return body?.private ? 0.12 : Math.min(1, 0.25 + Math.log2(1 + 3 * weightOf(body)) / 6)
+}
+
+/**
+ * Bodies in orbit order (his rule, Nov 28): the fuller one circles closer and so goes round faster,
+ * as the inner planets of a real solar system do. Ties keep their first order. A new array.
+ */
+export function orbitOrder(bodies = []) {
+  return bodies.map((p, i) => ({ p, i })).sort((a, b) => weightOf(b.p) - weightOf(a.p) || a.i - b.i).map(({ p }) => p)
+}
+
+/** The bodies the sky draws and the ones it names as "and N more" instead. */
+export function shownAndMore(bodies, limit) {
+  const ordered = orbitOrder(bodies)
+  return { shown: ordered.slice(0, limit), more: ordered.slice(limit) }
+}
+
+/** Everything a ruler holds, every group together. */
 export function rulerWeight(ruler) {
-  return (ruler?.planets ?? []).reduce((n, p) => n + weightOf(p), 0)
+  return (ruler?.groups ?? []).reduce((n, g) => n + weightOf(g), 0)
+}
+
+/** Every room a ruler shows (hidden groups' rooms are not sent). */
+export function roomsOf(ruler) {
+  return (ruler?.groups ?? []).flatMap((g) => g.rooms)
 }
 
 /** How much bigger a ruler's sun is drawn for what it holds: from 1 up to the cap of 1.5 (his word, Nov 28: the size is capped). */
@@ -77,43 +134,67 @@ export function sunGrowth(total) {
 }
 
 /**
- * How fast a ruler's sun travels for what it holds (his word, Nov 28: no cap on speed): an easy pace
- * at 10, twice that at 100, three times at 1,000, four at 10,000 - it never stops growing, but each
- * technology adds a little less, so a great maker never streaks the sun across the galaxy.
+ * How fast a ruler's sun travels (his word, Nov 28: from their commits of the last year, no ceiling):
+ * an easy pace at 10, twice that at 100, three times at 1,000, four at 10,000 - it never stops growing,
+ * but each commit adds a little less, so 32,000 commits never streak the sun across the galaxy. A look
+ * only: it gives no points and never counts toward ruler.
  */
 export function sunSpeed(total) {
   const t = Math.max(0, total)
   return t < 10 ? 0.5 + t / 20 : Math.log10(t)
 }
 
+const LOOK_FAMILIES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
+const SURFACES = ['banded', 'rocky', 'icy', 'gas']
+
+function hash(text) {
+  let h = 2166136261
+  for (const ch of String(text)) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0
+  return h
+}
+
 /**
- * Search the universe by keyword (every word must appear in a technology's title, or in its planet's
- * or ruler's name). Answers the keys to keep lit - `galaxy:<key>`, `ruler:<id>`, `planet:<key>` -
- * and the matching technologies, at most `limit`. A private planet is never searched. Pure.
+ * A planet's look, worked out from its ruler and its own key, so it is the same on every visit: a
+ * colour family, a surface, a ring on about one in four, an axial tilt. A hidden one is dark. Pure.
+ */
+export function planetLook(rulerId, key, hidden = false) {
+  const h = hash(`${rulerId}/${key}`)
+  return {
+    colour: hidden ? '#2a3140' : LOOK_FAMILIES[h % LOOK_FAMILIES.length],
+    surface: hidden ? 'rocky' : SURFACES[(h >>> 3) % SURFACES.length],
+    ring: !hidden && (h >>> 6) % 4 === 0,
+    tilt: (((h >>> 9) % 50) / 100 - 0.25) * Math.PI,
+  }
+}
+
+/**
+ * Search the universe by keyword (every word must appear in a thing's title, or its room's, group's or
+ * ruler's name). Answers the keys to keep lit - `galaxy:<key>`, `ruler:<id>`, `group:<key>`,
+ * `room:<key>` - and the matching things, at most `limit`. Hidden groups and rooms are never searched.
  */
 export function searchUniverse(universe, query, limit = 8) {
-  const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return { lit: null, matches: [] }
+  const want = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  if (!want.length) return { lit: null, matches: [] }
   const lit = new Set()
-  const techs = []
+  const found = []
   for (const galaxy of universe?.galaxies ?? []) {
     for (const ruler of galaxy.rulers) {
-      for (const planet of ruler.planets) {
-        if (planet.private) continue
-        const around = `${planet.label} ${ruler.name}`.toLowerCase()
-        const hits = (title) => {
-          const hay = `${title} ${around}`.toLowerCase()
-          return words.every((w) => hay.includes(w))
+      for (const group of ruler.groups) {
+        if (group.private) continue
+        for (const room of group.rooms) {
+          if (room.private) continue
+          const around = `${room.label} ${group.label} ${ruler.name}`.toLowerCase()
+          for (const item of room.items) {
+            const hay = `${item.title} ${around}`.toLowerCase()
+            if (!want.every((w) => hay.includes(w))) continue
+            found.push({ kind: kindOf(item), item, room, group, ruler, galaxy })
+            lit.add(`galaxy:${galaxy.key}`).add(`ruler:${ruler.id}`).add(`group:${group.key}`).add(`room:${room.key}`)
+          }
         }
-        const found = (kind, item, list) => {
-          list.push({ kind, item, planet, ruler, galaxy })
-          lit.add(`galaxy:${galaxy.key}`).add(`ruler:${ruler.id}`).add(`planet:${planet.key}`)
-        }
-        for (const t of planet.technologies) if (hits(t.title)) found('tech', t, techs)
       }
     }
   }
-  return { lit, matches: techs.slice(0, limit), total: techs.length }
+  return { lit, matches: found.slice(0, limit), total: found.length }
 }
 
 /** The ruler count a galaxy's card says, the forming members left out. */

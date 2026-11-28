@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
 import { GALAXY_TONES, createSwirl, dustTrail, glowSprite, particlePlanet, particleSun, planetRadius } from './scene.js'
-import { glowOf, orbitOrder, rulerWeight, sunGrowth, sunSpeed, weightOf } from './universe.js'
+import { glowOf, orbitOrder, roomsOf, rulerWeight, sunGrowth, sunSpeed, weightOf } from './universe.js'
 
 export const PLANET_TONES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
 const RULER_LINE = 100 // a forming member's score that would make them a ruler
@@ -88,7 +88,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
   let followed = null // the star the eye rides beside, as in his video
   galaxy.rulers.forEach((ruler, i) => {
     const total = rulerWeight(ruler)
-    const path = starPath(311 + i * 47, R, ruler.state === 'dwarf' ? 1 : sunSpeed(total))
+    const path = starPath(311 + i * 47, R, ruler.state === 'dwarf' ? 1 : sunSpeed(ruler.commitsYear))
     const holder = new THREE.Group()
     holder.userData.ruler = ruler.id
     group.add(holder)
@@ -137,8 +137,9 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     const sunTrail = q.trails ? dustTrail({ count: TRAIL, colour: '#ffcf6a', seed: 1400 + i, size: 2.2 * scale }) : null
     if (sunTrail) holder.add(sunTrail.points)
     const plane = orbitPlane(i)
-    const planets = orbitOrder(ruler.planets).slice(0, 8).map((p, j) => {
-      const tone = p.private ? '#3a4152' : PLANET_TONES[ruler.planets.indexOf(p) % PLANET_TONES.length]
+    const rooms = roomsOf(ruler)
+    const planets = orbitOrder(rooms).slice(0, 8).map((p, j) => {
+      const tone = p.private ? '#3a4152' : PLANET_TONES[rooms.indexOf(p) % PLANET_TONES.length]
       const weight = weightOf(p)
       const radius = planetRadius(weight, starRadius)
       // a planet: grains over a round surface, banded in its colour, a day side facing its star

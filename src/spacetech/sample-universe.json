@@ -10,74 +10,270 @@
           "name": "Kiyoraka",
           "state": "shining",
           "score": 100,
-          "planets": [
-            {
-              "key": "studio",
-              "label": "Studio",
-              "technologies": [
-                {
-                  "id": "paint",
-                  "title": "Paint"
-                },
-                {
-                  "id": "photo",
-                  "title": "Photo"
-                },
-                {
-                  "id": "music-studio",
-                  "title": "Music Studio"
-                }
-              ]
-            },
-            {
-              "key": "worlds",
-              "label": "Worlds",
-              "technologies": [
-                {
-                  "id": "worldsmith",
-                  "title": "Worldsmith"
-                },
-                {
-                  "id": "deep-space",
-                  "title": "Deep Space"
-                }
-              ]
-            },
+          "commitsYear": 32000,
+          "groups": [
             {
               "key": "companion",
               "label": "Companion",
-              "technologies": [
+              "rooms": [
                 {
-                  "id": "rider",
-                  "title": "Rider"
+                  "key": "chat",
+                  "label": "Chat",
+                  "items": [
+                    {
+                      "id": "rider",
+                      "title": "Rider",
+                      "kind": "skill"
+                    },
+                    {
+                      "id": "caster",
+                      "title": "Caster",
+                      "kind": "skill"
+                    },
+                    {
+                      "id": "aegis",
+                      "title": "Aegis",
+                      "kind": "skill"
+                    }
+                  ]
                 },
                 {
-                  "id": "caster",
-                  "title": "Caster"
+                  "key": "appearance",
+                  "label": "Appearance",
+                  "items": [
+                    {
+                      "id": "wardrobe-day",
+                      "title": "Wardrobe of the day",
+                      "kind": "workflow",
+                      "blocks": 4
+                    }
+                  ]
+                },
+                {
+                  "key": "finance",
+                  "label": "Finance",
+                  "items": [
+                    {
+                      "id": "receipt-reader",
+                      "title": "Receipt reader",
+                      "kind": "workflow",
+                      "blocks": 4
+                    },
+                    {
+                      "id": "monthly-summary",
+                      "title": "Monthly summary",
+                      "kind": "workflow",
+                      "blocks": 7
+                    }
+                  ]
                 }
               ]
             },
             {
-              "key": "daily",
-              "label": "Daily life",
-              "technologies": [
+              "key": "work",
+              "label": "Work",
+              "rooms": [
                 {
-                  "id": "finance",
-                  "title": "Finance"
+                  "key": "scriptorium",
+                  "label": "Scriptorium",
+                  "items": [
+                    {
+                      "id": "report-pack",
+                      "title": "Report pack",
+                      "kind": "theme"
+                    },
+                    {
+                      "id": "meeting-notes",
+                      "title": "Meeting notes",
+                      "kind": "workflow",
+                      "blocks": 3
+                    }
+                  ]
                 },
                 {
-                  "id": "calendar",
-                  "title": "Calendar"
+                  "key": "calendar",
+                  "label": "Calendar",
+                  "items": [
+                    {
+                      "id": "week-plan",
+                      "title": "Week planner",
+                      "kind": "workflow",
+                      "blocks": 5
+                    }
+                  ]
+                },
+                {
+                  "key": "automations",
+                  "label": "Automations",
+                  "items": [
+                    {
+                      "id": "morning-brief",
+                      "title": "Morning brief",
+                      "kind": "workflow",
+                      "blocks": 9
+                    },
+                    {
+                      "id": "backup-nightly",
+                      "title": "Nightly backup",
+                      "kind": "workflow",
+                      "blocks": 2
+                    }
+                  ]
+                },
+                {
+                  "key": "dev",
+                  "label": "Dev",
+                  "items": [
+                    {
+                      "id": "release-flow",
+                      "title": "Release flow",
+                      "kind": "workflow",
+                      "blocks": 12
+                    }
+                  ]
                 }
               ]
             },
             {
-              "key": "writing",
-              "label": "Writing",
-              "technologies": [
+              "key": "create",
+              "label": "Create",
+              "rooms": [
                 {
-                  "id": "scriptorium",
-                  "title": "Scriptorium"
+                  "key": "studio",
+                  "label": "Studio",
+                  "items": [
+                    {
+                      "id": "poster-flow",
+                      "title": "Poster flow",
+                      "kind": "workflow",
+                      "blocks": 8
+                    },
+                    {
+                      "id": "cover-art",
+                      "title": "Cover art",
+                      "kind": "workflow",
+                      "blocks": 11
+                    },
+                    {
+                      "id": "quick-sketch",
+                      "title": "Quick sketch",
+                      "kind": "workflow",
+                      "blocks": 3
+                    },
+                    {
+                      "id": "voice-line",
+                      "title": "Voice line",
+                      "kind": "workflow",
+                      "blocks": 2
+                    }
+                  ]
+                },
+                {
+                  "key": "photo",
+                  "label": "Photo",
+                  "items": [
+                    {
+                      "id": "portrait-retouch",
+                      "title": "Portrait retouch",
+                      "kind": "workflow",
+                      "blocks": 6
+                    },
+                    {
+                      "id": "auto-crop",
+                      "title": "Auto crop",
+                      "kind": "workflow",
+                      "blocks": 2
+                    }
+                  ]
+                },
+                {
+                  "key": "music",
+                  "label": "Music Studio",
+                  "items": [
+                    {
+                      "id": "album-maker",
+                      "title": "Album maker",
+                      "kind": "workflow",
+                      "blocks": 7
+                    }
+                  ]
+                },
+                {
+                  "key": "world",
+                  "label": "World",
+                  "items": [
+                    {
+                      "id": "deep-space",
+                      "title": "Deep Space",
+                      "kind": "world"
+                    },
+                    {
+                      "id": "crystal-isle",
+                      "title": "Crystal Isle",
+                      "kind": "world"
+                    },
+                    {
+                      "id": "memory-isles",
+                      "title": "Memory Isles",
+                      "kind": "world"
+                    }
+                  ]
+                },
+                {
+                  "key": "worldsmith",
+                  "label": "Worldsmith",
+                  "items": [
+                    {
+                      "id": "helper-kit",
+                      "title": "Game helper kit",
+                      "kind": "skill"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "connect",
+              "label": "Connect",
+              "rooms": [
+                {
+                  "key": "messaging",
+                  "label": "Messaging",
+                  "items": [
+                    {
+                      "id": "reply-rules",
+                      "title": "Reply rules",
+                      "kind": "workflow",
+                      "blocks": 4
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "key": "system",
+              "label": "System",
+              "rooms": [
+                {
+                  "key": "theme",
+                  "label": "Theme",
+                  "items": [
+                    {
+                      "id": "constellation",
+                      "title": "Constellation",
+                      "kind": "theme"
+                    },
+                    {
+                      "id": "crystal",
+                      "title": "Crystal",
+                      "kind": "theme"
+                    },
+                    {
+                      "id": "kociverse",
+                      "title": "Kociverse",
+                      "kind": "theme"
+                    }
+                  ]
                 }
               ]
             }
@@ -89,7 +285,8 @@
           "state": "shining",
           "forming": true,
           "score": 40,
-          "planets": []
+          "commitsYear": 120,
+          "groups": []
         }
       ]
     },
@@ -102,28 +299,46 @@
           "name": "Sample ruler 1",
           "state": "shining",
           "score": 120,
-          "planets": [
+          "commitsYear": 900,
+          "groups": [
             {
-              "key": "design",
-              "label": "Design",
-              "technologies": [
+              "key": "create",
+              "label": "Create",
+              "rooms": [
                 {
-                  "id": "s1-1",
-                  "title": "Sample technology 1"
-                },
-                {
-                  "id": "s1-2",
-                  "title": "Sample technology 2"
+                  "key": "design",
+                  "label": "Design",
+                  "items": [
+                    {
+                      "id": "s1-1",
+                      "title": "Sample theme 1",
+                      "kind": "theme"
+                    },
+                    {
+                      "id": "s1-2",
+                      "title": "Sample workflow 2",
+                      "kind": "workflow",
+                      "blocks": 3
+                    }
+                  ]
                 }
               ]
             },
             {
-              "key": "backend",
-              "label": "Backend",
-              "technologies": [
+              "key": "work",
+              "label": "Work",
+              "rooms": [
                 {
-                  "id": "s1-3",
-                  "title": "Sample technology 3"
+                  "key": "notes",
+                  "label": "Notes",
+                  "items": [
+                    {
+                      "id": "s1-3",
+                      "title": "Sample workflow 3",
+                      "kind": "workflow",
+                      "blocks": 8
+                    }
+                  ]
                 }
               ]
             }
@@ -140,46 +355,62 @@
           "name": "Sample ruler 2",
           "state": "shining",
           "score": 210,
-          "planets": [
+          "commitsYear": 4200,
+          "groups": [
             {
-              "key": "games",
-              "label": "Games",
-              "technologies": [
+              "key": "play",
+              "label": "Play",
+              "rooms": [
                 {
-                  "id": "s2-1",
-                  "title": "Sample technology 1"
+                  "key": "games",
+                  "label": "Games",
+                  "items": [
+                    {
+                      "id": "s2-1",
+                      "title": "Sample world 1",
+                      "kind": "world"
+                    },
+                    {
+                      "id": "s2-2",
+                      "title": "Sample world 2",
+                      "kind": "world"
+                    },
+                    {
+                      "id": "s2-3",
+                      "title": "Sample workflow 3",
+                      "kind": "workflow",
+                      "blocks": 2
+                    }
+                  ]
                 },
                 {
-                  "id": "s2-2",
-                  "title": "Sample technology 2"
-                },
-                {
-                  "id": "s2-3",
-                  "title": "Sample technology 3"
-                }
-              ]
-            },
-            {
-              "key": "music",
-              "label": "Music",
-              "technologies": [
-                {
-                  "id": "s2-4",
-                  "title": "Sample technology 4"
-                },
-                {
-                  "id": "s2-5",
-                  "title": "Sample technology 5"
+                  "key": "music",
+                  "label": "Music",
+                  "items": [
+                    {
+                      "id": "s2-4",
+                      "title": "Sample workflow 4",
+                      "kind": "workflow",
+                      "blocks": 6
+                    }
+                  ]
                 }
               ]
             },
             {
               "key": "art",
               "label": "Art",
-              "technologies": [
+              "rooms": [
                 {
-                  "id": "s2-6",
-                  "title": "Sample technology 6"
+                  "key": "art",
+                  "label": "Art",
+                  "items": [
+                    {
+                      "id": "s2-5",
+                      "title": "Sample theme 5",
+                      "kind": "theme"
+                    }
+                  ]
                 }
               ]
             }
@@ -196,18 +427,28 @@
           "name": "Sample ruler 3",
           "state": "dwarf",
           "score": 150,
-          "planets": [
+          "commitsYear": 0,
+          "groups": [
             {
-              "key": "finance",
-              "label": "Finance",
-              "technologies": [
+              "key": "money",
+              "label": "Money",
+              "rooms": [
                 {
-                  "id": "s3-1",
-                  "title": "Sample technology 1"
-                },
-                {
-                  "id": "s3-2",
-                  "title": "Sample technology 2"
+                  "key": "finance",
+                  "label": "Finance",
+                  "items": [
+                    {
+                      "id": "s3-1",
+                      "title": "Sample workflow 1",
+                      "kind": "workflow",
+                      "blocks": 7
+                    },
+                    {
+                      "id": "s3-2",
+                      "title": "Sample skill 2",
+                      "kind": "skill"
+                    }
+                  ]
                 }
               ]
             }
@@ -224,27 +465,43 @@
           "name": "Sample ruler 4",
           "state": "shining",
           "score": 105,
-          "planets": [
+          "commitsYear": 60,
+          "groups": [
             {
               "key": "notes",
               "label": "Notes",
-              "technologies": [
+              "rooms": [
                 {
-                  "id": "s4-1",
-                  "title": "Sample technology 1"
+                  "key": "notes",
+                  "label": "Notes",
+                  "items": [
+                    {
+                      "id": "s4-1",
+                      "title": "Sample workflow 1",
+                      "kind": "workflow",
+                      "blocks": 4
+                    }
+                  ]
                 }
               ]
             },
             {
-              "key": "hidden",
-              "label": "Private",
-              "private": true,
-              "technologies": [
+              "key": "secret",
+              "label": "Secret",
+              "rooms": [
                 {
-                  "id": "s4-hidden",
-                  "title": "Sample technology"
+                  "key": "vault",
+                  "label": "Vault",
+                  "items": [
+                    {
+                      "id": "s4-2",
+                      "title": "Sample skill 2",
+                      "kind": "skill"
+                    }
+                  ]
                 }
-              ]
+              ],
+              "private": true
             }
           ]
         }

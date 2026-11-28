@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
 import { glowSprite } from './scene.js'
 import { PLANET_TONES } from './galaxyLevel.js'
-import { glowOf, orbitOrder } from './universe.js'
+import { circling, glowOf, orbitOrder, roomsOf } from './universe.js'
 
 /** The orbit of planet j: its distance from the star and how fast it turns (outer ones slower). Pure. */
 export function planetOrbit(j) {
@@ -59,9 +59,10 @@ export function starLevel(sky, { ruler }) {
   labels.push({ id: ruler.id, kind: 'ruler', text: `♛ ${ruler.name}`, at: () => new THREE.Vector3(0, 9, 0) })
 
   // the same order as in the galaxy: the fullest planet innermost and fastest, its colour its own
-  const planets = orbitOrder(ruler.planets).map((planet, j) => {
+  const rooms = roomsOf(ruler)
+  const planets = orbitOrder(rooms).map((planet, j) => {
     const orbit = planetOrbit(j)
-    const tone = planet.private ? '#2a3140' : PLANET_TONES[ruler.planets.indexOf(planet) % PLANET_TONES.length]
+    const tone = planet.private ? '#2a3140' : PLANET_TONES[rooms.indexOf(planet) % PLANET_TONES.length]
     const lit = glowOf(planet)
     const size = 0.45 + lit * 0.75 // small beside their sun
     const holder = new THREE.Group() // moves along the orbit; everything of the planet rides in it
@@ -79,7 +80,7 @@ export function starLevel(sky, { ruler }) {
     // the moons: one per technology
     const inner = size + 0.6
     let spread = 0 // 0 = close, 1 = spread for clicking when the planet is chosen
-    const moons = planet.technologies.map((tech, k) => {
+    const moons = circling(planet).moons.map((tech, k) => {
       const moon = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshBasicMaterial({ color: '#e9edff' }))
       moon.userData.pick = { kind: 'tech', id: tech.id, tech, planet, ruler }
       const glow = glowSprite('#cfd8ff', 1.1, 0.55)
@@ -106,7 +107,7 @@ export function starLevel(sky, { ruler }) {
         glow.position.copy(moon.position)
       })
     })
-    const count = planet.technologies.length
+    const count = circling(planet).moons.length
     labels.push({ id: planet.key, kind: 'planet', text: planet.private ? '' : planet.label, sub: planet.private ? '' : `${count} ${count === 1 ? 'technology' : 'technologies'}`, at: () => holder.localToWorld(new THREE.Vector3(0, size + 1.2, 0)), visible: () => !planet.private })
     return { planet, holder, size }
   })
@@ -118,14 +119,14 @@ export function starLevel(sky, { ruler }) {
     pickables,
     labels,
     enter: { distance: 220 },
-    focus: { point: new THREE.Vector3(0, 0, 0), distance: 90 + ruler.planets.length * 6, limits: [8, 240] },
+    focus: { point: new THREE.Vector3(0, 0, 0), distance: 90 + rooms.length * 6, limits: [8, 240] },
     /** Fly to a planet (its key) and spread its moons; null flies back out to the whole star. */
     choosePlanet(key) {
       chosenPlanet = key
       chosenTech = null
       const p = planets.find((x) => x.planet.key === key)
       if (p) eye.flyTo(p.holder.position, 7 + p.size * 5, [3, 240])
-      else eye.flyTo(new THREE.Vector3(0, 0, 0), 90 + ruler.planets.length * 6, [8, 240])
+      else eye.flyTo(new THREE.Vector3(0, 0, 0), 90 + rooms.length * 6, [8, 240])
     },
     get chosenPlanet() {
       return chosenPlanet
