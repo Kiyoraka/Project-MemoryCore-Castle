@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgesOf, placesOf, priceWords, researchState, rowsOf, shelfTabs, sizeWords, skyChips, skyKey, skyTab, techKindWords } from './techtree.js'
+import { edgesOf, myRuler, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
 
 const book = (ref, requires = [], extra = {}) => ({ ref, title: ref.toUpperCase(), requires, ...extra })
 
@@ -32,29 +32,8 @@ describe('the tech tree', () => {
     expect(placesOf([])).toEqual({ places: {}, width: 0, height: 0 })
   })
 
-  it('says why RESEARCH waits, and lets it go only when it can', () => {
-    const byRef = new Map([['map', book('map', [], { title: 'The map' })]])
-    const tree = { researchOpen: true, balance: 150, signedIn: true }
-    expect(researchState(book('d', [], { state: 'available', pointsPrice: 100 }), tree)).toEqual({ can: true, why: '' })
-    expect(researchState(book('d', [], { state: 'available', pointsPrice: 200 }), tree).why).toBe('You need 50 more points.')
-    expect(researchState(book('d', [], { state: 'available', pointsPrice: 100 }), { ...tree, researchOpen: false }).why).toBe('Research opens soon.')
-    expect(researchState(book('d', ['map'], { state: 'locked', waitingFor: ['map'] }), tree, byRef).why).toBe('Research The map first.')
-    expect(researchState(book('d', [], { state: 'locked', waitingFor: ['mobile/books/far'] }), tree).why).toBe('Research far first.')
-    expect(researchState(book('d', [], { state: 'owned' }), tree).can).toBe(false)
-    expect(researchState(book('d', [], { state: 'free' }), tree).can).toBe(false)
-    expect(researchState(book('d', [], { state: 'signin' }), tree).why).toBe('Sign in with your Library card to research.')
-    expect(researchState(book('d', [], { state: 'unpriced' }), tree).can).toBe(false)
-    expect(researchState(null, tree)).toEqual({ can: false, why: '' })
-  })
-
-  it('names prices, sizes and the shelf tabs', () => {
+  it('names prices in points', () => {
     expect([priceWords(0), priceWords(1), priceWords(1000), priceWords(null)]).toEqual(['Free', '1 point', '1,000 points', ''])
-    expect([sizeWords(0), sizeWords(300), sizeWords(86_000), sizeWords(3_000_000)]).toEqual(['', '1 KB', '84 KB', '2.9 MB'])
-    const tabs = shelfTabs([{ shelf: 'mobile' }, { shelf: 'mobile' }, { shelf: 'odd-one' }], [{ key: 'workflow', label: 'Workflow' }, { key: 'mobile', label: 'Mobile' }])
-    expect(tabs).toEqual([
-      { key: 'mobile', label: 'Mobile', count: 2 },
-      { key: 'odd-one', label: 'Odd One', count: 1 },
-    ])
   })
 })
 
@@ -90,5 +69,30 @@ describe('a planet of the sky on the tree', () => {
     expect(techKindWords({ kind: 'workflow', blocks: 1 })).toBe('Workflow \u00b7 1 block')
     expect(techKindWords({ kind: 'skill', blocks: null })).toBe('Skill')
     expect(techKindWords({})).toBe('Technology')
+  })
+})
+
+describe('the tree holds only technology: my groups, then an opened ruler', () => {
+  const kiyo = { id: 'kiyoraka', name: 'Kiyoraka', state: 'shining', forming: false, groups: [
+    { key: 'work', label: 'Work', rooms: [] },
+    { key: 'vault', label: '', private: true, rooms: [] },
+  ] }
+  const other = { id: 'sample-1', name: 'Aria', state: 'shining', forming: false, groups: [{ key: 'create', label: 'Create', rooms: [] }] }
+  const passed = { id: 'old', name: 'Old', state: 'dwarf', forming: false, groups: [] }
+  const universe = { galaxies: [{ key: 'MY', rulers: [kiyo, other, passed] }] }
+
+  it('finds my ruler by the GitHub login on my card, in any case', () => {
+    expect(myRuler(universe, 'Kiyoraka')).toBe(kiyo)
+    expect(myRuler(universe, 'KIYORAKA')).toBe(kiyo)
+    expect(myRuler(universe, '')).toBe(null)
+    expect(myRuler(universe, 'nobody')).toBe(null)
+    expect(myRuler(universe, 'old')).toBe(null) // a ruler who has passed has no tree to research from
+  })
+
+  it('makes a tab of each of my groups, then the opened ruler when not mine', () => {
+    expect(treeTabs(kiyo, null).map((t) => t.key)).toEqual(['sky:kiyoraka:work'])
+    expect(treeTabs(kiyo, { ruler: other, group: other.groups[0] }).map((t) => t.key)).toEqual(['sky:kiyoraka:work', 'sky:sample-1:create'])
+    expect(treeTabs(kiyo, { ruler: kiyo, group: kiyo.groups[0] })).toHaveLength(1) // my own planet is already a tab
+    expect(treeTabs(null, { ruler: other, group: other.groups[0] }).map((t) => t.label)).toEqual(['Aria \u203a Create'])
   })
 })

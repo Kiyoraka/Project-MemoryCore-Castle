@@ -142,7 +142,6 @@ async function signIn() {
     member.value = await memberSignIn()
     await load()
     await followCard()
-    treeStamp.value++
   } catch (e) {
     problem.value = String(e?.message ?? e)
   }
@@ -231,7 +230,6 @@ async function signOut() {
     unlinkAsking.value = false
     if (open.value?.spiral) open.value = null
     await readCard()
-    treeStamp.value++
   } catch (e) {
     problem.value = String(e?.message ?? e)
   } finally {
@@ -276,14 +274,10 @@ async function unlinkGithub() {
 function refresh() {
   load()
   readCard()
-  treeStamp.value++
 }
 
-// the TECH TREE: read again on Refresh, sign-in and sign-out; a research brings My books and the balance
-const treeStamp = ref(0)
-// the tree can open on one chip (its `focus`)
-const treeFocus = ref(null)
-// a planet of the Space tech sky opens on the tree (his rule, Nov 28); the sky comes back to that ruler's star
+// the TECH TREE holds only technology (his word, Nov 28, E.148): it follows the card's GitHub login.
+// A planet of the Space tech sky opens on the tree (his rule, Nov 28); the sky comes back to that ruler's star
 const treeSky = ref(null)
 const skyPlace = ref(null)
 function openTree(p) {
@@ -291,12 +285,6 @@ function openTree(p) {
   skyPlace.value = { galaxy: p.galaxy, ruler: p.ruler.id }
   side.value = 'tree'
 }
-async function researched(done) {
-  if (Array.isArray(done?.books)) mine.value = done.books
-  loadKept()
-  await readCard()
-}
-
 watch(side, load)
 watch(() => props.stamp, load)
 onMounted(() => {
@@ -378,7 +366,7 @@ onBeforeUnmount(() => {
     </div>
 
     <SpaceTech v-if="side === 'space'" :query="query" :return-to="skyPlace" @open-tree="openTree" />
-    <TechTree v-else-if="side === 'tree'" :shelves="spiral.shelves" :query="query" :stamp="treeStamp" :focus="treeFocus" :sky="treeSky" @researched="researched" @sign-in="signIn" @to-sky="side = 'space'" />
+    <TechTree v-else-if="side === 'tree'" :query="query" :login="member?.github?.linked ? member.github.login : ''" :signed-in="!!member?.signedIn" :sky="treeSky" @sign-in="signIn" @to-sky="side = 'space'" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
         <button v-for="s in shelves" :key="s.key" :class="{ on: shelf === s.key }" @click="shelf = s.key">

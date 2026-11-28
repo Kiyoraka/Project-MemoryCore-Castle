@@ -1,40 +1,34 @@
 <script setup>
-// TECH TREE (Knowledge as Currency, Stage 2): the Library's books as chips on a circuit board, one
-// tab per shelf. A chip's row comes only from what it needs first (components/techtree.js). Green is
-// the member's, cyan is ready to research, dark with a padlock is waiting. RESEARCH spends the points
-// on the Portfolio (the server alone spends), then the book downloads into My books with its bar.
-// The tree is many makers' (rulers from Stage 4): nothing here assumes who made a book.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { listen } from '@tauri-apps/api/event'
-import { spiralResearch, spiralTree } from '../../api/castle.js'
-import { STATE_LABELS, edgesOf, placesOf, priceWords, researchState, shelfTabs, sizeWords, skyChips, skyKey, skyTab, techKindWords } from '../../components/techtree.js'
+// TECH TREE (Knowledge as Currency): Castle technology on a circuit board, never books (his word,
+// Nov 28, E.148). Each tab is a group of a ruler - the member's own groups first, then a planet
+// opened from the Space tech sky. A group's rooms are the chips, placed after the rooms they need
+// first (components/techtree.js); a room's smaller technologies are researched from the panel.
+// Research is buying and arrives with the Portfolio's shelf (Stage 4): until then it charges nothing.
+import { computed, ref, watch } from 'vue'
+import sampleSky from '../../spacetech/sample-universe.json'
+import { readUniverse } from '../../spacetech/universe.js'
+import { STATE_LABELS, edgesOf, myRuler, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
 
 const props = defineProps({
-  shelves: { type: Array, default: () => [] }, // the Spiral Library's shelves: [{ key, label }]
   query: { type: String, default: '' },
-  stamp: { type: Number, default: 0 }, // Refresh on the bar
-  focus: { type: Object, default: null }, // { ref, shelf } a book to open on
+  login: { type: String, default: '' }, // the GitHub login on the member's card: their ruler in the sky
+  signedIn: { type: Boolean, default: false },
   sky: { type: Object, default: null }, // { ruler, group, room?, at } a planet of the Space tech sky opened here
 })
-const emit = defineEmits(['researched', 'sign-in', 'to-sky'])
+const emit = defineEmits(['sign-in', 'to-sky'])
 
-const TAB_KEY = 'castle.library.tree.shelf'
+const TAB_KEY = 'castle.library.tree.tab'
 const COL_W = 168
 const ROW_H = 150
 const CHIP = 96
 
-const tree = ref({ researchOpen: false, balance: null, signedIn: false, books: [] })
-const read = ref(false) // the books were read: only then does "sign in" mean anything
-const loading = ref(false)
-const problem = ref('')
-const shelf = ref(remembered())
+// the sample sky until the Portfolio sends the real universe (Stage 5), the same one Space tech draws
+const universe = readUniverse(sampleSky)
+const mine = computed(() => myRuler(universe, props.login))
+const tabs = computed(() => treeTabs(mine.value, props.sky))
+const tab = ref(remembered())
 const chosen = ref(null) // ref of the chip in the panel
-const asking = ref(false)
-const researching = ref(false)
-const progress = ref(null) // { received, total }
-const brokenCovers = ref(new Set())
-const skyAsked = ref('') // the smaller technology whose Research was pressed
-let stopProgress = null
+const asked = ref('') // the smaller technology whose Research was pressed
 
 function remembered() {
   try {
@@ -43,22 +37,27 @@ function remembered() {
     return ''
   }
 }
-watch(shelf, (s) => {
+watch(tab, (t) => {
   try {
-    localStorage.setItem(TAB_KEY, s)
+    localStorage.setItem(TAB_KEY, t)
   } catch {
     // the tab still holds until Castle closes
   }
   chosen.value = null
-  asking.value = false
-  skyAsked.value = ''
+  asked.value = ''
 })
+// a remembered tab that is gone (signed out, another ruler) falls back to the first
+watch(
+  tabs,
+  (list) => {
+    if (!list.some((t) => t.key === tab.value)) tab.value = list[0]?.key ?? ''
+  },
+  { immediate: true },
+)
 
-const rooms = computed(() => (props.sky ? skyChips(props.sky.group) : []))
-const onSky = computed(() => !!props.sky && shelf.value === skyKey(props.sky.ruler, props.sky.group))
-const byRef = computed(() => new Map([...tree.value.books, ...rooms.value].map((b) => [b.ref, b])))
-const tabs = computed(() => [...(props.sky ? [skyTab(props.sky.ruler, props.sky.group)] : []), ...shelfTabs(tree.value.books, props.shelves)])
-const shown = computed(() => (onSky.value ? rooms.value : tree.value.books.filter((b) => b.shelf === shelf.value)))
+const current = computed(() => tabs.value.find((t) => t.key === tab.value) ?? null)
+const shown = computed(() => (current.value ? skyChips(current.value.group) : []))
+const byRef = computed(() => new Map(shown.value.map((c) => [c.ref, c])))
 const layout = computed(() => placesOf(shown.value))
 const boardWidth = computed(() => Math.max(1, layout.value.width) * COL_W + 80)
 const boardHeight = computed(() => Math.max(1, layout.value.height) * ROW_H + 40)
@@ -70,7 +69,7 @@ function centre(ref_) {
   return { x: boardWidth.value / 2 + (p.col - (p.of - 1) / 2) * COL_W, y: 20 + p.row * ROW_H + CHIP / 2 }
 }
 
-// each line leaves the bottom of the book it needs, turns once at the half-row and enters the top
+// each line leaves the bottom of the room it needs, turns once at the half-row and enters the top
 const traces = computed(() =>
   edgesOf(shown.value, layout.value.places).map(({ from, to }) => {
     const a = centre(from)
@@ -78,136 +77,56 @@ const traces = computed(() =>
     const y1 = a.y + CHIP / 2 + 14
     const y2 = b.y - CHIP / 2 - 6
     const mid = y2 - 22
-    const lit = ['owned', 'free'].includes(byRef.value.get(from)?.state)
+    const lit = byRef.value.get(from)?.state === 'owned'
     return { key: `${from}>${to}`, d: `M ${a.x} ${y1} V ${mid} H ${b.x} V ${y2}`, pads: [[a.x, mid], [b.x, mid]], lit }
   }),
 )
 
 const chips = computed(() =>
-  shown.value.map((b) => {
-    const c = centre(b.ref)
-    const hay = `${b.title} ${b.subtitle ?? ''}`.toLowerCase()
-    return { ...b, x: c.x - CHIP / 2, y: c.y - CHIP / 2, dim: words.value.length > 0 && !words.value.every((w) => hay.includes(w)) }
+  shown.value.map((c) => {
+    const at = centre(c.ref)
+    const hay = `${c.title} ${c.subtitle ?? ''}`.toLowerCase()
+    return { ...c, x: at.x - CHIP / 2, y: at.y - CHIP / 2, dim: words.value.length > 0 && !words.value.every((w) => hay.includes(w)) }
   }),
 )
 
 const picked = computed(() => (chosen.value ? byRef.value.get(chosen.value) : null))
-const verdict = computed(() => researchState(picked.value, tree.value, byRef.value))
-const percent = computed(() => (progress.value?.total ? Math.min(100, Math.round((progress.value.received / progress.value.total) * 100)) : 0))
 
-async function load() {
-  problem.value = ''
-  loading.value = !tree.value.books.length
-  try {
-    tree.value = await spiralTree()
-    read.value = true
-    if (onSky.value) {
-      // a planet opened here keeps its tab
-    } else if (props.focus && byRef.value.has(props.focus.ref)) {
-      openOn(props.focus.ref)
-    } else if (!tabs.value.some((t) => t.key === shelf.value)) {
-      // open on the first shelf that still has something to research
-      const open = tabs.value.find((t) => tree.value.books.some((b) => b.shelf === t.key && ['available', 'locked'].includes(b.state)))
-      shelf.value = (open ?? tabs.value[0])?.key ?? ''
-    }
-  } catch (e) {
-    const said = String(e?.message ?? e)
-    // a Portfolio without the tree's door yet (Stage 2 not live there) answers Not Found
-    problem.value = /not found|404/i.test(said) ? 'The tech tree is not open on the Portfolio yet.' : said
-    read.value = false
-  } finally {
-    loading.value = false
-  }
-}
-
-function choose(b) {
-  chosen.value = b.ref
-  asking.value = false
-}
-
-async function research() {
-  const book = picked.value
-  if (!book || !verdict.value.can) return
-  asking.value = false
-  researching.value = true
-  progress.value = { received: 0, total: 0 }
-  problem.value = ''
-  try {
-    const done = await spiralResearch(book.ref)
-    progress.value = { received: 1, total: 1 }
-    emit('researched', done)
-    await load()
-  } catch (e) {
-    problem.value = String(e?.message ?? e)
-    await load() // a spend that went through still shows the book as owned
-  } finally {
-    researching.value = false
-    setTimeout(() => (progress.value = null), 1200)
-  }
-}
-
-function coverShown(b) {
-  return b.coverUrl && !brokenCovers.value.has(b.coverUrl)
-}
-function coverFailed(b) {
-  brokenCovers.value = new Set([...brokenCovers.value, b.coverUrl])
-}
-
-// open the board on one book: its shelf first, then the chip (after the shelf's watcher clears the choice)
-function openOn(ref_) {
-  shelf.value = byRef.value.get(ref_).shelf
-  setTimeout(() => (chosen.value = ref_))
+function choose(c) {
+  chosen.value = c.ref
+  asked.value = ''
 }
 
 // a planet of the sky: its tab, and its room when the sky named one (search)
 function openSky() {
   if (!props.sky) return
-  shelf.value = skyKey(props.sky.ruler, props.sky.group)
+  tab.value = skyKey(props.sky.ruler, props.sky.group)
   const room = props.sky.room ? `room:${props.sky.room}` : null
   setTimeout(() => (chosen.value = room && byRef.value.has(room) ? room : null))
 }
 watch(() => props.sky?.at, openSky, { immediate: true })
 
-function researchSky(item) {
-  skyAsked.value = item.id
+function research(item) {
+  asked.value = item.id
 }
-
-watch(() => props.stamp, load)
-watch(
-  () => props.focus?.at,
-  () => {
-    if (props.focus && byRef.value.has(props.focus.ref)) openOn(props.focus.ref)
-  },
-)
-onMounted(async () => {
-  load()
-  stopProgress = await listen('library-research-progress', (e) => {
-    if (researching.value && e.payload?.ref === picked.value?.ref) progress.value = { received: e.payload.received, total: e.payload.total }
-  })
-})
-onBeforeUnmount(() => stopProgress?.())
 </script>
 
 <template>
   <div class="tech">
-    <nav class="tt-tabs" role="tablist" aria-label="Tech tree shelves">
-      <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="shelf === t.key" :class="{ on: shelf === t.key }" @click="shelf = t.key">
-        {{ t.label }}<span class="n">{{ t.count }}</span>
+    <nav class="tt-tabs" role="tablist" aria-label="Tech tree groups">
+      <button v-for="t in tabs" :key="t.key" role="tab" :aria-selected="tab === t.key" :class="{ on: tab === t.key }" @click="tab = t.key">
+        {{ mine && t.ruler === mine ? t.group.label : t.label }}<span class="n">{{ t.count }}</span>
       </button>
-      <button v-if="sky" class="tt-back" @click="emit('to-sky')">Back to the sky</button>
+      <button class="tt-back" @click="emit('to-sky')">{{ sky ? 'Back to the sky' : 'Open the sky' }}</button>
       <span class="spacer"></span>
-      <span v-if="onSky" class="note">Made by {{ sky.ruler.name }}. Choose a room to see what you can research.</span>
-      <span v-else-if="!read" class="note"></span>
-      <span v-else-if="!tree.signedIn" class="note">Sign in with your Library card to research. <button class="link" @click="emit('sign-in')">Sign in</button></span>
-      <span v-else-if="!tree.researchOpen" class="note">Research opens soon.</span>
+      <span v-if="current" class="note">{{ current.ruler === mine ? 'Your technology.' : `Made by ${current.ruler.name}.` }} Choose a room to see what you can research.<template v-if="universe.sample"> (Sample sky)</template></span>
     </nav>
-    <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
     <div class="tt-room">
       <section class="board" aria-label="Tech tree">
-        <p v-if="loading" class="tt-empty">Reading the tree…</p>
-        <p v-else-if="!shown.length && onSky" class="tt-empty">No rooms in this group yet.</p>
-        <p v-else-if="!shown.length" class="tt-empty">{{ problem ? 'The books cannot be read right now.' : 'No books in the tree here yet.' }}</p>
+        <p v-if="!tabs.length && !signedIn" class="tt-empty">Sign in with your Library card to see your technology. <button class="link" @click="emit('sign-in')">Sign in</button></p>
+        <p v-else-if="!tabs.length" class="tt-empty">Your technology shows here once you are a ruler with your GitHub linked. Open a planet in the sky to research another ruler's.</p>
+        <p v-else-if="!shown.length" class="tt-empty">No rooms in this group yet.</p>
         <div v-else class="plane" :style="{ width: `${boardWidth}px`, height: `${boardHeight}px` }">
           <svg class="traces" :width="boardWidth" :height="boardHeight" aria-hidden="true">
             <g v-for="t in traces" :key="t.key" :class="{ lit: t.lit }">
@@ -224,11 +143,8 @@ onBeforeUnmount(() => stopProgress?.())
             :title="`${c.title} - ${STATE_LABELS[c.state] ?? c.state}`"
             @click="choose(c)"
           >
-            <span class="tt-face">
-              <img v-if="coverShown(c)" :src="c.coverUrl" :alt="''" loading="lazy" @error="coverFailed(c)" />
-              <span v-else class="initial">{{ (c.title ?? '?').trim().charAt(0) }}</span>
-            </span>
-            <span v-if="c.state === 'owned' || c.state === 'free'" class="badge tick" aria-hidden="true">✓</span>
+            <span class="tt-face"><span class="initial">{{ (c.title ?? '?').trim().charAt(0) }}</span></span>
+            <span v-if="c.state === 'owned'" class="badge tick" aria-hidden="true">✓</span>
             <span v-else-if="c.state === 'locked'" class="badge lock" aria-hidden="true">🔒</span>
             <span class="tt-name">{{ c.title }}</span>
           </button>
@@ -244,57 +160,30 @@ onBeforeUnmount(() => stopProgress?.())
         <span><i class="dot owned"></i>Yours</span>
         <span><i class="dot available"></i>Ready</span>
         <span><i class="dot locked"></i>Waiting</span>
-        <span><i class="dot unpriced"></i>Not in the tree yet</span>
       </aside>
     </div>
 
     <section class="tt-panel" aria-live="polite">
-      <template v-if="picked?.room">
+      <template v-if="picked">
         <span class="chip mini available">
           <span class="tt-face"><span class="initial">{{ (picked.title ?? '?').trim().charAt(0) }}</span></span>
         </span>
         <div class="facts">
           <strong>{{ picked.title }}</strong>
-          <span class="tt-size">{{ picked.room.items.length }} {{ picked.room.items.length === 1 ? 'technology' : 'technologies' }} · by {{ sky.ruler.name }}</span>
+          <span class="tt-size">{{ picked.room.items.length }} {{ picked.room.items.length === 1 ? 'technology' : 'technologies' }} · by {{ current.ruler.name }}</span>
         </div>
         <ul v-if="picked.room.items.length" class="tt-techs">
           <li v-for="t in picked.room.items" :key="t.id">
             <span class="tt-tech-name">{{ t.title }}</span>
             <span class="tt-size">{{ techKindWords(t) }}</span>
             <span class="price">◈ {{ priceWords(t.price) || 'No price yet' }}</span>
-            <span v-if="skyAsked === t.id" class="why">Research arrives with the shelf. Nothing is charged.</span>
-            <button v-else class="research small" :disabled="!priceWords(t.price)" @click="researchSky(t)">Research</button>
+            <span v-if="asked === t.id" class="why">Research arrives with the shelf. Nothing is charged.</span>
+            <button v-else class="research small" :disabled="!priceWords(t.price)" @click="research(t)">Research</button>
           </li>
         </ul>
         <span v-else class="why">Nothing made for this room yet.</span>
       </template>
-      <template v-else-if="picked">
-        <span class="chip mini" :class="picked.state">
-          <span class="tt-face">
-            <img v-if="coverShown(picked)" :src="picked.coverUrl" :alt="''" />
-            <span v-else class="initial">{{ (picked.title ?? '?').trim().charAt(0) }}</span>
-          </span>
-        </span>
-        <div class="facts">
-          <strong>{{ picked.title }}</strong>
-          <span v-if="priceWords(picked.pointsPrice)" class="price">◈ {{ priceWords(picked.pointsPrice) }}</span>
-          <span class="tt-size">{{ picked.readingMinutes ? `${picked.readingMinutes} min read` : '' }}{{ picked.wordCount ? ` · ${picked.wordCount.toLocaleString('en-US')} words` : '' }}</span>
-        </div>
-        <div class="tt-bar">
-          <template v-if="progress">
-            <span class="tt-track"><span class="tt-fill" :style="{ width: `${percent}%` }"></span></span>
-            <span class="pct">{{ percent }}%<template v-if="progress.total > 1"> · {{ sizeWords(progress.total) }}</template></span>
-          </template>
-          <span v-else class="why">{{ verdict.why || STATE_LABELS[picked.state] }}</span>
-        </div>
-        <span v-if="asking" class="ask">
-          Spend {{ priceWords(picked.pointsPrice) }} on {{ picked.title }}?
-          <button class="yes" @click="research">Yes</button>
-          <button @click="asking = false">No</button>
-        </span>
-        <button v-else class="research" :disabled="!verdict.can || researching" @click="asking = true">{{ researching ? 'Researching…' : 'Research' }}</button>
-      </template>
-      <p v-else class="tt-empty">Choose a chip to see what it costs and what it needs.</p>
+      <p v-else class="tt-empty">Choose a room to see its technology, what it costs and what it needs.</p>
     </section>
   </div>
 </template>

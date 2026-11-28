@@ -1,6 +1,7 @@
-// TECH TREE's pure parts (Knowledge as Currency, Stage 2): where each book sits on the board, the
-// lines between them, and what a chip says. A book's row comes only from what it needs first (no
-// level numbers): the roots on top, each book one row below the deepest book it needs.
+// TECH TREE's pure parts (Knowledge as Currency): where each chip sits on the board, the lines
+// between them, and what a chip says. Since his word of Nov 28 (E.148) the tree holds only Castle
+// technology, never books: a chip is a room of a ruler's group. A chip's row comes only from what it
+// needs first (no level numbers): the roots on top, each one row below the deepest chip it needs.
 
 /**
  * Rows for the books of one view: ref -> row (0 = top). Only requirements inside the view set a
@@ -67,52 +68,6 @@ export function priceWords(points) {
   return `${points.toLocaleString('en-US')} ${points === 1 ? 'point' : 'points'}`
 }
 
-/** What a chip's state is called on the legend and in the panel. */
-export const STATE_LABELS = { owned: 'Yours', free: 'Free', available: 'Ready', locked: 'Waiting', unpriced: 'Not in the tree yet', signin: 'Sign in' }
-
-/**
- * Whether RESEARCH can be pressed for `book`, and if not, why: { can, why }.
- * `tree` = { researchOpen, balance, signedIn }; `byRef` = ref -> book (for the waited-for titles).
- */
-export function researchState(book, tree = {}, byRef = new Map()) {
-  if (!book) return { can: false, why: '' }
-  const title = (r) => byRef.get(r)?.title || String(r).split('/').pop()
-  switch (book.state) {
-    case 'owned':
-      return { can: false, why: 'This book is yours.' }
-    case 'free':
-      return { can: false, why: 'This book is free - read it in the Spiral Library.' }
-    case 'signin':
-      return { can: false, why: 'Sign in with your Library card to research.' }
-    case 'unpriced':
-      return { can: false, why: 'This book is not in the tree yet.' }
-    case 'locked': {
-      const waits = book.waitingFor?.length ? book.waitingFor : book.requires ?? []
-      return { can: false, why: waits.length ? `Research ${waits.map(title).join(' and ')} first.` : 'This book is waiting.' }
-    }
-  }
-  if (!tree.researchOpen) return { can: false, why: 'Research opens soon.' }
-  if (typeof tree.balance === 'number' && typeof book.pointsPrice === 'number' && tree.balance < book.pointsPrice) {
-    return { can: false, why: `You need ${(book.pointsPrice - tree.balance).toLocaleString('en-US')} more points.` }
-  }
-  return { can: true, why: '' }
-}
-
-/** The shelves that have books in the tree, in the Portfolio's order: [{ key, label, count }]. */
-export function shelfTabs(books = [], shelves = []) {
-  const counts = new Map()
-  for (const b of books) counts.set(b.shelf, (counts.get(b.shelf) ?? 0) + 1)
-  const known = shelves.filter((s) => counts.has(s.key)).map((s) => ({ key: s.key, label: s.label || s.key, count: counts.get(s.key) }))
-  const rest = [...counts.keys()].filter((k) => !shelves.some((s) => s.key === k)).map((k) => ({ key: k, label: String(k || 'general').replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), count: counts.get(k) }))
-  return [...known, ...rest]
-}
-
-/** "1.2 MB", "84 KB" from bytes; "" when unknown. */
-export function sizeWords(bytes) {
-  if (!bytes) return ''
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
-}
-
 // A planet of the sky opens here (his rule, Nov 28: "planet is a group of technology"): the group is a
 // tab of the tree, each of its rooms a chip, and a room's smaller technologies are researched from the
 // panel under the board.
@@ -149,4 +104,30 @@ const KIND_WORDS = { theme: 'Theme', world: 'World', skill: 'Skill', workflow: '
 export function techKindWords(item) {
   const kind = KIND_WORDS[item?.kind] ?? 'Technology'
   return Number.isFinite(item?.blocks) && item.kind === 'workflow' ? `${kind} \u00b7 ${item.blocks} ${item.blocks === 1 ? 'block' : 'blocks'}` : kind
+}
+
+/** What a chip's state is called on its title. */
+export const STATE_LABELS = { owned: 'Yours', available: 'Ready', locked: 'Waiting' }
+
+/**
+ * The member's own ruler in the sky: the one whose id or name is the GitHub login on their card
+ * (case does not matter), or null - not signed in, no GitHub linked, or not a ruler yet.
+ */
+export function myRuler(universe, login) {
+  const who = String(login ?? '').trim().toLowerCase()
+  if (!who) return null
+  for (const g of universe?.galaxies ?? []) {
+    const r = g.rulers.find((x) => x.id.toLowerCase() === who || x.name.toLowerCase() === who)
+    if (r) return r.state === 'dwarf' || r.forming ? null : r
+  }
+  return null
+}
+
+/** The tree's tabs: each of my groups that is not hidden, then the opened ruler's group when it is not one of mine. */
+export function treeTabs(mine, opened) {
+  const tabs = (mine?.groups ?? []).filter((g) => !g.private).map((g) => ({ ...skyTab(mine, g), ruler: mine, group: g }))
+  if (opened?.ruler && opened?.group && !tabs.some((t) => t.key === skyKey(opened.ruler, opened.group))) {
+    tabs.push({ ...skyTab(opened.ruler, opened.group), ruler: opened.ruler, group: opened.group })
+  }
+  return tabs
 }
