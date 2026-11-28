@@ -361,17 +361,23 @@ const PLANET_FRAGMENT = `
 
 /**
  * A planet made of particles that reads as a planet: points spread evenly over a sphere's surface
- * (so its edge is round and crisp), banded by latitude in shades of its colour, and lit by its star -
- * a day side and a night side that turn as the star moves. `uniforms.light` is the star's world place.
+ * (so its edge is round and crisp), coloured by its `surface` (his look rules, Nov 28: planets vary) -
+ * banded (soft latitude bands), gas (few wide bold bands), rocky (patchy shades), icy (pale, frosted) -
+ * and lit by its star (a day side and a night side that turn as the star moves). `ring` adds a flat
+ * ring of particles; `tilt` leans the whole planet. `points` is the planet to place; `uniforms.light`
+ * is the star's world place.
  */
-export function particlePlanet({ radius, colour, count, seed = 1, size = 1 }) {
+export function particlePlanet({ radius, colour, count, seed = 1, size = 1, surface = 'banded', ring = false, tilt = 0 }) {
   const rand = seeded(seed)
   const base = new THREE.Color(colour)
   const positions = new Float32Array(count * 3)
   const tones = new Float32Array(count * 3)
   const sizes = new Float32Array(count)
-  // a few bands, each its own shade, at their own latitudes
-  const bands = Array.from({ length: 7 }, () => base.clone().offsetHSL((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.28))
+  const bandCount = surface === 'gas' ? 4 : 7
+  const spread = surface === 'gas' ? 0.42 : 0.28
+  const bands = Array.from({ length: bandCount }, () => base.clone().offsetHSL((rand() - 0.5) * 0.05, (rand() - 0.5) * 0.2, (rand() - 0.5) * spread))
+  const white = new THREE.Color('#eef6ff')
+  const c = new THREE.Color()
   const golden = Math.PI * (3 - Math.sqrt(5))
   for (let i = 0; i < count; i++) {
     // the golden spiral: points evenly over the sphere, none bunched at the poles
@@ -379,9 +385,18 @@ export function particlePlanet({ radius, colour, count, seed = 1, size = 1 }) {
     const r = Math.sqrt(1 - y * y)
     const a = i * golden
     positions.set([Math.cos(a) * r * radius, y * radius, Math.sin(a) * r * radius], i * 3)
-    const wobble = Math.sin(a * 3 + y * 5) * 0.06
+    const wobble = Math.sin(a * 3 + y * 5) * (surface === 'gas' ? 0.12 : 0.06)
     const band = bands[Math.max(0, Math.min(bands.length - 1, Math.floor(((y + wobble + 1) / 2) * bands.length)))]
-    tones.set([band.r, band.g, band.b], i * 3)
+    if (surface === 'rocky') {
+      // patches: a slow noise over the sphere decides each grain's shade
+      const patch = Math.sin(a * 1.7 + y * 4.1) * Math.cos(a * 0.9 - y * 2.3)
+      c.copy(base).offsetHSL(0, -0.15, patch * 0.22 + (rand() - 0.5) * 0.06)
+    } else if (surface === 'icy') {
+      c.copy(base).lerp(white, 0.55 + (rand() - 0.5) * 0.2)
+    } else {
+      c.copy(band)
+    }
+    tones.set([c.r, c.g, c.b], i * 3)
     sizes[i] = size * (0.9 + rand() * 0.3)
   }
   const geometry = new THREE.BufferGeometry()
@@ -389,8 +404,34 @@ export function particlePlanet({ radius, colour, count, seed = 1, size = 1 }) {
   geometry.setAttribute('tone', new THREE.BufferAttribute(tones, 3))
   geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
   const uniforms = { scale: { value: 180 }, light: { value: new THREE.Vector3() }, dim: { value: 1 } }
-  const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: PLANET_VERTEX, fragmentShader: PLANET_FRAGMENT }))
-  return { points, uniforms }
+  const sphere = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: PLANET_VERTEX, fragmentShader: PLANET_FRAGMENT }))
+  const planet = new THREE.Group()
+  planet.add(sphere)
+  if (ring) {
+    // a flat ring of particles in the planet's own colour, a little paler
+    const n = Math.round(count * 0.6)
+    const rp = new Float32Array(n * 3)
+    const rt = new Float32Array(n * 3)
+    const rs = new Float32Array(n)
+    const rf = new Float32Array(n)
+    const ringTone = base.clone().lerp(white, 0.35)
+    for (let i = 0; i < n; i++) {
+      const ang = rand() * Math.PI * 2
+      const rr = radius * (1.45 + rand() * 0.75)
+      rp.set([Math.cos(ang) * rr, (rand() - 0.5) * radius * 0.04, Math.sin(ang) * rr], i * 3)
+      rt.set([ringTone.r, ringTone.g, ringTone.b], i * 3)
+      rs[i] = size * (0.5 + rand() * 0.4)
+      rf[i] = 0.35 + rand() * 0.4
+    }
+    const rg = new THREE.BufferGeometry()
+    rg.setAttribute('position', new THREE.BufferAttribute(rp, 3))
+    rg.setAttribute('tone', new THREE.BufferAttribute(rt, 3))
+    rg.setAttribute('size', new THREE.BufferAttribute(rs, 1))
+    rg.setAttribute('fade', new THREE.BufferAttribute(rf, 1))
+    planet.add(new THREE.Points(rg, dotMaterial()))
+  }
+  planet.rotation.z = tilt
+  return { points: planet, uniforms }
 }
 
 const SUN_VERTEX = `

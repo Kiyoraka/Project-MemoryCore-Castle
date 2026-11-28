@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { seeded } from '../world3d/space.js'
 import { GALAXY_TONES, createSwirl, dustTrail, glowSprite, particlePlanet, particleSun, planetRadius } from './scene.js'
-import { glowOf, orbitOrder, roomsOf, rulerWeight, sunGrowth, sunSpeed, weightOf } from './universe.js'
+import { GROUPS_SHOWN, planetLook, rulerWeight, shownAndMore, sunGrowth, sunSpeed, weightOf } from './universe.js'
 
 export const PLANET_TONES = ['#5aa8ff', '#7ed957', '#ff9a52', '#b07cff', '#ffd45a', '#5fe0d0', '#ff6f9a', '#9fb4ff']
 const RULER_LINE = 100 // a forming member's score that would make them a ruler
@@ -86,6 +86,7 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
   const scale = systemScale(galaxy.rulers.filter((r) => !r.forming).length)
   const starAt = new Map() // ruler id -> where its star is now (shining rulers)
   let followed = null // the star the eye rides beside, as in his video
+  let locked = false // the eye has reached it: from then on it never falls behind, even after a pause
   galaxy.rulers.forEach((ruler, i) => {
     const total = rulerWeight(ruler)
     const path = starPath(311 + i * 47, R, ruler.state === 'dwarf' ? 1 : sunSpeed(ruler.commitsYear))
@@ -137,13 +138,15 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     const sunTrail = q.trails ? dustTrail({ count: TRAIL, colour: '#ffcf6a', seed: 1400 + i, size: 2.2 * scale }) : null
     if (sunTrail) holder.add(sunTrail.points)
     const plane = orbitPlane(i)
-    const rooms = roomsOf(ruler)
-    const planets = orbitOrder(rooms).slice(0, 8).map((p, j) => {
-      const tone = p.private ? '#3a4152' : PLANET_TONES[rooms.indexOf(p) % PLANET_TONES.length]
+    // from far away a sun shows its ruler's GROUPS (his castle, his rule), at most GROUPS_SHOWN of them
+    const { shown } = shownAndMore(ruler.groups, GROUPS_SHOWN)
+    const planets = shown.map((p, j) => {
+      const look = planetLook(ruler.id, p.key, p.private)
+      const tone = look.colour
       const weight = weightOf(p)
       const radius = planetRadius(weight, starRadius)
-      // a planet: grains over a round surface, banded in its colour, a day side facing its star
-      const planet = particlePlanet({ radius, colour: tone, count: Math.round(Math.min(520, 160 + weight * 20)), seed: 1200 + i * 31 + j, size: 0.32 * scale })
+      // a group's body: grains over a round surface in its own look, a day side facing its star
+      const planet = particlePlanet({ radius, colour: tone, count: Math.round(Math.min(520, 160 + weight * 20)), seed: 1200 + i * 31 + j, size: 0.32 * scale, surface: look.surface, ring: look.ring, tilt: look.tilt })
       const body = planet.points
       holder.add(body)
       const trail = q.trails ? dustTrail({ count: TRAIL, colour: p.private ? '#5a6275' : new THREE.Color(tone).lerp(new THREE.Color('#ffffff'), 0.45), seed: 1500 + i * 31 + j, size: 1.5 * scale }) : null
@@ -211,13 +214,22 @@ export function galaxyLevel(sky, { galaxy, index = 0 }) {
     picked(p) {
       const at = p?.kind === 'ruler' ? starAt.get(p.id) : null
       followed = at ?? null
+      locked = false
       if (at) eye.flyTo(group.localToWorld(at.clone()), 10 * scale + 2, [2, 220])
       else if (!p) eye.flyTo(new THREE.Vector3(0, 0, 0), 105, [30, 220])
     },
     update(dt, t) {
       swirl.uniforms.time.value = t
       for (const move of movers) move(t)
-      if (followed) eye.wantFocus.copy(group.localToWorld(followed.clone()))
+      if (followed) {
+        // a fast sun (a year of many commits) outruns an easy follow: once the eye has reached it, it rides locked beside it
+        const target = group.localToWorld(followed.clone())
+        eye.wantFocus.copy(target)
+        if (locked || eye.focus.distanceTo(target) < 8) {
+          locked = true
+          eye.focus.copy(target)
+        }
+      }
       // beside a star the galaxy steps back, so the system in front of it reads clearly
       const wantDim = followed ? 0.6 : 1
       swirl.uniforms.dim.value += (wantDim - swirl.uniforms.dim.value) * Math.min(1, dt * 2.5)
