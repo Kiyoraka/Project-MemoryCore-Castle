@@ -3,6 +3,7 @@
 // always means the default: read a setting with valueOf, never with an inline `?? x` or `!== false`.
 
 export const SETTINGS_DEFAULTS = {
+  worldsmithOnlineOk: [],
   cli: 'claude',
   automationsPaused: false,
   automationsCommands: [],

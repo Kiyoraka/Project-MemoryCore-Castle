@@ -529,6 +529,9 @@ pub struct Settings {
     /// names and order, and which group each room sits in. Empty means Castle's five groups as built.
     /// The same arrangement is the member's sky in SPACE TECH when they become a ruler.
     pub room_groups: RoomGroups,
+    /// WORLDSMITH: the games (lower-case exe names) whose online warning the member said yes to, so
+    /// the picker does not ask again until they press Forget (the Keep's S-1128-22, Nov 28 2026).
+    pub worldsmith_online_ok: Vec<String>,
     /// HOME's widgets the member switched off in WIDGETS. USAGE is not listed here: its switch is
     /// `show_usage_card`, which also stops Castle asking the CLIs.
     pub widgets_off: Vec<String>,
@@ -775,6 +778,7 @@ impl Default for Settings {
             tab_order: Vec::new(),
             pinned_rooms: default_pinned_rooms(),
             room_groups: RoomGroups::default(),
+            worldsmith_online_ok: Vec::new(),
             widgets_off: Vec::new(),
             widgets_on: Vec::new(),
             widget_sizes: std::collections::BTreeMap::new(),
@@ -830,6 +834,14 @@ impl Settings {
         self.last_seen_version = clean(self.last_seen_version);
         self.dev_root = clean(self.dev_root);
         self.room_groups = std::mem::take(&mut self.room_groups).normalized();
+        // an exe name, lower case, once each; at most 200 (one per game the member said yes to)
+        let mut seen = std::collections::BTreeSet::new();
+        self.worldsmith_online_ok = std::mem::take(&mut self.worldsmith_online_ok)
+            .into_iter()
+            .map(|e| e.trim().to_lowercase())
+            .filter(|e| !e.is_empty() && e.len() <= 260 && !e.contains(['/', '\\']) && seen.insert(e.clone()))
+            .take(200)
+            .collect();
         // the tab order: plain ids only, each once
         let mut seen = std::collections::BTreeSet::new();
         self.tab_order = std::mem::take(&mut self.tab_order)
@@ -1175,6 +1187,13 @@ mod tests {
     }
 
     #[test]
+    fn a_remembered_online_yes_is_an_exe_name_once_in_lower_case() {
+        assert!(Settings::default().worldsmith_online_ok.is_empty());
+        let s = Settings { worldsmith_online_ok: vec!["StarRail.exe".into(), "starrail.exe".into(), " ".into(), "C:\\x\\y.exe".into(), "Hollow.EXE".into()], ..Settings::default() };
+        assert_eq!(s.normalized().worldsmith_online_ok, vec!["starrail.exe".to_string(), "hollow.exe".to_string()]);
+    }
+
+    #[test]
     fn room_groups_keep_named_groups_and_rooms_only_in_groups_that_exist() {
         assert_eq!(Settings::default().room_groups, RoomGroups::default(), "Castle's five groups until the member arranges");
         let messy: Settings = serde_json::from_str(
@@ -1435,6 +1454,7 @@ mod tests {
             tab_order: vec!["dev".into(), "home".into(), "chat".into()],
             pinned_rooms: vec!["dev".into(), "calendar".into()],
             room_groups: RoomGroups::default(),
+            worldsmith_online_ok: Vec::new(),
             widgets_off: vec!["growth".into()],
             widgets_on: vec!["weather".into()],
             widget_sizes: [("clock".to_string(), "l".to_string())].into_iter().collect(),

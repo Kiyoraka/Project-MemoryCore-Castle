@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 
 /// The verbs the page itself may send; the room's session calls the helper on its own.
-pub const VERBS: [&str; 9] = ["games", "attach", "detach", "state", "freeze", "unfreeze", "shot", "caps", "thumb"];
+pub const VERBS: [&str; 10] = ["games", "processes", "attach", "detach", "state", "freeze", "unfreeze", "shot", "caps", "thumb"];
 const TYPES: [&str; 4] = ["i32", "i64", "f32", "f64"];
 
 /// The helper's `serve` while the room is open, and whether F9 and F10 are held (only while a game is
@@ -30,6 +30,10 @@ fn is_addr(s: &str) -> bool {
     s.len() > 2 && s.len() <= 18 && (s.starts_with("0x") || s.starts_with("0X")) && s[2..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
+fn is_pid(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 10 && s.chars().all(|c| c.is_ascii_digit())
+}
+
 fn is_number(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.parse::<f64>().is_ok_and(f64::is_finite)
 }
@@ -41,8 +45,10 @@ pub fn call_args(verb: &str, args: &[String]) -> Result<Vec<String>, String> {
     }
     let a: Vec<&str> = args.iter().map(|s| s.trim()).collect();
     let ok = match (verb, a.as_slice()) {
-        ("games" | "detach" | "state" | "shot" | "caps" | "thumb", []) => true,
-        ("attach", [pid]) => !pid.is_empty() && pid.len() <= 10 && pid.chars().all(|c| c.is_ascii_digit()),
+        ("games" | "processes" | "detach" | "state" | "shot" | "caps" | "thumb", []) => true,
+        ("attach", [pid]) => is_pid(pid),
+        // a game that only talks to the internet, attached on the member's own yes (anti-cheat ignores it)
+        ("attach", [pid, "--online-ok"]) => is_pid(pid),
         ("freeze", [addr, kind, value]) => is_addr(addr) && TYPES.contains(kind) && is_number(value),
         ("unfreeze", [addr]) => is_addr(addr),
         _ => false,
@@ -249,6 +255,9 @@ mod tests {
         assert!(call_args("write", &s(&["0x1", "i32", "1"])).is_err(), "writes belong to the session, through its own words");
         assert!(call_args("scan", &s(&["--label", "Gold"])).is_err());
         assert!(call_args("attach", &s(&["12; del"])).is_err());
+        assert_eq!(call_args("attach", &s(&["4242", "--online-ok"])).unwrap(), s(&["attach", "4242", "--online-ok"]));
+        assert!(call_args("attach", &s(&["4242", "--anything"])).is_err(), "only the online yes may follow a pid");
+        assert_eq!(call_args("processes", &[]).unwrap(), s(&["processes"]));
         assert!(call_args("freeze", &s(&["1A2F40", "i32", "1"])).is_err(), "an address is written 0x...");
         assert!(call_args("freeze", &s(&["0x1A2F40", "u8", "1"])).is_err());
         assert!(call_args("freeze", &s(&["0x1A2F40", "f32", "NaN"])).is_err());
