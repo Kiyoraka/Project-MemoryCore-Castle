@@ -4,6 +4,7 @@
 mod appearance;
 mod appearance_db;
 mod library_db;
+mod my_tech;
 mod spiral;
 mod packs;
 mod mobile;
@@ -646,6 +647,7 @@ pub fn run() {
             calendar::calendar_home,
             calendar::calendar_notice_dismiss,
             workflows::workflow_list,
+            my_tech::my_tech,
             workflows::workflow_check,
             workflows::workflow_save,
             workflows::workflow_duplicate,

@@ -451,6 +451,8 @@ export const packRemove = (id, removeData = false) => invoke('pack_remove', { id
 export const packDependents = (id) => invoke('pack_dependents', { id })
 // the rooms Castle carries -> [{ id, name, version, maker, room, sealed, needs, uses, size, installed }];
 // installing one (or its update) by id -> the installed packs
+// MY TECH: what the member made in their own Castle -> [{ kind, id, title, line, blocks }]
+export const myTech = () => invoke('my_tech')
 export const packsCarried = () => invoke('packs_carried')
 export const packInstallCarried = (id) => invoke('pack_install_carried', { id })
 export const packClearSettings = (id) => invoke('pack_clear_settings', { id })
