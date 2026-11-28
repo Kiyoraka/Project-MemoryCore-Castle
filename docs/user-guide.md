@@ -277,9 +277,19 @@ Sweep only ever deletes inside these known folders. It never touches your docume
 
 The gear on the card (hover it) chooses its look: **Ring**, **Bar** or **Broom**. A theme may bring its own look; the one you pick always wins. The same gear can start the sheet with the Recycle Bin ticked.
 
-### Turning a room off
+### Settings: five places
 
-In **Settings › Rooms** you can switch off any room you don't use (HOME always stays). Its tab disappears and nothing runs for it - STORY's session ends, WORLD's screens close, CHAT stops reading the room - but **nothing is removed**: turn it back on and everything is there as it was.
+Settings keeps everything in five places down its left side - **You** (Companion, Chat, Quick actions), **Rooms** (Library, Groups, Look, Home), **Connect** (Keys, ComfyUI, Automations, Neural Link), **Data** (Database, Backup) and **App** (Start-up, Alerts, Sentinel, About) - each with a few tabs along the top. **Search settings** above them finds any setting by its words: press Enter or click a result and Settings opens on that row and lights it for a moment.
+
+### Your rooms: the Library
+
+**Settings › Rooms › Library** is every room in one place, like a game library: the list on the left, the room you choose in a panel on the right with what it is.
+
+- **Part of Castle** - the rooms that come with Castle. HOME, APPS, BROWSER and ARTIFACTS always stay. Every other one has a **Show** switch: off takes its tab away and stops it - STORY's session ends, WORLD's screens close, CHAT stops reading the room - but **nothing is removed**: turn it back on and everything is there as it was.
+- **A pack** - a room that came as its own sealed bundle (below), with its version, size, maker, Kiyo's seal when it carries it, and what it **needs** (your own key for a service, another technology, a newer Castle) and **uses** (works better with, starts without). **Remove** asks first: **Keep my data** (picked for you; install it again and its settings are back) or **Remove its data too**, which asks once more. Before it goes, the rooms that lean on it are named: one that needs it stops opening until it is back; one that only uses it keeps working, with less.
+- **Locked - holds your data** - a pack that keeps your records (FINANCE with receipts) has no Remove. Your records are kept safe.
+
+**Available** and **Updates** fill when rooms come from the Portfolio's shelf; until then they say so.
 
 ### Your own groups
 
@@ -287,7 +297,7 @@ In **Settings › Rooms** you can switch off any room you don't use (HOME always
 
 ### Rooms that come as packs
 
-A **pack** is a part of Castle that comes as its own sealed bundle and opens as a room of its own (in APPS, under More). Castle checks every file of a pack before each start: if anything in it has changed since it was installed, its room says so and does not open. A pack runs sealed off from the rest of Castle - it cannot reach the internet, run a program or your companion, read your keys, change Settings or read other rooms - and it may ask only for what it listed when it was installed, which **Settings › Rooms › Packs** shows in plain words beside each pack, with **Clear its settings** and **Remove**. If a pack will not start, its room says why and, when Castle cannot put it right, offers a report you can copy for its maker. Your companion never changes a pack's code. For now packs are Kiyo's own (the first is FINANCE); they will come from the Library's technology later.
+A **pack** is a part of Castle that comes as its own sealed bundle and opens as a room of its own (in APPS, under More). Castle checks every file of a pack before each start: if anything in it has changed since it was installed, its room says so and does not open. A pack runs sealed off from the rest of Castle - it cannot reach the internet, run a program or your companion, read your keys, change Settings or read other rooms - and it may ask only for what it listed when it was installed, which **Settings › Rooms › Library** shows in plain words in its panel, with **Clear its settings** and **Remove**. If a pack will not start, its room says why and, when Castle cannot put it right, offers a report you can copy for its maker. Your companion never changes a pack's code. For now packs are Kiyo's own (the first is FINANCE); they will come from the Library's technology later.
 
 ### Rooms that appear by themselves
 
@@ -302,8 +312,8 @@ Open **THEME** (right after HOME) to change how Castle looks.
 - Every theme is a card with a preview. Press **Use** to switch; the theme in use says **In use**.
 - **Nine built-in themes**: The Constellation, Crystal and The Seed of Evolution, and six quiet places with nobody in them - **The Sunset Shore** (a low sun and a gold path on the sea), **The Star Shore** (a night beach under the Milky Way), **The Emerald River** (a lantern boat drifting under the trees), **The Windmill Hill** (a summer hill under one great cloud, windmills on the ridge), **The Thousand Sails** (a white island town and its lighthouse over a sea of sails) and **The Lantern Falls** (a waterfall valley at sunset, a still pool, fireflies and a lit lantern).
 - **Each theme dresses its own cards.** HOME's cards and the companion panel change with the theme: prismatic light lines on Crystal, carved wood on The Seed of Evolution, sunset glass on The Sunset Shore, glowing cyan edges on The Star Shore, rippled emerald glass on The Emerald River. On The Windmill Hill the clock rests in a cloud, the gauges are windmills that turn faster as your computer works harder, and the cards are round white stones along the path. On The Thousand Sails the clock is the lighthouse's glowing lantern, its golden beam sweeps across HOME, and the gauges float as red-and-white buoys. On The Lantern Falls the cards are panes of still water with ripples at their feet, and the clock shows its reflection. Their small movements rest when **Moving wallpapers** is off. The Constellation keeps its classic glass.
-- **Moving wallpapers** (on to begin with). Three themes play a short seamless loop made from their own picture: The Star Shore's glowing surf rolls in, The Sunset Shore's waves wash up the sand and back, and The Emerald River flows past the boat with its fireflies drifting. The Constellation's brightest stars twinkle. If HOME ever feels slow, turn it off in **Settings > Rooms > Moving wallpapers**: the still picture shows, and nothing moves or loads. It rests whenever HOME or Castle is hidden, and stays still if your system is set to reduce motion.
-- **Wallpaper sounds** (on to begin with). The same three themes can be heard: The Star Shore's night surf, The Sunset Shore's evening waves with a light breeze and a distant gull, and The Emerald River's water with leaves and birds far off. Each is a seamless loop that plays quietly under any music, at the music slider's level, and only while HOME is showing. Turn it off in **Settings > Rooms > Wallpaper sounds** for silence. It is a switch of its own: a still wallpaper can keep its sound, and a moving one can be silent.
+- **Moving wallpapers** (on to begin with). Three themes play a short seamless loop made from their own picture: The Star Shore's glowing surf rolls in, The Sunset Shore's waves wash up the sand and back, and The Emerald River flows past the boat with its fireflies drifting. The Constellation's brightest stars twinkle. If HOME ever feels slow, turn it off in **Settings › Rooms › Look › Moving wallpapers**: the still picture shows, and nothing moves or loads. It rests whenever HOME or Castle is hidden, and stays still if your system is set to reduce motion.
+- **Wallpaper sounds** (on to begin with). The same three themes can be heard: The Star Shore's night surf, The Sunset Shore's evening waves with a light breeze and a distant gull, and The Emerald River's water with leaves and birds far off. Each is a seamless loop that plays quietly under any music, at the music slider's level, and only while HOME is showing. Turn it off in **Settings › Rooms › Look › Wallpaper sounds** for silence. It is a switch of its own: a still wallpaper can keep its sound, and a moving one can be silent.
 - **The picture fills with your week.** In the three built-in themes HOME's picture shows how much of your weekly limit on Claude Code or Codex is used. In **The Constellation** the Milky Way rises from the lake. **The Crystal** wakes from dim to glowing. In **The Seed of Evolution** the tree lights up from its roots. Every percent shows, and at the full limit the picture is complete. Castle checks the limit every five minutes, and the lit part breathes gently except when Windows asks for less motion.
 - **Create theme:** give it a name, describe the mood and colours in your own words, and upload a picture (or leave it out for a soft gradient). Press **Create** - Castle reads the colours from your picture and makes a working theme straight away, with text kept easy to read.
 - On your own themes:
@@ -322,7 +332,7 @@ Your themes live in Castle's settings folder (`%APPDATA%\com.memorycore.castle\t
 
 ### APPS
 
-Every room on one page of tiles, in groups. The top bar holds only HOME, APPS and the rooms you pinned; click a tile to open any other room, and use the small pin on a tile to put a room in the top bar (or take it out). Settings > Rooms > Top bar has the same pins as switches. A room you open that is not pinned shows as a tab while you are in it.
+Every room on one page of tiles, in groups. The top bar holds only HOME, APPS and the rooms you pinned; click a tile to open any other room, and use the small pin on a tile to put a room in the top bar (or take it out). Settings › Rooms › Look › Top bar has the same pins as switches. A room you open that is not pinned shows as a tab while you are in it.
 
 Press **Ctrl+K** (Cmd+K on a Mac) anywhere to open APPS, type to find a room, and press **Enter** to open the first match. The arrow keys move between tiles, **P** pins or unpins the tile, and **Esc** goes back. (In DEV, Ctrl+K is left to the terminal.) A small number or dot on a tile says something is waiting there: a failed or paused automation, a chat waiting for your approval, something new in CHAT or STORY, or something that needs a look in CALENDAR.
 
@@ -356,7 +366,7 @@ The HOME **PROJECTS** card lists the active projects at the top of the tree, wit
 
 ### LIBRARY
 
-**LIBRARY** is off to begin with: turn it on in **Settings > Rooms**. It has two sides, switched at the top:
+**LIBRARY** is off to begin with: turn it on in **Settings › Rooms › Library**. It has two sides, switched at the top:
 
 - **My books** - the knowledge your companion saved for you ("save library"), shelf by shelf. They are kept in your memory database, not in files: if your memory still has a `library/` folder, its pages are taken in the first time the room opens (the files are kept safely in the database and then removed). **Export to markdown** writes them back as files. Hover a book and press **✕** to delete it (Castle asks **Yes / No** first). LIBRARY needs the memory database: if your memory is still kept in files, move it in first (Settings > Database).
 - **Spiral Library** - Kiyo's published books from the Portfolio, with their covers and prices. Free books read whole. A priced book shows a preview, or reads whole once you **Sign in with your Library card** and it is on your shelf (an approved MemoryCore Foundation member reads every priced book). Castle only reads the Spiral Library; buying stays on the Portfolio's website.
@@ -722,8 +732,8 @@ Each theme keeps its own places: change theme and the cards sit where that theme
 - **Changes** is a timeline with one dot for each month, the newest on the right. A dot glows when your type changed or a tile moved by ten or more. Click a dot to see that month everywhere on the page.
 - **It is only for you.** The page opens blurred and blurs again whenever Castle is hidden; press **Show my profile** or the eye to look. Nothing of it is ever said in the Foundation chat room.
 - It is a gentle reading of how your diary reads, never a diagnosis. Health numbers are never used, and private passages are never quoted.
-- **Your browsing.** With **Settings > Rooms > BROWSER > MY PROFILE reads your browsing** on (on to begin with), each month's reading also looks at the sites you visited in Castle's browser that month and what you searched for there, as one more sign of what interested you. Your companion never quotes an address or a search. It shapes only your reading, never your companion's own traits, and it never leaves your computer. Turn the switch off and the readings go back to the diary alone.
-- **Private browsing, only if you allow it.** With **Settings > Rooms > BROWSER > Private browsing: remember for <companion>** on (off to begin with), the sites you open while **Remember sign-ins** is off are kept in your own memory database on this PC for 30 days, never shown in any history, and each month's reading looks at them too.
+- **Your browsing.** With **Settings › Rooms › Look › BROWSER > MY PROFILE reads your browsing** on (on to begin with), each month's reading also looks at the sites you visited in Castle's browser that month and what you searched for there, as one more sign of what interested you. Your companion never quotes an address or a search. It shapes only your reading, never your companion's own traits, and it never leaves your computer. Turn the switch off and the readings go back to the diary alone.
+- **Private browsing, only if you allow it.** With **Settings › Rooms › Look › BROWSER > Private browsing: remember for <companion>** on (off to begin with), the sites you open while **Remember sign-ins** is off are kept in your own memory database on this PC for 30 days, never shown in any history, and each month's reading looks at them too.
 - Your companion reads with your own Claude Code or Codex, so each month uses a little of your own usage.
 - MY PROFILE lives in your memory database (Settings › Database). **Export** and **Move back to files** carry your readings as `profile/readings.json`, and moving in again brings them back. You can switch the room off in **Settings › Rooms**.
 
@@ -904,7 +914,7 @@ Every page you open in Castle's browser is checked before it loads. A **dangerou
 
 ### Bringing Chrome along
 
-The first time you open Castle's browser, its new tab asks a few questions, **one at a time**. Each is your own **Yes** or **Skip**, and a skip is never asked again. **Settings > Rooms > BROWSER > Bring things from Chrome** opens the welcome back.
+The first time you open Castle's browser, its new tab asks a few questions, **one at a time**. Each is your own **Yes** or **Skip**, and a skip is never asked again. **Settings › Rooms › Look › BROWSER > Bring things from Chrome** opens the welcome back.
 
 1. **Your history.** Castle reads a *copy* of Chrome's history, so Chrome itself is never touched: the sites and pages you visited, their titles, how often and when, and the words you searched for (only for the address bar's suggestions). Never the part of an address after `?` or `#`. It fills **Most visited** on the new tab. With more than one Chrome profile, you choose which.
 2. **Your bookmarks**, from a copy of Chrome's bookmarks file, with their folders. They show on the new tab, and the **star** in the toolbar keeps new ones (press it again to remove one).
@@ -913,7 +923,7 @@ The first time you open Castle's browser, its new tab asks a few questions, **on
    - Press **Choose the exported file...** and pick it. Castle's own code seals each password into a vault on this PC (AES-256-GCM; its key in your Windows Credential Manager) and **shreds the file** at once. A file that is not Chrome's export is left alone.
    - If your companion guided you, it hears only how many were sealed and that the file is gone.
    - On a saved site's sign-in page, a **Fill** button appears in the toolbar; press it (or choose the username) and Castle fills the page. It never fills by itself, and only on that site.
-   - **Settings > Rooms > BROWSER > Saved passwords** lists each site and username, never a password, with **Remove** and **Remove all**.
+   - **Settings › Rooms › Look › BROWSER > Saved passwords** lists each site and username, never a password, with **Remove** and **Remove all**.
 4. **Let your companion check sites for you?** (see **Websites** above).
 
 Everything stays in your own memory database and your own Credential Manager on this PC; nothing goes to the Foundation or anyone else. Chrome only for now.
@@ -934,7 +944,7 @@ It is not an antivirus and stops nothing in the instant; Windows' own antivirus 
 
 MemoryCore in your pocket: text your companion from apps you already have on your phone - not a
 separate chatbot, so whatever you text it is part of the one conversation Chat and Log already
-show. Off to begin with, like MARKET; turn it on in **Settings > Rooms** and the **MESSAGING**
+show. Off to begin with, like MARKET; turn it on in **Settings › Rooms › Library** and the **MESSAGING**
 tab appears. Each platform is its own card there, with its own setup right on the card.
 
 ### Telegram
@@ -1001,7 +1011,7 @@ only **Remove** and **Forget** ever take a person off the list.
 ## 20. Finance
 
 Receipts your companion reads, kept on this computer only. Off to begin with; turn it on in
-**Settings > Rooms** and the **FINANCE** tab appears beside your companion's rooms.
+**Settings › Rooms › Library** and the **FINANCE** tab appears beside your companion's rooms.
 
 ### Giving your companion receipts
 
@@ -1046,14 +1056,14 @@ brought them along (see **Bringing Chrome along** under The Sentinel, where ever
 check is explained too). Its pages keep their sign-ins in a store of their own, apart from Castle,
 and a page can never reach Castle itself.
 
-**Its settings** fold out under BROWSER in **Settings > Rooms**: press the small arrow beside BROWSER
+**Its settings** fold out under BROWSER in **Settings › Rooms › Look**: press the small arrow beside BROWSER
 in the Top bar list (pinning BROWSER opens it too). Everything about the browser is there: where it
 opens, Remember sign-ins, bringing your tabs back, what MY PROFILE may read, private browsing, where chat links open, the new
 tab, saved passwords, bringing things from Chrome, and clearing the browsing data.
 
 ### Its own window or inside Castle
 
-**Browser opens**, the first choice under BROWSER in Settings > Rooms, decides where the browser lives:
+**Browser opens**, the first choice under BROWSER in Settings › Rooms › Look, decides where the browser lives:
 
 - **Its own window** (to begin with): the browser opens beside Castle on the right half of your
   screen, so you can chat on the left and browse on the right.
@@ -1120,8 +1130,8 @@ ring while something is running) opens its panel beside the pages:
   in folder**, **Cancel** and **Remove**.
 - Large files come in up to 8 parts at once, and a paused or broken download picks up where it
   stopped, even after Castle restarts. Three run at a time; the rest wait their turn.
-- Files go to your Downloads folder, sorted into folders by type. Change both in **Settings > Rooms
-  > BROWSER > Download folder** and **Sort by type**. A name already there is never overwritten.
+- Files go to your Downloads folder, sorted into folders by type. Change both in **Settings › Rooms › Look
+  › BROWSER › Download folder** and **Sort by type**. A name already there is never overwritten.
 - Every download goes past the guards first: a dangerous address is never downloaded. On Windows a
   finished file is marked as coming from the internet, so Windows still asks before running it.
 - **Videos**: press **Get the video tool** once (yt-dlp, fetched from its own release and checked
@@ -1138,7 +1148,7 @@ username, **Import from Chrome** (Chrome's own export file, sealed and then shre
 login** by hand (the site's address, the username, the password, then **Seal it**), **⧉ Copy** a
 password (it stays on the clipboard for 30 seconds, then Castle clears it if it is still there), or
 **✕** delete one. A password is never shown, never reaches a page, and no AI ever reads it. The
-pages step aside while the sheet is open. Settings > Rooms > BROWSER > Saved passwords lists the
+pages step aside while the sheet is open. Settings › Rooms › Look › BROWSER > Saved passwords lists the
 same logins.
 
 ### Private tabs
@@ -1157,7 +1167,7 @@ the next time the browser opens your tabs are there again, in the same order, wi
 the pages side by side as you left them. A tab that was in a window of its own comes home. Pages load
 only when you open them, so many tabs never load at once. Private tabs never come back, and nothing is
 kept while **Remember sign-ins** is off. Turn it off with **Bring my tabs back when Castle opens** under
-BROWSER in **Settings > Rooms**; the saved tabs (`browser-session.json` in Castle's settings folder) are
+BROWSER in **Settings › Rooms › Look**; the saved tabs (`browser-session.json` in Castle's settings folder) are
 removed at once.
 
 ### Pages side by side
@@ -1280,7 +1290,7 @@ guards still run.
 ## 22. Worldsmith
 
 **WORLDSMITH** (in APPS, under Create) is your game modding room, for **your own offline single-player
-games**. It is off to begin with: switch it on in **Settings > Rooms** (Make and play). Windows only.
+games**. It is off to begin with: switch it on in **Settings › Rooms › Library**. Windows only.
 
 ### Its tools
 
@@ -1331,7 +1341,7 @@ it waits in the dock with **Keep** and **No**, and a kept recipe is one press ne
 ### Translate
 
 **Translate** reads the text in your game (menus, dialogue, quest lines, buttons) and floats the
-translation beside it in small glass speech bubbles, in your browser language (**Settings > Rooms >
+translation beside it in small glass speech bubbles, in your browser language (**Settings › Rooms › Look ›
 BROWSER**). Attach your game, choose Translate, then press **F10** in the game (or **Translate** in the
 room); press **F10** again, or **Hide**, to put the bubbles away. The **Lines** list in the room shows
 each line, the original small above its translation.
@@ -1367,13 +1377,13 @@ outside office program behind it. It has four editors:
 
 ### Switching it on
 
-SCRIPTORIUM is off to begin with: switch it on in **Settings > Rooms** (Work). It is still young - the
+SCRIPTORIUM is off to begin with: switch it on in **Settings › Rooms › Library**. It is still young - the
 badge in its title bar says so - but you can now write in all four editors by hand. Switching it off
 ends its chat session and closes its documents.
 
 ### Two layouts
 
-The chevron beside SCRIPTORIUM in **Settings > Rooms** opens its **Layout**:
+Choose SCRIPTORIUM in **Settings › Rooms › Library**: its panel holds its **Layout**:
 
 - **Classic** (the default) - a ribbon over the page and the chat on the right. **Open** has a small
   **▾** beside it with your recent files.
@@ -1559,7 +1569,7 @@ printer.
 
 ## 24. Photo
 
-**PHOTO** (in APPS, under Create) is a full photo editor with your companion in the chat bar. It is on to begin with and costs nothing unless you ask your companion to draw something new into a picture. Switch it off in **Settings > Rooms** (Make and play).
+**PHOTO** (in APPS, under Create) is a full photo editor with your companion in the chat bar. It is on to begin with and costs nothing unless you ask your companion to draw something new into a picture. Switch it off in **Settings › Rooms › Library**.
 
 ### The room
 
@@ -1650,7 +1660,7 @@ PHOTO does not open RAW or CMYK files yet. Your photos stay on your computer; th
 
 ## 25. Music Studio
 
-**MUSIC STUDIO** (in APPS, under Create) is where you and your companion make whole songs together, from a first idea to a finished track. It is on to begin with; switch it off in **Settings > Rooms** (Make and play). Switching it off ends its chat session; your songs stay.
+**MUSIC STUDIO** (in APPS, under Create) is where you and your companion make whole songs together, from a first idea to a finished track. It is on to begin with; switch it off in **Settings › Rooms › Library**. Switching it off ends its chat session; your songs stay.
 
 ### The six steps
 
