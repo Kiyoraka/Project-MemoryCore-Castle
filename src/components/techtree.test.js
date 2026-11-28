@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MY_TECH, OFFER_WORDS, edgesOf, offerStates, myRuler, myTechGroups, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
+import { FROM_RULERS, MY_TECH, OFFER_WORDS, edgesOf, landsIn, offerStates, researchButtons, myRuler, myTechGroups, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
 
 const book = (ref, requires = [], extra = {}) => ({ ref, title: ref.toUpperCase(), requires, ...extra })
 
@@ -127,5 +127,19 @@ describe('the Portfolio says where each offer stands', () => {
     expect(states['skill:mine/greet']).toMatchObject({ state: 'rejected', note: 'It needs a clearer picture.' })
     const groups = myTechGroups([{ kind: 'world', id: 'isle', title: 'Isle' }, { kind: 'world', id: 'new', title: 'New' }], states)
     expect(groups[0].items.map((t) => [t.id, t.state, t.offerId])).toEqual([['isle', 'review', 10], ['new', 'private', null]])
+  })
+})
+
+describe('research a ruler\'s item', () => {
+  it('offers the buttons the ruler chose, and install once it is yours', () => {
+    const base = { id: 5, kind: 'theme', title: 'Aurora', pointsPrice: 300, buyerPaysUsd: 3.3, owned: false, locked: false, gift: false }
+    expect(researchButtons({ ...base, paidBy: 'points' }).map((b) => b.label)).toEqual(['Research (300 points)'])
+    expect(researchButtons({ ...base, paidBy: 'money' }).map((b) => b.label)).toEqual(['Buy for $3.30'])
+    expect(researchButtons({ ...base, paidBy: 'either' }).map((b) => b.act)).toEqual(['points', 'money'])
+    expect(researchButtons({ ...base, gift: true }).map((b) => b.label)).toEqual(['Get it free'])
+    expect(researchButtons({ ...base, owned: true }).map((b) => b.act)).toEqual(['install', 'report'])
+    expect(researchButtons({ ...base, locked: true, paidBy: 'points' })).toEqual([])
+    expect([landsIn('theme'), landsIn('workflow'), landsIn('odd')]).toEqual(['THEME', 'STUDIO', 'Castle'])
+    expect(FROM_RULERS).toBe('from-rulers')
   })
 })

@@ -7,8 +7,8 @@
 import { computed, ref, watch } from 'vue'
 import sampleSky from '../../spacetech/sample-universe.json'
 import { readUniverse } from '../../spacetech/universe.js'
-import { MY_TECH, OFFER_WORDS, STATE_LABELS, offerStates, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
-import { myTech, techOfferSwitch, techOffersMine } from '../../api/castle.js'
+import { FROM_RULERS, MY_TECH, OFFER_WORDS, STATE_LABELS, landsIn, offerStates, researchButtons, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
+import { myTech, openUrl, techInstall, techItems, techOfferSwitch, techOffersMine, techReport, techResearch } from '../../api/castle.js'
 import OfferSheet from './OfferSheet.vue'
 
 const props = defineProps({
@@ -30,9 +30,47 @@ const universe = readUniverse(sampleSky)
 const mine = computed(() => myRuler(universe, props.login))
 // a ruler's tree opens on My tech: what they made in their own Castle, to offer (Stage 4)
 const madeByMe = ref([])
+// From rulers: every ruler's technology from the Portfolio; every member may research it
+const rulerItems = ref([])
+const treeNote = ref('')
+const working = ref(null)
+async function readRulerItems() {
+  treeNote.value = ''
+  rulerItems.value = props.signedIn ? await techItems().catch((e) => ((treeNote.value = String(e?.message ?? e)), [])) : []
+}
+watch(() => props.signedIn, readRulerItems, { immediate: true })
+async function act(item, b) {
+  working.value = item.id
+  treeNote.value = ''
+  try {
+    if (b.act === 'report') {
+      const r = await techReport(item.id)
+      treeNote.value = r?.paused ? 'Reported. Enough buyers said so, so it is paused and Kiyo can refund it.' : 'Reported. Thank you.'
+    } else if (b.act === 'money') {
+      const r = await techResearch(item.id, 'money')
+      if (r?.url) await openUrl(r.url)
+      treeNote.value = 'Finish the payment in your browser, then press Install here.'
+    } else {
+      if (b.act === 'points') await techResearch(item.id, 'points')
+      const where = await techInstall(item.id, item.kind, item.title)
+      treeNote.value = `${item.title} is installed in ${landsIn(item.kind)} (${where}).`
+    }
+    await readRulerItems()
+  } catch (e) {
+    treeNote.value = String(e?.message ?? e)
+  } finally {
+    working.value = null
+  }
+}
+
 // My tech: for a ruler the card names (founder, score 100, or his hand)
 const isRuler = computed(() => !!props.ruler?.is)
-const tabs = computed(() => [...(isRuler.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []), ...treeTabs(mine.value, props.sky)])
+const tabs = computed(() => [
+  ...(isRuler.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []),
+  ...(props.signedIn ? [{ key: FROM_RULERS, label: 'From rulers', count: rulerItems.value.length }] : []),
+  ...treeTabs(mine.value, props.sky),
+])
+const onFromRulers = computed(() => tab.value === FROM_RULERS && props.signedIn)
 const onMyTech = computed(() => tab.value === MY_TECH && isRuler.value)
 const rulerLine = computed(() => (props.ruler?.how === 'hand' ? 'Made a ruler by Kiyo.' : props.ruler?.how === 'founder' ? 'The founder.' : props.ruler?.is ? 'A ruler by score.' : ''))
 const offers = ref({})
@@ -170,6 +208,21 @@ function research(item) {
       <OfferSheet v-if="offering" :key="`${offering.kind}:${offering.id}`" :item="offering" @close="offering = null" @sent="readOffers" />
       <p v-if="offerNote" class="tt-empty" role="status">{{ offerNote }}</p>
       <p class="tt-empty">Everything starts private. You set the price, Kiyo reviews it, then it goes on sale.</p>
+    </section>
+    <section v-else-if="onFromRulers" class="my-tech" aria-label="From rulers">
+      <p v-if="!rulerItems.length && !treeNote" class="tt-empty">No ruler has technology on offer yet.</p>
+      <ul class="my-kind">
+        <li v-for="t in rulerItems" :key="t.id" class="my-item">
+          <span class="my-title">{{ t.title }}</span>
+          <span class="tt-size">{{ techKindWords(t) }} · by {{ t.seller?.name ?? 'a ruler' }}{{ t.audience === 'rulers' ? ' · rulers only' : '' }}</span>
+          <span class="my-state" :class="{ sale: t.owned }">{{ t.owned ? 'Yours' : t.locked ? 'Locked' : t.gift ? 'Free' : 'For research' }}</span>
+          <span class="tt-buttons">
+            <button v-for="b in researchButtons(t)" :key="b.act" class="research small" :disabled="working === t.id" @click="act(t, b)">{{ working === t.id ? '…' : b.label }}</button>
+          </span>
+          <span v-if="t.words" class="tt-size my-note">{{ t.words }}</span>
+        </li>
+      </ul>
+      <p v-if="treeNote" class="tt-empty" role="status">{{ treeNote }}</p>
     </section>
     <div v-else class="tt-room">
       <section class="board" aria-label="Tech tree">
@@ -645,6 +698,11 @@ function research(item) {
 .my-state.sale {
   border-color: var(--owned);
   color: var(--owned);
+}
+.tt-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .my-note {
   grid-column: 1 / -1;

@@ -458,6 +458,12 @@ export const myTech = () => invoke('my_tech')
 export const techOffer = (offer) => invoke('tech_offer', { offer })
 export const techOffersMine = () => invoke('tech_offers_mine')
 export const techOfferSwitch = (id, on) => invoke('tech_offer_switch', { id, on })
+// the tree: a ruler's items (or every ruler's), research by points or money ({ url } to open, or { owned }),
+// install by kind once owned, and "it does not start"
+export const techItems = (ruler = null) => invoke('tech_items', { ruler })
+export const techResearch = (id, by, points = null) => invoke('tech_research', { id: String(id), by, points })
+export const techInstall = (id, kind, title) => invoke('tech_install', { id: String(id), kind, title })
+export const techReport = (id) => invoke('tech_report', { id: String(id) })
 export const packsCarried = () => invoke('packs_carried')
 export const packInstallCarried = (id) => invoke('pack_install_carried', { id })
 // the Portfolio's technology shelf -> [{ id, name, version, maker, room, sizeBytes, needs, uses, permissions, sealed,

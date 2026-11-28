@@ -168,3 +168,28 @@ export function offerStates(mine = []) {
   }
   return out
 }
+
+/** The From rulers tab's key: every ruler's technology from the Portfolio, open to every member. */
+export const FROM_RULERS = 'from-rulers'
+
+const ROOM_OF = { theme: 'THEME', world: 'WORLD', skill: "your companion's skills", workflow: 'STUDIO' }
+
+/** Where a researched item lands, in words. */
+export function landsIn(kind) {
+  return ROOM_OF[kind] ?? 'Castle'
+}
+
+/**
+ * The buttons a ruler's item offers: [{ act: 'install' | 'points' | 'money' | 'report', label }].
+ * Owned: install, and "It does not start". A gift: free. Points / money / either by the ruler's choice.
+ */
+export function researchButtons(item) {
+  if (!item) return []
+  if (item.owned) return [{ act: 'install', label: 'Install' }, { act: 'report', label: 'It does not start' }]
+  if (item.locked) return []
+  if (item.gift) return [{ act: 'points', label: 'Get it free' }]
+  const out = []
+  if (item.paidBy === 'points' || item.paidBy === 'either') out.push({ act: 'points', label: `Research (${Number(item.pointsPrice ?? 0).toLocaleString('en-US')} points)` })
+  if (item.paidBy === 'money' || item.paidBy === 'either') out.push({ act: 'money', label: `Buy for $${Number(item.buyerPaysUsd ?? 0).toFixed(2)}` })
+  return out
+}
