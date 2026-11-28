@@ -444,6 +444,13 @@ export const memberGithubLink = () => invoke('member_github_link')
 export const memberGithubUnlink = () => invoke('member_github_unlink')
 // Stage 3: the card's OWN earnings, seen only by that card -> { currency, inCents, outCents, leftCents, other, rows }
 export const memberEarnings = () => invoke('member_earnings')
+// Packs (the loader): installed packs, each checked as before a start -> [{ id, name, version, maker, room, permissions, ok, problem, fix }];
+// install from a file or folder (a developer build only for now), remove, clear its own settings, and the check before a start -> its manifest
+export const packsList = () => invoke('packs_list')
+export const packInstall = (path) => invoke('pack_install', { path })
+export const packRemove = (id) => invoke('pack_remove', { id })
+export const packClearSettings = (id) => invoke('pack_clear_settings', { id })
+export const packVerify = (id) => invoke('pack_verify', { id })
 export const roomCompanionIn = (on) => invoke('room_companion_in', { on })
 
 // The MemoryCore Foundation room (keys stay in the core). Refusals come back as { kind, message }.

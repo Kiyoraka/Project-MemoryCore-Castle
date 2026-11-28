@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { CATALOGUE, NEVER, PERMISSION_WORDS, isAsk, packAddress, picturesIn, resolveAsk } from './permissions.js'
+
+const ctx = (pictures = [], dropped = []) => ({ pictures: new Set(pictures), dropped: new Set(dropped) })
+
+describe('what a pack may ask for', () => {
+  it('opens a door only when the pack listed its permission', () => {
+    expect(resolveAsk(['finance'], 'finance.month', { month: '2026-11' })).toEqual({ command: 'finance_month', args: { month: '2026-11' } })
+    expect(resolveAsk([], 'finance.month', {}).error).toMatch(/did not ask for "finance"/)
+    expect(resolveAsk(['finance'], 'finance.decide', { id: 7, keep: 'yes' })).toEqual({ command: 'finance_decide', args: { id: 7, keep: false, edits: null } })
+    expect(resolveAsk(['finance'], 'finance.decide', {}).error).toBe('That ask is not allowed.')
+  })
+
+  it('knows no door outside the catalogue - not a terminal, not keys, not settings', () => {
+    for (const op of ['terminal.run', 'key_reveal', 'settings.save', 'constructor', '__proto__', 'toString']) {
+      expect(resolveAsk(['finance', 'media.open', 'files.drop'], op, {}).error).toMatch(/cannot ask/)
+    }
+    const doors = Object.values(CATALOGUE).map((e) => e.command).filter(Boolean)
+    expect(doors.every((d) => /^(finance_|media_open$)/.test(d))).toBe(true)
+  })
+
+  it('opens or shows only pictures Castle handed it, and passes on only files the member dropped', () => {
+    const c = ctx(['C:/memory/finance/r1.jpg'], ['C:/Users/me/Downloads/receipt.png'])
+    expect(resolveAsk(['media.open'], 'media.open', { path: 'C:/memory/finance/r1.jpg' }, c)).toEqual({ command: 'media_open', args: { path: 'C:/memory/finance/r1.jpg', folder: false } })
+    expect(resolveAsk(['media.open'], 'media.open', { path: 'C:/Windows/system32/config' }, c).error).toBe('That ask is not allowed.')
+    expect(resolveAsk(['media.open'], 'media.url', { path: 'C:/memory/finance/r1.jpg' }, c)).toEqual({ local: 'url', args: { path: 'C:/memory/finance/r1.jpg' } })
+    expect(resolveAsk(['finance'], 'finance.drop', { paths: ['C:/Users/me/Downloads/receipt.png'] }, c).command).toBe('finance_drop')
+    expect(resolveAsk(['finance'], 'finance.drop', { paths: ['C:/Users/me/.ssh/id_rsa'] }, c).error).toBe('That ask is not allowed.')
+  })
+
+  it('collects the pictures inside an answer', () => {
+    const answer = { waiting: [{ id: 1, pictureFile: 'a.jpg' }], kept: [{ id: 2, pictureFile: '' }, { id: 3, nested: { pictureFile: 'b.png' } }] }
+    expect([...picturesIn(answer)]).toEqual(['a.jpg', 'b.png'])
+  })
+
+  it('reads only well-formed asks and names the sealed address', () => {
+    expect(isAsk({ castlePack: 1, id: 3, op: 'finance.month' })).toBe(true)
+    expect(isAsk({ castlePack: 2, id: 3, op: 'x' })).toBe(false)
+    expect(isAsk({ id: 3, op: 'x' })).toBe(false)
+    expect(isAsk(null)).toBe(false)
+    expect(packAddress('finance', true)).toBe('http://castlepack.localhost/finance/')
+    expect(packAddress('finance', false)).toBe('castlepack://localhost/finance/')
+    expect(packAddress('../x', true)).toBe('http://castlepack.localhost/..%2Fx/')
+  })
+
+  it('says what never happens and what each permission means', () => {
+    expect(NEVER.some((n) => /internet/.test(n)) && NEVER.some((n) => /terminal/.test(n))).toBe(true)
+    expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['files.drop', 'finance', 'media.open'])
+  })
+})

@@ -1,0 +1,137 @@
+<script setup>
+// A pack's room (Knowledge as Currency, the loader): the pack is checked before it starts
+// (packs.rs: its fingerprint and every file), then shown in a sealed frame - `sandbox="allow-scripts"`
+// with no same-origin, so it has no Tauri, no access to Castle's page and, by its address's own
+// rules, no network. It can only ask through this bridge, and each ask is answered only when its
+// permission says so (permissions.js). Its words are data: nothing it sends reaches the companion.
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { packVerify } from '../api/castle.js'
+import { isAsk, packAddress, picturesIn, resolveAsk } from './permissions.js'
+
+const props = defineProps({
+  id: { type: String, required: true },
+  active: { type: Boolean, default: true }, // the room is shown: drops go to it only then
+})
+
+const frame = ref(null)
+const manifest = ref(null)
+const problem = ref('')
+const address = ref('')
+// what Castle handed this pack in this visit: the only pictures it may show or open, the only files it may pass on
+const ctx = { pictures: new Set(), dropped: new Set() }
+let stopDrop = null
+
+function answer(id, ok, value) {
+  frame.value?.contentWindow?.postMessage({ castlePack: 1, id, ok, value }, '*')
+}
+
+function tell(event, value) {
+  frame.value?.contentWindow?.postMessage({ castlePack: 1, event, value }, '*')
+}
+
+async function onMessage(e) {
+  // only this room's own frame is heard; anything else, or any malformed message, is ignored
+  if (!frame.value || e.source !== frame.value.contentWindow || !isAsk(e.data) || !manifest.value) return
+  const { id, op, args } = e.data
+  const plan = resolveAsk(manifest.value.permissions, op, args, ctx)
+  if (plan.error) {
+    console.warn(`[Castle] pack ${props.id} asked for ${op}: refused`)
+    return answer(id, false, plan.error)
+  }
+  try {
+    if (plan.local === 'url') return answer(id, true, convertFileSrc(plan.args.path))
+    const value = await invoke(plan.command, plan.args)
+    picturesIn(value, ctx.pictures)
+    answer(id, true, value)
+  } catch (err) {
+    answer(id, false, String(err?.message ?? err))
+  }
+}
+
+async function start() {
+  problem.value = ''
+  manifest.value = null
+  address.value = ''
+  try {
+    manifest.value = await packVerify(props.id)
+    address.value = packAddress(props.id)
+  } catch (e) {
+    problem.value = String(e?.message ?? e)
+  }
+}
+
+function onDragDrop(event) {
+  if (!props.active || !manifest.value?.permissions.includes('files.drop')) return
+  const drop = event.payload
+  if (drop.type === 'drop') {
+    for (const p of drop.paths ?? []) ctx.dropped.add(p)
+    tell('drop', { paths: drop.paths ?? [] })
+  } else tell(`drop.${drop.type}`, null)
+}
+
+watch(() => props.id, start)
+onMounted(async () => {
+  window.addEventListener('message', onMessage)
+  await start()
+  stopDrop = await getCurrentWebview().onDragDropEvent(onDragDrop)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('message', onMessage)
+  stopDrop?.()
+})
+</script>
+
+<template>
+  <div class="pack-room">
+    <iframe v-if="address" ref="frame" :src="address" :title="manifest?.name ?? 'Pack'" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+    <div v-else-if="problem" class="pack-problem" role="alert">
+      <strong>{{ manifest?.name ?? id }} will not open</strong>
+      <p>{{ problem }}</p>
+      <button @click="start">Check again</button>
+    </div>
+    <p v-else class="pack-wait">Checking the pack…</p>
+  </div>
+</template>
+
+<style scoped>
+.pack-room {
+  position: absolute;
+  inset: 0;
+}
+iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.pack-problem {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  max-width: 460px;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-background);
+  transform: translate(-50%, -50%);
+}
+.pack-problem p {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.pack-problem button {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.pack-wait {
+  margin: 24px;
+  color: var(--text-dim);
+}
+</style>
