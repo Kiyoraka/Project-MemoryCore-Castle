@@ -1,12 +1,12 @@
 // The Cockpit's event sounds, made live with Web Audio (no sound files): the
 // acceleration's whoosh, an asteroid's explosion, the danger alarm. They play
-// only while Wallpaper sounds is on, HOME is showing and the window is visible, at the music
-// slider's level. The theme brings no music or loop of its own: Castle's own music plays as always.
+// only while Wallpaper sounds is on, HOME is showing and the window is visible, at the same level as the
+// music slider's level (the ambience hum is the theme's motionSound, at Castle's 60 % share).
 
 export function createSfx() {
   let ctx = null
   let out = null
-  // the music slider's full level
+  // alerts: the music slider's full level (the ambience hum stays at Castle's 60 % share, themesound.js)
   const levelOf = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.5)
   let level = levelOf(0.5)
 
