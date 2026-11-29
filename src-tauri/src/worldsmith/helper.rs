@@ -11,13 +11,13 @@ use tauri::{AppHandle, Emitter};
 /// The helper's file name, the same in Castle, the Keep and the release.
 pub const FILE: &str = "worldsmith-helper.exe";
 /// The helper release Castle takes (its own tag, `worldsmith-helper-v<VERSION>`).
-pub const VERSION: &str = "1.0.0";
-/// The pinned release: `worldsmith-helper-v1.0.0` as GitHub published it (Nov 26 2026). Get it
+pub const VERSION: &str = "1.1.0";
+/// The pinned release: `worldsmith-helper-v1.1.0` as GitHub published it (Nov 29 2026). Get it
 /// fetches only this file, and a download that does not match the SHA-256 is thrown away.
 pub const RELEASE: Option<Release> = Some(Release {
     file: FILE,
-    sha256: "334cfdcbebd8bd44b7c627cec06295c0f137d7d103ef33368444d9622a63eeff",
-    bytes: 610816,
+    sha256: "3072cba75acfc3d8d51626b0a6609b3b30fb2b4b25fd0fbc31a3c9108a964e12",
+    bytes: 628736,
 });
 /// A local build of the helper, for development before the release exists (debug builds only).
 pub const OVERRIDE_VAR: &str = "CASTLE_WORLDSMITH_HELPER";
@@ -157,6 +157,6 @@ mod tests {
     #[test]
     fn the_release_comes_from_the_helpers_own_tag() {
         let r = Release { file: FILE, sha256: "x", bytes: 1 };
-        assert_eq!(url_of(&r), "https://github.com/Kiyoraka/Project-MemoryCore-Castle/releases/download/worldsmith-helper-v1.0.0/worldsmith-helper.exe");
+        assert_eq!(url_of(&r), "https://github.com/Kiyoraka/Project-MemoryCore-Castle/releases/download/worldsmith-helper-v1.1.0/worldsmith-helper.exe");
     }
 }

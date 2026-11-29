@@ -4,6 +4,23 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.9.0 - 2026-11-29
+
+- Points in the Library: your balance on the Library bar, where it came from and what you spent in its hover, and a Link GitHub step that links or unlinks your GitHub account through your MemoryCore card. Sign out now lives in the Library too.
+- Castle wears its new round logo on every icon; the tiny sizes and the tray keep the plain crystal so they stay sharp.
+- SPACE TECH in the Library: the members' universe as a 3D sky. Countries are galaxies, rulers are suns, their room groups are planets and their technologies are moons. Search keeps lit the stars that hold your word and jumps to the match; entering a planet opens its Tech tree, and Back returns to the planets. The sky rests while you work elsewhere and has lighter drawing qualities for slower graphics cards.
+- The sky is real: it reads every ruler from the Portfolio, each star in the country its ruler chose and lit with their own room groups (hidden ones stay dark). A ruler picks their country in My tech, pre-filled from this computer's own region, or joins the Wanderers.
+- The Tech tree holds only technology: your own groups first, research with points or money, and a free technology taken at once.
+- Rooms as packs: a room can be installed, removed and installed again like a game. Packs open in their own fenced room, are checked before every start and refused when changed; only Kiyo's signed packs open the first tier, every other pack stays strict. Packs come from the Portfolio shelf; FINANCE and CALENDAR are built as the first ones and stay built in meanwhile.
+- A technology says what it needs first (a key, another technology or a Castle version) and is checked before it starts.
+- Settings redesigned: five places (You, Rooms, Connect, Data, App) with tabs, and a search that finds any setting by its own words. Settings > Rooms > Library lists every room with its size and what it needs, with a safe Remove that can keep the room's data; a room that holds data or that others lean on stays.
+- Setup and Settings install the companion app for you: one Install button for Claude Code or Codex, and it says when it is done.
+- WORLDSMITH: Attach a game opens a picker of your applications and windows in the middle of the screen. Anti-cheat games stay refused; a game that only looks online is your call, with a warning, and your yes is remembered. Your companion can suggest the game and you attach it. The helper is now 1.1.0.
+- STUDIO's Marketplace, publishing and earnings speak US dollars, and a seller sees their own earnings (in, out and left) in the Library, seen only by them.
+- MY TECH for rulers: what you made (themes, worlds, skills and workflows, never what you bought), ready to price and send for review and sale, each offer naming the room it was made for. Members research a ruler's technology with points or money, and it installs into its own room.
+- The browser: a card or ID form counts as a login for the guard, a free host asking for secrets turns amber, and Read this answers in a bubble beside the page with the companion's reading.
+- A chat room refusal says the room's own words. A DEV tab that asks for a fresh start carries on by itself.
+
 ## 0.8.3 - 2026-11-26
 
 - WORLDSMITH's helper is published: Get it downloads the small helper (checked against its pinned fingerprint before it is ever run), so your companion can now find and change the numbers in your own offline games.
