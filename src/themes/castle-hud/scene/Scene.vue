@@ -462,23 +462,6 @@ function drawHud(sh) {
 
 // ---------- running and resting ----------
 
-// dev only: frame times, logged every 10 s while flying, to measure smoothness in the real window
-const pace = { frames: 0, slow: 0, worst: 0, since: 0, t0: 0 }
-function measure(now, gap) {
-  if (!import.meta.env.DEV) return
-  pace.frames++
-  if (gap > 45) pace.slow++
-  pace.worst = Math.max(pace.worst, gap)
-  if (!pace.since) {
-    pace.since = now
-    pace.t0 = f.t
-  }
-  if (now - pace.since >= 10000) {
-    console.warn(`[cockpit] ${(pace.frames / ((now - pace.since) / 1000)).toFixed(1)} fps · flight ${(f.t - pace.t0).toFixed(1)} s in ${((now - pace.since) / 1000).toFixed(1)} s · frames over 45 ms: ${pace.slow} · worst ${pace.worst.toFixed(0)} ms · t ${f.t.toFixed(0)} s`)
-    Object.assign(pace, { frames: 0, slow: 0, worst: 0, since: now, t0: f.t })
-  }
-}
-
 // 30 frames a second on any screen (60, 120 Hz): the next frame is due a fixed step after the last
 // one was due, so frames stay evenly spaced instead of drifting into 33/50 ms pairs
 function frame(now) {
@@ -490,7 +473,6 @@ function frame(now) {
   // the ship moves by the real time since the last drawn frame, so its speed never wobbles
   const real = now - drawn
   drawn = now
-  measure(now, real)
   step(Math.min(real, 100) / 1000)
   draw()
 }
@@ -502,15 +484,8 @@ function sync() {
   cancelAnimationFrame(handle)
   if (running) {
     last = drawn = performance.now()
-    pace.since = 0
     handle = requestAnimationFrame(frame)
   } else draw()
-}
-
-function devKeys(e) {
-  if (e.target?.closest?.('input, textarea, [contenteditable], .xterm') || e.metaKey || e.ctrlKey || e.altKey) return
-  if (e.key === 'h' || e.key === 'H') impact()
-  if (e.key === 'a' || e.key === 'A') accelerate()
 }
 
 const onVisibility = () => (awake.value = document.visibilityState === 'visible')
@@ -538,12 +513,6 @@ onMounted(() => {
   document.fonts?.load(`400 14px ${DIGITS}`).then(() => !running && draw()).catch(() => {})
   sync()
   draw()
-  if (import.meta.env.DEV) {
-    console.warn('[cockpit] scene started')
-    // QA keys: H = asteroid hit, A = accelerate (never while typing, e.g. in the chat terminal)
-    window.addEventListener('keydown', devKeys)
-    window.__cockpit = { accelerate, impact, flight: () => ({ ...f, hull: hull.value, running }), advance: (seconds) => { step(seconds); draw() } }
-  }
 })
 
 onBeforeUnmount(() => {
@@ -558,10 +527,6 @@ onBeforeUnmount(() => {
   sfx.close()
   const home = box.value?.closest('.home')
   for (const name of ['--cockpit-zoom', '--cockpit-cx', '--cockpit-cy', '--cockpit-sx', '--cockpit-sy']) home?.style.removeProperty(name)
-  if (import.meta.env.DEV) {
-    window.removeEventListener('keydown', devKeys)
-    delete window.__cockpit
-  }
   for (const s of [bgScene, scene]) {
     s?.traverse((o) => {
       o.geometry?.dispose?.()
