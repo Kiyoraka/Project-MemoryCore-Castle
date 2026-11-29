@@ -1107,10 +1107,18 @@ Ctrl+L selects its address. A suspicious site's warning shows as a banner under 
 ### Asking your companion about a page
 
 Each page's toolbar has **<companion>, read this**. Press it and choose **Summarize**, **Is it
-safe?** or **Help me fill this**: the page's visible words go to your companion at HOME with that
-ask, and the row says the answer is in HOME, with **Open HOME** to go there. Only when you ask, and
-never a bank's page or a page with a password box; the contents of the page's fields are never sent,
-and nothing is kept. Your companion has to be awake at HOME first.
+safe?** or **Help me fill this**: your companion reads the page's visible words and answers in a
+bubble right under the button. Castle's own checks come first, as chips on top - the page asks for a
+password, an ID or a card; it sits on a free host; Castle's own site rules - and a page they flag is
+never called safe. **OK** closes the bubble; it goes when the page changes. Only when you ask, and
+never a private tab, a bank's page or a page with a password box; the contents of the page's fields
+are never sent, and nothing is kept.
+
+Castle counts a page as asking for a login when it has a password box, or a field for a card number,
+its security code, a birth date, a national ID (NRIC, MyKad, KTP, SSN and the like) or a PIX key. A
+page on a free host (vercel.app, netlify.app, pages.dev, github.io, web.app, firebaseapp.com,
+workers.dev, glitch.me) that asks for one of those shows an amber warning - a real company rarely
+does that. Marking the site safe quiets it.
 
 ### The bookmarks bar
 

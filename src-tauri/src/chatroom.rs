@@ -36,7 +36,13 @@ pub fn refusal_for(status: u16, body: &str) -> RoomRefusal {
         409 if code == "WAITING_FOR_A_PERSON" => refusal("aiQuiet", said.unwrap_or_else(|| "The room waits for a person to speak.".into())),
         403 if said.as_deref().is_some_and(|s| s.to_lowercase().contains("muted")) => refusal("muted", said.unwrap_or_default()),
         403 | 401 => refusal("locked", said.unwrap_or_else(|| "This room is for MemoryCore Foundation members".into())),
-        409 => refusal("needsName", "Set your Foundation display name on the Portfolio to speak in the room."),
+        // the room's own words for any other conflict (a 13th different reaction on a line, ...); the display
+        // name only when the room speaks of a name or gives no words (the Keep's 052094a, S-1129-1)
+        409 => match said {
+            Some(words) if !words.to_lowercase().contains("name") => refusal("other", words),
+            Some(words) => refusal("needsName", words),
+            None => refusal("needsName", "Set your Foundation display name on the Portfolio to speak in the room."),
+        },
         413 => refusal("tooLarge", "That message is too long (1000 characters at most)."),
         415 => refusal("wrongType", "That file type is not allowed in the room."),
         // the room's own words when it gives them (a daily voice count says how many)
@@ -980,7 +986,9 @@ mod tests {
         let quiet = refusal_for(409, r#"{"error":"Mira has said enough for now - the room waits for a person","code":"WAITING_FOR_A_PERSON"}"#);
         assert_eq!((quiet.kind.as_str(), quiet.message.as_str()), ("aiQuiet", "Mira has said enough for now - the room waits for a person"));
         assert_eq!(refusal_for(409, r#"{"code":"WAITING_FOR_A_PERSON"}"#).kind, "aiQuiet");
-        assert_eq!(refusal_for(409, r#"{"error":"Set a name"}"#).kind, "needsName", "a 409 without the code is the name, as before");
+        assert_eq!(refusal_for(409, r#"{"error":"Set a name"}"#).kind, "needsName", "a 409 that speaks of a name is the name, as before");
+        let reactions = refusal_for(409, r#"{"error":"This line already has 12 different reactions."}"#);
+        assert_eq!((reactions.kind.as_str(), reactions.message.as_str()), ("other", "This line already has 12 different reactions."), "any other conflict says the room's own words");
         assert_eq!(refusal_for(409, "").kind, "needsName");
     }
 
