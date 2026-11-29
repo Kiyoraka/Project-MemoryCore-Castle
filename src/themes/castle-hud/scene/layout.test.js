@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { WIDGETS } from '../../../components/widgets/widgetplaces.js'
+import { FLEX, GAP, MARGIN, cardOf, distribute, edges, homography, layout, pagesOf, patch, quad, share, view } from './layout.js'
+
+const v = view(1440, 852)
+const L = layout(v)
+const q = (k) => quad(v, patch(v, L[k]))
+
+// apply a CSS matrix3d (column-major) to a point of the flat widget
+function apply(m, x, y) {
+  const n = m.slice(9, -1).split(',').map(Number)
+  const X = n[0] * x + n[4] * y + n[12]
+  const Y = n[1] * x + n[5] * y + n[13]
+  const W = n[3] * x + n[7] * y + n[15]
+  return [X / W, Y / W]
+}
+
+describe('the cockpit layout', () => {
+  it('has a card for every Castle widget', () => {
+    for (const w of WIDGETS) expect(cardOf(w.id), w.id).not.toBe(null)
+  })
+
+  it('keeps the outer cards MARGIN px from the edges of HOME', () => {
+    expect(q('LOUT')[0][0]).toBeCloseTo(MARGIN, 0)
+    expect(q('ROUT')[1][0]).toBeCloseTo(1440 - MARGIN, 0)
+    expect(q('LOUT')[0][1]).toBeCloseTo(MARGIN, 0)
+    expect(q('LBOT')[3][1]).toBeCloseTo(852 - MARGIN, 0)
+  })
+
+  it('is mirrored left and right', () => {
+    for (const [l, r] of [['LOUT', 'ROUT'], ['LBOT', 'RBOT'], ['LIN', 'RIN']]) {
+      expect(q(l)[0][0]).toBeCloseTo(1440 - q(r)[1][0], 3)
+      expect(q(l)[0][1]).toBeCloseTo(q(r)[1][1], 3)
+    }
+  })
+
+  it('leaves GAP px between the rows, measured at the middle of the column (the outer edge looks bigger)', () => {
+    const mid = (k, edge) => edges(v, patch(v, L[k]))[edge][12][1]
+    expect(mid('LCOL', 'top') - mid('LOUT', 'bottom')).toBeCloseTo(GAP, 0)
+    expect(mid('LBOT', 'top') - mid('LCOL', 'bottom')).toBeCloseTo(GAP, 0)
+  })
+
+  it('bends a flat widget exactly onto its card corners', () => {
+    const corners = q('LOUT')
+    const m = homography(300, 200, corners)
+    const flat = [[0, 0], [300, 0], [300, 200], [0, 200]]
+    flat.forEach(([x, y], i) => {
+      const [X, Y] = apply(m, x, y)
+      expect(X).toBeCloseTo(corners[i][0], 3)
+      expect(Y).toBeCloseTo(corners[i][1], 3)
+    })
+  })
+
+  it('stacks two widgets on one page without overlap, above the page buttons', () => {
+    const a = share(L.LCOL, v, 0, 2, true)
+    const b = share(L.LCOL, v, 1, 2, true)
+    expect(a.e[1]).toBeCloseTo(L.LCOL.e[1])
+    expect(b.e[1]).toBeLessThan(a.e[0])
+    expect(b.e[0]).toBeGreaterThan(L.LCOL.e[0])
+  })
+})
+
+describe('the MFD pages', () => {
+  it('shows only switched-on widgets, each on its own card', () => {
+    const a = distribute(['today', 'usage', 'disks'])
+    expect(a.LOUT).toEqual(['today'])
+    expect(a.RIN).toEqual(['usage'])
+    expect(a.ROUT).toEqual(['disks'])
+  })
+
+  it('lets an empty card borrow from the fullest card, the same side first', () => {
+    const a = distribute(['today', 'calendar', 'automations', 'projects', 'diary', 'usage', 'disks'])
+    expect(a.LCOL.length).toBe(1)
+    expect(FLEX.LCOL.side).toBe('L')
+    const all = Object.values(a).flat()
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('works with every widget on', () => {
+    const a = distribute(WIDGETS.map((w) => w.id))
+    expect(a.LCOL).toEqual(['sentinel', 'growth', 'backup', 'database'])
+    expect(pagesOf(a.LCOL, 2)).toEqual([['sentinel', 'growth'], ['backup', 'database']])
+  })
+
+  it('keeps cards empty (powered down) when nothing is left to borrow', () => {
+    const a = distribute(['today'])
+    expect(a.LOUT).toEqual(['today'])
+    expect(a.RIN).toEqual([])
+  })
+})
