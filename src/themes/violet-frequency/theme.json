@@ -1,0 +1,52 @@
+{
+  "id": "violet-frequency",
+  "name": "The Violet Frequency",
+  "description": "Late-night neon and violet haze — a city of signals where every memory hums on its own wavelength.",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFrom": "star-shore",
+  "wallpaperPosition": "center",
+  "widgetStyle": "glass",
+  "widgetSkin": "ripple-glass",
+  "portrait": "panel",
+  "colors": {
+    "--background": "#120a24",
+    "--bar-background": "rgba(38, 20, 70, 0.72)",
+    "--panel-background": "rgba(58, 30, 104, 0.52)",
+    "--widget-background": "rgba(74, 40, 132, 0.42)",
+    "--line": "rgba(214, 180, 255, 0.36)",
+    "--text": "#f6efff",
+    "--text-dim": "#c9b4e8",
+    "--accent": "#c79bff",
+    "--hover": "rgba(199, 155, 255, 0.16)",
+    "--glass-blur": "15px"
+  },
+  "panel": {
+    "left": "1.6%",
+    "top": "3%",
+    "bottom": "3%",
+    "width": "30%"
+  },
+  "sweep": { "look": "bar" },
+  "motion": {
+    "kind": "twinkle",
+    "color": "#e0c8ff",
+    "count": 40,
+    "area": [[0, 0], [1, 0], [1, 0.75], [0, 0.75]]
+  },
+  "widgets": {
+    "sweep": { "right": "31%", "top": "4%" },
+    "clock": { "right": "7%", "top": "4%", "size": "l" },
+    "gauges": { "right": "6%", "top": "21%" },
+    "usage": { "right": "31%", "bottom": "calc(4% + 150px)", "width": "33%" },
+    "today": { "right": "2%", "top": "38%", "width": "28%" },
+    "projects": { "right": "2%", "top": "calc(38% + 175px)", "width": "28%" },
+    "diary": { "right": "2%", "top": "calc(38% + 380px)", "width": "28%" },
+    "growth": { "right": "2%", "bottom": "4%", "width": "28%" },
+    "backup": { "right": "31%", "bottom": "4%", "width": "16%" },
+    "database": { "right": "48%", "bottom": "4%", "width": "16%" },
+    "credit-openai": { "right": "56.2%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-seedance": { "right": "47.8%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-suno": { "right": "39.4%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-elevenlabs": { "right": "31%", "bottom": "calc(4% + 330px)", "width": "8%" }
+  }
+}

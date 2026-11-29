@@ -1,0 +1,52 @@
+{
+  "id": "verdant-signal",
+  "name": "The Verdant Signal",
+  "description": "A quiet bioluminescent grove where memories drift like fireflies and every project has its own green glow.",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFrom": "green-river",
+  "wallpaperPosition": "center",
+  "widgetStyle": "glass",
+  "widgetSkin": "bioluminescent",
+  "portrait": "panel",
+  "colors": {
+    "--background": "#04140f",
+    "--bar-background": "rgba(8, 40, 30, 0.70)",
+    "--panel-background": "rgba(12, 58, 44, 0.52)",
+    "--widget-background": "rgba(16, 74, 56, 0.42)",
+    "--line": "rgba(120, 255, 200, 0.34)",
+    "--text": "#e9fff6",
+    "--text-dim": "#9fdcc4",
+    "--accent": "#5ff0b0",
+    "--hover": "rgba(95, 240, 176, 0.16)",
+    "--glass-blur": "13px"
+  },
+  "panel": {
+    "left": "1.6%",
+    "top": "3%",
+    "bottom": "3%",
+    "width": "30%"
+  },
+  "sweep": { "look": "ring" },
+  "motion": {
+    "kind": "twinkle",
+    "color": "#a8ffdd",
+    "count": 48,
+    "area": [[0, 0], [1, 0], [1, 0.78], [0, 0.78]]
+  },
+  "widgets": {
+    "sweep": { "right": "31%", "top": "22%" },
+    "clock": { "right": "21%", "top": "4%", "size": "l" },
+    "gauges": { "right": "2%", "top": "4%" },
+    "usage": { "right": "31%", "bottom": "calc(4% + 150px)", "width": "33%" },
+    "today": { "right": "2%", "top": "22%", "width": "28%" },
+    "projects": { "right": "2%", "top": "calc(22% + 190px)", "width": "28%" },
+    "diary": { "right": "2%", "top": "calc(22% + 395px)", "width": "28%" },
+    "growth": { "right": "2%", "bottom": "4%", "width": "28%" },
+    "backup": { "right": "31%", "bottom": "4%", "width": "16%" },
+    "database": { "right": "48%", "bottom": "4%", "width": "16%" },
+    "credit-openai": { "right": "56.2%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-seedance": { "right": "47.8%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-suno": { "right": "39.4%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-elevenlabs": { "right": "31%", "bottom": "calc(4% + 330px)", "width": "8%" }
+  }
+}

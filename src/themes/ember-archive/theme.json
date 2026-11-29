@@ -1,0 +1,52 @@
+{
+  "id": "ember-archive",
+  "name": "The Ember Archive",
+  "description": "A warm lamplit library of kept memories — amber pages, quiet shelves and a slow glow that never quite goes out.",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperFrom": "sunset-shore",
+  "wallpaperPosition": "center",
+  "widgetStyle": "glass",
+  "widgetSkin": "carved-wood",
+  "portrait": "panel",
+  "colors": {
+    "--background": "#1a0e0a",
+    "--bar-background": "rgba(46, 24, 14, 0.72)",
+    "--panel-background": "rgba(62, 32, 18, 0.58)",
+    "--widget-background": "rgba(82, 44, 24, 0.46)",
+    "--line": "rgba(255, 205, 150, 0.34)",
+    "--text": "#fff3e4",
+    "--text-dim": "#d9b79b",
+    "--accent": "#ffb066",
+    "--hover": "rgba(255, 176, 102, 0.16)",
+    "--glass-blur": "12px"
+  },
+  "panel": {
+    "left": "1.6%",
+    "top": "3%",
+    "bottom": "3%",
+    "width": "30%"
+  },
+  "sweep": { "look": "bar" },
+  "motion": {
+    "kind": "twinkle",
+    "color": "#ffd9a0",
+    "count": 32,
+    "area": [[0, 0], [1, 0], [1, 0.72], [0, 0.72]]
+  },
+  "widgets": {
+    "sweep": { "right": "31%", "top": "4%" },
+    "clock": { "right": "7%", "top": "4%", "size": "l" },
+    "gauges": { "right": "6%", "top": "21%" },
+    "usage": { "right": "31%", "bottom": "calc(4% + 150px)", "width": "33%" },
+    "today": { "right": "2%", "top": "38%", "width": "28%" },
+    "projects": { "right": "2%", "top": "calc(38% + 175px)", "width": "28%" },
+    "diary": { "right": "2%", "top": "calc(38% + 380px)", "width": "28%" },
+    "growth": { "right": "2%", "bottom": "4%", "width": "28%" },
+    "backup": { "right": "31%", "bottom": "4%", "width": "16%" },
+    "database": { "right": "48%", "bottom": "4%", "width": "16%" },
+    "credit-openai": { "right": "56.2%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-seedance": { "right": "47.8%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-suno": { "right": "39.4%", "bottom": "calc(4% + 330px)", "width": "8%" },
+    "credit-elevenlabs": { "right": "31%", "bottom": "calc(4% + 330px)", "width": "8%" }
+  }
+}
