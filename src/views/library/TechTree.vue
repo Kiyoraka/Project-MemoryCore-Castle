@@ -245,7 +245,7 @@ async function research(item) {
       </button>
       <button class="tt-back" @click="emit('to-sky')">{{ sky ? 'Back to the sky' : 'Open the sky' }}</button>
       <span class="spacer"></span>
-      <span v-if="current" class="note">{{ current.ruler === mine ? 'Your technology.' : `Made by ${current.ruler.name}.` }} Choose a room to see what you can research.<template v-if="universe.sample"> (Sample sky)</template></span>
+      <span v-if="current?.ruler" class="note">{{ current.ruler === mine ? 'Your technology.' : `Made by ${current.ruler.name}.` }} Choose a room to see what you can research.<template v-if="universe.sample"> (Sample sky)</template></span>
     </nav>
 
     <section v-if="onMyTech" class="my-tech" aria-label="My tech">
@@ -339,7 +339,7 @@ async function research(item) {
         </span>
         <div class="facts">
           <strong>{{ picked.title }}</strong>
-          <span class="tt-size">{{ picked.room.items.length }} {{ picked.room.items.length === 1 ? 'technology' : 'technologies' }} · by {{ current.ruler.name }}</span>
+          <span class="tt-size">{{ picked.room.items.length }} {{ picked.room.items.length === 1 ? 'technology' : 'technologies' }} <template v-if="current?.ruler"> · by {{ current.ruler.name }}</template></span>
         </div>
         <ul v-if="picked.room.items.length" class="tt-techs">
           <li v-for="t in picked.room.items" :key="t.id">
