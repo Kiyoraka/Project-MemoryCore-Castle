@@ -46,6 +46,23 @@ export function scaleQuad(q, k) {
   return k === 1 ? q : q.map(([x, y]) => [x * k, y * k])
 }
 
+// A narrow window (under NARROW_W, e.g. Castle's Left/Right Half): only the middle cards stay on
+// the monitor, enlarged to fill it (laid out on a view CENTRE_SHARE as wide, its middle shown); the
+// outer columns fold into side drawers (SIDE). Returns the view to lay out on and how it reaches the
+// screen: screen = virtual * k - [off, 0].
+export const NARROW_W = 1200
+export const CENTRE_SHARE = 0.64
+export const SIDE = { LOUT: 'L', LCOL: 'L', LBOT: 'L', ROUT: 'R', RCOL: 'R', RBOT: 'R' }
+export function frameOf(w, h) {
+  const narrow = w < NARROW_W
+  const wc = narrow ? w / CENTRE_SHARE : w
+  const k = fitScale(wc, h)
+  return { narrow, k, off: (wc - w) / 2, v: view(wc / k, h / k) }
+}
+export function toScreen(q, f) {
+  return f.k === 1 && f.off === 0 ? q : q.map(([x, y]) => [x * f.k - f.off, y * f.k])
+}
+
 export function view(w, h) {
   const tanV = Math.tan((FOV / 2) * (Math.PI / 180))
   return { w, h, tanV, tanH: (tanV * w) / h }

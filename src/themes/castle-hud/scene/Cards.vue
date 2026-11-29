@@ -5,9 +5,9 @@
 // Cards with more than one widget turn their pages like an MFD: every 12 s, held for a minute after a
 // page is picked. The chat panel folds down at the bottom-centre. Nothing here moves the member's own
 // widget arrangement, which other themes keep using.
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { scenePlacer } from '../../scenes.js'
-import { BARE, BEZEL, CHAMFER, FIXED, FLAT, FLEX, bezelStrip, cardOf, chatWidth, distribute, edges, fitScale, homography, layout, pagesOf, patch, quad, scaleQuad, share, sizeOf, view } from './layout.js'
+import { BARE, BEZEL, CHAMFER, FIXED, FLAT, FLEX, MARGIN, SIDE, bezelStrip, cardOf, chatWidth, distribute, edges, frameOf, homography, layout, pagesOf, patch, quad, share, sizeOf, toScreen } from './layout.js'
 
 const props = defineProps({
   width: { type: Number, default: 1 },
@@ -44,6 +44,81 @@ function toggleBorders() {
   }
   drawFrames()
 }
+// ---------- the side drawers (a narrow window) ----------
+// The outer columns fold into a drawer on each side, for a quick look: a tab at the edge opens one;
+// it closes when the pointer leaves it, on a press elsewhere, on Escape, or when the chat or the
+// other drawer opens; never while one of its widgets is in use (a pop-up open, typing in it).
+const DRAWER_W = 300
+const narrow = ref(false)
+const drawer = ref(null) // 'L' | 'R' | null: the one wanted open
+const slide = reactive({ L: 0, R: 0 }) // 0 shut .. 1 open
+let sliding = 0
+let lastSlide = 0
+let shutTimer = 0
+function stepSlide(now) {
+  const dt = lastSlide ? Math.min(0.05, (now - lastSlide) / 1000) : 0.016
+  lastSlide = now
+  let moving = false
+  for (const side of ['L', 'R']) {
+    const target = drawer.value === side ? 1 : 0
+    const next = Math.min(1, Math.max(0, slide[side] + (target ? 1 : -1) * (dt / 0.28)))
+    if (next !== slide[side]) moving = true
+    slide[side] = next
+  }
+  build()
+  sliding = moving ? requestAnimationFrame(stepSlide) : 0
+  if (!moving) lastSlide = 0
+}
+function runSlide() {
+  if (!sliding) sliding = requestAnimationFrame(stepSlide)
+}
+function openDrawer(side) {
+  clearTimeout(shutTimer)
+  drawer.value = side
+  chatUp.value = false
+  runSlide()
+}
+function shutDrawer() {
+  clearTimeout(shutTimer)
+  if (!drawer.value) return
+  drawer.value = null
+  runSlide()
+}
+// a drawer stays while one of its widgets is in use
+function drawerBusy() {
+  if (document.querySelector('.gauge-panel, .weather-panel, .sweep-panel, .sweep-backdrop, .sheet-window')) return true
+  const a = document.activeElement
+  const id = a?.closest?.('.widget-slot')?.dataset.widget
+  return !!(id && SIDE[whereIs[id]] && a.matches('input, textarea, select, [contenteditable]'))
+}
+function drawerRect(side) {
+  const x = side === 'L' ? MARGIN - (1 - slide.L) * (DRAWER_W + MARGIN + 8) : props.width - MARGIN - DRAWER_W + (1 - slide.R) * (DRAWER_W + MARGIN + 8)
+  // it ends above the bottom row (Manage widgets · Open chat · Borders: 32 px + 18 px + a gap)
+  return { x, y: MARGIN, w: DRAWER_W, h: props.height - MARGIN - 64 }
+}
+function overDrawer(e) {
+  if (!drawer.value || !home) return false
+  const h = home.getBoundingClientRect()
+  const r = drawerRect(drawer.value)
+  const x = e.clientX - h.left
+  const y = e.clientY - h.top
+  return x >= r.x - 6 && x <= r.x + r.w + 6 && y >= r.y - 6 && y <= r.y + r.h + 6
+}
+function shutSoon() {
+  clearTimeout(shutTimer)
+  shutTimer = setTimeout(() => {
+    if (drawerBusy()) return shutSoon()
+    shutDrawer()
+  }, 600)
+}
+function onKey(e) {
+  if (e.key === 'Escape' && drawer.value && !drawerBusy()) shutDrawer()
+}
+watch(chatUp, (up) => up && shutDrawer())
+function shutWhenOpen() {
+  if (drawer.value) shutSoon()
+}
+
 let whereIs = {} // widget id -> the card it is on now (a borrowed widget sits on another card)
 const NAMES = { clock: 'Clock', gauges: 'Gauges', weather: 'Weather', disks: 'Disks', sentinel: 'Sentinel', automations: 'Automations', calendar: 'Calendar', sweep: 'Sweep', usage: 'Usage', today: 'Today', projects: 'Projects', diary: 'Diary', growth: 'Growth', backup: 'Backup', database: 'Database', 'credit-openai': 'OpenAI', 'credit-seedance': 'Seedance', 'credit-suno': 'Suno', 'credit-elevenlabs': 'ElevenLabs' }
 
@@ -61,10 +136,36 @@ let glowing = 0
 
 function build() {
   if (props.width < 50 || props.height < 50) return
-  // laid out at the design size at least; a smaller window shrinks the whole cockpit by k
-  const k0 = fitScale(props.width, props.height)
-  const v = view(props.width / k0, props.height / k0)
+  // laid out at the design size at least (a smaller window shrinks the cockpit by f.k); a narrow
+  // one keeps only the middle cards, enlarged, and folds the outer columns into the drawers
+  const f = frameOf(props.width, props.height)
+  if (narrow.value !== f.narrow) {
+    narrow.value = f.narrow
+    if (!f.narrow) {
+      drawer.value = null
+      slide.L = slide.R = 0
+    }
+  }
+  const k0 = f.k
+  const v = f.v
   const L = layout(v)
+  // where a part of a card goes on screen (q) and the size its widget is laid out at (s)
+  const place = (k, r) => {
+    const side = f.narrow ? SIDE[k] : null
+    if (!side) {
+      const vq = quad(v, patch(v, r))
+      return { q: toScreen(vq, f), s: sizeOf(vq), k: k0 }
+    }
+    // in a drawer: flat, at full size; the column's height spread over the drawer
+    const top = side === 'L' ? L.LOUT.e[1] : L.ROUT.e[1]
+    const bot = side === 'L' ? L.LBOT.e[0] : L.RBOT.e[0]
+    const [a0, a1] = L[k].a
+    const d = drawerRect(side)
+    const fx = (a) => d.x + ((a - a0) / (a1 - a0)) * d.w
+    const fy = (e) => d.y + ((top - e) / (top - bot)) * d.h
+    const q = [[fx(r.a[0]), fy(r.e[1])], [fx(r.a[1]), fy(r.e[1])], [fx(r.a[1]), fy(r.e[0])], [fx(r.a[0]), fy(r.e[0])]]
+    return { q, s: sizeOf(q), k: 1 }
+  }
   const ids = shown.value
   const flex = distribute(ids)
   const nextCells = {}
@@ -72,29 +173,32 @@ function build() {
   for (const k of Object.keys(L)) {
     const fixedId = Object.keys(FIXED).find((id) => FIXED[id] === k)
     const mine = fixedId ? (ids.includes(fixedId) ? [fixedId] : []) : flex[k] ?? []
-    const whole = quad(v, patch(v, L[k]))
-    const cap = fixedId ? 1 : k === 'RBOT' && sizeOf(whole).h >= 240 ? 2 : FLEX[k].cap
+    const whole = place(k, L[k])
+    const cap = fixedId ? 1 : k === 'RBOT' && whole.s.h >= 240 ? 2 : FLEX[k].cap
     const pages = pagesOf(mine, cap)
     const idx = Math.min(pageAt.value[k] ?? 0, Math.max(0, pages.length - 1))
     const paged = pages.length > 1
-    nextCards[k] = { pages, idx, down: !mine.length, bare: BARE.has(k) }
+    const side = f.narrow ? SIDE[k] ?? null : null
+    // a middle card the open drawer reaches steps aside while the drawer is out
+    const xs = whole.q.map((pt) => pt[0])
+    const under = f.narrow && !side && ((slide.L > 0 && Math.min(...xs) < drawerRect('L').x + DRAWER_W + 8) || (slide.R > 0 && Math.max(...xs) > drawerRect('R').x - 8))
+    const shut = (side && slide[side] === 0) || under
+    nextCards[k] = { pages, idx, down: !mine.length, bare: BARE.has(k), side, shut, q: whole.q }
     if (paged) {
-      const q = quad(v, patch(v, bezelStrip(L[k], v)))
-      const s = sizeOf(q)
-      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, scaleQuad(q, k0)) }
+      const { q, s } = place(k, bezelStrip(L[k], v))
+      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, q), shut }
     }
     pages.forEach((page, p) => {
       page.forEach((id, i) => {
-        const q = quad(v, patch(v, share(L[k], v, i, page.length, paged)))
-        const s = sizeOf(q)
-        const here = p === idx
+        const { q, s, k: sk } = place(k, share(L[k], v, i, page.length, paged))
+        const here = p === idx && !shut
         const style = { left: '0px', top: '0px', width: `${s.w}px`, height: `${s.h}px`, transformOrigin: '0 0', visibility: here ? 'visible' : 'hidden', pointerEvents: here ? '' : 'none' }
         if (FLAT.has(k)) {
           // the clock: a curved card, flat text
           const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
           const cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4
-          style.transform = `translate(${(cx - s.w / 2) * k0}px, ${(cy - s.h / 2) * k0}px)` + (k0 < 1 ? ` scale(${k0})` : '')
-        } else style.transform = homography(s.w, s.h, scaleQuad(q, k0))
+          style.transform = `translate(${cx - (s.w * sk) / 2}px, ${cy - (s.h * sk) / 2}px)` + (sk < 1 ? ` scale(${sk})` : '')
+        } else style.transform = homography(s.w, s.h, q)
         nextCells[id] = style
       })
     })
@@ -102,7 +206,14 @@ function build() {
   whereIs = Object.fromEntries(Object.entries(nextCards).flatMap(([k, c]) => c.pages.flat().map((id) => [id, k])))
   cells.value = nextCells
   cards.value = nextCards
-  home?.style.setProperty('--cockpit-chat-width', `${chatWidth(v, L) * k0}px`)
+  // narrow: the chat leaves room for the two buttons beside it
+  // the HUD lines stay off an open drawer
+  const reachL = slide.L ? drawerRect('L').x + DRAWER_W + MARGIN : 0
+  const reachR = slide.R ? props.width - drawerRect('R').x + MARGIN : 0
+  home?.style.setProperty('--cockpit-drawer-l', `${Math.max(0, reachL)}px`)
+  home?.style.setProperty('--cockpit-drawer-r', `${Math.max(0, reachR)}px`)
+  const chatW = f.narrow ? Math.max(320, props.width - 2 * (150 + 22 + MARGIN)) : chatWidth(v, L) * k0
+  home?.style.setProperty('--cockpit-chat-width', `${chatW}px`)
   drawFrames()
 }
 
@@ -111,8 +222,7 @@ const placer = (id) => cells.value[id] ?? null
 
 // ---------- the frames ----------
 
-function framePath(g, v, P) {
-  const { top, bottom } = edges(v, P)
+function framePath(g, top, bottom) {
   const k = CHAMFER
   const n = top.length - 1
   // the curve is gentle: the corner cut is taken on the end segments of each edge
@@ -146,15 +256,46 @@ function drawFrames() {
     canvas.height = H
   }
   const g = canvas.getContext('2d')
-  const k0 = fitScale(props.width, props.height)
-  g.setTransform(dpr * k0, 0, 0, dpr * k0, 0, 0)
-  g.clearRect(0, 0, props.width / k0, props.height / k0)
-  const v = view(props.width / k0, props.height / k0)
-  const L = layout(v)
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.clearRect(0, 0, props.width, props.height)
+  const f = frameOf(props.width, props.height)
+  const L = layout(f.v)
+  // the drawer's backing: a dark panel from the edge, so its cards read as one drawer
+  for (const side of f.narrow ? ['L', 'R'] : []) {
+    if (!slide[side]) continue
+    const d = drawerRect(side)
+    const x0 = side === 'L' ? 0 : d.x - MARGIN
+    const x1 = side === 'L' ? d.x + d.w + MARGIN : props.width
+    const grad = g.createLinearGradient(side === 'L' ? x0 : x1, 0, side === 'L' ? x1 : x0, 0)
+    grad.addColorStop(0, `rgba(1, 6, 14, ${0.82 * slide[side]})`)
+    grad.addColorStop(0.85, `rgba(1, 6, 14, ${0.7 * slide[side]})`)
+    grad.addColorStop(1, 'rgba(1, 6, 14, 0)')
+    g.fillStyle = grad
+    g.fillRect(x0, 0, x1 - x0, props.height)
+    g.strokeStyle = `rgba(110, 225, 255, ${0.35 * slide[side]})`
+    g.lineWidth = 1
+    g.beginPath()
+    const edgeX = side === 'L' ? d.x + d.w + MARGIN - 0.5 : d.x - MARGIN + 0.5
+    g.moveTo(edgeX, 0)
+    g.lineTo(edgeX, props.height)
+    g.stroke()
+  }
   for (const [k, card] of Object.entries(cards.value)) {
-    if (card.bare) continue
-    const P = patch(v, L[k])
-    const { top, bottom } = framePath(g, v, P)
+    if (card.bare || card.shut) continue
+    let top
+    let bottom
+    if (card.side) {
+      // a drawer card: flat
+      const [a, b, c, d] = card.q
+      const line = (p, q2) => Array.from({ length: 25 }, (_, i) => [p[0] + ((q2[0] - p[0]) * i) / 24, p[1] + ((q2[1] - p[1]) * i) / 24])
+      top = line(a, b)
+      bottom = line(d, c)
+    } else {
+      const e = edges(f.v, patch(f.v, L[k]))
+      top = toScreen(e.top, f)
+      bottom = toScreen(e.bottom, f)
+    }
+    framePath(g, top, bottom)
     const x0 = top[0][0]
     const x1 = top[top.length - 1][0]
     const grad = g.createLinearGradient(x0, top[0][1], x1, bottom[bottom.length - 1][1])
@@ -237,6 +378,10 @@ function setHover(k) {
 }
 const onLeave = () => setHover(null)
 function onPointer(e) {
+  if (drawer.value) {
+    if (overDrawer(e)) clearTimeout(shutTimer)
+    else if (!e.target?.closest?.('.drawer-tab')) shutSoon()
+  }
   const slot = e.target?.closest?.('.widget-slot')
   const bezel = e.target?.closest?.('[data-cockpit-card]')
   setHover(bezel?.dataset.cockpitCard ?? (slot ? whereIs[slot.dataset.widget] ?? cardOf(slot.dataset.widget) : null))
@@ -266,7 +411,7 @@ function turnPages() {
 
 const bezels = computed(() =>
   Object.entries(cards.value)
-    .filter(([, c]) => c.bezel)
+    .filter(([, c]) => c.bezel && !c.bezel.shut)
     .map(([k, c]) => {
       const short = c.pages.length > 3 || c.pages[0].length > 1 || c.pages.reduce((n, p) => n + NAMES[p[0]].length, 0) > 22
       return {
@@ -306,6 +451,7 @@ function onFocusIn(e) {
 }
 // a press anywhere on the folded bar brings the chat up (WebKit does not focus a pressed button)
 function onPress(e) {
+  if (drawer.value && !overDrawer(e) && !e.target?.closest?.('.drawer-tab') && !drawerBusy()) shutDrawer()
   const p = e.target?.closest?.('.terminal-panel')
   if (p && !chatUp.value && !wide.value && !e.target.closest('.widen')) chatUp.value = true
 }
@@ -337,6 +483,8 @@ onMounted(() => {
   home?.addEventListener('pointerleave', onLeave)
   home?.addEventListener('focusin', onFocusIn)
   home?.addEventListener('pointerdown', onPress)
+  home?.addEventListener('pointerleave', shutWhenOpen)
+  window.addEventListener('keydown', onKey)
   turner = setInterval(turnPages, 12000)
   build()
   requestAnimationFrame(placeChatEdge)
@@ -354,7 +502,13 @@ onBeforeUnmount(() => {
   home?.removeEventListener('pointermove', onPointer)
   home?.removeEventListener('focusin', onFocusIn)
   home?.removeEventListener('pointerdown', onPress)
+  home?.removeEventListener('pointerleave', shutWhenOpen)
+  window.removeEventListener('keydown', onKey)
+  cancelAnimationFrame(sliding)
+  clearTimeout(shutTimer)
   home?.style.removeProperty('--cockpit-chat-width')
+  home?.style.removeProperty('--cockpit-drawer-l')
+  home?.style.removeProperty('--cockpit-drawer-r')
 })
 
 </script>
@@ -389,6 +543,20 @@ onBeforeUnmount(() => {
     <polygon :points="chatPoints" />
   </svg>
   <span v-else ref="chatEdge" hidden></span>
+  <template v-if="narrow && !wide">
+    <button
+      v-for="side in ['L', 'R']"
+      v-show="drawer !== side"
+      :key="side"
+      class="drawer-tab"
+      :class="side === 'L' ? 'left' : 'right'"
+      type="button"
+      :aria-expanded="drawer === side"
+      :aria-label="side === 'L' ? 'Open the left widgets' : 'Open the right widgets'"
+      :title="side === 'L' ? 'The left widgets' : 'The right widgets'"
+      @click="drawer === side ? shutDrawer() : openDrawer(side)"
+    >{{ side === 'L' ? 'Widgets ▸' : '◂ Widgets' }}</button>
+  </template>
   <button
     v-if="!wide"
     class="borders-switch"
@@ -494,6 +662,40 @@ onBeforeUnmount(() => {
 }
 .chat-fold:hover {
   background: linear-gradient(#b5f6ff, #5fd3f5);
+}
+/* the drawer tabs: thin, on the edges, in the middle of the height (narrow windows only) */
+.drawer-tab {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 8;
+  pointer-events: auto;
+  cursor: pointer;
+  writing-mode: vertical-rl;
+  font: 600 10px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #7fe6ff;
+  background: rgba(4, 16, 32, 0.78);
+  border: 1px solid rgba(110, 225, 255, 0.45);
+  padding: 14px 7px;
+}
+.drawer-tab.left {
+  left: 0;
+  border-left: none;
+}
+.drawer-tab.right {
+  right: 0;
+  border-right: none;
+  rotate: 180deg;
+}
+.drawer-tab:hover {
+  border-color: rgba(110, 225, 255, 0.9);
+  box-shadow: inset 0 0 12px rgba(127, 230, 255, 0.25);
+}
+.drawer-tab:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 .borders-switch {
   position: absolute;

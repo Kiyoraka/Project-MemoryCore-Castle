@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { WIDGETS } from '../../../components/widgets/widgetplaces.js'
-import { DESIGN_H, DESIGN_W, FLEX, GAP, MARGIN, cardOf, fitScale, scaleQuad, distribute, edges, homography, layout, pagesOf, patch, quad, share, view } from './layout.js'
+import { CENTRE_SHARE, DESIGN_H, DESIGN_W, NARROW_W, frameOf, toScreen, FLEX, GAP, MARGIN, cardOf, fitScale, scaleQuad, distribute, edges, homography, layout, pagesOf, patch, quad, share, view } from './layout.js'
 
 const v = view(1440, 852)
 const L = layout(v)
@@ -101,5 +101,31 @@ describe('a small window', () => {
     const q = [[10, 20], [110, 20], [110, 70], [10, 70]]
     expect(scaleQuad(q, 1)).toBe(q)
     expect(scaleQuad(q, 0.5)).toEqual([[5, 10], [55, 10], [55, 35], [5, 35]])
+  })
+})
+
+describe('a narrow window', () => {
+  it('is the full cockpit from NARROW_W up', () => {
+    const f = frameOf(1440, 852)
+    expect(f).toMatchObject({ narrow: false, k: 1, off: 0 })
+    expect(f.v.w).toBe(1440)
+    expect(frameOf(NARROW_W, 760).narrow).toBe(false)
+  })
+  it('lays the middle out on a wider view and shows its middle, at the design size at least', () => {
+    const f = frameOf(960, 672)
+    expect(f.narrow).toBe(true)
+    expect(f.off).toBeCloseTo((960 / CENTRE_SHARE - 960) / 2)
+    expect(f.v.w * f.k).toBeCloseTo(960 / CENTRE_SHARE)
+    expect(f.k).toBeCloseTo(672 / DESIGN_H)
+  })
+  it('keeps the middle cards inside the window', () => {
+    for (const [w, h] of [[1100, 712], [960, 672], [720, 852], [800, 552]]) {
+      const f = frameOf(w, h)
+      const L = layout(f.v)
+      const left = toScreen(quad(f.v, patch(f.v, L.LIN)), f)
+      const right = toScreen(quad(f.v, patch(f.v, L.RIN)), f)
+      expect(Math.min(left[0][0], left[3][0])).toBeGreaterThan(20)
+      expect(Math.max(right[1][0], right[2][0])).toBeLessThan(w - 20)
+    }
   })
 })

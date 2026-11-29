@@ -9,7 +9,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import Cards from './Cards.vue'
-import { fitScale, layout, patch, quad, view } from './layout.js'
+import { frameOf, layout, patch, quad, toScreen } from './layout.js'
 import { createSfx } from './sfx.js'
 import { getSettings } from '../../../api/castle.js'
 import { musicFrom } from '../../../components/music.js'
@@ -153,12 +153,11 @@ function resize() {
   width = el.clientWidth || 1280
   height = el.clientHeight || 720
   size.value = { w: width, h: height }
-  const k = fitScale(width, height)
-  const v = view(width / k, height / k)
-  const g = quad(v, patch(v, layout(v).GAUGE))
+  const f = frameOf(width, height)
+  const g = toScreen(quad(f.v, patch(f.v, layout(f.v).GAUGE)), f)
   // one card gap (22 px) under the gauges card, like the space between the cards
-  const gaugeFoot = Math.max(g[2][1], g[3][1]) * k
-  alertTop.value = Math.round(gaugeFoot + 22 * k + ALERT_H / 2)
+  const gaugeFoot = Math.max(g[2][1], g[3][1])
+  alertTop.value = Math.round(gaugeFoot + 22 * f.k + ALERT_H / 2)
   renderer.setSize(width, height, false)
   camera.aspect = width / Math.max(1, height)
   camera.updateProjectionMatrix()
@@ -609,6 +608,10 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   display: block;
+}
+/* an open side drawer (narrow window) covers the HUD lines on its side */
+.fly {
+  clip-path: inset(0 var(--cockpit-drawer-r, 0px) 0 var(--cockpit-drawer-l, 0px));
 }
 .tint {
   position: absolute;
