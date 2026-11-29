@@ -9,7 +9,6 @@ export function createSfx() {
   // alerts: the music slider's full level (the ambience hum stays at Castle's 60 % share, themesound.js)
   const levelOf = (v) => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0.5)
   let level = levelOf(0.5)
-  let hall = null
 
   function ready() {
     if (!ctx) {
@@ -25,26 +24,6 @@ export function createSfx() {
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {})
     return ctx
-  }
-
-  const HORN = 0.75 // s, one hangar blast
-
-  function hangar() {
-    if (hall) return hall
-    const seconds = 2.6
-    const len = Math.ceil(ctx.sampleRate * seconds)
-    const impulse = ctx.createBuffer(2, len, ctx.sampleRate)
-    for (let c = 0; c < 2; c++) {
-      const d = impulse.getChannelData(c)
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2)
-    }
-    const verb = ctx.createConvolver()
-    verb.buffer = impulse
-    const wet = ctx.createGain()
-    wet.gain.value = 0.55
-    verb.connect(wet).connect(out)
-    hall = verb
-    return hall
   }
 
   function noise(seconds) {
@@ -160,136 +139,38 @@ export function createSfx() {
     crackle.start(t + 0.12)
   }
 
-  // the danger alarm, one cycle at time `at` (DHelm picks the kind in QA with the keys 1, 2, 3)
-  function alarm(at, kind) {
+  // the danger alarm, one cycle at time `at`: the whoop, a rising siren sweep, 0.3 s (a ship's red
+  // alert; DHelm's pick of five, 28 Nov)
+  function alarm(at) {
     const g = ctx.createGain()
     const lp = ctx.createBiquadFilter()
     lp.type = 'lowpass'
     lp.frequency.value = 3200
     lp.connect(g).connect(out)
-    const tone = (type, freq) => {
-      const o = ctx.createOscillator()
-      o.type = type
-      o.frequency.value = freq
-      o.connect(lp)
-      return o
-    }
-    if (kind === 'siren') {
-      // a spaceship in danger: a bright, nasal "HAAANNNG" - two buzzy tones a hair apart, shaped by an
-      // "aa" vowel (resonances near 900 Hz and 2.4 kHz), fluttering 9 times a second, rising into the
-      // note and drooping at the end (the "-ng"), ringing round the hull; 0.75 s
-      const shape = ctx.createGain()
-      for (const [freq, q, amount] of [[900, 3, 1], [2400, 4, 0.6]]) {
-        const band = ctx.createBiquadFilter()
-        band.type = 'bandpass'
-        band.frequency.value = freq
-        band.Q.value = q
-        const bg = ctx.createGain()
-        bg.gain.value = amount * 2.2
-        shape.connect(band).connect(bg).connect(g)
-      }
-      for (const [type, f] of [['square', 440], ['sawtooth', 443]]) {
-        const o = ctx.createOscillator()
-        o.type = type
-        o.frequency.setValueAtTime(f * 0.9, at)
-        o.frequency.exponentialRampToValueAtTime(f, at + 0.06)
-        o.frequency.setValueAtTime(f, at + HORN - 0.15)
-        o.frequency.exponentialRampToValueAtTime(f * 0.93, at + HORN)
-        o.connect(shape)
-        o.start(at)
-        o.stop(at + HORN + 0.02)
-      }
-      const flutter = ctx.createOscillator()
-      flutter.frequency.value = 9
-      const depth = ctx.createGain()
-      depth.gain.value = 0.3
-      const body = ctx.createGain()
-      body.gain.value = 0.7
-      flutter.connect(depth).connect(body.gain)
-      g.disconnect()
-      g.connect(body).connect(out)
-      body.connect(hangar())
-      flutter.start(at)
-      flutter.stop(at + HORN + 0.02)
-      g.gain.setValueAtTime(0.0001, at)
-      g.gain.exponentialRampToValueAtTime(0.34, at + 0.04)
-      g.gain.setValueAtTime(0.34, at + HORN - 0.12)
-      g.gain.exponentialRampToValueAtTime(0.0001, at + HORN)
-    } else if (kind === 'hangar') {
-      // a base's alarm horn: a long, low "BWAAAAH" (two sour tones and an octave under), rising a little
-      // at the start, echoing round a metal hangar, 0.75 s
-      lp.frequency.value = 1700
-      for (const f of [262, 330, 131]) {
-        const o = tone('sawtooth', f * 0.86)
-        o.frequency.setValueAtTime(f * 0.86, at)
-        o.frequency.exponentialRampToValueAtTime(f, at + 0.09)
-        o.start(at)
-        o.stop(at + HORN + 0.02)
-      }
-      g.connect(hangar())
-      g.gain.setValueAtTime(0.0001, at)
-      g.gain.exponentialRampToValueAtTime(0.3, at + 0.05)
-      g.gain.setValueAtTime(0.3, at + HORN - 0.08)
-      g.gain.exponentialRampToValueAtTime(0.0001, at + HORN)
-    } else if (kind === 'warble') {
-      // hi-lo two-tone, 0.3 s
-      const o = tone('square', 900)
-      o.frequency.setValueAtTime(900, at)
-      o.frequency.setValueAtTime(650, at + 0.075)
-      o.frequency.setValueAtTime(900, at + 0.15)
-      o.frequency.setValueAtTime(650, at + 0.225)
-      g.gain.setValueAtTime(0.0001, at)
-      g.gain.exponentialRampToValueAtTime(0.26, at + 0.01)
-      g.gain.setValueAtTime(0.26, at + 0.28)
-      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3)
-      o.start(at)
-      o.stop(at + 0.31)
-    } else if (kind === 'klaxon') {
-      // a harsh buzzer: two rough tones a little apart, 0.28 s
-      for (const f of [220, 233]) {
-        const o = tone('sawtooth', f)
-        o.start(at)
-        o.stop(at + 0.3)
-      }
-      g.gain.setValueAtTime(0.0001, at)
-      g.gain.exponentialRampToValueAtTime(0.34, at + 0.02)
-      g.gain.setValueAtTime(0.34, at + 0.24)
-      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.28)
-    } else {
-      // whoop: a rising siren sweep, 0.3 s (a ship's red alert)
-      const o = tone('sawtooth', 380)
-      o.frequency.setValueAtTime(380, at)
-      o.frequency.exponentialRampToValueAtTime(1100, at + 0.28)
-      g.gain.setValueAtTime(0.0001, at)
-      g.gain.exponentialRampToValueAtTime(0.3, at + 0.03)
-      g.gain.setValueAtTime(0.3, at + 0.25)
-      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3)
-      o.start(at)
-      o.stop(at + 0.31)
-    }
+    const o = ctx.createOscillator()
+    o.type = 'sawtooth'
+    o.connect(lp)
+    o.frequency.setValueAtTime(380, at)
+    o.frequency.exponentialRampToValueAtTime(1100, at + 0.28)
+    g.gain.setValueAtTime(0.0001, at)
+    g.gain.exponentialRampToValueAtTime(0.3, at + 0.03)
+    g.gain.setValueAtTime(0.3, at + 0.25)
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3)
+    o.start(at)
+    o.stop(at + 0.31)
   }
 
   // the hit: the explosion, and the alarm pulsing as long as the alert blinks (about 2.4 s)
-  function impact(kind = 'whoop') {
+  function impact() {
     if (!ready()) return
     const t = ctx.currentTime
-    const step = kind === 'hangar' || kind === 'siren' ? HORN + 0.12 : 0.48
     explosion()
-    for (let at = 0.02; at < 2.4; at += step) alarm(t + at, kind)
-  }
-
-  // QA: hear one alarm kind on its own
-  function preview(kind) {
-    if (!ready()) return
-    const t = ctx.currentTime
-    alarm(t + 0.02, kind)
-    alarm(t + 0.02 + (kind === 'hangar' || kind === 'siren' ? HORN + 0.12 : 0.48), kind)
+    for (let at = 0.02; at < 2.4; at += 0.48) alarm(t + at)
   }
 
   return {
     whoosh,
     impact,
-    preview,
     // the music slider's level (0..1), followed at once
     setVolume(volume) {
       level = levelOf(volume)

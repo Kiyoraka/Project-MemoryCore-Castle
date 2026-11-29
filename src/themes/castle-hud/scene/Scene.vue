@@ -36,14 +36,6 @@ const ALERT_H = 32
 const hitOn = ref(false)
 const chatUp = ref(false)
 let hitTimer = 0
-// the danger alarm's kind: whoop, warble, klaxon, hangar or siren (QA keys 1-5 try one and keep it)
-const ALARMS = ['whoop', 'warble', 'klaxon', 'hangar', 'siren']
-let alarmKind = 'whoop'
-try {
-  alarmKind = ALARMS.includes(localStorage.getItem('castle-hud:alarm')) ? localStorage.getItem('castle-hud:alarm') : 'whoop'
-} catch {
-  // the default
-}
 // the event sounds: only with Wallpaper sounds on, HOME showing and the window visible
 const sfx = createSfx()
 const heard = () => props.sound && props.visible && awake.value
@@ -185,7 +177,7 @@ function accelerate() {
 }
 
 function impact() {
-  if (heard()) sfx.impact(alarmKind)
+  if (heard()) sfx.impact()
   f.hit = 1
   f.shake = 1
   nebula.uniforms.uHitP.value.set(0.3 + Math.random() * 0.5, 0.3 + Math.random() * 0.4)
@@ -519,16 +511,6 @@ function devKeys(e) {
   if (e.target?.closest?.('input, textarea, [contenteditable], .xterm') || e.metaKey || e.ctrlKey || e.altKey) return
   if (e.key === 'h' || e.key === 'H') impact()
   if (e.key === 'a' || e.key === 'A') accelerate()
-  const pick = ALARMS[Number(e.key) - 1]
-  if (pick) {
-    alarmKind = pick
-    try {
-      localStorage.setItem('castle-hud:alarm', pick)
-    } catch {
-      // this session only
-    }
-    sfx.preview(pick)
-  }
 }
 
 const onVisibility = () => (awake.value = document.visibilityState === 'visible')
@@ -558,11 +540,9 @@ onMounted(() => {
   draw()
   if (import.meta.env.DEV) {
     console.warn('[cockpit] scene started')
-    // QA keys: H = asteroid hit, A = accelerate, 1-5 = try an alarm kind (never while typing, e.g. in the chat terminal)
+    // QA keys: H = asteroid hit, A = accelerate (never while typing, e.g. in the chat terminal)
     window.addEventListener('keydown', devKeys)
-    window.__cockpit = { accelerate, impact, flight: () => ({ ...f, hull: hull.value, running }), advance: (seconds) => { step(seconds); draw() },
-      // the current roll wave's direction (1 keeps the sun on the right side), for a recording
-      rollDirection: (dir) => (f.wave = { ...f.wave, dir: dir < 0 ? -1 : 1 }) }
+    window.__cockpit = { accelerate, impact, flight: () => ({ ...f, hull: hull.value, running }), advance: (seconds) => { step(seconds); draw() } }
   }
 })
 
