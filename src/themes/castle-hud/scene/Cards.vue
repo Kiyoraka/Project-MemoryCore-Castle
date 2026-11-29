@@ -377,7 +377,7 @@ onBeforeUnmount(() => {
     <span v-if="b.held" class="held">HELD</span>
   </div>
   <svg
-    v-if="chatBox && borders"
+    v-if="chatBox && borders && chatUp"
     ref="chatEdge"
     class="chat-edge"
     :style="{ left: `${chatBox.left}px`, top: `${chatBox.top}px`, width: `${chatBox.w}px`, height: `${chatBox.h}px` }"
@@ -387,17 +387,15 @@ onBeforeUnmount(() => {
   </svg>
   <span v-else ref="chatEdge" hidden></span>
   <button
-    v-if="chatBox && !wide"
+    v-if="!wide"
     class="borders-switch"
-    :style="{ left: `${chatBox.left + chatBox.w + 22}px` }"
     :aria-pressed="borders"
     title="Card borders"
     @click="toggleBorders"
   >Borders: {{ borders ? 'on' : 'off' }}</button>
   <button
-    v-if="chatBox && !wide"
+    v-if="!wide"
     class="chat-fold"
-    :style="{ left: `${chatBox.left + chatBox.w / 2}px`, top: `${chatBox.top}px` }"
     :aria-label="chatUp ? 'Fold the chat down' : 'Bring the chat up'"
     :title="chatUp ? 'Fold the chat down' : 'Bring the chat up'"
     @click="chatUp = !chatUp"
@@ -465,10 +463,18 @@ onBeforeUnmount(() => {
   stroke: rgba(110, 225, 255, 0.2);
   stroke-width: 1;
 }
+/* the bottom row (DHelm 29 Nov): chat hidden, three buttons side by side; opening the chat lifts
+   Open/Fold onto the chat's top edge and moves the other two out beside the chat */
 .chat-fold {
   position: absolute;
+  left: 50%;
+  bottom: 18px;
+  width: var(--cockpit-fold-w, 132px);
+  height: 32px;
+  box-sizing: border-box;
+  translate: -50% 0;
+  transition: bottom 0.35s ease;
   z-index: 8;
-  transform: translate(-50%, -100%);
   pointer-events: auto;
   cursor: pointer;
   font: 600 10px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -477,8 +483,11 @@ onBeforeUnmount(() => {
   color: #001018;
   background: linear-gradient(#8ff0ff, #3cc4f0);
   border: none;
-  padding: 6px 16px 5px;
+  padding: 0 12px;
   box-shadow: 0 0 14px rgba(127, 230, 255, 0.45);
+}
+.chat-up .chat-fold {
+  bottom: calc(18px + 56%);
 }
 .chat-fold:hover {
   background: linear-gradient(#b5f6ff, #5fd3f5);
@@ -486,6 +495,10 @@ onBeforeUnmount(() => {
 .borders-switch {
   position: absolute;
   bottom: 18px;
+  left: calc(50% + var(--cockpit-fold-w, 132px) / 2 + 10px);
+  height: 32px;
+  box-sizing: border-box;
+  transition: left 0.35s ease;
   z-index: 8;
   pointer-events: auto;
   cursor: pointer;
@@ -495,7 +508,10 @@ onBeforeUnmount(() => {
   color: #7fe6ff;
   background: rgba(4, 16, 32, 0.72);
   border: 1px solid rgba(110, 225, 255, 0.35);
-  padding: 9px 14px;
+  padding: 0 14px;
+}
+.chat-up .borders-switch {
+  left: calc(50% + var(--cockpit-chat-width, 46%) / 2 + 22px);
 }
 .borders-switch:hover {
   border-color: rgba(110, 225, 255, 0.85);
@@ -584,17 +600,22 @@ onBeforeUnmount(() => {
   left: 50% !important;
   right: auto !important;
   width: var(--cockpit-chat-width, 46%) !important;
-  height: 58px !important;
+  height: 56% !important;
   translate: -50% 0;
   overflow: hidden;
   border: none !important;
   border-radius: 0 !important;
   background: rgba(4, 16, 32, 0.55) !important;
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
-  transition: height 0.35s ease;
+  transition: opacity 0.3s ease, translate 0.35s ease, visibility 0s linear 0s;
 }
-.home.glass:has(.cockpit.chat-up) > .terminal-panel:not(.wide) {
-  height: 56% !important;
+/* folded = hidden (only the Open chat button shows); it stays mounted, so the CLI keeps running */
+.home.glass:has(.cockpit:not(.chat-up)) > .terminal-panel:not(.wide) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  translate: -50% 24px;
+  transition: opacity 0.25s ease, translate 0.3s ease, visibility 0s linear 0.3s;
 }
 .home:has(.cockpit) > .terminal-panel:not(.wide) .portrait {
   display: none;
@@ -602,9 +623,15 @@ onBeforeUnmount(() => {
 .home:has(.cockpit:not(.chat-up)) > .terminal-panel:not(.wide) .tabs {
   border-bottom-color: transparent !important;
 }
+.home:has(.cockpit) {
+  --cockpit-fold-w: 132px;
+}
 .home:has(.cockpit) > .manage-widgets {
-  right: calc(50% + var(--cockpit-chat-width, 46%) / 2 + 22px);
+  right: calc(50% + var(--cockpit-fold-w) / 2 + 10px);
   bottom: 18px;
+  height: 32px;
+  box-sizing: border-box;
+  transition: right 0.35s ease;
   font: 600 10px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -612,7 +639,10 @@ onBeforeUnmount(() => {
   background: rgba(4, 16, 32, 0.72);
   border: 1px solid rgba(110, 225, 255, 0.35);
   border-radius: 0;
-  padding: 9px 14px;
+  padding: 0 14px;
+}
+.home:has(.cockpit.chat-up) > .manage-widgets {
+  right: calc(50% + var(--cockpit-chat-width, 46%) / 2 + 22px);
 }
 .home:has(.cockpit) > .manage-widgets:hover {
   border-color: rgba(110, 225, 255, 0.85);
@@ -723,18 +753,9 @@ body:has(.cockpit) .gauge-panel {
 }
 
 /* every button on the cockpit's widgets is a plain rectangle (as agreed in the browser version) */
-.home:has(.cockpit) > .widget-slot button,
-.home:has(.cockpit) > .widget-slot input,
-.home:has(.cockpit) > .terminal-panel button,
-body:has(.cockpit) .sheet-window button,
-body:has(.cockpit) .gauge-panel button,
-body:has(.cockpit) .sheet-window input,
-body:has(.cockpit) .gauge-panel input,
-body:has(.cockpit) .sheet-window select,
-body:has(.cockpit) .gauge-panel select,
-body:has(.cockpit) .weather-panel :is(button, input, select),
-body:has(.cockpit) .sweep-panel :is(button, input, select),
-body:has(.cockpit) .sweep-sheet :is(button, input, select) {
+/* switches and checkboxes keep Castle's own shape (a square track around a round knob looked unfinished) */
+:is(.home:has(.cockpit) > .widget-slot, .home:has(.cockpit) > .terminal-panel, body:has(.cockpit) :is(.gauge-panel, .weather-panel, .sweep-panel, .sweep-sheet))
+  :is(button:not([role='switch']), input:not([type='checkbox']):not([type='radio']):not([type='range']), select) {
   border-radius: 0 !important;
 }
 
@@ -962,7 +983,6 @@ body:has(.cockpit) .sheet-head {
   text-transform: uppercase;
   border-bottom: 1px solid rgba(110, 225, 255, 0.2);
 }
-body:has(.cockpit) .sheet-window button:not(.sheet-close),
 body:has(.cockpit) .gauge-panel button {
   border-radius: 0 !important;
 }
