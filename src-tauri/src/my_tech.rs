@@ -214,6 +214,22 @@ pub fn offer_price(typed: &str) -> Result<String, String> {
     }
 }
 
+/// The room a thing was made for (Stage 5): a theme circles THEME, a world WORLD, a skill the companion's
+/// CHAT, a workflow the room its workflow.json names, else STUDIO. Pure but for reading the workflow.
+pub fn room_for(kind: &str, item: &Path) -> String {
+    let named = || -> Option<String> {
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(item).ok()?).ok()?;
+        let r = v.get("room")?.as_str()?.trim().to_ascii_lowercase();
+        (!r.is_empty() && r.len() <= 64 && r.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')).then_some(r)
+    };
+    match kind {
+        "theme" => "theme".into(),
+        "world" => "world".into(),
+        "skill" => "chat".into(),
+        _ => named().unwrap_or_else(|| "studio".into()),
+    }
+}
+
 /// The multipart form of an offer, built from the member's own item only.
 pub fn offer_form(o: &OfferIn, item: &Path) -> Result<reqwest::blocking::multipart::Form, String> {
     use reqwest::blocking::multipart::{Form, Part};
@@ -243,6 +259,7 @@ pub fn offer_form(o: &OfferIn, item: &Path) -> Result<reqwest::blocking::multipa
         .text("audience", o.audience.clone())
         .text("words", words.to_string())
         .text("needs", serde_json::to_string(&o.needs).unwrap_or_else(|_| "[]".into()))
+        .text("room", room_for(&o.kind, item))
         .text("gift", "false");
     for p in &o.pictures {
         form = form.part("pictures", crate::market_shop::picture_part(p, "offer")?);
@@ -531,5 +548,20 @@ mod tests {
         install_item(&settings, Some(&memory), "43", "skill", "Greet", &skill, &crate::packs::sha256_hex(&skill)).unwrap();
         assert!(memory.join("plugins/bought/skills/greet/SKILL.md").is_file());
         assert!(skills(&memory).is_empty());
+    }
+
+    #[test]
+    fn each_offer_names_the_room_it_was_made_for() {
+        let dir = temp("offer-room");
+        let named = dir.join("named.json");
+        std::fs::write(&named, r#"{"name":"Retouch","room":"photo"}"#).unwrap();
+        let plain = dir.join("plain.json");
+        std::fs::write(&plain, r#"{"name":"Poster"}"#).unwrap();
+        let odd = dir.join("odd.json");
+        std::fs::write(&odd, r#"{"room":"../etc"}"#).unwrap();
+        assert_eq!(room_for("workflow", &named), "photo");
+        assert_eq!(room_for("workflow", &plain), "studio");
+        assert_eq!(room_for("workflow", &odd), "studio", "a room name a key may not hold is never sent");
+        assert_eq!((room_for("theme", &dir), room_for("world", &dir), room_for("skill", &dir)), ("theme".into(), "world".into(), "chat".into()));
     }
 }
