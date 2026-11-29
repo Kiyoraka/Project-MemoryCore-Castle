@@ -31,7 +31,6 @@
   "loader": {
     "accent": "#7fe6ff"
   },
-  "motionSound": "wallpaper-sound.mp3",
   "widgets": {
     "sweep": {
       "right": "31%",
