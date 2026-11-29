@@ -8,8 +8,8 @@ import { computed, ref, watch } from 'vue'
 import sampleSky from '../../spacetech/sample-universe.json'
 import { readUniverse, universeFrom } from '../../spacetech/universe.js'
 import { techUniverse } from '../../api/castle.js'
-import { FROM_RULERS, MY_TECH, OFFER_WORDS, STATE_LABELS, landsIn, offerStates, researchButtons, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
-import { getSettings, myTech, openUrl, packsList, techInstall, techItems, techOfferSwitch, techOffersMine, techReport, techResearch, techStar, techStarArrangement, techStarCountry } from '../../api/castle.js'
+import { FROM_RULERS, MY_TECH, OFFER_WORDS, STATE_LABELS, landsIn, offerStates, researchButtons, skyResearch, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
+import { getSettings, myTech, openUrl, packInstallShelf, packResearchShelf, packsList, techInstall, techItems, techOfferSwitch, techOffersMine, techReport, techResearch, techStar, techStarArrangement, techStarCountry } from '../../api/castle.js'
 import GlassSelect from '../../components/GlassSelect.vue'
 import { countries, regionOf, starArrangement } from '../../components/star.js'
 import OfferSheet from './OfferSheet.vue'
@@ -210,8 +210,30 @@ function openSky() {
 }
 watch(() => props.sky?.at, openSky, { immediate: true })
 
-function research(item) {
+// Research from the sky's tree (Stage 5): his packs through the shelf, a ruler's things through the tree
+const researchNote = ref('')
+async function research(item) {
+  const r = skyResearch(item)
   asked.value = item.id
+  researchNote.value = ''
+  try {
+    if (r.how === 'pack') {
+      await (item.price ? packResearchShelf(r.id) : packInstallShelf(r.id))
+      researchNote.value = `${item.title} is installed. Its room is in APPS.`
+    } else if (r.how === 'money') {
+      const answer = await techResearch(r.id, 'money')
+      if (answer?.url) await openUrl(answer.url)
+      researchNote.value = 'Finish the payment in your browser, then install it from From rulers.'
+    } else {
+      await techResearch(r.id, 'points')
+      const where = await techInstall(r.id, item.kind, item.title)
+      researchNote.value = `${item.title} is installed in ${landsIn(item.kind)} (${where}).`
+    }
+  } catch (e) {
+    researchNote.value = String(e?.message ?? e)
+  } finally {
+    asked.value = ''
+  }
 }
 </script>
 
@@ -324,11 +346,11 @@ function research(item) {
             <span class="tt-tech-name">{{ t.title }}</span>
             <span class="tt-size">{{ techKindWords(t) }}</span>
             <span class="price">◈ {{ priceWords(t.price) || 'No price yet' }}</span>
-            <span v-if="asked === t.id" class="why">Research arrives with the shelf. Nothing is charged.</span>
-            <button v-else class="research small" :disabled="!priceWords(t.price)" @click="research(t)">Research</button>
+            <button class="research small" :disabled="asked === t.id || !signedIn" :title="t.audience === 'rulers' ? 'For rulers only' : ''" @click="research(t)">{{ asked === t.id ? '…' : skyResearch(t).label }}{{ t.audience === 'rulers' ? ' · rulers' : '' }}</button>
           </li>
         </ul>
         <span v-else class="why">Nothing made for this room yet.</span>
+        <span v-if="researchNote" class="why" role="status">{{ researchNote }}</span>
       </template>
       <p v-else class="tt-empty">Choose a room to see its technology, what it costs and what it needs.</p>
     </section>

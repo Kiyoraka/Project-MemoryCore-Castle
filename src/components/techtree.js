@@ -193,3 +193,16 @@ export function researchButtons(item) {
   if (item.paidBy === 'money' || item.paidBy === 'either') out.push({ act: 'money', label: `Buy for $${Number(item.buyerPaysUsd ?? 0).toFixed(2)}` })
   return out
 }
+
+/**
+ * What Research does for a thing of the sky (Stage 5): his pack through the shelf (`pack:<id>`), a free
+ * thing (a gift, or an ended star's) taken at once, a points price researched with points, a money-only
+ * thing (no price) bought in the browser. { how: 'pack' | 'points' | 'money', label, id }.
+ */
+export function skyResearch(item) {
+  const id = String(item?.id ?? '')
+  if (id.startsWith('pack:')) return { how: 'pack', label: item.price ? `Research (${Number(item.price).toLocaleString('en-US')} points)` : 'Install', id: id.slice(5) }
+  if (item?.price === 0) return { how: 'points', label: 'Get it free', id }
+  if (Number.isFinite(item?.price)) return { how: 'points', label: `Research (${Number(item.price).toLocaleString('en-US')} points)`, id }
+  return { how: 'money', label: 'Buy', id }
+}

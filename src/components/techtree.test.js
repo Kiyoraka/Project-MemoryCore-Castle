@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FROM_RULERS, MY_TECH, OFFER_WORDS, edgesOf, landsIn, offerStates, researchButtons, myRuler, myTechGroups, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
+import { FROM_RULERS, MY_TECH, OFFER_WORDS, edgesOf, landsIn, offerStates, researchButtons, skyResearch, myRuler, myTechGroups, placesOf, priceWords, rowsOf, skyChips, skyKey, skyTab, techKindWords, treeTabs } from './techtree.js'
 
 const book = (ref, requires = [], extra = {}) => ({ ref, title: ref.toUpperCase(), requires, ...extra })
 
@@ -141,5 +141,15 @@ describe('research a ruler\'s item', () => {
     expect(researchButtons({ ...base, locked: true, paidBy: 'points' })).toEqual([])
     expect([landsIn('theme'), landsIn('workflow'), landsIn('odd')]).toEqual(['THEME', 'STUDIO', 'Castle'])
     expect(FROM_RULERS).toBe('from-rulers')
+  })
+})
+
+describe('research from the sky (Stage 5)', () => {
+  it('goes through the shelf for his packs and the tree for a ruler\'s things', () => {
+    expect(skyResearch({ id: 'pack:calendar', price: 0 })).toEqual({ how: 'pack', label: 'Install', id: 'calendar' })
+    expect(skyResearch({ id: 'pack:story', price: 300 })).toMatchObject({ how: 'pack', label: 'Research (300 points)' })
+    expect(skyResearch({ id: '42', price: 0 })).toEqual({ how: 'points', label: 'Get it free', id: '42' })
+    expect(skyResearch({ id: '42', price: 1200 })).toEqual({ how: 'points', label: 'Research (1,200 points)', id: '42' })
+    expect(skyResearch({ id: '51', price: null })).toEqual({ how: 'money', label: 'Buy', id: '51' })
   })
 })
