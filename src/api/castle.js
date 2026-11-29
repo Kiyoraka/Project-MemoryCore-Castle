@@ -863,6 +863,8 @@ export const vaultImport = () => invoke('vault_import')
 export const bookmarksAll = () => invoke('bookmarks_all')
 // Read this: the page to the member's companion at HOME (kind: summary | safety | form); Open HOME
 export const browserRead = (id, kind) => invoke('browser_read', { id, kind })
+// read this, answered in a bubble beside the page -> { chips, answer }
+export const browserReadFor = (id, kind) => invoke('browser_read_for', { id, kind })
 export const browserOpenHome = () => invoke('browser_open_home')
 export const bookmarksBringChrome = (profile = null) => invoke('bookmarks_bring_chrome', { profile })
 export const browserPutInChat = (url) => invoke('browser_put_in_chat', { url })

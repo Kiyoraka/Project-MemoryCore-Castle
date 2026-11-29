@@ -12,9 +12,8 @@ import {
   browserGo,
   browserIsBookmarked,
   browserLogins,
-  browserOpenHome,
   browserOutside,
-  browserRead,
+  browserReadFor,
   browserPutInChat,
   browserStep,
   browserSuggest,
@@ -166,21 +165,33 @@ const READ_KINDS = [
 const asking = ref(false)
 const asked = ref('')
 const readFailed = ref('')
+// the read bubble (his pick read-bubble-1): the guard's chips, then the companion's reading, under the button
+const reading = ref(null) // { chips, answer }
+const readingNow = ref('')
 watch(url, () => {
   asking.value = false
   asked.value = ''
   readFailed.value = ''
+  reading.value = null
+  readingNow.value = ''
 })
 async function readFor(kind) {
   readFailed.value = ''
+  reading.value = null
+  readingNow.value = kind
+  asked.value = kind
   try {
-    await browserRead(props.tab.id, kind)
-    asked.value = kind
+    reading.value = await browserReadFor(props.tab.id, kind)
   } catch (reason) {
     readFailed.value = String(reason)
+  } finally {
+    readingNow.value = ''
   }
 }
-const openHome = () => browserOpenHome().catch(() => {})
+function closeReading() {
+  reading.value = null
+  asked.value = ''
+}
 
 // ---------- the site's warning, as a banner in the pane ----------
 const warning = computed(() => (props.tab.warning?.verdict === 'safe' ? '' : siteWarning(props.tab.warning)))
@@ -320,15 +331,16 @@ defineExpose({ selectAddress })
       @listing="emit('overlay', `listing-${tab.id}`, $event)"
     />
     <div v-if="asking" class="ask-row">
-      <template v-if="!asked">
-        <button v-for="k in READ_KINDS" :key="k.kind" @click="readFor(k.kind)">{{ k.label }}</button>
-        <small>only when you ask · never a bank or a password page</small>
-      </template>
-      <template v-else>
-        <span>Asked {{ companion }} - the answer is in HOME</span>
-        <button @click="openHome">Open HOME</button>
-      </template>
+      <button v-for="k in READ_KINDS" :key="k.kind" :class="{ on: asked === k.kind }" :disabled="!!readingNow" @click="readFor(k.kind)">{{ readingNow === k.kind ? `${companion} is reading…` : k.label }}</button>
+      <small v-if="!reading">only when you ask · never a private tab, a bank or a password page</small>
       <span v-if="readFailed" class="failed" role="alert">{{ readFailed }}</span>
+    </div>
+    <div v-if="asking && reading" class="read-bubble" role="status" aria-live="polite">
+      <div v-if="reading.chips.length" class="read-chips">
+        <span v-for="c in reading.chips" :key="c" class="read-chip">⚠ {{ c }}</span>
+      </div>
+      <p class="read-answer"><strong>{{ companion }}:</strong> {{ reading.answer }}</p>
+      <button class="read-ok" @click="closeReading">OK</button>
     </div>
     <slot name="below" :tab="tab" />
     <div ref="pageBox" class="page">
@@ -338,6 +350,59 @@ defineExpose({ selectAddress })
 </template>
 
 <style scoped>
+.read-bubble {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 12px 8px;
+  padding: 12px 16px;
+  border: 1px solid #c9a227;
+  border-radius: 14px;
+  background: rgba(10, 14, 36, 0.96);
+  box-shadow: 0 0 18px rgba(242, 193, 78, 0.18);
+}
+.read-bubble::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 40px;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid #c9a227;
+  border-left: 1px solid #c9a227;
+  background: rgba(10, 14, 36, 0.96);
+  transform: rotate(45deg);
+}
+.read-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.read-chip {
+  padding: 3px 10px;
+  border: 1px solid #c9a227;
+  border-radius: 99px;
+  background: rgba(242, 193, 78, 0.1);
+  color: #f2c14e;
+  font-size: 12px;
+}
+.read-answer {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.read-ok {
+  align-self: flex-end;
+  padding: 5px 18px;
+  border: 1px solid var(--accent, #b7a6ff);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 .pane {
   min-width: 0;
   min-height: 0;
