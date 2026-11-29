@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { sceneLoader, scenePlace } from './scenes.js'
+import { placesWidgets, sceneLoader, scenePlace } from './scenes.js'
 
 const load = () => Promise.resolve({})
 const scenes = { './castle-hud/scene/Scene.vue': load }
+
+describe('Settings > Home under a scene theme', () => {
+  it('says the widgets are placed by the theme only for a built-in theme whose scene exists', () => {
+    const scenes = { './castle-hud/scene/Scene.vue': () => null }
+    expect(placesWidgets({ id: 'castle-hud', scene: true, source: 'built-in' }, scenes)).toBe(true)
+    expect(placesWidgets({ id: 'castle-hud', scene: true, source: 'yours' }, scenes)).toBe(false)
+    expect(placesWidgets({ id: 'constellation', source: 'built-in' }, scenes)).toBe(false)
+    expect(placesWidgets(undefined, scenes)).toBe(false)
+  })
+})
 
 describe("a theme's own scene", () => {
   it('loads only for a built-in theme that asks for one', () => {

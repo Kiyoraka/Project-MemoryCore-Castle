@@ -1,6 +1,8 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { getSettings, keyStatus, saveSettings } from '../api/castle.js'
+import { builtInThemes } from '../themes/loader.js'
+import { placesWidgets } from '../themes/scenes.js'
 import { hasItsKey, isOn, resetPatch, roomIsOn, sizeOf, sizePatch, switchPatch, WIDGETS } from '../components/widgets/widgetplaces.js'
 
 // WIDGETS: HOME's widgets, each switched on or off and given a size; Arrange takes the member to
@@ -12,6 +14,8 @@ const props = defineProps({
   themeWidgets: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['arrange', 'changed'])
+// a theme with its own scene (The Cockpit) places the widgets itself: sizes and Arrange wait for other themes
+const placedByTheme = computed(() => placesWidgets(builtInThemes().find((t) => t.id === props.themeId)))
 
 const settings = ref({})
 const savedKeys = ref([])
@@ -54,6 +58,7 @@ onMounted(load)
         <button class="primary" @click="emit('arrange')">Arrange on HOME</button>
       </div>
     </header>
+    <p v-if="placedByTheme" class="dim">{{ themeName || 'This theme' }} places HOME's widgets itself: On and Off work here, but sizes and Arrange apply only under other themes.</p>
     <p v-if="notice" class="notice">{{ notice }}</p>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 

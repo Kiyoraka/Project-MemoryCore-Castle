@@ -13,6 +13,12 @@ export function sceneLoader(theme, scenes = SCENES) {
   return scenes[`./${theme.id}/scene/Scene.vue`] ?? null
 }
 
+// Whether this theme's scene places HOME's widgets itself, so the member's sizes and Arrange
+// apply only under other themes (Settings > Home says so).
+export function placesWidgets(theme, scenes = SCENES) {
+  return sceneLoader(theme, scenes) !== null
+}
+
 // A mounted scene may place HOME's widgets itself (its own layout). It sets this while it runs and
 // clears it when it goes, so every other theme keeps the member's own arrangement.
 // (One shared ref even if this module is loaded twice, e.g. after a hot reload in development, so
