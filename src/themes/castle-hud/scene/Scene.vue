@@ -9,7 +9,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import Cards from './Cards.vue'
-import { layout, patch, quad, view } from './layout.js'
+import { fitScale, layout, patch, quad, view } from './layout.js'
 import { createSfx } from './sfx.js'
 import { getSettings } from '../../../api/castle.js'
 import { musicFrom } from '../../../components/music.js'
@@ -153,11 +153,12 @@ function resize() {
   width = el.clientWidth || 1280
   height = el.clientHeight || 720
   size.value = { w: width, h: height }
-  const v = view(width, height)
+  const k = fitScale(width, height)
+  const v = view(width / k, height / k)
   const g = quad(v, patch(v, layout(v).GAUGE))
   // one card gap (22 px) under the gauges card, like the space between the cards
-  const gaugeFoot = Math.max(g[2][1], g[3][1])
-  alertTop.value = Math.round(gaugeFoot + 22 + ALERT_H / 2)
+  const gaugeFoot = Math.max(g[2][1], g[3][1]) * k
+  alertTop.value = Math.round(gaugeFoot + 22 * k + ALERT_H / 2)
   renderer.setSize(width, height, false)
   camera.aspect = width / Math.max(1, height)
   camera.updateProjectionMatrix()

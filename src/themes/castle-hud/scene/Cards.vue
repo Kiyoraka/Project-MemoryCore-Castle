@@ -7,7 +7,7 @@
 // widget arrangement, which other themes keep using.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { scenePlacer } from '../../scenes.js'
-import { BARE, BEZEL, CHAMFER, FIXED, FLAT, FLEX, bezelStrip, cardOf, chatWidth, distribute, edges, homography, layout, pagesOf, patch, quad, share, sizeOf, view } from './layout.js'
+import { BARE, BEZEL, CHAMFER, FIXED, FLAT, FLEX, bezelStrip, cardOf, chatWidth, distribute, edges, fitScale, homography, layout, pagesOf, patch, quad, scaleQuad, share, sizeOf, view } from './layout.js'
 
 const props = defineProps({
   width: { type: Number, default: 1 },
@@ -61,7 +61,9 @@ let glowing = 0
 
 function build() {
   if (props.width < 50 || props.height < 50) return
-  const v = view(props.width, props.height)
+  // laid out at the design size at least; a smaller window shrinks the whole cockpit by k
+  const k0 = fitScale(props.width, props.height)
+  const v = view(props.width / k0, props.height / k0)
   const L = layout(v)
   const ids = shown.value
   const flex = distribute(ids)
@@ -79,7 +81,7 @@ function build() {
     if (paged) {
       const q = quad(v, patch(v, bezelStrip(L[k], v)))
       const s = sizeOf(q)
-      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, q) }
+      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, scaleQuad(q, k0)) }
     }
     pages.forEach((page, p) => {
       page.forEach((id, i) => {
@@ -91,8 +93,8 @@ function build() {
           // the clock: a curved card, flat text
           const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
           const cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4
-          style.transform = `translate(${cx - s.w / 2}px, ${cy - s.h / 2}px)`
-        } else style.transform = homography(s.w, s.h, q)
+          style.transform = `translate(${(cx - s.w / 2) * k0}px, ${(cy - s.h / 2) * k0}px)` + (k0 < 1 ? ` scale(${k0})` : '')
+        } else style.transform = homography(s.w, s.h, scaleQuad(q, k0))
         nextCells[id] = style
       })
     })
@@ -100,7 +102,7 @@ function build() {
   whereIs = Object.fromEntries(Object.entries(nextCards).flatMap(([k, c]) => c.pages.flat().map((id) => [id, k])))
   cells.value = nextCells
   cards.value = nextCards
-  home?.style.setProperty('--cockpit-chat-width', `${chatWidth(v, L)}px`)
+  home?.style.setProperty('--cockpit-chat-width', `${chatWidth(v, L) * k0}px`)
   drawFrames()
 }
 
@@ -144,9 +146,10 @@ function drawFrames() {
     canvas.height = H
   }
   const g = canvas.getContext('2d')
-  g.setTransform(dpr, 0, 0, dpr, 0, 0)
-  g.clearRect(0, 0, props.width, props.height)
-  const v = view(props.width, props.height)
+  const k0 = fitScale(props.width, props.height)
+  g.setTransform(dpr * k0, 0, 0, dpr * k0, 0, 0)
+  g.clearRect(0, 0, props.width / k0, props.height / k0)
+  const v = view(props.width / k0, props.height / k0)
   const L = layout(v)
   for (const [k, card] of Object.entries(cards.value)) {
     if (card.bare) continue
@@ -718,7 +721,11 @@ body:has(.cockpit) .gauge-panel {
 .home:has(.cockpit) .widget.gauges {
   justify-content: center !important;
   align-content: center !important;
-  gap: 20px !important;
+  align-items: center !important;
+  /* two 104 px dials side by side on the narrowest gauges card (243 px): 104 + 12 + 104 + 2 x 8 */
+  flex-wrap: nowrap !important;
+  gap: 12px !important;
+  padding-inline: 8px !important;
 }
 
 /* the Sweep ring centred in its column */

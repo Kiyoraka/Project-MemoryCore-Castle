@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { WIDGETS } from '../../../components/widgets/widgetplaces.js'
-import { FLEX, GAP, MARGIN, cardOf, distribute, edges, homography, layout, pagesOf, patch, quad, share, view } from './layout.js'
+import { DESIGN_H, DESIGN_W, FLEX, GAP, MARGIN, cardOf, fitScale, scaleQuad, distribute, edges, homography, layout, pagesOf, patch, quad, share, view } from './layout.js'
 
 const v = view(1440, 852)
 const L = layout(v)
@@ -86,5 +86,20 @@ describe('the MFD pages', () => {
     const a = distribute(['today'])
     expect(a.LOUT).toEqual(['today'])
     expect(a.RIN).toEqual([])
+  })
+})
+
+describe('a small window', () => {
+  it('keeps the design size at or above it and shrinks below it, by the tighter side', () => {
+    expect(fitScale(1440, 900)).toBe(1)
+    expect(fitScale(DESIGN_W, DESIGN_H)).toBe(1)
+    expect(fitScale(960, 900)).toBeCloseTo(0.75)
+    expect(fitScale(1440, 380)).toBeCloseTo(0.5)
+    expect(fitScale(0, 900)).toBe(1)
+  })
+  it('shrinks a quad toward the top-left corner and leaves it alone at 1', () => {
+    const q = [[10, 20], [110, 20], [110, 70], [10, 70]]
+    expect(scaleQuad(q, 1)).toBe(q)
+    expect(scaleQuad(q, 0.5)).toEqual([[5, 10], [55, 10], [55, 35], [5, 35]])
   })
 })

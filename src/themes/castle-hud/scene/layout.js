@@ -33,6 +33,19 @@ export function cardOf(id) {
 
 // The view: a camera at the cylinder's centre. a/e below are screen positions as a fraction of the
 // half view (-1..1).
+// A small window (Castle's Left/Right Half, a dragged Free window): the cockpit is laid out at this
+// design size and shrunk as a whole, like a smaller monitor, so no widget is squeezed out of its card.
+export const DESIGN_W = 1280
+export const DESIGN_H = 760
+export function fitScale(w, h) {
+  if (!(w > 0) || !(h > 0)) return 1
+  return Math.min(1, w / DESIGN_W, h / DESIGN_H)
+}
+// a quad (from quad()) laid out at the design size, shrunk by k toward the top-left corner
+export function scaleQuad(q, k) {
+  return k === 1 ? q : q.map(([x, y]) => [x * k, y * k])
+}
+
 export function view(w, h) {
   const tanV = Math.tan((FOV / 2) * (Math.PI / 180))
   return { w, h, tanV, tanH: (tanV * w) / h }
