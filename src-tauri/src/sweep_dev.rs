@@ -866,7 +866,9 @@ mod tests {
         let base = std::env::temp_dir().join(format!("castle-sweepdev-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
-        std::fs::canonicalize(&base).unwrap()
+        // git cannot use the `\\?\` form Windows' canonicalize gives
+        let real = std::fs::canonicalize(&base).unwrap();
+        PathBuf::from(real.to_string_lossy().trim_start_matches(r"\\?\"))
     }
 
     fn write(path: &Path, bytes: usize) {
