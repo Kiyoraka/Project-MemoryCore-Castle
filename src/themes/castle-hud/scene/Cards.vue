@@ -182,17 +182,21 @@ function build() {
     // a middle card the open drawer reaches steps aside while the drawer is out
     const xs = whole.q.map((pt) => pt[0])
     const under = f.narrow && !side && ((slide.L > 0 && Math.min(...xs) < drawerRect('L').x + DRAWER_W + 8) || (slide.R > 0 && Math.max(...xs) > drawerRect('R').x - 8))
-    const shut = (side && slide[side] === 0) || under
-    nextCards[k] = { pages, idx, down: !mine.length, bare: BARE.has(k), side, shut, q: whole.q }
+    // (DHelm 29 Nov) the drawer goes over the view: a card it covers fades out, the others dim behind it
+    const veil = f.narrow && !side ? Math.max(slide.L, slide.R) : 0
+    const alpha = under ? 1 - veil : 1 - 0.55 * veil
+    const shut = (side && slide[side] === 0) || (under && veil >= 1)
+    nextCards[k] = { pages, idx, down: !mine.length, bare: BARE.has(k), side, shut, q: whole.q, alpha }
     if (paged) {
       const { q, s } = place(k, bezelStrip(L[k], v))
-      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, q), shut }
+      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, q), shut, alpha }
     }
     pages.forEach((page, p) => {
       page.forEach((id, i) => {
         const { q, s, k: sk } = place(k, share(L[k], v, i, page.length, paged))
         const here = p === idx && !shut
-        const style = { left: '0px', top: '0px', width: `${s.w}px`, height: `${s.h}px`, transformOrigin: '0 0', visibility: here ? 'visible' : 'hidden', pointerEvents: here ? '' : 'none' }
+        const style = { left: '0px', top: '0px', width: `${s.w}px`, height: `${s.h}px`, transformOrigin: '0 0', visibility: here ? 'visible' : 'hidden', pointerEvents: here && !veil ? '' : 'none' }
+        if (veil) style.opacity = alpha
         if (FLAT.has(k)) {
           // the clock: a curved card, flat text
           const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
@@ -282,6 +286,7 @@ function drawFrames() {
   }
   for (const [k, card] of Object.entries(cards.value)) {
     if (card.bare || card.shut) continue
+    g.globalAlpha = card.alpha ?? 1
     let top
     let bottom
     if (card.side) {
@@ -312,7 +317,7 @@ function drawFrames() {
     const lit = glow[k] ?? 0
     if (lit > 0.01) {
       g.save()
-      g.globalAlpha = lit
+      g.globalAlpha = lit * (card.alpha ?? 1)
       g.strokeStyle = 'rgba(110, 225, 255, 0.85)'
       g.lineWidth = 2
       g.shadowColor = 'rgba(127, 230, 255, 0.7)'
@@ -350,6 +355,7 @@ function drawFrames() {
       g.letterSpacing = '0px'
     }
   }
+  g.globalAlpha = 1
 }
 
 // the hover glow fades in and out over 280 ms (ease in-out)
@@ -416,7 +422,7 @@ const bezels = computed(() =>
       const short = c.pages.length > 3 || c.pages[0].length > 1 || c.pages.reduce((n, p) => n + NAMES[p[0]].length, 0) > 22
       return {
         k,
-        style: { width: `${c.bezel.w}px`, height: `${c.bezel.h}px`, transform: c.bezel.transform },
+        style: { width: `${c.bezel.w}px`, height: `${c.bezel.h}px`, transform: c.bezel.transform, ...(c.bezel.alpha < 1 ? { opacity: c.bezel.alpha, pointerEvents: 'none' } : {}) },
         buttons: c.pages.map((p, i) => ({ i, on: i === c.idx, label: short ? String(i + 1) : NAMES[p[0]], title: p.map((id) => NAMES[id]).join(' + ') })),
         held: (heldUntil[k] ?? 0) > performance.now(),
       }
@@ -681,12 +687,10 @@ onBeforeUnmount(() => {
   padding: 14px 7px;
 }
 .drawer-tab.left {
-  left: 0;
-  border-left: none;
+  left: 6px;
 }
 .drawer-tab.right {
-  right: 0;
-  border-right: none;
+  right: 6px;
   rotate: 180deg;
 }
 .drawer-tab:hover {
