@@ -92,15 +92,16 @@ function drawerBusy() {
   const id = a?.closest?.('.widget-slot')?.dataset.widget
   return !!(id && SIDE[whereIs[id]] && a.matches('input, textarea, select, [contenteditable]'))
 }
-function drawerRect(side) {
-  const x = side === 'L' ? MARGIN - (1 - slide.L) * (DRAWER_W + MARGIN + 8) : props.width - MARGIN - DRAWER_W + (1 - slide.R) * (DRAWER_W + MARGIN + 8)
+function drawerRect(side, open = slide[side]) {
+  const x = side === 'L' ? MARGIN - (1 - open) * (DRAWER_W + MARGIN + 8) : props.width - MARGIN - DRAWER_W + (1 - open) * (DRAWER_W + MARGIN + 8)
   // it ends above the bottom row (Manage widgets · Open chat · Borders: 32 px + 18 px + a gap)
   return { x, y: MARGIN, w: DRAWER_W, h: props.height - MARGIN - 64 }
 }
 function overDrawer(e) {
   if (!drawer.value || !home) return false
   const h = home.getBoundingClientRect()
-  const r = drawerRect(drawer.value)
+  // where the drawer ends up, so a pointer that moves in while it is still sliding out counts as inside
+  const r = drawerRect(drawer.value, 1)
   const x = e.clientX - h.left
   const y = e.clientY - h.top
   return x >= r.x - 6 && x <= r.x + r.w + 6 && y >= r.y - 6 && y <= r.y + r.h + 6
