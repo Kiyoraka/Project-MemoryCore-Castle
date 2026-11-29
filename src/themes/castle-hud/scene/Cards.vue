@@ -16,6 +16,7 @@ const props = defineProps({
 })
 
 const frames = ref(null)
+const drawerLayer = ref(null) // the open drawer's panel and card frames, above the view, below the drawer's widgets
 const chatEdge = ref(null)
 const chatUp = defineModel('chatUp', { type: Boolean, default: false })
 const shown = ref([])
@@ -180,16 +181,14 @@ function build() {
     const paged = pages.length > 1
     const side = f.narrow ? SIDE[k] ?? null : null
     // a middle card the open drawer reaches steps aside while the drawer is out
-    const xs = whole.q.map((pt) => pt[0])
-    const under = f.narrow && !side && ((slide.L > 0 && Math.min(...xs) < drawerRect('L').x + DRAWER_W + 8) || (slide.R > 0 && Math.max(...xs) > drawerRect('R').x - 8))
-    // (DHelm 29 Nov) the drawer goes over the view: a card it covers fades out, the others dim behind it
+    // (DHelm 29 Nov) the drawer lies over the view: the cards behind stay where they are and dim
     const veil = f.narrow && !side ? Math.max(slide.L, slide.R) : 0
-    const alpha = under ? 1 - veil : 1 - 0.55 * veil
-    const shut = (side && slide[side] === 0) || (under && veil >= 1)
+    const alpha = 1 - 0.55 * veil
+    const shut = side && slide[side] === 0
     nextCards[k] = { pages, idx, down: !mine.length, bare: BARE.has(k), side, shut, q: whole.q, alpha }
     if (paged) {
       const { q, s } = place(k, bezelStrip(L[k], v))
-      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, q), shut, alpha }
+      nextCards[k].bezel = { w: s.w, h: s.h, transform: homography(s.w, s.h, q), shut, alpha, side }
     }
     pages.forEach((page, p) => {
       page.forEach((id, i) => {
@@ -197,6 +196,9 @@ function build() {
         const here = p === idx && !shut
         const style = { left: '0px', top: '0px', width: `${s.w}px`, height: `${s.h}px`, transformOrigin: '0 0', visibility: here ? 'visible' : 'hidden', pointerEvents: here && !veil ? '' : 'none' }
         if (veil) style.opacity = alpha
+        // drawer widgets sit on the drawer and stay still (the flight's zoom, shake and glitch go on behind)
+        if (side) Object.assign(style, { zIndex: 3, translate: 'none', scale: 'none', animation: 'none' })
+        else if (f.narrow) style.zIndex = 1
         if (FLAT.has(k)) {
           // the clock: a curved card, flat text
           const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4
@@ -264,18 +266,37 @@ function drawFrames() {
   g.clearRect(0, 0, props.width, props.height)
   const f = frameOf(props.width, props.height)
   const L = layout(f.v)
+  const layer = drawerLayer.value
+  let dg = null
+  if (layer) {
+    if (layer.width !== W || layer.height !== H) {
+      layer.width = W
+      layer.height = H
+    }
+    dg = layer.getContext('2d')
+    dg.setTransform(dpr, 0, 0, dpr, 0, 0)
+    dg.clearRect(0, 0, props.width, props.height)
+  }
   // the drawer's backing: a dark panel from the edge, so its cards read as one drawer
-  for (const side of f.narrow ? ['L', 'R'] : []) {
+  for (const side of f.narrow && dg ? ['L', 'R'] : []) {
     if (!slide[side]) continue
+    const g = dg
     const d = drawerRect(side)
     const x0 = side === 'L' ? 0 : d.x - MARGIN
     const x1 = side === 'L' ? d.x + d.w + MARGIN : props.width
     const grad = g.createLinearGradient(side === 'L' ? x0 : x1, 0, side === 'L' ? x1 : x0, 0)
-    grad.addColorStop(0, `rgba(1, 6, 14, ${0.82 * slide[side]})`)
-    grad.addColorStop(0.85, `rgba(1, 6, 14, ${0.7 * slide[side]})`)
-    grad.addColorStop(1, 'rgba(1, 6, 14, 0)')
+    // solid: what is behind does not show through
+    grad.addColorStop(0, `rgba(2, 9, 20, ${0.97 * slide[side]})`)
+    grad.addColorStop(1, `rgba(3, 13, 28, ${0.95 * slide[side]})`)
     g.fillStyle = grad
     g.fillRect(x0, 0, x1 - x0, props.height)
+    // a soft shadow off the open edge
+    const sx = side === 'L' ? x1 : x0
+    const sh = g.createLinearGradient(sx, 0, side === 'L' ? sx + 28 : sx - 28, 0)
+    sh.addColorStop(0, `rgba(0, 3, 8, ${0.55 * slide[side]})`)
+    sh.addColorStop(1, 'rgba(0, 3, 8, 0)')
+    g.fillStyle = sh
+    g.fillRect(side === 'L' ? sx : sx - 28, 0, 28, props.height)
     g.strokeStyle = `rgba(110, 225, 255, ${0.35 * slide[side]})`
     g.lineWidth = 1
     g.beginPath()
@@ -284,8 +305,11 @@ function drawFrames() {
     g.lineTo(edgeX, props.height)
     g.stroke()
   }
+  const g0 = g
   for (const [k, card] of Object.entries(cards.value)) {
     if (card.bare || card.shut) continue
+    if (card.side && !dg) continue
+    const g = card.side ? dg : g0
     g.globalAlpha = card.alpha ?? 1
     let top
     let bottom
@@ -354,8 +378,8 @@ function drawFrames() {
       g.fillText(fixedId ? `${NAMES[fixedId]} is off` : 'nothing switched on here', cx, cy + 10)
       g.letterSpacing = '0px'
     }
+    g.globalAlpha = 1
   }
-  g.globalAlpha = 1
 }
 
 // the hover glow fades in and out over 280 ms (ease in-out)
@@ -422,7 +446,13 @@ const bezels = computed(() =>
       const short = c.pages.length > 3 || c.pages[0].length > 1 || c.pages.reduce((n, p) => n + NAMES[p[0]].length, 0) > 22
       return {
         k,
-        style: { width: `${c.bezel.w}px`, height: `${c.bezel.h}px`, transform: c.bezel.transform, ...(c.bezel.alpha < 1 ? { opacity: c.bezel.alpha, pointerEvents: 'none' } : {}) },
+        style: {
+          width: `${c.bezel.w}px`,
+          height: `${c.bezel.h}px`,
+          transform: c.bezel.transform,
+          ...(c.bezel.alpha < 1 ? { opacity: c.bezel.alpha, pointerEvents: 'none' } : {}),
+          ...(c.bezel.side ? { zIndex: 4, translate: 'none', scale: 'none' } : narrow.value ? { zIndex: 1 } : {}),
+        },
         buttons: c.pages.map((p, i) => ({ i, on: i === c.idx, label: short ? String(i + 1) : NAMES[p[0]], title: p.map((id) => NAMES[id]).join(' + ') })),
         held: (heldUntil[k] ?? 0) > performance.now(),
       }
@@ -521,6 +551,7 @@ onBeforeUnmount(() => {
 
 <template>
   <canvas v-show="!wide" ref="frames" class="frames"></canvas>
+  <canvas v-show="!wide && narrow" ref="drawerLayer" class="drawer-layer"></canvas>
   <div
     v-for="b in bezels"
     v-show="!wide"
@@ -588,6 +619,15 @@ onBeforeUnmount(() => {
   display: block;
   translate: var(--cockpit-sx, 0px) var(--cockpit-sy, 0px);
   scale: var(--cockpit-zoom, 1);
+}
+.drawer-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 2;
+  pointer-events: none;
 }
 .bezel {
   position: absolute;
