@@ -202,8 +202,71 @@ pub(crate) fn tab_label(id: u32) -> String {
     format!("browser-tab-{id}")
 }
 
-/// Whether the page asks for a password: the only look inside a page, after it loads (no text is read).
-const LOGIN_PROBE: &str = "!!document.querySelector('input[type=password]')";
+/// The page's form fields, by their own marks only (type, name, id, autocomplete, placeholder) - its only look
+/// inside a page after a load; no text the person typed and no page text is read. Rust decides from them
+/// (`asks_for_secrets`), so the rule is tested and the page never sees it.
+const LOGIN_PROBE: &str = "JSON.stringify(Array.from(document.querySelectorAll('input,select')).slice(0,300).map(f=>[f.type||'',f.name||'',f.id||'',f.autocomplete||'',f.placeholder||'']))";
+
+/// Words that mark a field asking for something a thief wants (the Keep's S-1125-32, the Castle's S-1129-1): a card number, its security code,
+/// a birth date, a national ID or a PIX key. Whole words only, so an ordinary field never matches by accident.
+const SECRET_WORDS: &[&str] = &[
+    "card", "cardnumber", "ccnumber", "kad", "cvv", "cvv2", "cvc", "cvc2", "csc", "cccsc", "bday", "birthday", "birthdate", "dob", "lahir", "nascimento",
+    "cpf", "nric", "ic", "mykad", "ktp", "nik", "dni", "ssn", "pix", "chavepix",
+];
+
+/// A field mark split into lower-case words: on anything not a letter or digit, and where a lower-case letter
+/// meets a capital (`cardNumber` -> card, number). Pure.
+fn words_of(mark: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut prev_lower = false;
+    for c in mark.chars() {
+        if !c.is_alphanumeric() {
+            if !word.is_empty() {
+                out.push(std::mem::take(&mut word));
+            }
+            prev_lower = false;
+            continue;
+        }
+        if c.is_uppercase() && prev_lower && !word.is_empty() {
+            out.push(std::mem::take(&mut word));
+        }
+        prev_lower = c.is_lowercase();
+        word.extend(c.to_lowercase());
+    }
+    if !word.is_empty() {
+        out.push(word);
+    }
+    out
+}
+
+/// Whether a page's fields ask for a password or for personal data worth stealing (the Keep's S-1125-32, the Castle's S-1129-1): what the
+/// guard calls "a login". `fields` are the probe's [type, name, id, autocomplete,
+/// placeholder]. Pure.
+pub fn asks_for_secrets(fields: &[Vec<String>]) -> bool {
+    fields.iter().any(|f| {
+        if f.first().is_some_and(|t| t.eq_ignore_ascii_case("password")) {
+            return true;
+        }
+        let autocomplete = f.get(3).map(|a| a.to_ascii_lowercase()).unwrap_or_default();
+        if ["cc-number", "cc-csc", "bday"].iter().any(|a| autocomplete.split_whitespace().any(|w| w == *a || w.starts_with("bday-"))) {
+            return true;
+        }
+        f.iter().skip(1).flat_map(|mark| words_of(mark)).any(|w| SECRET_WORDS.contains(&w.as_str()))
+    })
+}
+
+/// The probe's answer read: the fields' marks as JSON (inside the JSON string eval hands back), or an older
+/// page's bare true. Pure.
+pub fn probe_answer(json: &str) -> bool {
+    let json = json.trim();
+    if json == "true" {
+        return true;
+    }
+    let inner = serde_json::from_str::<String>(json).unwrap_or_else(|_| json.to_string());
+    serde_json::from_str::<Vec<Vec<String>>>(&inner).is_ok_and(|fields| asks_for_secrets(&fields))
+}
+
 
 /// After a page loads: one look for a password box, the visit kept (never while browsing privately),
 /// and the site's check - the rules, the Sentinel's mark and her patterns - shown on the tab. A page
@@ -217,7 +280,7 @@ fn check_site(app: &AppHandle, view: &tauri::Webview, id: u32, url: String, priv
     });
     let app = app.clone();
     std::thread::spawn(move || {
-        let has_login = asked.is_ok() && rx.recv_timeout(std::time::Duration::from_secs(3)).is_ok_and(|json| json.trim() == "true");
+        let has_login = asked.is_ok() && rx.recv_timeout(std::time::Duration::from_secs(3)).is_ok_and(|json| probe_answer(&json));
         let title = tabs(&app).list.iter().find(|t| t.id == id).map(|t| t.title.clone()).unwrap_or_default();
         let checked = site_check(&app, &url, &title, has_login, Some(private));
         show_warning(&app, id, &url, checked.as_ref());
@@ -1439,5 +1502,50 @@ mod tests {
         assert!(on_kept_site("api.Claude.ai"));
         assert!(!on_kept_site("notclaude.ai"));
         assert!(!on_kept_site("claude.ai.evil.com"));
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+
+    fn field(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_password_card_cvv_birth_date_id_or_pix_field_is_a_login() {
+        assert!(asks_for_secrets(&[field(&["password", "pw", "", "", ""])]));
+        assert!(asks_for_secrets(&[field(&["text", "cardNumber", "", "", ""])]));
+        assert!(asks_for_secrets(&[field(&["tel", "x", "y", "cc-number", ""])]));
+        assert!(asks_for_secrets(&[field(&["text", "", "cvv2", "", ""])]));
+        assert!(asks_for_secrets(&[field(&["text", "", "card-cvc", "", ""])]));
+        assert!(asks_for_secrets(&[field(&["date", "tarikh_lahir", "", "", ""])]));
+        assert!(asks_for_secrets(&[field(&["text", "", "", "bday-year", ""])]));
+        assert!(asks_for_secrets(&[field(&["text", "user_cpf", "", "", ""])]));
+        assert!(asks_for_secrets(&[field(&["text", "", "mykad", "", ""])]));
+        assert!(asks_for_secrets(&[field(&["text", "", "", "", "Chave PIX"])]));
+        assert!(asks_for_secrets(&[field(&["text", "ic", "", "", ""])]));
+    }
+
+    #[test]
+    fn ordinary_fields_are_not() {
+        let plain = [
+            field(&["text", "search", "q", "off", "Search"]),
+            field(&["email", "newsletter", "", "email", "Your email"]),
+            field(&["text", "nickname", "picture", "", "Nickname"]),
+            field(&["text", "musicTitle", "", "", ""]),
+            field(&["text", "discount", "", "", "Promo code"]),
+        ];
+        assert!(!asks_for_secrets(&plain), "nik inside nickname, ic inside picture or music, dni inside nothing");
+    }
+
+    #[test]
+    fn the_answer_is_read_from_the_json_eval_hands_back() {
+        assert!(probe_answer("true"), "an older page's bare answer");
+        assert!(probe_answer(r#""[[\"password\",\"\",\"\",\"\",\"\"]]""#));
+        assert!(!probe_answer(r#""[[\"text\",\"q\",\"\",\"\",\"\"]]""#));
+        assert!(!probe_answer("null") && !probe_answer(""));
+        assert!(words_of("cardNumber") == vec!["card", "number"] && words_of("user-cpf_no") == vec!["user", "cpf", "no"]);
     }
 }
