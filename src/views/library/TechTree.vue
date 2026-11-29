@@ -6,7 +6,8 @@
 // Research is buying and arrives with the Portfolio's shelf (Stage 4): until then it charges nothing.
 import { computed, ref, watch } from 'vue'
 import sampleSky from '../../spacetech/sample-universe.json'
-import { readUniverse } from '../../spacetech/universe.js'
+import { readUniverse, universeFrom } from '../../spacetech/universe.js'
+import { techUniverse } from '../../api/castle.js'
 import { FROM_RULERS, MY_TECH, OFFER_WORDS, STATE_LABELS, landsIn, offerStates, researchButtons, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
 import { myTech, openUrl, techInstall, techItems, techOfferSwitch, techOffersMine, techReport, techResearch } from '../../api/castle.js'
 import OfferSheet from './OfferSheet.vue'
@@ -14,6 +15,7 @@ import OfferSheet from './OfferSheet.vue'
 const props = defineProps({
   query: { type: String, default: '' },
   login: { type: String, default: '' }, // the GitHub login on the member's card: their ruler in the sky
+  name: { type: String, default: '' }, // the card's public name (the real sky names a ruler by it)
   signedIn: { type: Boolean, default: false },
   ruler: { type: Object, default: null }, // the card's ruler block { is, how, score, needed } (Stage 4)
   sky: { type: Object, default: null }, // { ruler, group, room?, at } a planet of the Space tech sky opened here
@@ -25,9 +27,10 @@ const COL_W = 168
 const ROW_H = 150
 const CHIP = 96
 
-// the sample sky until the Portfolio sends the real universe (Stage 5), the same one Space tech draws
-const universe = readUniverse(sampleSky)
-const mine = computed(() => myRuler(universe, props.login))
+// the same universe Space tech draws: the Portfolio's one read (the sample only in a developer build)
+const universe = ref(readUniverse({ galaxies: [] }))
+universeFrom(techUniverse, sampleSky, import.meta.env.DEV).then((got) => (universe.value = got.universe))
+const mine = computed(() => myRuler(universe.value, props.login) ?? myRuler(universe.value, props.name))
 // a ruler's tree opens on My tech: what they made in their own Castle, to offer (Stage 4)
 const madeByMe = ref([])
 // From rulers: every ruler's technology from the Portfolio; every member may research it

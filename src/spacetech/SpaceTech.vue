@@ -7,7 +7,8 @@
 // Ashran Helmi).
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import sampleSky from './sample-universe.json'
-import { GROUPS_SHOWN, QUALITIES, ROOMS_SHOWN, qualityFor, readUniverse, roomsOf, searchUniverse, shownAndMore } from './universe.js'
+import { GROUPS_SHOWN, QUALITIES, ROOMS_SHOWN, qualityFor, readUniverse, roomsOf, searchUniverse, shownAndMore, universeFrom } from './universe.js'
+import { techUniverse } from '../api/castle.js'
 import { createSky } from './scene.js'
 import GlassSelect from '../components/GlassSelect.vue'
 import { galaxyLevel } from './galaxyLevel.js'
@@ -27,7 +28,8 @@ const QUALITY_OPTIONS = [
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
 ]
-const universe = readUniverse(sampleSky)
+// the Portfolio's one read (Stage 5); the sample only in a developer build without a Portfolio
+let universe = readUniverse({ galaxies: [] })
 const canvas = ref(null)
 const sky = shallowRef(null)
 const labels = ref([])
@@ -124,7 +126,9 @@ const moreGroups = (r) => shownAndMore(r.groups, GROUPS_SHOWN).more
 const moreRooms = (g) => shownAndMore(g.rooms, ROOMS_SHOWN).more
 
 // search: the stars and galaxies that hold the words stay lit, the rest dim; a match opens its technology
-const found = computed(() => searchUniverse(universe, props.query))
+const universeStamp = ref(0)
+const isSample = computed(() => (universeStamp.value, universe.sample))
+const found = computed(() => (universeStamp.value, searchUniverse(universe, props.query)))
 watch(found, (f) => sky.value?.light(f.lit ? [...f.lit] : null))
 function jump(m) {
   openTree(m.ruler, m.group, m.room.key)
@@ -136,8 +140,12 @@ function syncActive() {
   sky.value?.setActive(props.active && document.visibilityState !== 'hidden' && document.hasFocus())
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (!quality.value) quality.value = firstQuality()
+  const got = await universeFrom(techUniverse, sampleSky, import.meta.env.DEV)
+  universe = got.universe
+  universeStamp.value += 1
+  if (got.problem) problem.value = got.problem
   try {
     const s = createSky(canvas.value, {
       universe,
@@ -198,7 +206,7 @@ defineExpose({ enterGalaxy })
     </nav>
 
     <div class="corner">
-      <span v-if="universe.sample" class="sample" title="The real universe arrives from the Portfolio in a later stage">Sample sky</span>
+      <span v-if="isSample" class="sample" title="A developer build without a Portfolio shows the sample sky">Sample sky</span>
       <label class="quality">
         Quality
         <GlassSelect v-model="quality" :options="QUALITY_OPTIONS" aria-label="Sky quality" />

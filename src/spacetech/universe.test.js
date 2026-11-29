@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import sample from './sample-universe.json'
 import {
+  universeFrom,
   priceWords,
   ASTEROID_LINE,
   GROUPS_SHOWN,
@@ -168,5 +169,44 @@ describe('a technology has its price and a room its place', () => {
     const items = u.galaxies.flatMap((g) => g.rulers.flatMap((r) => r.groups.flatMap((gr) => gr.rooms.flatMap((ro) => ro.items))))
     expect(items.length).toBeGreaterThan(0)
     expect(items.every((t) => Number.isFinite(t.price))).toBe(true)
+  })
+})
+
+describe('the real universe (Stage 5, the Portfolio\'s E.151)', () => {
+  const read = {
+    galaxies: [
+      { key: 'MY', label: 'Malaysia', rulers: [
+        { id: 'SA-000072', name: 'Kiyoraka', state: 'shining', forming: false, score: 100, groups: [
+          { key: 'create', label: 'Create', private: false, rooms: [
+            { key: 'photo', label: 'Photo', private: false, requires: [], items: [
+              { id: '42', title: 'Portrait retouch', kind: 'workflow', blocks: 6, price: 300, audience: 'everyone' },
+              { id: '51', title: 'Aurora', kind: 'theme', audience: 'rulers' },
+            ] },
+          ] },
+          { key: 'hidden-1', private: true },
+        ] },
+      ] },
+    ],
+  }
+
+  it('reads the contract\'s shape: string ids, money-only, rulers-only, absent commits, a hidden group', () => {
+    const u = readUniverse(read)
+    const kiyo = u.galaxies[0].rulers[0]
+    expect(u.sample).toBe(false)
+    expect(kiyo.commitsYear).toBe(0) // absent: the slowest pace
+    const items = kiyo.groups[0].rooms[0].items
+    expect(items.map((t) => [t.id, t.price, t.audience])).toEqual([['42', 300, 'everyone'], ['51', null, 'rulers']])
+    expect(kiyo.groups[1]).toMatchObject({ key: 'hidden-1', private: true, label: '', rooms: [] })
+  })
+
+  it('never shows a member a sample ruler: the sample only in a developer build', async () => {
+    const fails = () => Promise.reject(new Error('The Portfolio could not be reached.'))
+    const member = await universeFrom(fails, sample, false)
+    expect(member.universe.galaxies).toEqual([])
+    expect(member.problem).toMatch(/could not be read/)
+    const dev = await universeFrom(fails, sample, true)
+    expect(dev.universe.sample).toBe(true)
+    const real = await universeFrom(() => Promise.resolve(read), sample, false)
+    expect(real.universe.galaxies[0].rulers[0].name).toBe('Kiyoraka')
   })
 })

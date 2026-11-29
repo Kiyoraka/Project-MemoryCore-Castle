@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
     </div>
 
     <SpaceTech v-if="side === 'space'" :query="query" :return-to="skyPlace" @open-tree="openTree" />
-    <TechTree v-else-if="side === 'tree'" :query="query" :login="member?.github?.linked ? member.github.login : ''" :signed-in="!!member?.signedIn" :ruler="member?.ruler ?? null" :sky="treeSky" @sign-in="signIn" @to-sky="side = 'space'" />
+    <TechTree v-else-if="side === 'tree'" :query="query" :login="member?.github?.linked ? member.github.login : ''" :name="member?.name ?? ''" :signed-in="!!member?.signedIn" :ruler="member?.ruler ?? null" :sky="treeSky" @sign-in="signIn" @to-sky="side = 'space'" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
         <button v-for="s in shelves" :key="s.key" :class="{ on: shelf === s.key }" @click="shelf = s.key">

@@ -653,6 +653,7 @@ pub fn run() {
             my_tech::tech_offers_mine,
             my_tech::tech_offer_switch,
             my_tech::tech_items,
+            my_tech::tech_universe,
             my_tech::tech_research,
             my_tech::tech_install,
             my_tech::tech_report,

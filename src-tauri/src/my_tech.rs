@@ -336,6 +336,13 @@ fn tree_get(path: &str) -> Result<serde_json::Value, String> {
     crate::market_shop::call(&crate::signin::portfolio(), &crate::market_shop::token()?, reqwest::Method::GET, path, None)
 }
 
+/// The universe (Stage 5, E.151): every galaxy, its rulers and forming stars, their groups, rooms and
+/// things - one read with the member's own card.
+#[tauri::command]
+pub async fn tech_universe() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| tree_get("/api/member/tech/universe")).await.map_err(|_| "The sky could not be read.".to_string())?
+}
+
 /// A ruler's items in the tree (or every ruler's when none is named).
 #[tauri::command]
 pub async fn tech_items(ruler: Option<u64>) -> Result<serde_json::Value, String> {

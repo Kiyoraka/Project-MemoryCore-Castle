@@ -25,12 +25,14 @@ const words = (v, fallback = '') => (typeof v === 'string' && v.trim() ? v.trim(
 
 function itemOf(t) {
   return {
-    id: t.id,
-    title: words(t.title, t.id),
+    id: String(t.id),
+    title: words(t.title, String(t.id)),
     kind: KINDS.includes(t.kind) ? t.kind : 'technology',
     blocks: Number.isFinite(t.blocks) ? Math.max(0, Math.round(t.blocks)) : null,
-    // its ruler's price in points (his rule, Nov 28: a ruler prices what they make; 0 = free); null = no price yet
+    // its ruler's price in points (his rule, Nov 28: a ruler prices what they make; 0 = free); null = money only
     price: Number.isFinite(t.price) && t.price >= 0 ? Math.round(t.price) : null,
+    // everyone | rulers: a rulers-only thing keeps its lock mark in the sky (Stage 5)
+    audience: t.audience === 'rulers' ? 'rulers' : 'everyone',
   }
 }
 
@@ -40,7 +42,7 @@ function roomOf(r, i) {
     key: words(r?.key, `room-${i}`),
     label: hidden ? '' : words(r?.label, words(r?.key, 'Room')),
     private: hidden,
-    items: hidden ? [] : list(r?.items).filter((t) => words(t?.id)).map(itemOf),
+    items: hidden ? [] : list(r?.items).filter((t) => words(t?.id == null ? '' : String(t.id))).map(itemOf),
     // the rooms of the same group this one comes after on the tech tree (their keys)
     requires: hidden ? [] : list(r?.requires).filter((k) => typeof k === 'string' && k.trim()).map((k) => k.trim()),
   }
@@ -237,4 +239,18 @@ export function qualityFor({ cores = 4, memory, gpu = '', reducedMotion = false 
   if (discrete && cores >= 8) return 'high'
   if (integrated) return 'low'
   return 'medium'
+}
+
+/**
+ * Where the sky's universe comes from (Stage 5): the Portfolio's one read for a signed-in member; the
+ * sample only for a developer build without a Portfolio (a member never sees a sample ruler). Answers
+ * { universe, problem }.
+ */
+export async function universeFrom(read, sample, dev) {
+  try {
+    return { universe: readUniverse(await read()), problem: '' }
+  } catch (e) {
+    if (dev) return { universe: readUniverse(sample), problem: '' }
+    return { universe: readUniverse({ galaxies: [] }), problem: `The sky could not be read: ${String(e?.message ?? e)}` }
+  }
 }
