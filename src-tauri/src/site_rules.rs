@@ -200,9 +200,36 @@ pub fn verdict_for(host: &str, mark: Option<&Warning>, member_said_safe: bool, p
     all.into_iter().filter(|w| w.verdict != Verdict::Safe).max_by_key(|w| w.verdict)
 }
 
+/// Free hosting a scam page can sit on for nothing (the Keep's S-1125-29, the Castle's S-1129-1).
+pub const FREE_HOSTS: &[&str] = &["vercel.app", "netlify.app", "pages.dev", "github.io", "web.app", "firebaseapp.com", "workers.dev", "glitch.me"];
+
+/// The free host a page sits on, if any (the host itself or one of its subdomains). Pure.
+pub fn free_host(host: &str) -> Option<&'static str> {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    FREE_HOSTS.iter().copied().find(|free| host == *free || host.ends_with(&format!(".{free}")))
+}
+
+/// A free host asking for a password, an ID or a card is suspicious (amber), whatever brand it shows;
+/// the member's safe mark quiets it. Pure.
+pub fn free_host_warning(host: &str, has_login: bool, member_said_safe: bool) -> Option<Warning> {
+    let free = free_host(host).filter(|_| has_login && !member_said_safe)?;
+    Some(Warning { verdict: Verdict::Suspicious, reason: format!("This page sits on a free host ({free}) and asks for a password, an ID or a card - a real company rarely does that.") })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_free_host_asking_for_secrets_is_amber_but_not_when_it_asks_nothing() {
+        let asks = free_host_warning("olx-promo.vercel.app", true, false).unwrap();
+        assert_eq!(asks.verdict, Verdict::Suspicious);
+        assert!(asks.reason.contains("vercel.app"));
+        assert_eq!(free_host_warning("olx-promo.vercel.app", false, false), None);
+        assert_eq!(free_host_warning("kiyo.vercel.app", true, true), None, "the member's safe mark quiets it");
+        assert_eq!(free_host_warning("vercel.app.evil.com", true, false), None);
+        assert_eq!(free_host("Docs.GitHub.io."), Some("github.io"));
+    }
 
     fn worst(host: &str) -> Option<Verdict> {
         local_rules(host).map(|w| w.verdict)

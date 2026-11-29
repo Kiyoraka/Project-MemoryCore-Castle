@@ -414,6 +414,10 @@ fn site_check(app: &AppHandle, url: &str, title: &str, has_login: bool, keep: Op
     }
     let member_safe = mark.as_ref().is_some_and(|(w, by_member)| *by_member && w.verdict == crate::site_rules::Verdict::Safe);
     let mut warning = crate::site_rules::verdict_for(&host, mark.as_ref().map(|(w, _)| w), member_safe, &patterns);
+    // a free host asking for a password, an ID or a card: amber when nothing worse was found
+    if warning.is_none() {
+        warning = crate::site_rules::free_host_warning(&host, has_login, member_safe);
+    }
     // a page Google listed, opened anyway: the coral line says so
     if let Some(threat) = crate::browser_guard::google_of(&host).filter(|_| !member_safe) {
         if warning.as_ref().is_none_or(|w| w.verdict != crate::site_rules::Verdict::Dangerous) {
