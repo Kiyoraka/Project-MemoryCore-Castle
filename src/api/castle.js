@@ -463,6 +463,10 @@ export const techOfferSwitch = (id, on) => invoke('tech_offer_switch', { id, on 
 export const techItems = (ruler = null) => invoke('tech_items', { ruler })
 // the universe (Stage 5): galaxies > rulers > groups > rooms > things, one read
 export const techUniverse = () => invoke('tech_universe')
+// the member's star: { country, label, arrangement, savedAt, state }; their country ('' = Wanderers); their groups
+export const techStar = () => invoke('tech_star')
+export const techStarCountry = (country) => invoke('tech_star_country', { country })
+export const techStarArrangement = (arrangement) => invoke('tech_star_arrangement', { arrangement })
 export const techResearch = (id, by, points = null) => invoke('tech_research', { id: String(id), by, points })
 export const techInstall = (id, kind, title) => invoke('tech_install', { id: String(id), kind, title })
 export const techReport = (id) => invoke('tech_report', { id: String(id) })

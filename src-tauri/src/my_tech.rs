@@ -343,6 +343,32 @@ pub async fn tech_universe() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(|| tree_get("/api/member/tech/universe")).await.map_err(|_| "The sky could not be read.".to_string())?
 }
 
+fn star_put(path: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
+    crate::market_shop::call(&crate::signin::portfolio(), &crate::market_shop::token()?, reqwest::Method::PUT, path, Some(body))
+}
+
+/// The member's star as the Portfolio keeps it: { country, label, arrangement, savedAt, state }.
+#[tauri::command]
+pub async fn tech_star() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| tree_get("/api/member/tech/star")).await.map_err(|_| "Your star could not be read.".to_string())?
+}
+
+/// The country the ruler declares ("" = Wanderers): an ISO 3166-1 alpha-2 code.
+#[tauri::command]
+pub async fn tech_star_country(country: String) -> Result<serde_json::Value, String> {
+    let c = country.trim().to_ascii_uppercase();
+    if !(c.is_empty() || (c.len() == 2 && c.chars().all(|x| x.is_ascii_uppercase()))) {
+        return Err("That is not a country code.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || star_put("/api/member/tech/star/country", serde_json::json!({ "country": c }))).await.map_err(|_| "Your country could not be saved.".to_string())?
+}
+
+/// The ruler's own groups and rooms for the sky (the last one sent is kept whole).
+#[tauri::command]
+pub async fn tech_star_arrangement(arrangement: serde_json::Value) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || star_put("/api/member/tech/star/arrangement", arrangement)).await.map_err(|_| "Your groups could not be sent.".to_string())?
+}
+
 /// A ruler's items in the tree (or every ruler's when none is named).
 #[tauri::command]
 pub async fn tech_items(ruler: Option<u64>) -> Result<serde_json::Value, String> {

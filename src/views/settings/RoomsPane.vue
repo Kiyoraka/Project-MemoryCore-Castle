@@ -12,7 +12,8 @@ import SettingConfirm from '../../components/settings/SettingConfirm.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
 import { DIARY_LOOKS, lookOf } from '../../components/diaryviews.js'
 import { PROFILE_LOOKS, profileLookOf } from '../profile/profile.js'
-import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings, packsCarried, packInstallCarried, packsShelf, packInstallShelf, packResearchShelf } from '../../api/castle.js'
+import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings, packsCarried, packInstallCarried, packsShelf, packInstallShelf, packResearchShelf, techStarArrangement } from '../../api/castle.js'
+import { starArrangement } from '../../components/star.js'
 import { downloadable } from './roomslibrary.js'
 import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
@@ -213,7 +214,12 @@ function startingPoint() {
   }
   return { groups: shownGroups.value.map((g) => ({ ...g })), rooms, hidden: [] }
 }
-const saveGroups = (next) => saveRow('room-groups', { roomGroups: next })
+// the sky shows the ruler's own groups (Stage 5): sent with each save; a member who is not a star gets nothing back
+async function saveGroups(next) {
+  const saved = await saveRow('room-groups', { roomGroups: next })
+  techStarArrangement(starArrangement(next, packs.value.map((p) => ({ id: `pack-${p.id}`, label: p.room?.label || p.name, group: p.room?.group })))).catch(() => {})
+  return saved
+}
 function moveRoom(roomId, groupId) {
   const next = startingPoint()
   if (groupId) next.rooms[roomId] = groupId

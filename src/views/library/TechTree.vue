@@ -9,7 +9,9 @@ import sampleSky from '../../spacetech/sample-universe.json'
 import { readUniverse, universeFrom } from '../../spacetech/universe.js'
 import { techUniverse } from '../../api/castle.js'
 import { FROM_RULERS, MY_TECH, OFFER_WORDS, STATE_LABELS, landsIn, offerStates, researchButtons, edgesOf, myRuler, myTechGroups, placesOf, priceWords, skyChips, skyKey, techKindWords, treeTabs } from '../../components/techtree.js'
-import { myTech, openUrl, techInstall, techItems, techOfferSwitch, techOffersMine, techReport, techResearch } from '../../api/castle.js'
+import { getSettings, myTech, openUrl, packsList, techInstall, techItems, techOfferSwitch, techOffersMine, techReport, techResearch, techStar, techStarArrangement, techStarCountry } from '../../api/castle.js'
+import GlassSelect from '../../components/GlassSelect.vue'
+import { countries, regionOf, starArrangement } from '../../components/star.js'
 import OfferSheet from './OfferSheet.vue'
 
 const props = defineProps({
@@ -92,6 +94,40 @@ const offering = ref(null) // the item whose offer sheet is open
 async function readMine() {
   madeByMe.value = isRuler.value ? await myTech().catch(() => []) : []
   await readOffers()
+  if (isRuler.value) await readStar()
+}
+
+// the star (Stage 5): the country the ruler declares, pre-filled from this computer's own region; their
+// groups sent each time My tech opens
+const COUNTRIES = countries(navigator.language || 'en')
+const countryOptions = [{ value: '', label: 'Wanderers (no country)' }, ...COUNTRIES.map((c) => ({ value: c.code, label: c.name }))]
+const country = ref('')
+const countrySaved = ref(true)
+const starNote = ref('')
+async function readStar() {
+  starNote.value = ''
+  const star = await techStar().catch(() => null)
+  if (star && typeof star.country === 'string' && (star.country || star.savedAt)) {
+    country.value = star.country
+    countrySaved.value = true
+  } else {
+    country.value = regionOf([Intl.DateTimeFormat().resolvedOptions().locale, ...(navigator.languages ?? [])])
+    countrySaved.value = !country.value
+  }
+  const settings = await getSettings().catch(() => null)
+  const packs = await packsList().catch(() => [])
+  techStarArrangement(starArrangement(settings?.roomGroups ?? {}, packs.map((p) => ({ id: `pack-${p.id}`, label: p.room?.label || p.name, group: p.room?.group })))).catch(() => {})
+}
+async function saveCountry(code) {
+  country.value = code
+  starNote.value = ''
+  try {
+    const saved = await techStarCountry(code)
+    countrySaved.value = true
+    starNote.value = saved?.label ? `Your star shines in ${saved.label}.` : 'Your star wanders with the Wanderers.'
+  } catch (e) {
+    starNote.value = String(e?.message ?? e)
+  }
 }
 watch(isRuler, readMine, { immediate: true })
 const tab = ref(remembered())
@@ -192,6 +228,12 @@ function research(item) {
 
     <section v-if="onMyTech" class="my-tech" aria-label="My tech">
       <p v-if="rulerLine" class="tt-empty">{{ rulerLine }}</p>
+      <div class="my-country">
+        <span class="tt-size">Your country in the sky</span>
+        <GlassSelect :model-value="country" :options="countryOptions" aria-label="Your country" @update:model-value="saveCountry" />
+        <button v-if="!countrySaved" class="research small" @click="saveCountry(country)">Keep {{ country ? (COUNTRIES.find((c) => c.code === country)?.name ?? country) : 'Wanderers' }}</button>
+        <span v-if="starNote" class="tt-size">{{ starNote }}</span>
+      </div>
       <p v-if="!myGroups.length" class="tt-empty">Nothing of your own yet. Themes, worlds, skills and workflows you make in Castle show here, ready to offer.</p>
       <div v-for="g in myGroups" :key="g.kind" class="my-kind">
         <h4>{{ g.label }}</h4>
@@ -701,6 +743,12 @@ function research(item) {
 .my-state.sale {
   border-color: var(--owned);
   color: var(--owned);
+}
+.my-country {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 .tt-buttons {
   display: flex;
