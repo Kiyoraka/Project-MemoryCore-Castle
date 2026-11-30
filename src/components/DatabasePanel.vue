@@ -11,7 +11,7 @@ import { installState, runInstall, runningInstall } from '../composables/useDbIn
 import HelpTip from './HelpTip.vue'
 import SettingConfirm from './settings/SettingConfirm.vue'
 import { valueOf } from './settings/settingsDefaults.js'
-import { allSkillsLine, installButton, installLine, moveLine, nextStep, skillSize, steps as stepsOf, thisComputer } from './database.js'
+import { allSkillsLine, canAnswer, installButton, installLine, moveLine, nextStep, proposalLine, skillSize, steps as stepsOf, thisComputer } from './database.js'
 
 const here = thisComputer()
 
@@ -310,14 +310,14 @@ onMounted(async () => {
         <div v-for="p in proposals" :key="p.id" class="proposal" :class="p.state">
           <div class="proposal-head">
             <span class="skill-name">{{ p.name }}</span>
-            <span class="hint">{{ p.plugin }} · {{ p.state === 'proposed' ? (p.replaces ? 'a new version of an installed skill' : 'a new skill') : p.state }} · {{ p.proposedAt }}</span>
+            <span class="hint">{{ proposalLine(p) }}</span>
           </div>
           <p class="hint">{{ companion }}: {{ p.why }}</p>
           <details>
             <summary>Read the skill</summary>
             <pre class="proposal-body">{{ p.body }}</pre>
           </details>
-          <div v-if="p.state === 'proposed'" class="row">
+          <div v-if="canAnswer(p)" class="row">
             <button :disabled="!!busy" @click="decideProposal(p, true)">Approve</button>
             <button :disabled="!!busy" @click="decideProposal(p, false)">Decline</button>
           </div>

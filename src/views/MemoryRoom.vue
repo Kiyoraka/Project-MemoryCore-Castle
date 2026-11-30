@@ -16,6 +16,7 @@ import DiaryCalendar from '../components/DiaryCalendar.vue'
 import DiaryPage from '../components/DiaryPage.vue'
 import DiaryRecall from '../components/DiaryRecall.vue'
 import { pageOf } from '../components/diaryrecall.js'
+import { BOOK_EMPTY, filterShelves, isBookPage, pageToKeep } from '../components/diarybooks.js'
 import { bookPages, lookOf, PAGE_DESIGNS } from '../components/diaryviews.js'
 import { chatMediaOpen, getSettings, memoryBooks, memoryRead, memoryRecall, memoryShelves } from '../api/castle.js'
 import { absPath } from './dev/tree.js'
@@ -68,11 +69,6 @@ function setFinding(on) {
   foundHow.value = ''
 }
 // DIARY > Decisions, Lessons and Topics: the companion's three books, read-only like the diary
-const BOOK_EMPTY = {
-  decision: 'No decisions yet. Your companion writes down a choice that was not obvious, with its reasons.',
-  lesson: 'No lessons yet. When something fails and is fixed, your companion keeps what it learned.',
-  topic: 'No topics yet. Ask your companion to save a fix or a command to a topic.',
-}
 const book = ref('')
 const bookShelves = ref([])
 async function setBook(kind) {
@@ -87,7 +83,6 @@ async function setBook(kind) {
     problem.value = String(reason)
   }
 }
-const isBookPage = (file) => /^db\/(decision|lesson|topic)\//.test(file ?? '')
 const current = ref(null)
 const text = ref('')
 const problem = ref('')
@@ -133,14 +128,7 @@ function changed() {
   load()
 }
 
-const filtered = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  const from = book.value ? bookShelves.value : shelves.value
-  if (!q) return from
-  return from
-    .map((s) => ({ ...s, pages: s.pages.filter((p) => p.title.toLowerCase().includes(q) || (p.date ?? '').includes(q)) }))
-    .filter((s) => s.pages.length)
-})
+const filtered = computed(() => filterShelves(book.value ? bookShelves.value : shelves.value, query.value))
 
 function monthName(name) {
   if (!/^\d{4}-\d{2}$/.test(name)) return name
@@ -190,7 +178,7 @@ async function load() {
   }
   const wanted = props.openFile && shelves.value.flatMap((s) => s.pages).find((p) => p.file === props.openFile)
   // a page of the companion's books stays open while HOME refreshes the diary around it
-  const keep = current.value && (isBookPage(current.value.file) ? current.value : shelves.value.flatMap((s) => s.pages).find((p) => p.file === current.value.file))
+  const keep = pageToKeep(current.value, shelves.value)
   const first = shelves.value[0]?.pages[0]
   const next = wanted || keep || first
   if (next && next.file !== current.value?.file) open(next)

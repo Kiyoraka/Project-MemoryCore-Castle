@@ -116,3 +116,20 @@ export function allSkillsLine(on, companion) {
     ? `Every skill is served from the database now. Start a new session with ${companion} to pick them up.`
     : 'Every skill is a whole file again.'
 }
+
+// What a proposed skill is, beside its name: a new skill, a new version of one already
+// installed, or what the member answered (approved, declined).
+export function proposalKind(p) {
+  if (p?.state === 'proposed') return p.replaces ? 'a new version of an installed skill' : 'a new skill'
+  return p?.state ?? ''
+}
+
+// The line under a proposed skill's name: "kiyo · a new skill · 2026-12-01 10:00".
+export function proposalLine(p) {
+  return `${p?.plugin ?? ''} · ${proposalKind(p)} · ${p?.proposedAt ?? ''}`
+}
+
+// Approve and Decline show only while the proposal still waits for an answer.
+export function canAnswer(p) {
+  return p?.state === 'proposed'
+}

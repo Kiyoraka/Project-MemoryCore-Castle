@@ -214,6 +214,15 @@ mod tests {
         let stubbed: Option<bool> = c.query_first("SELECT stubbed FROM skills WHERE plugin = 'castle' AND name = 'shard'").unwrap();
         assert_eq!(stubbed, Some(true));
 
+        // Part F's three skills are seeded and stubbed beside it, served whole by the door
+        for name in ["forge", "observe", "commit"] {
+            let on_disk = std::fs::read_to_string(memory.join(format!("plugins/castle/skills/{name}/SKILL.md"))).unwrap();
+            assert!(crate::mirror::is_stub(&on_disk) && on_disk.contains(&format!("name: {name}
+")), "{name}: a thin stub on disk");
+            let shown = crate::door::run(&mut c, &crate::door::parse(&["skill", "show", "--plugin", "castle", "--name", name].map(String::from)).unwrap(), &memory).unwrap();
+            assert!(shown.contains("## Rules") && shown.contains("castle:built-in v1"), "{name}: served whole");
+        }
+
         // again: nothing changes
         assert_eq!(seed(&mut c).unwrap(), 0);
         assert_eq!(crate::mirror::sync_skills(&mut c, &memory).unwrap().to_disk, 0);

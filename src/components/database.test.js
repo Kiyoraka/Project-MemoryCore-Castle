@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allSkillsLine, card, thisComputer, installButton, installLine, megabytes, moveLine, nextStep, progressLine, setupStepLabel, shouldOffer, skillSize, steps } from './database.js'
+import { allSkillsLine, canAnswer, card, thisComputer, installButton, installLine, megabytes, moveLine, nextStep, progressLine, proposalKind, proposalLine, setupStepLabel, shouldOffer, skillSize, steps } from './database.js'
 
 const none = { state: 'notInstalled', external: null }
 const stopped = { state: 'stopped', port: 3307 }
@@ -126,5 +126,36 @@ describe('a skill beside its switch', () => {
   it('says what switching every skill did', () => {
     expect(allSkillsLine(true, 'Lyra')).toContain('new session with Lyra')
     expect(allSkillsLine(false, 'Lyra')).toBe('Every skill is a whole file again.')
+  })
+})
+
+describe('a proposed skill', () => {
+  const at = '2026-12-01 10:00'
+  it('names a new skill', () => {
+    const p = { plugin: 'kiyo', state: 'proposed', replaces: null, proposedAt: at }
+    expect(proposalKind(p)).toBe('a new skill')
+    expect(proposalLine(p)).toBe('kiyo · a new skill · 2026-12-01 10:00')
+  })
+
+  it('names a new version of an installed skill', () => {
+    const p = { plugin: 'kiyo', state: 'proposed', replaces: 'observe', proposedAt: at }
+    expect(proposalKind(p)).toBe('a new version of an installed skill')
+    expect(proposalLine(p)).toBe('kiyo · a new version of an installed skill · 2026-12-01 10:00')
+  })
+
+  it('says what was answered once approved or declined', () => {
+    expect(proposalLine({ plugin: 'kiyo', state: 'approved', replaces: 'observe', proposedAt: at })).toBe('kiyo · approved · 2026-12-01 10:00')
+    expect(proposalLine({ plugin: 'kiyo', state: 'declined', replaces: null, proposedAt: at })).toBe('kiyo · declined · 2026-12-01 10:00')
+  })
+
+  it('leaves a missing field blank, as the template did', () => {
+    expect(proposalLine({ state: 'declined' })).toBe(' · declined · ')
+  })
+
+  it('may be answered only while it is still proposed', () => {
+    expect(canAnswer({ state: 'proposed' })).toBe(true)
+    expect(canAnswer({ state: 'approved' })).toBe(false)
+    expect(canAnswer({ state: 'declined' })).toBe(false)
+    expect(canAnswer(null)).toBe(false)
   })
 })
