@@ -25,6 +25,7 @@ export const SETTINGS_DEFAULTS = {
   dailyMoodOn: true,
   keeperSpeaks: true,
   tellTime: true,
+  wakeBrief: true,
   displayClock: false,
   clockFormat: '24h',
   voicestudioOn: false,

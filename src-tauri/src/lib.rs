@@ -18,6 +18,7 @@ mod thumbs;
 mod backup;
 mod chat;
 mod chatroom;
+mod briefing;
 mod clipboard;
 mod clock;
 mod comfy;

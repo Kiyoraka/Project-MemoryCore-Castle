@@ -350,6 +350,9 @@ pub struct Settings {
     /// The companion is told the day, the date, the hour and the period with every message, and hears
     /// when the period changes (clock.rs): the message hook for Claude Code, the wake greeting for the others.
     pub tell_time: bool,
+    /// Waking the companion hands it a short brief from the memory database (briefing.rs): the last
+    /// diary page, the reminders due, each active project's next task.
+    pub wake_brief: bool,
     /// Optional local-time clock immediately before the top bar's music controls.
     pub display_clock: bool,
     /// "12h" or "24h".
@@ -716,6 +719,7 @@ impl Default for Settings {
             daily_mood_on: true,
             keeper_speaks: true,
             tell_time: true,
+            wake_brief: true,
             display_clock: false,
             clock_format: "24h".into(),
             voicestudio_on: false,
@@ -1390,6 +1394,7 @@ mod tests {
             daily_mood_on: false,
             keeper_speaks: false,
             tell_time: false,
+            wake_brief: false,
             display_clock: true,
             clock_format: "12h".into(),
             voicestudio_on: true,

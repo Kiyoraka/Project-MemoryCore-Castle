@@ -129,6 +129,14 @@ fn prepare_boot(store: &SettingsStore, settings: &Settings, slot: usize, project
         (Some(folder), true) => crate::store::source(folder).and_then(|mut conn| crate::mirror::boot_prompt(&mut conn, folder).ok().flatten()),
         _ => None,
     };
+    // the memory ends with this wake's brief (briefing.rs) when the member wants one
+    let memory = match (memory, &memory_folder) {
+        (Some(memory), Some(folder)) => Some(match crate::briefing::for_folder(folder, settings) {
+            Some(brief) => format!("{memory}\n\n{brief}"),
+            None => memory,
+        }),
+        (memory, _) => memory,
+    };
     let block = dev_tabs::dev_block(
         &settings.companion_label(),
         settings.member_name.as_deref().unwrap_or("the member"),

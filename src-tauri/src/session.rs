@@ -561,6 +561,11 @@ fn prepare_boot(store: &SettingsStore, settings: &Settings, room: Room, folder: 
     } else {
         None
     };
+    // the memory ends with this wake's brief (briefing.rs) when the member wants one
+    let memory = memory.map(|memory| match crate::briefing::for_folder(folder, settings) {
+        Some(brief) => format!("{memory}\n\n{brief}"),
+        None => memory,
+    });
     let block = if settings.only_this_companion {
         let (companion, member) = (settings.companion_name.as_deref()?, settings.member_name.as_deref()?);
         Some(crate::setup::block_text(folder, companion, member, memory.is_some()).ok()?)
@@ -661,8 +666,22 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
     let prompt = prompt.filter(|p| !(resumed && *p == WAKE_PROMPT));
-    // a CLI with no message hook (Codex, Gemini, Grok) hears the time in its wake greeting (clock.rs)
-    let prompt = prompt.map(|p| if p == WAKE_PROMPT && settings.cli != Cli::Claude { crate::clock::wake_greeting(p, settings.tell_time) } else { p.to_owned() });
+    // a CLI with no message hook (Codex, Gemini, Grok) hears the time in its wake greeting (clock.rs),
+    // and a wake whose memory did not travel in the wake file hears its brief there (briefing.rs)
+    let brief_in_file = boot.as_ref().is_some_and(|b| b.memory);
+    let prompt = prompt.map(|p| {
+        if p != WAKE_PROMPT {
+            return p.to_owned();
+        }
+        let greeting = if settings.cli != Cli::Claude { crate::clock::wake_greeting(p, settings.tell_time) } else { p.to_owned() };
+        match (brief_in_file, settings.memory_folder.as_deref()) {
+            (false, Some(memory)) => match crate::briefing::for_folder(Path::new(memory), &settings) {
+                Some(brief) => format!("{greeting}\n\n{brief}"),
+                None => greeting,
+            },
+            _ => greeting,
+        }
+    });
     if let Some(prompt) = &prompt { args.push(prompt.clone()); }
     let started = host.start(
         pty::launch_command(&program, &folder, &vars, &args),

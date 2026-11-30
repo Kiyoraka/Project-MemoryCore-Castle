@@ -106,6 +106,8 @@ At the top sit your companion's picture and name. A **green dot** on the picture
 
 **The time.** Your companion knows the day, the date and the hour. With Claude Code it is told them with every message you send, with the part of the day (morning, afternoon, evening or night), and it hears once when the part of the day changes: it greets you by the hour and lets the evening or the night colour how it talks. Codex is told when it wakes. Nothing is sent anywhere: the time comes from your own computer. Turn it off with **Settings > Companion > Daily life > Tell <companion> the time**; the change starts at your companion's next wake.
 
+**A brief when it wakes.** When you wake your companion (HOME's chat or a DEV tab), it opens with a few lines on where you left off: the last diary page, the reminders that are due or overdue, and the next task of each active project, in its own words. A part with nothing in it is left out. It needs your memory in its database. Turn it off with **Settings > Companion > Daily life > Open with a brief**.
+
 ### Chat
 
 Chat shows your conversation as message bubbles, like a messaging app.
