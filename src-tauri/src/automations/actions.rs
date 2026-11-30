@@ -45,13 +45,12 @@ pub fn execute(app: &AppHandle, j: &Value, run: u64, payload: &Value) -> Result<
     crate::oneshot::write_if_changed(&folder.join("rules.md"), rules);
     let cli = j["action"]["cli"].as_str().and_then(crate::settings::Cli::from_id).unwrap_or(settings.cli);
     let timeout = Duration::from_secs(j["policy"]["timeout_s"].as_u64().unwrap_or(120));
-    let result = run_isolated(
-        cli,
-        &folder,
-        &prompt,
-        timeout,
-        j["action"]["model"].as_str(),
-    );
+    // the job's own model when it names one, else the Automations seat (Settings > Models)
+    let mut seat = crate::model_seats::choice_for(&settings, cli, "automations");
+    if let Some(model) = j["action"]["model"].as_str().filter(|m| !m.trim().is_empty()) {
+        seat.model = Some(model.to_string());
+    }
+    let result = run_isolated(cli, &folder, &prompt, timeout, &seat);
     // These exact files are owned by this run; never recursively remove an inferred path.
     for name in ["AGENTS.md", "rules.md", "last-answer.txt"] {
         let _ = std::fs::remove_file(folder.join(name));
@@ -101,7 +100,13 @@ mod tests {
 
 /// Use a fresh CLI process, no user config/MCP/apps/shell, and bounded, drained pipes. None for a
 /// provider whose isolated run Castle does not know yet (Gemini, Grok: see oneshot::run_as).
+#[cfg(test)]
 fn cli_args(cli: crate::settings::Cli, model: Option<&str>) -> Option<Vec<String>> {
+    cli_args_with(cli, &crate::model_seats::SeatChoice { model: model.map(str::to_string), effort: None })
+}
+
+/// The arguments for one background job: the job's own model, else the Automations seat's (Settings > Models).
+fn cli_args_with(cli: crate::settings::Cli, choice: &crate::model_seats::SeatChoice) -> Option<Vec<String>> {
     let mut args: Vec<String> = match cli {
         crate::settings::Cli::Claude => [
             "-p",
@@ -154,7 +159,7 @@ fn cli_args(cli: crate::settings::Cli, model: Option<&str>) -> Option<Vec<String
         .collect(),
         crate::settings::Cli::Gemini | crate::settings::Cli::Grok => return None,
     };
-    args.extend(crate::oneshot::model_args(cli, model));
+    args.extend(crate::model_seats::args(cli, choice));
     match cli {
         // Codex reads the prompt from stdin when told "-"
         crate::settings::Cli::Codex => args.push("-".into()),
@@ -195,10 +200,10 @@ fn run_isolated(
     folder: &std::path::Path,
     prompt: &str,
     limit: Duration,
-    model: Option<&str>,
+    seat: &crate::model_seats::SeatChoice,
 ) -> Result<String, String> {
     use std::process::{Command, Stdio};
-    let args = cli_args(cli, model).ok_or_else(|| format!("Briefings run on Claude Code or Codex; {} cannot yet be run safely in the background.", cli.label()))?;
+    let args = cli_args_with(cli, seat).ok_or_else(|| format!("Briefings run on Claude Code or Codex; {} cannot yet be run safely in the background.", cli.label()))?;
     let program = crate::env::find_on_path(cli.command())
         .ok_or("The selected companion provider is not installed.")?;
     let mut cmd = if program
@@ -518,7 +523,7 @@ mod provider_smoke {
         std::fs::create_dir_all(&folder).unwrap();
         let rules = include_str!("../../resources/automation-rules.md");
         std::fs::write(folder.join("AGENTS.md"), rules).unwrap();
-        let result=run_isolated(crate::settings::Cli::Codex,&folder,"This is an isolated automation integration check. Reply with exactly AUTOMATION_BRIEFING_OK. Do not call any tools.",Duration::from_secs(60),None);
+        let result=run_isolated(crate::settings::Cli::Codex,&folder,"This is an isolated automation integration check. Reply with exactly AUTOMATION_BRIEFING_OK. Do not call any tools.",Duration::from_secs(60),&crate::model_seats::SeatChoice::default());
         let _ = std::fs::remove_file(folder.join("AGENTS.md"));
         let _ = std::fs::remove_dir(&folder);
         assert_eq!(result.unwrap().trim(), "AUTOMATION_BRIEFING_OK");

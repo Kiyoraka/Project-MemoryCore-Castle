@@ -248,7 +248,7 @@ fn make_today(store: &SettingsStore, folder: &Path) -> Result<Mood, String> {
     let lean = lean();
     let (traits, look, yesterday, diary) = this_morning(&mut conn);
     let words = mood_words(&lean, &traits, &look, yesterday.as_ref(), diary.as_deref());
-    let asked = prepare_folder(store).and_then(|place| crate::oneshot::run(store.get().cli, &place, "rules.md", &words, RUN_LIMIT));
+    let asked = prepare_folder(store).and_then(|place| crate::oneshot::run_seat(&store.get(), "helpers", &place, "rules.md", &words, RUN_LIMIT));
     let lean_line = lean.join(", ");
     match asked.ok().and_then(|answer| read_mood(&answer)) {
         Some((words, tone)) => insert(&mut conn, &words, &tone, "daily", Some(&lean_line), None)?,

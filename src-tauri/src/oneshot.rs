@@ -54,6 +54,12 @@ pub fn runs_in_background(cli: Cli) -> Result<(), String> {
     }
 }
 
+/// `run` for one kind of session (model_seats.rs): its model and effort from Settings > Models.
+pub fn run_seat(settings: &crate::settings::Settings, seat: &str, folder: &Path, rules_file: &str, words: &str, limit: Duration) -> Result<String, String> {
+    let choice = crate::model_seats::choice(settings, seat);
+    run_with_effort(settings.cli, folder, rules_file, words, limit, choice.model.as_deref(), choice.effort.as_deref(), false)
+}
+
 /// `run`, on a chosen model (None: the CLI's own default).
 pub fn run_as(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit: Duration, model: Option<&str>) -> Result<String, String> {
     run_with(cli, folder, rules_file, words, limit, model, false)
@@ -75,6 +81,11 @@ pub fn claude_args(rules_file: &str, read: bool) -> Vec<String> {
 }
 
 fn run_with(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit: Duration, model: Option<&str>, read: bool) -> Result<String, String> {
+    run_with_effort(cli, folder, rules_file, words, limit, model, None, read)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_with_effort(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit: Duration, model: Option<&str>, effort: Option<&str>, read: bool) -> Result<String, String> {
     runs_in_background(cli)?;
     if read && cli != Cli::Claude {
         return Err("Only Claude Code may read a file in the background.".into());
@@ -96,7 +107,8 @@ fn run_with(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit: Durat
         Cli::Claude => crate::model_pick::for_background(model),
         Cli::Codex | Cli::Gemini | Cli::Grok => None,
     };
-    let model = model_args(cli, fallback.as_ref().map(|f| f.model).or(model));
+    // the seat's model (or the fallback in its place) and its effort
+    let model = crate::model_seats::args(cli, &crate::model_seats::SeatChoice { model: fallback.as_ref().map(|f| f.model.to_string()).or(model.map(str::to_string)), effort: effort.map(str::to_string) });
     match cli {
         // no tools at all, no MCP servers, no user-level settings or memory - only this folder
         Cli::Claude => command.args(claude_args(rules_file, read)).args(&model),

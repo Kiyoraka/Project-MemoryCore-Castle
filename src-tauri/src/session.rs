@@ -51,6 +51,17 @@ pub enum Room {
 }
 
 impl Room {
+    /// The kind of session it is, for Settings > Models (model_seats.rs).
+    pub fn seat(self) -> &'static str {
+        match self {
+            Room::Main => "companion",
+            Room::Story => "story",
+            Room::Worldsmith => "worldsmith",
+            Room::Scriptorium => "scriptorium",
+            Room::Music => "music",
+        }
+    }
+
     pub fn named(room: Option<&str>) -> Room {
         match room {
             Some("story") => Room::Story,
@@ -640,7 +651,8 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
             args.extend(plan_args);
         }
     }
-    args.extend(fallback_args(fallback.as_ref()));
+    // the room's seat (Settings > Models): its model and effort, the spent-share fallback in the model's place
+    args.extend(crate::model_seats::args_for(&settings, room.seat(), fallback.as_ref().map(|f| f.model)));
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
     let prompt = prompt.filter(|p| !(resumed && *p == WAKE_PROMPT));

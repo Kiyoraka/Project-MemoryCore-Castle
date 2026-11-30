@@ -429,7 +429,13 @@ pub(crate) fn log(folder: &Path, text: &str) {
     }
 }
 
-/// Runs the member's CLI once in the room folder with no tools; its whole output.
+/// The room's turn on the Chat Room seat (Settings > Models).
+fn run_seat(settings: &crate::settings::Settings, folder: &Path, words: &str) -> Result<String, String> {
+    crate::oneshot::run_seat(settings, "chat-room", folder, "rules.md", words, RUN_LIMIT).map_err(|why| if why.starts_with("It took too long") { "The turn took too long and was stopped.".into() } else { why })
+}
+
+/// Runs the member's CLI once in the room folder with no tools; its whole output (the live test's way).
+#[cfg(test)]
 fn run_cli(cli: Cli, folder: &Path, words: &str) -> Result<String, String> {
     crate::oneshot::run(cli, folder, "rules.md", words, RUN_LIMIT).map_err(|why| if why.starts_with("It took too long") { "The turn took too long and was stopped.".into() } else { why })
 }
@@ -485,7 +491,7 @@ fn take_turn(app: &AppHandle) {
     let voices = crate::roomvoice::voices_left(&settings, &store, &ai_room);
     let words = prompt(&mode, &member_name, &lines, &mine, may_pass, &reply_words, &already, pictures, voices);
     log(&folder, &format!("handed {} line(s):\n{words}", lines.len()));
-    let ran = run_cli(settings.cli, &folder, &words);
+    let ran = run_seat(&settings, &folder, &words);
     if let (Ok(output), Some(link)) = (&ran, &link) {
         // the replies were handed to a turn that ran: they are read
         for (name, _) in &replies {

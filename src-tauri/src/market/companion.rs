@@ -263,7 +263,7 @@ pub fn turn(app: &AppHandle, trigger: &str, message: Option<String>) -> Result<T
         let member = settings.member_name.clone().unwrap_or_else(|| "Your person".into());
         let words = desk::turn_words(&desk, trigger, message.as_deref(), &member);
         let folder = prepare(app, "market-desk", RULES)?;
-        let answer: Result<Answer, String> = crate::oneshot::run(cli, &folder, "rules.md", &words, TURN_LIMIT).and_then(|text| desk::parse_answer(&text));
+        let answer: Result<Answer, String> = crate::oneshot::run_seat(&settings, "market", &folder, "rules.md", &words, TURN_LIMIT).and_then(|text| desk::parse_answer(&text));
         let desk_text = serde_json::to_string(&desk).ok();
         let elapsed = || started.elapsed().as_millis() as i64;
         match answer {
@@ -386,7 +386,7 @@ fn lesson_due(app: &AppHandle) -> Result<(), String> {
     let member = settings.member_name.clone().unwrap_or_else(|| "your person".into());
     let folder = prepare(app, "market-lessons", LESSON_RULES)?;
     drop(conn);
-    let text = crate::oneshot::run(settings.cli, &folder, "rules.md", &desk::lesson_words(&cycle, &member), LESSON_LIMIT)?;
+    let text = crate::oneshot::run_seat(&settings, "market", &folder, "rules.md", &desk::lesson_words(&cycle, &member), LESSON_LIMIT)?;
     if let Some(lesson) = desk::clean_lesson(&text) {
         let mut conn = open(app)?;
         store::add_lesson(&mut conn, run.id, p.id, &p.symbol, &p.side, result_pct, traded_by, &lesson)?;

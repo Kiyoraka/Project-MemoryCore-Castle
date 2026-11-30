@@ -163,7 +163,7 @@ pub async fn emotion_propose(app: AppHandle, kind: String, idea: Option<String>)
             _ => return Err("That is not a way to propose.".into()),
         };
         let place = prepare_folder(&store)?;
-        let answer = crate::oneshot::run(store.get().cli, &place, "rules.md", &words, PROPOSE_LIMIT)?;
+        let answer = crate::oneshot::run_seat(&store.get(), "helpers", &place, "rules.md", &words, PROPOSE_LIMIT)?;
         let proposals = read_proposals(&answer);
         if proposals.is_empty() {
             return Err("No trait came back this time. Try again in a moment.".into());

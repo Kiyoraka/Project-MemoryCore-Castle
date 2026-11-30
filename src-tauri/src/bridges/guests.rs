@@ -225,7 +225,7 @@ fn take_turn(app: &AppHandle, folder: &Path, guest: &WhatsAppGuest, key: &str, s
     let member = settings.member_name.clone().unwrap_or_else(|| "my person".into());
     let lines = read_lines(folder, key);
     let words = prompt(&called(guest), &member, &lines);
-    let outcome = crate::oneshot::run(settings.cli, folder, "rules.md", &words, RUN_LIMIT).map(|out| read_answer(&out)).map_err(|why| {
+    let outcome = crate::oneshot::run_seat(&settings, "helpers", folder, "rules.md", &words, RUN_LIMIT).map(|out| read_answer(&out)).map_err(|why| {
         if why.starts_with("It took too long") {
             "it took too long".to_string()
         } else {

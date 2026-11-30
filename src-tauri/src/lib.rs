@@ -231,6 +231,9 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
         settings.dev_projects = current.dev_projects.clone();
         // the gauges' gear is saved only by its own command (meter_watch_save)
         settings.meter_watch = current.meter_watch;
+        // the rooms are saved only by rooms_set (their rows lead), the model seats only by model_seat_set
+        settings.rooms = current.rooms.clone();
+        settings.model_seats = current.model_seats.clone();
         // the graphics-card gauges' switch is saved only by its own command (gpu_gauges_save)
         settings.gpu_gauges = current.gpu_gauges.clone();
         // the weather widget's place and units are saved only by its own command (weather_save)
