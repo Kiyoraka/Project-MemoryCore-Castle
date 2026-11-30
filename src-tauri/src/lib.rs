@@ -821,6 +821,8 @@ pub fn run() {
             quota::cli_quota,
             quota::cli_usage,
             rooms::rooms_apply,
+            rooms::room_removal,
+            rooms::room_addition,
             signin::member_sign_in,
             screen::castle_window_layout,
             signin::member_sign_in_cancel,

@@ -580,7 +580,7 @@ pub fn clear_settings(base: &Path, id: &str) -> Result<(), String> {
     }
 }
 
-const CASTLE_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const CASTLE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The packs that passed their check at this start: only these are served at the sealed address.
 static VERIFIED: std::sync::OnceLock<std::sync::Mutex<BTreeMap<String, VerifiedPack>>> = std::sync::OnceLock::new();
@@ -649,7 +649,7 @@ pub fn protocol<R: tauri::Runtime>(_ctx: tauri::UriSchemeContext<'_, R>, request
     .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
 
-fn base_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn base_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
     app.path().app_data_dir().map_err(|_| "Castle's data folder could not be found.".to_string())
 }
