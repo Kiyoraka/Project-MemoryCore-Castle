@@ -1,6 +1,8 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { getSettings, keyStatus, saveSettings } from '../api/castle.js'
+import { builtInThemes } from '../themes/loader.js'
+import { placesWidgets } from '../themes/scenes.js'
 import { hasItsKey, isOn, resetPatch, roomIsOn, switchPatch, WIDGETS } from '../components/widgets/widgetplaces.js'
 import { cellsOf, chosenSize, clampCell, gridPatch, MAX_H, resizeTo, sizeChoices, snapOf, snapPatch, spanOf, COLS } from '../components/widgets/widgetgrid.js'
 
@@ -14,6 +16,8 @@ const props = defineProps({
   themeWidgets: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['arrange', 'changed'])
+// a theme with its own scene (The Cockpit) places the widgets itself: sizes and Arrange wait for other themes
+const placedByTheme = computed(() => placesWidgets(builtInThemes().find((t) => t.id === props.themeId)))
 
 const settings = ref({})
 const savedKeys = ref([])
@@ -89,6 +93,7 @@ onMounted(load)
       </span>
       <input type="checkbox" :checked="snap()" aria-label="Snap to grid" @change="snapTo($event.target.checked)" />
     </label>
+    <p v-if="placedByTheme" class="dim">{{ themeName || 'This theme' }} places HOME's widgets itself: On and Off work here, but sizes and Arrange apply only under other themes.</p>
     <p v-if="notice" class="notice">{{ notice }}</p>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 

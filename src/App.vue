@@ -62,6 +62,8 @@ import UsageReveal from './components/UsageReveal.vue'
 import ThemeMotion from './components/ThemeMotion.vue'
 import ThemeVideo from './components/ThemeVideo.vue'
 import ThemeSound from './components/ThemeSound.vue'
+import ThemeScene from './components/ThemeScene.vue'
+import { scenePlace } from './themes/scenes.js'
 import WhatsNew from './components/WhatsNew.vue'
 import { sectionFor, unseenSections } from './components/changelog.js'
 import { moveTab, orderTabs } from './components/taborder.js'
@@ -378,6 +380,9 @@ const guideCells = computed(() => {
 const px = (box) => ({ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` })
 
 function slotStyle(id) {
+  // a theme's own scene may place the widget itself (themes/scenes.js); otherwise its grid cell
+  const own = scenePlace(id, { theme: theme.value })
+  if (own) return own
   const cell = cellOf.value[id]
   if (!cell) return { display: 'none' }
   // the theme's text size inside the card (its widgetScale); it never changes the cells taken
@@ -877,6 +882,7 @@ watch(settingsStamp, () => {
         <ThemeMotion v-if="theme?.motion" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" />
         <ThemeVideo v-if="theme?.motionVideoUrl" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" />
         <ThemeSound v-if="theme?.motionSoundUrl" :theme="theme" :visible="active === 'home'" :enabled="wallpaperSound" />
+        <ThemeScene v-if="theme?.scene" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" :sound="wallpaperSound" @failed="themeNotice = $event" />
         <QuotaGlow v-if="theme?.quotaGlow" :theme="theme" :visible="active === 'home'" />
         <TerminalPanel
           ref="homePanel"

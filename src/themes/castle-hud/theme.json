@@ -1,0 +1,105 @@
+{
+  "id": "castle-hud",
+  "name": "The Cockpit",
+  "description": "A fighter's cockpit gliding through a blue and violet nebula, with a far sun flaring past the right edge and dust streaming by.",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperPosition": "center",
+  "scene": true,
+  "widgetStyle": "glass",
+  "portrait": "panel",
+  "colors": {
+    "--background": "#020812",
+    "--bar-background": "rgba(3, 11, 23, 0.72)",
+    "--panel-background": "rgba(4, 18, 34, 0.55)",
+    "--widget-background": "rgba(4, 20, 38, 0.48)",
+    "--line": "rgba(110, 225, 255, 0.34)",
+    "--text": "#d8f6ff",
+    "--text-dim": "#86bcd0",
+    "--accent": "#7fe6ff",
+    "--hover": "rgba(110, 225, 255, 0.14)",
+    "--glass-blur": "12px"
+  },
+  "panel": {
+    "left": "1.6%",
+    "top": "3%",
+    "bottom": "3%",
+    "width": "31%"
+  },
+  "sweep": {
+    "look": "ring"
+  },
+  "loader": {
+    "accent": "#7fe6ff"
+  },
+  "motionSound": "wallpaper-sound.mp3",
+  "widgets": {
+    "sweep": {
+      "right": "31%",
+      "top": "22%"
+    },
+    "clock": {
+      "right": "21%",
+      "top": "4%",
+      "size": "l"
+    },
+    "gauges": {
+      "right": "2%",
+      "top": "4%"
+    },
+    "usage": {
+      "right": "31%",
+      "bottom": "calc(4% + 150px)",
+      "width": "33%"
+    },
+    "today": {
+      "right": "2%",
+      "top": "22%",
+      "width": "28%"
+    },
+    "projects": {
+      "right": "2%",
+      "top": "calc(22% + 190px)",
+      "width": "28%"
+    },
+    "diary": {
+      "right": "2%",
+      "top": "calc(22% + 395px)",
+      "width": "28%"
+    },
+    "growth": {
+      "right": "2%",
+      "bottom": "4%",
+      "width": "28%"
+    },
+    "backup": {
+      "right": "31%",
+      "bottom": "4%",
+      "width": "16%"
+    },
+    "database": {
+      "right": "48%",
+      "bottom": "4%",
+      "width": "16%"
+    },
+    "credit-openai": {
+      "right": "56.2%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    },
+    "credit-seedance": {
+      "right": "47.8%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    },
+    "credit-suno": {
+      "right": "39.4%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    },
+    "credit-elevenlabs": {
+      "right": "31%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    }
+  }
+}

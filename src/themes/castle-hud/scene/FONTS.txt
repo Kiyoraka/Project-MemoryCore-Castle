@@ -1,0 +1,2 @@
+Bitcount Single: SIL Open Font License 1.1 (Google Fonts, github.com/petrvanblokland/TYPETR-Bitcount).
+Lato: SIL Open Font License 1.1, see Lato-OFL.txt (files from Fontsource).
