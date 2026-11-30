@@ -30,6 +30,8 @@
 //!  castle-memory skill list | skill show --plugin p --name n [--for flow | --section key | --all | --path <file>] | skill sync
 //!  castle-memory skill flows --plugin p --name n [--set <file.json>]   the flows a firing loads by name
 //!  castle-memory skill save --plugin p --name n --dir <folder> | skill remove --plugin p --name n
+//!  castle-memory skill propose --name n --file <SKILL.md> --why ".."   Forge: waits for the member's Approve
+//!  castle-memory skill proposals                     what waits and what was decided
 //!  castle-memory skill stub --plugin p --name n      a small SKILL.md on disk, the instructions loaded from here
 //!  castle-memory skill full --plugin p --name n      back to the whole SKILL.md on disk
 //!  castle-memory plan copy [--plan <file.md>] [--folder <dir>]   an approved plan into the project's rows
@@ -248,6 +250,8 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["skill", "show"] => skill_show(conn, ask),
         ["skill", "flows"] => skill_flows(conn, ask, memory),
         ["skill", "sync"] => skill_sync(conn, memory),
+        ["skill", "propose"] => crate::forge::propose(conn, ask),
+        ["skill", "proposals"] => crate::forge::listing(conn),
         ["skill", "save"] => skill_save(conn, ask, memory),
         ["skill", "stub"] | ["skill", "full"] => {
             let on = words[1] == "stub";

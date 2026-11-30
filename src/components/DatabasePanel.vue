@@ -4,12 +4,13 @@
 // HOME card's sheet and setup's last step. Optional: a memory kept in files works as before.
 import { computed, onMounted, ref, watch } from 'vue'
 import {
-  chooseFolder, dbCreate, dbExport, dbMemory, dbMoveIn, dbMoveOut, dbMovePreview, dbRestore, dbSkills, dbSkillStub, dbSkillStubAll, dbStart, dbStatus, dbStop, dbUseExisting,
+  chooseFolder, dbCreate, dbExport, dbMemory, dbMoveIn, dbMoveOut, dbMovePreview, dbRestore, dbSkills, dbSkillStub, dbSkillStubAll, dbSkillProposals, dbSkillProposalDecide, dbForgeSwitch, dbStart, dbStatus, dbStop, dbUseExisting,
   getSettings, saveSettings,
 } from '../api/castle.js'
 import { installState, runInstall, runningInstall } from '../composables/useDbInstall.js'
 import HelpTip from './HelpTip.vue'
 import SettingConfirm from './settings/SettingConfirm.vue'
+import { valueOf } from './settings/settingsDefaults.js'
 import { allSkillsLine, installButton, installLine, moveLine, nextStep, skillSize, steps as stepsOf, thisComputer } from './database.js'
 
 const here = thisComputer()
@@ -23,6 +24,9 @@ const view = ref(null) // { engine, version, downloadBytes, partialBytes, keepRu
 const memory = ref(null) // { name, reachable, movedIn, canRestore }
 const preview = ref(null) // Counts
 const skills = ref([]) // [{ plugin, name, description, stubbed }]
+// Forge: what the companion proposed (each waits for Approve or Decline), and whether it may propose
+const proposals = ref([])
+const forgeOn = ref(true)
 const busy = ref('')
 const problem = ref('')
 const done = ref('')
@@ -60,6 +64,7 @@ async function check() {
     keepRunning.value = view.value.keepRunning
     preview.value = next.value === 'move' ? await dbMovePreview() : null
     skills.value = next.value === null ? await dbSkills() : []
+    proposals.value = next.value === null ? await dbSkillProposals().catch(() => []) : []
   } catch {
     // outside Castle's window
   }
@@ -173,6 +178,23 @@ async function switchAllSkills(on) {
   }
 }
 
+async function decideProposal(proposal, approve) {
+  const got = await attempt(approve ? 'Installing the skill…' : 'Declining…', () => dbSkillProposalDecide(proposal.id, approve))
+  if (got) {
+    const [line, rows] = got
+    proposals.value = rows
+    done.value = line
+    if (approve) skills.value = await dbSkills().catch(() => skills.value)
+  }
+}
+
+async function toggleForge() {
+  const on = forgeOn.value
+  const saved = await attempt('Saving…', () => dbForgeSwitch(on))
+  if (saved === null) forgeOn.value = !on
+  else done.value = on ? `${props.companion} may propose skills.` : `${props.companion} will not propose skills.`
+}
+
 async function toggleBoot() {
   if (!settings) return
   settings = { ...settings, dbBootAtWake: bootAtWake.value }
@@ -194,6 +216,7 @@ onMounted(async () => {
   try {
     settings = (await getSettings()).settings
     bootAtWake.value = settings.dbBootAtWake
+    forgeOn.value = valueOf(settings, 'forgeProposals')
   } catch {
     // outside Castle's window
   }
@@ -280,7 +303,26 @@ onMounted(async () => {
         </div>
       </details>
 
-      <h4 class="with-tip">Skills <HelpTip v-if="skills.length" :text="`Every skill is kept in the database and served from it by default: its file on disk becomes a short note that keeps the skill's own rules and tells ${companion} how to load the rest, a flow or a section at a time, so each firing reads far less. It needs the database running. Untick a skill to put its whole file back.`" /></h4>
+      <h4 class="with-tip">Skills <HelpTip v-if="skills.length" :text="`Every skill is kept in the database and served from it by default: its file on disk becomes a very short note with its name, its description and how ${companion} loads the rest, a flow or a section at a time, so each firing reads far less. Its other files (references, info pages) live in the database too. It needs the database running. Untick a skill to put its whole file and its other files back.`" /></h4>
+      <label class="toggle has-tip"><input v-model="forgeOn" type="checkbox" :disabled="!!busy" @change="toggleForge" /> Forge may propose skills<HelpTip block :text="`When ${companion} has done the same kind of task by hand three times, it offers in one line to make it a skill, and proposes it here. Nothing is installed until you press Approve. Off: ${companion} never proposes a skill.`" /></label>
+      <div v-if="proposals.length" class="proposals">
+        <h4>Proposed</h4>
+        <div v-for="p in proposals" :key="p.id" class="proposal" :class="p.state">
+          <div class="proposal-head">
+            <span class="skill-name">{{ p.name }}</span>
+            <span class="hint">{{ p.plugin }} · {{ p.state === 'proposed' ? (p.replaces ? 'a new version of an installed skill' : 'a new skill') : p.state }} · {{ p.proposedAt }}</span>
+          </div>
+          <p class="hint">{{ companion }}: {{ p.why }}</p>
+          <details>
+            <summary>Read the skill</summary>
+            <pre class="proposal-body">{{ p.body }}</pre>
+          </details>
+          <div v-if="p.state === 'proposed'" class="row">
+            <button :disabled="!!busy" @click="decideProposal(p, true)">Approve</button>
+            <button :disabled="!!busy" @click="decideProposal(p, false)">Decline</button>
+          </div>
+        </div>
+      </div>
       <p v-if="!skills.length" class="hint">No skills installed yet. Once {{ companion }} installs one, it shows here.</p>
       <template v-else>
         <div class="row">
@@ -366,6 +408,31 @@ h4 {
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+.proposals {
+  margin: 8px 0;
+}
+.proposal {
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.proposal.declined,
+.proposal.approved {
+  opacity: 0.6;
+}
+.proposal-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.proposal-body {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
 }
 .skills {
   display: grid;

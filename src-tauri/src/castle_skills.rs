@@ -13,7 +13,7 @@ use mysql::prelude::Queryable;
 pub const PLUGIN: &str = "castle";
 
 /// Castle's own skills: (name, version, the whole SKILL.md text).
-pub const BUILT_IN: [(&str, u32, &str); 13] = [
+pub const BUILT_IN: [(&str, u32, &str); 14] = [
     ("shard", 1, SHARD),
     // MemoryCore's own skills, written for the memory database's door (resources/skills/)
     ("save-diary", 1, include_str!("../resources/skills/save-diary.md")),
@@ -28,6 +28,8 @@ pub const BUILT_IN: [(&str, u32, &str); 13] = [
     ("image-generation", 1, include_str!("../resources/skills/image-generation.md")),
     ("video-generation", 1, include_str!("../resources/skills/video-generation.md")),
     ("memory-compaction", 1, include_str!("../resources/skills/memory-compaction.md")),
+    // the MemoryCore features Castle grew from (Part F)
+    ("forge", 1, include_str!("../resources/skills/forge.md")),
 ];
 
 /// Shard: a code file grown past 1,000 lines becomes a thin master with focused children, and

@@ -353,6 +353,9 @@ pub struct Settings {
     /// Waking the companion hands it a short brief from the memory database (briefing.rs): the last
     /// diary page, the reminders due, each active project's next task.
     pub wake_brief: bool,
+    /// The companion may propose skills (forge.rs); each waits for the member's Approve. Mirrored into
+    /// the memory database's castle_switches for the door.
+    pub forge_proposals: bool,
     /// Optional local-time clock immediately before the top bar's music controls.
     pub display_clock: bool,
     /// "12h" or "24h".
@@ -720,6 +723,7 @@ impl Default for Settings {
             keeper_speaks: true,
             tell_time: true,
             wake_brief: true,
+            forge_proposals: true,
             display_clock: false,
             clock_format: "24h".into(),
             voicestudio_on: false,
@@ -1395,6 +1399,7 @@ mod tests {
             keeper_speaks: false,
             tell_time: false,
             wake_brief: false,
+            forge_proposals: false,
             display_clock: true,
             clock_format: "12h".into(),
             voicestudio_on: true,

@@ -845,6 +845,8 @@ fn settle_skills(app: &AppHandle, settings: &crate::settings::Settings) {
             let _ = crate::mirror::backfill_titles(&mut conn);
             let _ = crate::import::drop_placeholder_entries(&mut conn);
             let _ = crate::mirror::sync_skills(&mut conn, &folder);
+            // the member's Forge switch, where the door can read it
+            let _ = crate::forge::set_allowed(&mut conn, settings.forge_proposals);
             // every skill indexed by section, as Home's skill book keeps them
             let _ = crate::skill_sections::reindex(&mut conn);
             if crate::store::moved_in(&mut conn) {

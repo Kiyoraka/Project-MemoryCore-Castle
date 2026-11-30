@@ -22,6 +22,7 @@ mod books;
 mod briefing;
 mod clipboard;
 mod clock;
+mod forge;
 mod comfy;
 mod commands;
 mod credits;
@@ -954,6 +955,9 @@ pub fn run() {
             db::db_skills,
             db::db_skill_stub,
             db::db_skill_stub_all,
+            forge::db_skill_proposals,
+            forge::db_skill_proposal_decide,
+            forge::db_forge_switch,
             emotion::db_traits,
             emotion::db_trait_save,
             emotion::db_trait_activate,

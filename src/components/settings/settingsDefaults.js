@@ -26,6 +26,7 @@ export const SETTINGS_DEFAULTS = {
   keeperSpeaks: true,
   tellTime: true,
   wakeBrief: true,
+  forgeProposals: true,
   displayClock: false,
   clockFormat: '24h',
   voicestudioOn: false,

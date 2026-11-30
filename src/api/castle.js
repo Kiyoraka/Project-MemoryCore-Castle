@@ -577,6 +577,10 @@ export const dbSkills = () => invoke('db_skills')
 export const dbSkillStub = (plugin, name, on) => invoke('db_skill_stub', { plugin, name, on })
 // every skill at once: all from the database (on) or all whole files again
 export const dbSkillStubAll = (on) => invoke('db_skill_stub_all', { on })
+// Forge: the skills the companion proposed, the member's Approve / Decline, and the switch
+export const dbSkillProposals = () => invoke('db_skill_proposals')
+export const dbSkillProposalDecide = (id, approve) => invoke('db_skill_proposal_decide', { id, approve })
+export const dbForgeSwitch = (on) => invoke('db_forge_switch', { on })
 // The emotion engine (PROFILE). A trait: { number, name, line, body, audience, origin, why, status, updatedAt }.
 export const dbTraits = () => invoke('db_traits')
 // draft = { name, line, body, audience, why }; number given = new words for that trait, else a new active one
