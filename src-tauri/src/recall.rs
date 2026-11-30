@@ -246,6 +246,38 @@ pub fn pages_of_rows(conn: &mut impl mysql::prelude::Queryable) -> Vec<Page> {
         .collect()
 }
 
+/// What the DIARY room's Find a memory shows: the days found, and how they were found.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    pub found: Vec<Found>,
+    pub how: String,
+}
+
+/// DIARY > Find a memory: the member's own words, found by the same finder the companion uses.
+#[tauri::command]
+pub async fn memory_recall(question: String, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<Answer, String> {
+    let s = store.get();
+    if !s.room_on("diary") {
+        return Err(crate::rooms::off_line("diary"));
+    }
+    let folder = s.memory_folder.map(std::path::PathBuf::from).ok_or("No MemoryCore folder is chosen yet.")?;
+    let wordings: Vec<String> = vec![question.trim().to_string()].into_iter().filter(|w| !w.is_empty()).collect();
+    if wordings.is_empty() {
+        return Ok(Answer { found: Vec::new(), how: String::new() });
+    }
+    tauri::async_runtime::spawn_blocking(move || match crate::store::source(&folder) {
+        Some(mut conn) => {
+            let _ = crate::memdb::migrate(&mut conn);
+            let (found, how) = recall_rows(&mut conn, &wordings, None, None, 20);
+            Answer { found, how: how.to_string() }
+        }
+        None => Answer { found: by_words(&pages(&folder), &wordings, 20), how: "by words - meaning comes once your memory lives in its database".into() },
+    })
+    .await
+    .map_err(|_| "The search stopped.".to_string())
+}
+
 /// The door's lines for what was found.
 pub fn lines(found: &[Found], wordings: usize, how: &str) -> String {
     if found.is_empty() {

@@ -250,6 +250,8 @@ export const spiralKeep = (reference) => invoke('spiral_keep', { reference })
 export const spiralKept = () => invoke('spiral_kept')
 // One memory page's markdown (only .md inside the memory folder).
 export const memoryRead = (file) => invoke('memory_read', { file })
+// DIARY > Find a memory (recall.rs): { found: [{ date, title, file, by, snippet, answers, score }], how }
+export const memoryRecall = (question) => invoke('memory_recall', { question })
 
 // The desktop.
 // the graphics-card gauges ({ gauges, on, found }) and their switch

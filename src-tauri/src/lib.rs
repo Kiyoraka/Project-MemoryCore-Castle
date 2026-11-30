@@ -826,6 +826,7 @@ pub fn run() {
             rooms::room_removal,
             rooms::room_addition,
             rooms::rooms_set,
+            recall::memory_recall,
             meaning_models::recall_meaning_status,
             meaning_models::recall_meaning_install,
             meaning_models::recall_meaning_rebuild,

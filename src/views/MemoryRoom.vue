@@ -14,8 +14,10 @@ import { treeRows } from '../components/projectshelf.js'
 import DiaryBook from '../components/DiaryBook.vue'
 import DiaryCalendar from '../components/DiaryCalendar.vue'
 import DiaryPage from '../components/DiaryPage.vue'
+import DiaryRecall from '../components/DiaryRecall.vue'
+import { pageOf } from '../components/diaryrecall.js'
 import { bookPages, lookOf, PAGE_DESIGNS } from '../components/diaryviews.js'
-import { chatMediaOpen, getSettings, memoryRead, memoryShelves } from '../api/castle.js'
+import { chatMediaOpen, getSettings, memoryRead, memoryRecall, memoryShelves } from '../api/castle.js'
 import { absPath } from './dev/tree.js'
 
 const props = defineProps({
@@ -35,6 +37,35 @@ const TITLES = { diary: 'DIARY', projects: 'PROJECTS', library: 'LIBRARY' }
 
 const shelves = ref([])
 const query = ref('')
+// DIARY > Find a memory (Castle Echo): the box finds by titles, or a memory by its words and meaning
+const finding = ref(false)
+const found = ref([])
+const foundHow = ref('')
+const findBusy = ref(false)
+const asked = ref(false)
+async function find() {
+  const q = query.value.trim()
+  if (!finding.value || !q) return
+  findBusy.value = true
+  asked.value = true
+  try {
+    const answer = await memoryRecall(q)
+    found.value = answer.found
+    foundHow.value = answer.how
+  } catch (reason) {
+    found.value = []
+    foundHow.value = ''
+    problem.value = String(reason)
+  } finally {
+    findBusy.value = false
+  }
+}
+function setFinding(on) {
+  finding.value = on
+  found.value = []
+  asked.value = false
+  foundHow.value = ''
+}
 const current = ref(null)
 const text = ref('')
 const problem = ref('')
@@ -159,7 +190,12 @@ watch(() => [props.room, props.stamp, props.openFile], load)
       <h2>{{ TITLES[room] }}</h2>
       <DiaryCalendar v-if="look === 'calendar'" :shelves="shelves" :current="current" @open="open" />
       <template v-else>
-      <input v-model="query" type="search" placeholder="Search" aria-label="Search" />
+      <div v-if="room === 'diary'" class="find-switch" role="tablist" aria-label="How the box searches">
+        <button role="tab" :aria-selected="!finding" :class="{ on: !finding }" @click="setFinding(false)">Titles</button>
+        <button role="tab" :aria-selected="finding" :class="{ on: finding }" @click="setFinding(true)">Find a memory</button>
+      </div>
+      <input v-model="query" type="search" :placeholder="finding ? 'the night we fixed the build together…' : 'Search'" :aria-label="finding ? 'Find a memory' : 'Search'" @keydown.enter="find" />
+      <DiaryRecall v-if="room === 'diary' && finding" :found="found" :how="foundHow" :current="current?.file ?? ''" :busy="findBusy" :asked="asked" @open="(f) => open(pageOf(f))" />
       <p v-if="!shelves.length" class="empty">{{ EMPTY[room] }}</p>
       <ProjectSplit v-if="room === 'projects'" :stamp="stamp" @applied="changed" />
       <template v-if="room === 'projects'">
@@ -183,7 +219,7 @@ watch(() => [props.room, props.stamp, props.openFile], load)
           </div>
         </div>
       </template>
-      <div v-for="shelf in room === 'projects' ? [] : filtered" :key="shelf.name" class="shelf">
+      <div v-for="shelf in room === 'projects' || (finding && room === 'diary') ? [] : filtered" :key="shelf.name" class="shelf">
         <h3>{{ room === 'diary' ? monthName(shelf.name) : shelf.name }}</h3>
         <button
           v-for="page in shelf.pages"
@@ -406,6 +442,22 @@ h1 {
   font: inherit;
   font-size: 13px;
   cursor: pointer;
+}
+.find-switch {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.find-switch button {
+  flex: 1;
+  padding: 4px 8px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.find-switch button.on {
+  opacity: 1;
+  font-weight: 600;
+  border-color: var(--accent, #b48cff);
 }
 .empty {
   font-size: 14px;
