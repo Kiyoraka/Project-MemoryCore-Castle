@@ -533,6 +533,10 @@ fn memory_body(conn: &mut impl Queryable) -> Result<Option<String>, String> {
     if let Some(mood) = crate::mood::today(conn).ok().flatten() {
         body.push_str(&mood_block(&mood));
     }
+    // how much woke with her, in one line (memory_weight.rs); a failed weighing costs nothing
+    if let Ok(weights) = crate::memory_weight::weights(conn) {
+        body.push_str(&crate::memory_weight::wake_line(&weights));
+    }
     Ok(Some(body))
 }
 

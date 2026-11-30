@@ -537,6 +537,8 @@ export const diaryStamp = () => invoke('diary_stamp')
 //   version, downloadBytes, partialBytes (an interrupted download's size on disk, 0 if none), keepRunning }; dbMemory -> { name, reachable, movedIn, canRestore };
 //   dbMovePreview / dbMoveIn -> { files, diary, reminders, projects, memory, skills, skipped }
 export const dbStatus = () => invoke('db_status')
+// Settings > Database > What your companion carries (memory_weight.rs): every memory file and session section, weighed
+export const memoryWeights = () => invoke('memory_weights')
 // Settings > Models (model_seats.rs): one CLI's tab, and one seat's model and effort
 export const modelTab = (cli, refresh = false) => invoke('model_tab', { cli, refresh })
 export const modelSeatSet = (cli, seat, model, effort) => invoke('model_seat_set', { cli, seat, model, effort })

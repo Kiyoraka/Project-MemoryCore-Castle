@@ -1,0 +1,14 @@
+// Settings > Database > What your companion carries (Part D): the pure parts.
+
+/** "about 1,234 tokens" */
+export function tokenWords(n) {
+  return `about ${Number(n ?? 0).toLocaleString('en-US')} tokens`
+}
+
+/** The weights split into the files and the session sections, and what wakes with the companion. */
+export function carried(weights = []) {
+  const files = weights.filter((w) => w.kind === 'file')
+  const sections = weights.filter((w) => w.kind === 'section')
+  const waking = weights.filter((w) => w.wakes).reduce((sum, w) => sum + (w.tokens ?? 0), 0)
+  return { files, sections, waking }
+}

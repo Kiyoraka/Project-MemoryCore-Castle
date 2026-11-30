@@ -21,6 +21,7 @@
 //!  castle-memory link inbox --to main | link read --to main --note <file name> | link here --name main
 //!  castle-memory boot                         the memory to read at the start of a session
 //!  castle-memory memory list | memory show --path master-memory.md | memory save --path .. --file ..
+//!  castle-memory memory weigh                  each memory file and session section, weighed in tokens
 //!  castle-memory session show [--section "Open threads"] | session set --section ".." --file .. | session clear --section ".."
 //!  castle-memory skill list | skill show --plugin p --name n [--for flow | --section key | --all] | skill sync
 //!  castle-memory skill flows --plugin p --name n [--set <file.json>]   the flows a firing loads by name
@@ -174,6 +175,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         return crate::finance::companion::door(conn, ask, memory);
     }
     match words.as_slice() {
+        ["memory", "weigh"] => Ok(crate::memory_weight::weigh_lines(&crate::memory_weight::weights(conn)?)),
         ["recall", "index"] => recall_index(conn),
         ["recall", wordings @ ..] => recall(conn, ask, wordings),
         ["diary", "add"] => diary_add(conn, ask),

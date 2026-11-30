@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest'
+import { carried, tokenWords } from './memorycarry.js'
+
+describe('what the companion carries', () => {
+  it('says a weight as an estimate', () => {
+    expect(tokenWords(1234)).toBe('about 1,234 tokens')
+  })
+
+  it('splits the files from the session and counts only what wakes', () => {
+    const c = carried([
+      { kind: 'file', name: 'master-memory.md', tokens: 100, wakes: true },
+      { kind: 'file', name: 'notes.md', tokens: 50, wakes: false },
+      { kind: 'section', name: 'Open threads', tokens: 30, wakes: true },
+    ])
+    expect([c.files.length, c.sections.length, c.waking]).toEqual([2, 1, 130])
+  })
+})

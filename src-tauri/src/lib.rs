@@ -109,6 +109,7 @@ mod recall;
 mod meaning;
 mod meaning_models;
 mod model_seats;
+mod memory_weight;
 mod roomturn;
 mod signin;
 mod screen;
@@ -831,6 +832,7 @@ pub fn run() {
             rooms::room_addition,
             rooms::rooms_set,
             recall::memory_recall,
+            memory_weight::memory_weights,
             model_seats::model_tab,
             model_seats::model_seat_set,
             meaning_models::recall_meaning_status,
