@@ -19,7 +19,7 @@ pub const HOST: &str = "127.0.0.1";
 pub const ENV_KEYS: [&str; 5] = ["MEMORY_DB_HOST", "MEMORY_DB_PORT", "MEMORY_DB_NAME", "MEMORY_DB_USER", "MEMORY_DB_PASSWORD"];
 
 /// The migrations, in order. A released file is never edited; a change is a new entry.
-pub const MIGRATIONS: [(&str, &str); 38] = [
+pub const MIGRATIONS: [(&str, &str); 39] = [
     ("001_core", include_str!("../resources/schema/001_core.sql")),
     ("002_imported_files", include_str!("../resources/schema/002_imported_files.sql")),
     ("003_memory_skills", include_str!("../resources/schema/003_memory_skills.sql")),
@@ -58,6 +58,7 @@ pub const MIGRATIONS: [(&str, &str); 38] = [
     ("036_castle_rooms", include_str!("../resources/schema/036_castle_rooms.sql")),
     ("037_recall_meaning", include_str!("../resources/schema/037_recall_meaning.sql")),
     ("038_memory_weight_and_dreams", include_str!("../resources/schema/038_memory_weight_and_dreams.sql")),
+    ("039_story_songs_media", include_str!("../resources/schema/039_story_songs_media.sql")),
 ];
 
 /// How to reach one database.
@@ -344,6 +345,8 @@ mod tests {
         assert_eq!(statements(MIGRATIONS[36].1).len(), 2, "the pieces and the vectors");
         assert!(MIGRATIONS[37].0 == "038_memory_weight_and_dreams" && MIGRATIONS[37].1.starts_with("ALTER TABLE session_sections"), "no comment before the first statement");
         assert_eq!(statements(MIGRATIONS[37].1).len(), 3, "sleep and cap, the refused mark, the dream changes");
+        assert!(MIGRATIONS[38].0 == "039_story_songs_media" && MIGRATIONS[38].1.starts_with("CREATE TABLE stories"), "no comment before the first statement");
+        assert_eq!(statements(MIGRATIONS[38].1).len(), 7, "stories, parts, beats, albums, songs, studio documents, media");
     }
 
     #[test]
