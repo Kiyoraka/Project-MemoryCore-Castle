@@ -1061,8 +1061,9 @@ fn export(conn: &mut Conn, to: &Path) -> Result<String, String> {
 
 // ---------- dump and restore: one statement per line ----------
 
-/// Caches Castle fills again by itself: their table travels in the dump, their rows do not.
-pub const CACHE_TABLES: [&str; 2] = ["market_instrument", "market_feed_state"];
+/// Caches Castle fills again by itself: their table travels in the dump, their rows do not. The
+/// diary-by-meaning index is one of them: recall rebuilds it from diary_entries (037).
+pub const CACHE_TABLES: [&str; 4] = ["market_instrument", "market_feed_state", "recall_chunks", "recall_vectors"];
 
 pub fn dump(conn: &mut Conn, to: &Path) -> Result<String, String> {
     let tables: Vec<String> = conn.query("SHOW TABLES").map_err(sql("Reading the database"))?;

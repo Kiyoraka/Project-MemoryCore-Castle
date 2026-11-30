@@ -249,6 +249,11 @@ mod tests {
     }
 
     #[test]
+    fn the_index_never_travels_in_the_backup() {
+        assert!(crate::door::CACHE_TABLES.contains(&"recall_chunks") && crate::door::CACHE_TABLES.contains(&"recall_vectors"));
+    }
+
+    #[test]
     fn filler_is_never_searched_and_each_word_counts_once() {
         assert_eq!(words_of("The build, the BUILD and the tests yang lulus"), vec!["build", "tests", "lulus"]);
     }
