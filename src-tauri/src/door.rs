@@ -4,6 +4,7 @@
 //!  castle-memory diary add --date 2026-11-10 --title "The garden" --file entry.md
 //!  castle-memory diary list [--month 2026-11] [--limit 20]      diary show --date 2026-11-10
 //!  castle-memory diary rewrite --date 2026-11-10 --session 1 [--title "..."] --file entry.md
+//!  castle-memory recall "<the memory as said>" ["<another wording>" ...] [--from D] [--to D] [--limit 10] [--json]
 //!  castle-memory reminder add --title "Call Rin" [--due 2026-11-12] [--detail "..."]
 //!  castle-memory reminder list | reminder done --id 3
 //!  castle-memory project add|update --name "Portfolio site" [--status ..] [--summary ..] [--file notes.md]
@@ -79,7 +80,7 @@ pub struct Ask {
     pub flags: BTreeMap<String, String>,
 }
 
-const BARE_FLAGS: [&str; 7] = ["no-wake", "all", "next", "confirmed", "deleted", "with-subprojects", "remind"];
+const BARE_FLAGS: [&str; 8] = ["no-wake", "all", "next", "confirmed", "deleted", "with-subprojects", "remind", "json"];
 
 pub fn parse(args: &[String]) -> Result<Ask, String> {
     let mut ask = Ask::default();
@@ -172,6 +173,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         return crate::finance::companion::door(conn, ask, memory);
     }
     match words.as_slice() {
+        ["recall", wordings @ ..] => recall(conn, ask, wordings),
         ["diary", "add"] => diary_add(conn, ask),
         ["diary", "rewrite"] => diary_rewrite(conn, ask),
         ["diary", "unseed"] => {
@@ -275,6 +277,27 @@ pub fn reads_like_a_report(text: &str) -> bool {
 }
 
 const REPORT_HINT: &str = "\nThis reads like a report. A diary is written in sentences, the way a person writes their own - rewrite it if you like: `castle-memory diary rewrite --date <date> --session <n> --title \"...\" --file <text file>`.";
+
+/// A memory found from the member's own words: each word after `recall` in quotes is one wording
+/// (the memory as said first, then other ways of saying it).
+fn recall(conn: &mut Conn, ask: &Ask, wordings: &[&str]) -> Result<String, String> {
+    let wordings: Vec<String> = wordings.iter().map(|w| w.trim().to_string()).filter(|w| !w.is_empty()).collect();
+    if wordings.is_empty() {
+        return Err("Say the memory in quotes: castle-memory recall \"the night we fixed the build\" [\"another wording\"].".into());
+    }
+    for name in ["from", "to"] {
+        if let Some(day) = ask.get(name) {
+            date(day)?;
+        }
+    }
+    let limit: usize = ask.get("limit").and_then(|v| v.parse().ok()).unwrap_or(10).clamp(1, 50);
+    let pages = crate::recall::within(crate::recall::pages_of_rows(conn), ask.get("from"), ask.get("to"));
+    let found = crate::recall::by_words(&pages, &wordings, limit);
+    if ask.get("json").is_some() {
+        return serde_json::to_string(&found).map_err(|_| "The pages could not be written as data.".to_string());
+    }
+    Ok(crate::recall::lines(&found, wordings.len(), "by words"))
+}
 
 fn diary_add(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
     let day = date(ask.need("date")?)?;

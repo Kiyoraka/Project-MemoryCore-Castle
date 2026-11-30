@@ -105,6 +105,7 @@ mod mood;
 mod door_mood;
 mod roomread;
 mod rooms;
+mod recall;
 mod roomturn;
 mod signin;
 mod screen;

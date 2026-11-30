@@ -38,6 +38,11 @@ fn diary_page(id: u64) -> String {
     format!("{PAGE_PREFIX}diary/{id}.md")
 }
 
+/// A diary row's page key, for readers outside this file (recall).
+pub fn diary_page_key(id: u64) -> String {
+    diary_page(id)
+}
+
 fn project_page(id: u64) -> String {
     format!("{PAGE_PREFIX}project/{id}.md")
 }
