@@ -9,7 +9,8 @@ tested, built, committed and pushed. PR opened upstream as **#120**.
 - Fork: https://github.com/hxxrith/Project-MemoryCore-Castle
 - Local clone: `C:\oc-test-nogit\memorycore-castle`
 - Branch: `add-theme-choices` (tracks `fork/add-theme-choices`)
-- Commit: `66eb336` — `Add three selectable built-in themes and a direct theme chooser in THEME`
+- Commits: `66eb336` (themes + chooser + tests), `30b4a48` (docs + this handoff)
+  — both pushed to `fork/add-theme-choices`; PR #120 updates automatically.
 - PR: https://github.com/Kiyoraka/Project-MemoryCore-Castle/pull/120
 
 ## What was added
@@ -70,6 +71,7 @@ git status --short          # clean
   merge is up to Kovak. The branch is pushed to the fork so it survives locally.
 - No new binary wallpaper art was generated (image tool credential invalid);
   `wallpaperFrom` is a supported loader feature and keeps themes valid.
-- Docs were NOT updated (`docs/user-guide.md` still lists nine built-ins). Optional
-  next step if the PR wants docs: add the three names to the enumeration at L313.
+- Docs updated in `30b4a48`: `docs/user-guide.md` §7 now lists twelve built-ins,
+  names the three new moods, mentions the Choose a theme list, and describes
+  their borrowed wallpapers + card skins.
 - No Rust changes: built-in discovery is frontend-only.
