@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carried, suggestedCap, tokenWords } from './memorycarry.js'
+import { carried, dreamLine, suggestedCap, tokenWords } from './memorycarry.js'
 
 describe('what the companion carries', () => {
   it('says a weight as an estimate', () => {
@@ -17,6 +17,11 @@ describe('what the companion carries', () => {
 
   it('suggests a cap with room to breathe, as Castle does', () => {
     expect([suggestedCap(0), suggestedCap(400), suggestedCap(1000)]).toEqual([200, 500, 1300])
+  })
+
+  it('says where a dream change stands and its proof', () => {
+    expect(dreamLine({ state: 'proposed', proof: 'diary:2026-11-30' })).toBe('waiting for you · proof: diary 2026-11-30')
+    expect(dreamLine({ state: 'accepted', proof: 'x' })).toBe('accepted')
   })
 
   it('leaves a sleeping section out of what wakes', () => {

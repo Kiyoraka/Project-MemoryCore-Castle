@@ -110,6 +110,7 @@ mod meaning;
 mod meaning_models;
 mod model_seats;
 mod memory_weight;
+mod dream;
 mod roomturn;
 mod signin;
 mod screen;
@@ -835,6 +836,10 @@ pub fn run() {
             memory_weight::memory_weights,
             memory_weight::memory_section_sleep,
             memory_weight::memory_section_cap,
+            dream::dream_changes,
+            dream::dream_accept,
+            dream::dream_undo,
+            dream::dream_now,
             model_seats::model_tab,
             model_seats::model_seat_set,
             meaning_models::recall_meaning_status,

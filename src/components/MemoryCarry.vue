@@ -3,8 +3,8 @@
 // section with its weight - an estimate in tokens - and the total that wakes with the companion.
 import { onMounted, ref } from 'vue'
 import SettingSwitch from './settings/SettingSwitch.vue'
-import { memorySectionCap, memorySectionSleep, memoryWeights } from '../api/castle.js'
-import { carried, suggestedCap, tokenWords } from './memorycarry.js'
+import { dreamAccept, dreamChanges, dreamNow, dreamUndo, memorySectionCap, memorySectionSleep, memoryWeights } from '../api/castle.js'
+import { carried, dreamLine, suggestedCap, tokenWords } from './memorycarry.js'
 
 const weights = ref(null)
 const problem = ref('')
@@ -33,6 +33,37 @@ async function cap(w, value) {
     problem.value = String(reason)
   }
 }
+// Dreams: proposals the member accepts or undoes; the companion never decides
+const dreams = ref([])
+const dreaming = ref(false)
+const dreamSaid = ref('')
+async function readDreams() {
+  dreams.value = await dreamChanges().catch(() => [])
+}
+async function dream() {
+  dreaming.value = true
+  dreamSaid.value = ''
+  problem.value = ''
+  try {
+    dreamSaid.value = (await dreamNow()).join(' · ')
+  } catch (reason) {
+    problem.value = String(reason)
+  } finally {
+    dreaming.value = false
+    await readDreams()
+  }
+}
+async function decide(change, yes) {
+  problem.value = ''
+  try {
+    await (yes ? dreamAccept(change.id) : dreamUndo(change.id))
+  } catch (reason) {
+    problem.value = String(reason)
+  }
+  await readDreams()
+  await read()
+}
+onMounted(readDreams)
 onMounted(read)
 defineExpose({ read })
 </script>
@@ -60,6 +91,28 @@ defineExpose({ read })
         </span>
       </div>
     </template>
+
+    <h4>Dreams</h4>
+    <p class="hint">A dream reads your companion's recent diary and session memory and proposes tidier words. Nothing changes until you accept it, and Undo puts the old words back.</p>
+    <div class="dream-bar">
+      <button type="button" :disabled="dreaming" @click="dream">{{ dreaming ? 'Dreaming…' : 'Dream' }}</button>
+      <span v-if="dreamSaid" class="hint">{{ dreamSaid }}</span>
+    </div>
+    <div v-for="c in dreams" :key="c.id" class="dream" :class="c.state">
+      <div class="dream-top">
+        <strong>{{ c.target }}</strong>
+        <span class="hint">{{ dreamLine(c) }}</span>
+      </div>
+      <p class="hint">{{ c.reason }}</p>
+      <div class="sides">
+        <pre class="old">{{ c.oldBody }}</pre>
+        <pre class="new">{{ c.newBody }}</pre>
+      </div>
+      <div class="dream-buttons">
+        <button v-if="c.state === 'proposed'" type="button" class="primary" @click="decide(c, true)">Accept</button>
+        <button v-if="c.state !== 'undone'" type="button" @click="decide(c, false)">{{ c.state === 'proposed' ? 'Set aside' : 'Undo' }}</button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -97,6 +150,47 @@ h4 {
   opacity: 0.75;
   white-space: nowrap;
   font-size: 12px;
+}
+.dream-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dream {
+  padding: 10px 12px;
+  border: 1px solid var(--line, rgba(200, 180, 255, 0.25));
+  border-radius: 10px;
+}
+.dream.undone {
+  opacity: 0.6;
+}
+.dream-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0;
+}
+.sides pre {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.sides .old {
+  opacity: 0.7;
+}
+.dream-buttons {
+  display: flex;
+  gap: 8px;
 }
 .link {
   padding: 0;

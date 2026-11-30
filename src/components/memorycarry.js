@@ -10,6 +10,13 @@ export function suggestedCap(tokens) {
   return Math.ceil((Math.max(tokens ?? 0, 150) * 5) / 4 / 100) * 100
 }
 
+/** "waiting for you · proof: diary 2026-11-30", "accepted", "undone". */
+export function dreamLine(change) {
+  const proof = String(change?.proof ?? '').replace(':', ' ')
+  if (change?.state === 'proposed') return `waiting for you · proof: ${proof}`
+  return change?.state ?? ''
+}
+
 /** The weights split into the files and the session sections, and what wakes with the companion. */
 export function carried(weights = []) {
   const files = weights.filter((w) => w.kind === 'file')

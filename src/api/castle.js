@@ -541,6 +541,11 @@ export const dbStatus = () => invoke('db_status')
 export const memoryWeights = () => invoke('memory_weights')
 export const memorySectionSleep = (heading, sleeps) => invoke('memory_section_sleep', { heading, sleeps })
 export const memorySectionCap = (heading, cap) => invoke('memory_section_cap', { heading, cap })
+// Dreams (dream.rs): proposals the member accepts or undoes; the companion never decides
+export const dreamChanges = () => invoke('dream_changes')
+export const dreamAccept = (id) => invoke('dream_accept', { id })
+export const dreamUndo = (id) => invoke('dream_undo', { id })
+export const dreamNow = () => invoke('dream_now')
 // Settings > Models (model_seats.rs): one CLI's tab, and one seat's model and effort
 export const modelTab = (cli, refresh = false) => invoke('model_tab', { cli, refresh })
 export const modelSeatSet = (cli, seat, model, effort) => invoke('model_seat_set', { cli, seat, model, effort })

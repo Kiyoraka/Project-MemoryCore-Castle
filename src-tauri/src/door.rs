@@ -22,6 +22,7 @@
 //!  castle-memory boot                         the memory to read at the start of a session
 //!  castle-memory memory list | memory show --path master-memory.md | memory save --path .. --file ..
 //!  castle-memory memory weigh                  each memory file and session section, weighed in tokens
+//!  castle-memory dream propose --file changes.json | dream list   proposals only: the member accepts or undoes in Settings
 //!  castle-memory session show [--section "Open threads"] | session set --section ".." --file .. | session clear --section ".."
 //!  castle-memory skill list | skill show --plugin p --name n [--for flow | --section key | --all] | skill sync
 //!  castle-memory skill flows --plugin p --name n [--set <file.json>]   the flows a firing loads by name
@@ -175,6 +176,16 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         return crate::finance::companion::door(conn, ask, memory);
     }
     match words.as_slice() {
+        ["dream", "propose"] => {
+            memdb::migrate(conn)?;
+            let text = ask.text()?.ok_or("--file <changes.json> is needed: a list of {target, oldBody, newBody, reason, proof}.")?;
+            let proposals: Vec<crate::dream::Proposal> = serde_json::from_str(text.trim()).map_err(|_| "The changes file is not a list of {target, oldBody, newBody, reason, proof}.".to_string())?;
+            Ok(crate::dream::propose(conn, &proposals)?.join("\n"))
+        }
+        ["dream", "list"] => {
+            memdb::migrate(conn)?;
+            Ok(crate::dream::lines(&crate::dream::list(conn)?))
+        }
         ["memory", "weigh"] => Ok(crate::memory_weight::weigh_lines(&crate::memory_weight::weights(conn)?)),
         ["recall", "index"] => recall_index(conn),
         ["recall", wordings @ ..] => recall(conn, ask, wordings),
