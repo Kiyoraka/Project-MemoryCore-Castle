@@ -313,6 +313,13 @@ When `story-N.md` reaches 1,000 lines, start `story-(N+1).md` with a short conti
 
 ## Lifecycle
 
+### Where the words live
+When `castle-memory` works here (the memory lives in its database), a world's `setting.md`, `summary.md` and `story/story-N.md` are rows, not files - wherever these rules say to read or write one of them, use the door instead:
+- read: `castle-memory story list`, `castle-memory story show --world <world>` (setting, summary and the parts' list), `castle-memory story show --world <world> --part <N>`;
+- write the setting or the summary whole: `castle-memory story setting save --world <world> --file <text file>` / `story summary save --world <world> --file <text file>`;
+- add scenes to a part: `castle-memory story part append --world <world> --part <N> --file <the new prose only>` (never send the whole part again); `story part save` replaces a whole part.
+Pictures and songs still go in the world folder (`scenes/`, `cast/`, `music/`), and every beat still goes through `castle-beat.mjs` as below. A story file written by mistake is taken in by Castle the next time STORY opens, never lost.
+
 ### save adventure
 1. Write every scene since the last save, as complete prose, to the latest `story/story-N.md` (never a summary, never skip a scene).
 2. Update `summary.md` - Story So Far and Current Situation.

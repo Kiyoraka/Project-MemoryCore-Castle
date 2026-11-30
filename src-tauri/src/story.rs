@@ -192,12 +192,63 @@ pub fn story_beat(world: String, store: State<SettingsStore>) -> Result<Option<s
         return Err("That is not one of your worlds.".into());
     }
     let memory = store.get().memory_folder.map(PathBuf::from).ok_or("No MemoryCore folder is chosen yet.")?;
+    // in the database: the helper's new beat cards are taken in, and the newest row is the stage's
+    if let Some(mut conn) = crate::store::source(&memory) {
+        use mysql::prelude::Queryable;
+        crate::memdb::migrate(&mut conn)?;
+        crate::memory_rows::take_in_under(&mut conn, &memory, &format!("{STORY_FOLDER}/{world}/stage/"))?;
+        let cards: Vec<String> = conn
+            .exec("SELECT b.card FROM story_beats b JOIN stories s ON s.id = b.story_id WHERE s.world = ? ORDER BY b.number DESC LIMIT 20", (&world,))
+            .map_err(|_| "The beats could not be read.".to_string())?;
+        return Ok(cards.into_iter().find_map(|c| {
+            let v: serde_json::Value = serde_json::from_str(&c).ok()?;
+            v.get("lines").and_then(|l| l.as_array()).filter(|l| !l.is_empty())?;
+            Some(v)
+        }));
+    }
     Ok(newest_beat(&memory.join(STORY_FOLDER).join(world)))
 }
 
 #[tauri::command]
 pub fn story_worlds(store: State<SettingsStore>) -> Vec<World> {
-    store.get().memory_folder.map(|m| worlds(Path::new(&m))).unwrap_or_default()
+    let Some(memory) = store.get().memory_folder.map(PathBuf::from) else { return Vec::new() };
+    if let Some(mut conn) = crate::store::source(&memory) {
+        if crate::memdb::migrate(&mut conn).is_ok() && crate::memory_rows::take_in_under(&mut conn, &memory, "adventures/").is_ok() {
+            return worlds_from_rows(&mut conn, &memory);
+        }
+    }
+    worlds(&memory)
+}
+
+/// STORY from the rows: each story's words from the database, its pictures and songs from its folder.
+pub fn worlds_from_rows(conn: &mut mysql::Conn, memory: &Path) -> Vec<World> {
+    use mysql::prelude::Queryable;
+    let stories: Vec<(u64, String, String, String, String)> = conn.query("SELECT id, world, title, setting, summary FROM stories ORDER BY world").unwrap_or_default();
+    stories
+        .into_iter()
+        .map(|(id, world, title, setting, summary)| {
+            let dir = memory.join(STORY_FOLDER).join(&world);
+            let parts: Vec<u32> = conn.exec("SELECT part FROM story_parts WHERE story_id = ? ORDER BY part", (id,)).unwrap_or_default();
+            let mut music = Vec::new();
+            songs_in(&dir.join("music"), &mut music);
+            music.sort_by_key(|p| (!p.to_string_lossy().to_lowercase().contains("opening"), p.clone()));
+            World {
+                folder: dir.display().to_string(),
+                cast: pictures_in(&dir.join("cast"))
+                    .into_iter()
+                    .map(|p| CastMember { name: p.file_stem().unwrap_or_default().to_string_lossy().replace(['-', '_'], " "), path: p.display().to_string() })
+                    .collect(),
+                music: music.iter().map(|p| p.display().to_string()).collect(),
+                status: field(&setting, "Status").unwrap_or_else(|| "In Progress".into()),
+                chapter: field(&setting, "Current Chapter"),
+                summary: (!summary.trim().is_empty()).then(|| format!("{}story/{id}.md", crate::store::PAGE_PREFIX)),
+                parts: parts.iter().map(|p| format!("{}storypart/{}.md", crate::store::PAGE_PREFIX, id * 1_000_000 + u64::from(*p))).collect(),
+                scenes: pictures_in(&dir.join("scenes")).iter().map(|p| p.display().to_string()).collect(),
+                name: if title.is_empty() { world.replace('-', " ") } else { title },
+                id: world,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

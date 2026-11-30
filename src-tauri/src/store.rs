@@ -177,7 +177,7 @@ pub fn page_of(file: &str) -> Option<(&str, u64)> {
     let rest = file.strip_prefix(PAGE_PREFIX)?;
     let (kind, name) = rest.split_once('/')?;
     let id = name.strip_suffix(".md")?.parse().ok()?;
-    matches!(kind, "diary" | "project" | "library").then_some((kind, id))
+    matches!(kind, "diary" | "project" | "library" | "story" | "storypart").then_some((kind, id))
 }
 
 /// The text of a database page, for the room's reader.
@@ -185,6 +185,12 @@ pub fn read(conn: &mut Conn, file: &str) -> Result<String, String> {
     let (kind, id) = page_of(file).ok_or("That page is not in the database.")?;
     let gone = || "That page is not in the database any more.".to_string();
     match kind {
+        // a story's summary (id = the story) and its parts (id = story * 1,000,000 + part)
+        "story" => conn.exec_first::<String, _, _>("SELECT summary FROM stories WHERE id = ?", (id,)).map_err(|_| "The page could not be read.".to_string())?.ok_or_else(gone),
+        "storypart" => conn
+            .exec_first::<String, _, _>("SELECT body FROM story_parts WHERE story_id = ? AND part = ?", (id / 1_000_000, id % 1_000_000))
+            .map_err(|_| "The page could not be read.".to_string())?
+            .ok_or_else(gone),
         "library" => {
             let row: Option<(String, String)> = conn.exec_first("SELECT title, body FROM library_books WHERE id = ?", (id,)).map_err(|_| "The page could not be read.".to_string())?;
             let (_, body) = row.ok_or_else(gone)?;

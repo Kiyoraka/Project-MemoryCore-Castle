@@ -176,6 +176,17 @@ fn story_id(tx: &mut impl Queryable, world: &str) -> Result<u64, String> {
     tx.exec_first::<u64, _, _>("SELECT id FROM stories WHERE world = ?", (world,)).map_err(sql("Keeping a story"))?.ok_or_else(|| "A story could not be kept.".to_string())
 }
 
+/// A part's words after a file arrives: a file that holds the row's words (a whole rewrite) replaces
+/// them; any other file (new scenes written to a fresh file) is added after them. Never a loss.
+pub fn merged_part(old: Option<&str>, new: &str) -> String {
+    match old {
+        None => new.to_string(),
+        Some(old) if new.starts_with(old.trim_end()) || old.trim().is_empty() => new.to_string(),
+        Some(old) if old.contains(new.trim()) => old.to_string(),
+        Some(old) => format!("{}\n\n{}", old.trim_end(), new.trim_start()),
+    }
+}
+
 /// Writes one file's row (inside the caller's transaction).
 fn write_row(tx: &mut impl Queryable, memory: &Path, f: &Found) -> Result<(), String> {
     match &f.row {
@@ -189,11 +200,21 @@ fn write_row(tx: &mut impl Queryable, memory: &Path, f: &Found) -> Result<(), St
         }
         Row::Part { world, part } => {
             let id = story_id(tx, world)?;
-            tx.exec_drop("INSERT INTO story_parts (story_id, part, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)", (id, part, &f.body)).map_err(sql("Keeping a story part"))
+            let old: Option<String> = tx.exec_first("SELECT body FROM story_parts WHERE story_id = ? AND part = ?", (id, part)).map_err(sql("Reading a story part"))?;
+            let body = merged_part(old.as_deref(), &f.body);
+            tx.exec_drop("INSERT INTO story_parts (story_id, part, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)", (id, part, body)).map_err(sql("Keeping a story part"))
         }
         Row::Beat { world, number } => {
             let id = story_id(tx, world)?;
-            tx.exec_drop("INSERT INTO story_beats (story_id, number, card) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE card = VALUES(card)", (id, number, &f.body)).map_err(sql("Keeping a beat"))
+            // the helper numbers from the files it sees; once they are taken in it starts again at 1,
+            // so a number already holding another card goes to the next free one (never overwritten)
+            let held: Option<String> = tx.exec_first("SELECT card FROM story_beats WHERE story_id = ? AND number = ?", (id, number)).map_err(sql("Reading a beat"))?;
+            let number = match held {
+                Some(card) if card == f.body => return Ok(()),
+                Some(_) => tx.exec_first::<u32, _, _>("SELECT COALESCE(MAX(number), 0) + 1 FROM story_beats WHERE story_id = ?", (id,)).map_err(sql("Keeping a beat"))?.unwrap_or(1),
+                None => *number,
+            };
+            tx.exec_drop("INSERT INTO story_beats (story_id, number, card) VALUES (?, ?, ?)", (id, number, &f.body)).map_err(sql("Keeping a beat"))
         }
         Row::Album { slug } => {
             let title = serde_json::from_str::<serde_json::Value>(&f.body).ok().and_then(|v| v["title"].as_str().map(str::to_string)).unwrap_or_default();
@@ -246,6 +267,32 @@ pub fn take_in(conn: &mut mysql::Conn, memory: &Path, remove: bool) -> Result<us
             if kept.as_deref() == Some(f.body.as_str()) {
                 let _ = std::fs::remove_file(memory.join(&f.rel));
             }
+        }
+    }
+    Ok(found.len())
+}
+
+/// Takes in only the files under one folder of the memory (STORY's inbox: `adventures/`), removing
+/// each after the commit and a read-back.
+pub fn take_in_under(conn: &mut mysql::Conn, memory: &Path, prefix: &str) -> Result<usize, String> {
+    let found: Vec<Found> = collect(memory).into_iter().filter(|f| f.rel.starts_with(prefix)).collect();
+    if found.is_empty() {
+        return Ok(0);
+    }
+    let mut tx = conn.start_transaction(TxOpts::default()).map_err(sql("Opening the database"))?;
+    for f in &found {
+        tx.exec_drop(
+            "INSERT INTO imported_files (path, body, sha256) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body), sha256 = VALUES(sha256), imported_at = NOW()",
+            (&f.rel, &f.body, crate::db::sha256_hex(f.body.as_bytes())),
+        )
+        .map_err(sql("Keeping a file"))?;
+        write_row(&mut tx, memory, f)?;
+    }
+    tx.commit().map_err(sql("Keeping the words"))?;
+    for f in &found {
+        let kept: Option<String> = conn.exec_first("SELECT body FROM imported_files WHERE path = ?", (&f.rel,)).map_err(sql("Checking a file"))?;
+        if kept.as_deref() == Some(f.body.as_str()) {
+            let _ = std::fs::remove_file(memory.join(&f.rel));
         }
     }
     Ok(found.len())
@@ -346,6 +393,19 @@ pub fn story_door(conn: &mut mysql::Conn, ask: &crate::door::Ask, words: &[&str]
             conn.exec_drop("INSERT INTO story_beats (story_id, number, card) VALUES (?, ?, ?)", (id, n, card.trim())).map_err(sql("Keeping a beat"))?;
             Ok(format!("STORY beat {n} kept for {world}"))
         }
+        ["part", "append"] => {
+            let world = need(ask, "world")?;
+            let part: u32 = need(ask, "part")?.parse().map_err(|_| "--part is a number.".to_string())?;
+            let more = ask.text()?.ok_or("--file <the new prose> is needed.")?;
+            let id = story_id(conn, world)?;
+            let old: Option<String> = conn.exec_first("SELECT body FROM story_parts WHERE story_id = ? AND part = ?", (id, part)).map_err(sql("Reading a story part"))?;
+            let body = match old {
+                Some(old) if !old.trim().is_empty() => format!("{}\n\n{}", old.trim_end(), more.trim_start()),
+                _ => more,
+            };
+            conn.exec_drop("INSERT INTO story_parts (story_id, part, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)", (id, part, body)).map_err(sql("Keeping a story part"))?;
+            Ok(format!("STORY part {part} of {world}: scenes added"))
+        }
         ["part", "save"] => {
             let world = need(ask, "world")?;
             let part: u32 = need(ask, "part")?.parse().map_err(|_| "--part is a number.".to_string())?;
@@ -430,6 +490,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    #[test]
+    fn a_part_is_never_lost_to_a_new_file() {
+        assert_eq!(merged_part(None, "Chapter 1"), "Chapter 1");
+        assert_eq!(merged_part(Some("Chapter 1"), "Chapter 1\n\nChapter 2"), "Chapter 1\n\nChapter 2", "a whole rewrite replaces");
+        assert_eq!(merged_part(Some("Chapter 1"), "Chapter 2"), "Chapter 1\n\nChapter 2", "new scenes alone are added");
+        assert_eq!(merged_part(Some("Chapter 1\n\nChapter 2"), "Chapter 2"), "Chapter 1\n\nChapter 2", "words already there change nothing");
     }
 
     #[test]
