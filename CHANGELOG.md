@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- Settings > ComfyUI: switching drawing on now starts your ComfyUI when it is not running and a start file is set, and the page checks the connection every time you open it.
+
 ## 0.9.0 - 2026-11-29
 
 - Points in the Library: your balance on the Library bar, where it came from and what you spent in its hover, and a Link GitHub step that links or unlinks your GitHub account through your MemoryCore card. Sign out now lives in the Library too.
