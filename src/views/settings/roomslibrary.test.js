@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CORE_ROOMS, badgeOf, canRemove, downAction, downloadable, entriesFor, isNewer, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
+import { CORE_ROOMS, FOCUS_KEEP, additionWords, badgeOf, canRemove, confirmedIds, downAction, downloadable, entriesFor, focusRooms, isNewer, isRemovedRoom, libraryEntries, needWords, removalWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
 const pack = (id, extra = {}) => ({ id, name: id.toUpperCase(), version: '1.0.0', maker: 'Kiyo', room: { label: id.toUpperCase() }, ok: true, sealed: false, holdsData: false, needs: [], uses: [], size: 0, ...extra })
 
@@ -36,7 +36,7 @@ describe('the rooms library', () => {
   it('names sizes, and fills Available and Updates from the rooms Castle carries', () => {
     expect([sizeWords(0), sizeWords(300), sizeWords(2_200_000)]).toEqual(['', '1 KB', '2.1 MB'])
     const entries = libraryEntries([], [], {})
-    expect(entriesFor('installed', entries)).toBe(entries)
+    expect(entriesFor('installed', entries)).toEqual(entries)
     expect(entriesFor('available', entries)).toEqual([])
     const carried = [
       { id: 'calendar', name: 'Calendar', version: '1.0.0', room: { label: 'CALENDAR' }, sealed: true, installed: null, needs: [], uses: [] },
@@ -48,6 +48,47 @@ describe('the rooms library', () => {
     expect(updates.map((e) => [e.id, e.update])).toEqual([['finance', true]])
     expect(badgeOf(updates[0]).text).toBe('Sealed by Kiyo')
     expect([isNewer('1.2.0', '1.1.9'), isNewer('1.10.0', '1.9.9'), isNewer('1.0.0', '1.0.0'), isNewer('0.9.0', '1.0.0')]).toEqual([true, true, false, false])
+  })
+})
+
+describe('removing a room that is part of Castle', () => {
+  const builtIn = [{ id: 'diary', label: 'DIARY' }, { id: 'dev', label: 'DEV' }, { id: 'market', label: 'MARKET' }, { id: 'projects', label: 'PROJECTS' }]
+
+  it('keeps only HOME and APPS as the house, and any other built-in room can come off', () => {
+    expect(CORE_ROOMS.map((r) => r.id)).toEqual(['home', 'launcher'])
+    const entries = libraryEntries(builtIn, [], { market: false })
+    expect(canRemove(entries.find((e) => e.id === 'diary'))).toBe(true)
+    expect(canRemove(entries.find((e) => e.id === 'home'))).toBe(false)
+    expect(isRemovedRoom(entries.find((e) => e.id === 'market'))).toBe(true)
+  })
+
+  it('moves a removed room from Installed to Available, where it can be added back', () => {
+    const entries = libraryEntries(builtIn, [], { market: false })
+    expect(entriesFor('installed', entries).some((e) => e.id === 'market')).toBe(false)
+    expect(entriesFor('available', entries, []).map((e) => e.id)).toEqual(['market'])
+  })
+
+  it('words the popup: what goes too, what keeps working, the downloads and the button', () => {
+    const effect = {
+      room: 'calendar',
+      goes: [{ id: 'habits', pack: true, label: 'Habit Tracker', because: 'calendar' }],
+      uses: [{ id: 'automations', pack: false, label: 'AUTOMATIONS', because: 'calendar' }],
+      downloads: [{ room: 'calendar', what: 'A helper', bytes: 2_200_000 }],
+    }
+    const w = removalWords(effect)
+    expect(w.title).toBe('Remove CALENDAR?')
+    expect(w.goes).toEqual(['Habit Tracker (pack) needs CALENDAR, so it goes too.'])
+    expect(w.uses).toEqual(['AUTOMATIONS uses CALENDAR. It keeps working, with less.'])
+    expect(w.downloads).toEqual(['A helper, 2.1 MB'])
+    expect(w.button).toBe('Remove 2 rooms')
+    expect(removalWords({ room: 'diary', goes: [], uses: [], downloads: [] }).button).toBe('Remove DIARY')
+    expect(confirmedIds(effect)).toEqual(['habits'])
+  })
+
+  it('words adding back, and Focus on development keeps DEV and PROJECTS', () => {
+    expect(additionWords({ room: 'calendar', goes: [{ id: 'diary' }] })).toMatchObject({ title: 'Add CALENDAR back?', goes: ['Adding CALENDAR also adds back DIARY.'], button: 'Add 2 rooms back' })
+    expect(FOCUS_KEEP).toEqual(['dev', 'projects'])
+    expect(focusRooms(builtIn, { market: false })).toEqual(['diary'])
   })
 })
 

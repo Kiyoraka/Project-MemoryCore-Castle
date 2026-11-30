@@ -174,25 +174,6 @@ pub fn off_line(room: &str) -> String {
     format!("The {} room is turned off in Settings.", room.to_uppercase())
 }
 
-/// Saves the switches, then pauses what runs for a room just turned off (and brings back what a
-/// room just turned on needs at once).
-#[tauri::command]
-pub async fn rooms_apply(app: AppHandle, rooms: BTreeMap<String, bool>, store: State<'_, SettingsStore>) -> Result<BTreeMap<String, bool>, String> {
-    let before = store.get();
-    let mut next = before.clone();
-    next.rooms = rooms;
-    let next = next.normalized();
-    // the memory database first: the choice is its row, the settings file only its copy
-    if let Some(mut conn) = next.memory_folder.as_deref().and_then(|f| crate::store::source(std::path::Path::new(f))) {
-        save(&mut conn, &next.rooms)?;
-    }
-    settings::save(&store.path, &next).map_err(|_| "The rooms could not be saved.".to_string())?;
-    let saved = next.rooms.clone();
-    *store.current.lock().unwrap() = next.clone();
-    pause_changed(&app, &before, &next);
-    Ok(saved)
-}
-
 /// Stops what runs for a room just removed (and brings back what a room just added needs at once).
 fn pause_changed(app: &AppHandle, before: &settings::Settings, next: &settings::Settings) {
     let app = app.clone();

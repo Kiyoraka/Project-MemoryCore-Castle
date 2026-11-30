@@ -217,9 +217,14 @@ async function loadPacks() {
   }
 }
 const tabs = computed(() =>
-  // APPS shows EVERY room; the per-room switches in Settings no longer hide a room here or in the top bar (the member pins what they use). Only a room whose MemoryCore feature is missing stays out.
-  orderTabs([...allTabs, ...packTabs.value], tabOrder.value).filter((tab) => !tab.needs || home.value?.features?.[tab.needs]),
+  // APPS shows every room the member has: a room they removed in Settings > Rooms is gone from here and
+  // from the top bar until they add it back (rooms.rs). A room whose MemoryCore feature is missing stays out too.
+  orderTabs([...allTabs, ...packTabs.value], tabOrder.value).filter((tab) => rooms.value[tab.id] !== false && (!tab.needs || home.value?.features?.[tab.needs])),
 )
+// the room open now was just removed: back to HOME
+watch(tabs, (list) => {
+  if (active.value !== 'home' && active.value !== 'launcher' && BUILT.has(active.value) && !list.some((t) => t.id === active.value)) active.value = 'home'
+})
 // Chats waiting for the member's approval (Telegram, Discord, WhatsApp): the badge on MESSAGING.
 const pendingChats = ref(0)
 async function refreshPending() {

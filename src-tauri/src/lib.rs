@@ -820,7 +820,6 @@ pub fn run() {
             session::claude_voice,
             quota::cli_quota,
             quota::cli_usage,
-            rooms::rooms_apply,
             rooms::room_removal,
             rooms::room_addition,
             rooms::rooms_set,

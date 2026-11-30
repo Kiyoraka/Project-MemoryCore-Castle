@@ -12,7 +12,7 @@ import SettingConfirm from '../../components/settings/SettingConfirm.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
 import { DIARY_LOOKS, lookOf } from '../../components/diaryviews.js'
 import { PROFILE_LOOKS, profileLookOf } from '../profile/profile.js'
-import { roomsApply, linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings, packsCarried, packInstallCarried, packsShelf, packInstallShelf, packResearchShelf, techStarArrangement } from '../../api/castle.js'
+import { linkView, browserClear, browserWelcomeReopen, chooseFolder, vaultForget, vaultList, packsList, packInstall, packRemove, packClearSettings, packsCarried, packInstallCarried, packsShelf, packInstallShelf, packResearchShelf, techStarArrangement } from '../../api/castle.js'
 import { starArrangement } from '../../components/star.js'
 import { downloadable } from './roomslibrary.js'
 import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
@@ -87,8 +87,8 @@ const ROOM_GROUPS = [
 // pinned, also the ones that cannot be switched off (the BROWSER and ARTIFACTS window tiles), and a pin
 // switched here keeps the pins made on the tiles.
 const PIN_ONLY = [
-  { id: 'browser', label: 'BROWSER' },
-  { id: 'artifacts', label: 'ARTIFACTS' },
+  { id: 'browser', label: 'BROWSER', line: 'The web, inside Castle.' },
+  { id: 'artifacts', label: 'ARTIFACTS', line: 'The pages your companion makes.' },
 ]
 const pinnable = computed(() => pinRows(Object.fromEntries([...ROOM_GROUPS.flatMap((g) => g.rooms), ...PIN_ONLY].map((r) => [r.id, r.label]))))
 const pinnedNow = computed(() => settings.value?.pinnedRooms ?? DEFAULT_PINS)
@@ -98,19 +98,12 @@ function setPin(id, on) {
   if (id === 'browser') browserPanel.value = panelAfterPin(pinnedNow.value.includes('browser'), on, browserPanel.value)
   return saveRow('pins', { pinnedRooms: setPinned(pinnedNow.value, id, on, pinnable.value.map((r) => r.id)) })
 }
-const roomsNote = 'Off takes the tab away and stops it. Nothing is removed. HOME always stays.'
+const roomsNote = 'Remove takes the room out of your Castle and stops everything it runs. Your things in it stay, and adding it back finds them. HOME, APPS and Settings always stay.'
 
-async function switchRoom(id, on) {
-  saving.value = true
-  try {
-    const rooms = await rows.run(`room-${id}`, () => roomsApply({ ...settings.value.rooms, [id]: on }))
-    if (rooms) {
-      settings.value = { ...settings.value, rooms }
-      emit('saved')
-    }
-  } finally {
-    saving.value = false
-  }
+// the Library's popup already removed or added the rooms (rooms_set): take the new map in
+function roomsChanged(rooms) {
+  settings.value = { ...settings.value, rooms }
+  emit('saved')
 }
 
 // Packs (the loader): rooms that came as their own sealed bundles. His own packs only for now: a
@@ -267,14 +260,14 @@ onMounted(async () => {
 <template>
   <SettingGroup v-if="props.part === 'library'" id="library" title="Your rooms" free>
     <RoomsLibrary
-      :built-in="ROOM_GROUPS.flatMap((g) => g.rooms)"
+      :built-in="[...ROOM_GROUPS.flatMap((g) => g.rooms), ...PIN_ONLY]"
       :packs="packs"
       :rooms="settings.rooms ?? {}"
       :locked="locked"
       :dev="DEV"
       :note="packNote || shelfNote"
       :permission-words="permissionWords"
-      @switch-room="switchRoom"
+      @rooms-changed="roomsChanged"
       @remove="removePack"
       @clear="clearPack"
       @install="installPack"

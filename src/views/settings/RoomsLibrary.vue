@@ -1,13 +1,14 @@
 <script setup>
 // Settings > Rooms > Library (his redesign, Nov 28 2026; the look he chose: game-library-2): every room
-// in a list on the left, the chosen one in a panel on the right. Castle's own rooms are Part of Castle
-// (a switch shows or hides them; nothing is removed); a pack can be removed, but never one that holds
-// the member's records (locked); removing one says first which rooms lean on it.
+// in a list on the left, the chosen one in a panel on the right. Every room but the house (HOME, APPS)
+// can be removed (his word, Nov 30 2026): the popup lists first what needs it and goes too, what keeps
+// working with less and the downloads deleted; a removed room waits under Available with Add back, and
+// the member's things in it stay. A pack that holds the member's records stays locked.
 import { computed, ref, watch } from 'vue'
-import SettingSwitch from '../../components/settings/SettingSwitch.vue'
-import { packDependents } from '../../api/castle.js'
+import RoomRemoveModal from '../../components/RoomRemoveModal.vue'
+import { packDependents, roomAddition, roomRemoval, roomsSet } from '../../api/castle.js'
 import { NEVER } from '../../packs/permissions.js'
-import { badgeOf, canRemove, downAction, entriesFor, libraryEntries, needWords, removeWarnings, sizeWords } from './roomslibrary.js'
+import { STAYS_LINE, additionWords, badgeOf, canRemove, confirmedIds, downAction, entriesFor, focusRooms, isRemovedRoom, libraryEntries, needWords, removalWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
 const props = defineProps({
   builtIn: { type: Array, default: () => [] }, // Castle's rooms with a switch: [{ id, label, line, tip }]
@@ -20,7 +21,7 @@ const props = defineProps({
   carried: { type: Array, default: () => [] }, // the rooms Castle carries (packs_carried)
   installing: { type: String, default: '' }, // the id being installed now
 })
-const emit = defineEmits(['switch-room', 'remove', 'clear', 'install', 'install-carried', 'install-shelf', 'research-shelf'])
+const emit = defineEmits(['rooms-changed', 'remove', 'clear', 'install', 'install-carried', 'install-shelf', 'research-shelf'])
 
 const TABS = [
   { id: 'installed', label: 'Installed' },
@@ -60,6 +61,58 @@ function confirmRemove() {
   asking.value = false
 }
 
+// A built-in room's Remove and Add back, and Focus on development: one popup that shows the whole
+// effect first (rooms.rs), then rooms_set with exactly what the member saw.
+const labels = computed(() => Object.fromEntries([...props.builtIn.map((r) => [r.id, r.label]), ...props.packs.map((p) => [p.id, p.room?.label || p.name])]))
+const labelOf = (id) => labels.value[id] ?? String(id).toUpperCase()
+const popup = ref(null) // { words, steps: [{ room, installed, effect }] }
+const popupBusy = ref(false)
+const popupProblem = ref('')
+async function openPopup(rooms, installed) {
+  popupProblem.value = ''
+  try {
+    const steps = []
+    for (const room of rooms) steps.push({ room, installed, effect: await (installed ? roomAddition(room) : roomRemoval(room)) })
+    const effect = steps.length === 1 ? steps[0].effect : { room: '', goes: steps.flatMap((s) => [{ id: s.room, pack: false, label: labelOf(s.room), because: '' }, ...s.effect.goes]), uses: steps.flatMap((s) => s.effect.uses), downloads: steps.flatMap((s) => s.effect.downloads) }
+    let words = installed ? additionWords(effect, labelOf) : removalWords(effect, labelOf)
+    if (steps.length > 1) {
+      const gone = steps.flatMap((s) => [labelOf(s.room), ...s.effect.goes.map((t) => (t.pack ? `${t.label} (pack)` : labelOf(t.id)))])
+      const goneIds = new Set(steps.flatMap((s) => [s.room, ...s.effect.goes.map((t) => t.id)]))
+      const uses = [...new Set(steps.flatMap((s) => s.effect.uses).filter((t) => !goneIds.has(t.id)).map((t) => `${labelOf(t.id)} uses ${labelOf(t.because)}. It keeps working, with less.`))]
+      words = { ...words, title: 'Focus on development?', goesTitle: 'Removed', goes: [...new Set(gone)], uses, button: `Remove ${new Set(gone).size} rooms` }
+    }
+    if (installed && steps.length === 1 && !steps[0].effect.goes.length) return run(steps)
+    popup.value = { words, steps }
+  } catch (reason) {
+    popupProblem.value = String(reason)
+  }
+}
+async function run(steps) {
+  popupBusy.value = true
+  popupProblem.value = ''
+  try {
+    let rooms = null
+    for (const s of steps) {
+      const out = await roomsSet(s.room, s.installed, confirmedIds(s.effect))
+      if (!out.done) {
+        // the list changed since the popup showed it: show the new one, change nothing
+        s.effect = out.effect
+        popup.value = { words: s.installed ? additionWords(out.effect, labelOf) : removalWords(out.effect, labelOf), steps: [s] }
+        popupProblem.value = 'Something changed since this was shown. Here is the list as it is now.'
+        return
+      }
+      rooms = out.rooms
+    }
+    if (rooms) emit('rooms-changed', rooms)
+    popup.value = null
+  } catch (reason) {
+    popupProblem.value = String(reason)
+  } finally {
+    popupBusy.value = false
+  }
+}
+const focusList = computed(() => focusRooms(props.builtIn, props.rooms))
+
 const initial = (label) => String(label ?? '?').trim().charAt(0)
 
 // a room that can come down: from the shelf (install, or research for points first) or the carried folder
@@ -76,6 +129,7 @@ function get(entry) {
     <div class="lib-tabs" role="tablist" aria-label="Which rooms">
       <button v-for="t in TABS" :key="t.id" role="tab" :aria-selected="tab === t.id" :class="{ on: tab === t.id }" @click="tab = t.id">{{ t.label }}<span v-if="t.id === 'updates' && updates" class="lib-count">{{ updates }}</span></button>
       <span class="spacer"></span>
+      <button v-if="tab === 'installed' && focusList.length" class="lib-quiet" :disabled="locked" title="Keep DEV and PROJECTS; remove every other room. Any room can be added back." @click="openPopup(focusList, false)">Focus on development</button>
       <button v-if="dev && tab === 'installed'" class="lib-install" @click="emit('install')">Install from a folder</button>
     </div>
 
@@ -90,7 +144,7 @@ function get(entry) {
             <span class="lib-name">{{ e.label }}</span>
             <span v-if="badgeOf(e).tone === 'locked'" class="lib-pill locked">Locked</span>
             <span v-else-if="badgeOf(e).tone === 'sealed'" class="lib-seal" title="Sealed by Kiyo">★</span>
-            <span v-else-if="e.shown === false" class="lib-pill">Hidden</span>
+            <span v-else-if="isRemovedRoom(e)" class="lib-pill">Removed</span>
             <span v-else-if="badgeOf(e).tone === 'problem'" class="lib-pill problem">!</span>
           </button>
         </li>
@@ -119,8 +173,11 @@ function get(entry) {
         <p v-if="chosen.pack && !chosen.pack.ok" class="lib-problem" role="alert">{{ chosen.pack.problem }}</p>
 
         <div class="lib-actions">
-          <SettingSwitch v-if="chosen.kind === 'builtin'" :model-value="chosen.shown" :label="`Show ${chosen.label}`" :disabled="locked" @update:model-value="(on) => emit('switch-room', chosen.id, on)" />
-          <span v-if="chosen.kind === 'builtin'" class="lib-line">Off takes its tab away and stops it. Nothing is removed.</span>
+          <template v-if="chosen.kind === 'builtin'">
+            <button v-if="canRemove(chosen)" class="lib-remove" :disabled="locked" @click="openPopup([chosen.id], false)">Remove</button>
+            <button v-else class="lib-get" :disabled="locked" @click="openPopup([chosen.id], true)">Add back</button>
+            <span class="lib-line">{{ STAYS_LINE }}</span>
+          </template>
           <template v-if="chosen.kind === 'carried'">
             <button class="lib-get" :disabled="!!installing || downAction(chosen.pack, chosen.update).act === 'none'" @click="get(chosen)">{{ installing === chosen.id ? 'Installing…' : downAction(chosen.pack, chosen.update).label }}</button>
             <span v-if="downAction(chosen.pack, chosen.update).why" class="lib-line">{{ downAction(chosen.pack, chosen.update).why }}</span>
@@ -142,10 +199,12 @@ function get(entry) {
             <button class="lib-quiet" @click="asking = false">Keep it</button>
           </div>
         </div>
+        <p v-if="popupProblem && !popup" class="lib-problem" role="alert">{{ popupProblem }}</p>
         <slot name="extra" :entry="chosen" />
         <p v-if="note" class="lib-line" role="status">{{ note }}</p>
       </section>
     </div>
+    <RoomRemoveModal v-if="popup" :words="popup.words" :busy="popupBusy" :problem="popupProblem" @cancel="popup = null" @confirm="run(popup.steps)" />
   </div>
 </template>
 

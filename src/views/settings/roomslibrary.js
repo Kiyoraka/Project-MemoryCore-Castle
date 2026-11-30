@@ -1,13 +1,19 @@
 // Settings > Rooms > Library (his redesign, Nov 28 2026; the look is game-library-2): every room in one
 // list - the rooms that come with Castle and the packs - each saying what it is. The pure parts.
+// Every room but the house can be removed (his word, Nov 30 2026): a room that needs it goes too,
+// after a popup that lists everything first; the member's things in a room always stay.
 
-/** Rooms that always stay and have no switch: the core of Castle. */
+/** The house: rooms that always stay and have no Remove (Settings is the page itself). */
 export const CORE_ROOMS = [
-  { id: 'home', label: 'HOME', line: 'Your home screen. It always stays.' },
-  { id: 'launcher', label: 'APPS', line: 'Every room, in your groups. It always stays.' },
-  { id: 'browser', label: 'BROWSER', line: 'The web, inside Castle. It always stays.' },
-  { id: 'artifacts', label: 'ARTIFACTS', line: 'The pages your companion makes. It always stays.' },
+  { id: 'home', label: 'HOME', line: 'Your home screen. It is always part of Castle.' },
+  { id: 'launcher', label: 'APPS', line: 'Every room, in your groups. It is always part of Castle.' },
 ]
+
+/** What Focus on development keeps besides the house. */
+export const FOCUS_KEEP = ['dev', 'projects']
+
+/** The line every built-in room's panel says about the member's things. */
+export const STAYS_LINE = 'Your pages, songs and pictures stay. Adding a room back finds them.'
 
 // the member's own keys a pack may say it needs (packs.rs SERVICE_KEYS)
 const KEY_LABELS = { openai: 'ChatGPT (OpenAI)', seedance: 'Seedance', suno: 'Suno', elevenlabs: 'ElevenLabs', 'google-safe-browsing': 'Google Safe Browsing' }
@@ -37,9 +43,47 @@ export function badgeOf(entry) {
   return { text: '', tone: '' }
 }
 
-/** A pack that may come off: not one that holds the member's records. */
+/** A room that may come off: any built-in room still installed, or a pack that holds no records. */
 export function canRemove(entry) {
+  if (entry?.kind === 'builtin') return entry.shown !== false
   return entry?.kind === 'pack' && !entry.pack.holdsData
+}
+
+/** A built-in room the member removed: it waits under Available with Add back. */
+export function isRemovedRoom(entry) {
+  return entry?.kind === 'builtin' && entry.shown === false
+}
+
+/**
+ * The popup's words for one removal (rooms.rs Effect): what goes too, what keeps working with less,
+ * the downloads deleted, the title and the button. `labelOf(id)` names a room.
+ */
+export function removalWords(effect, labelOf = (id) => String(id).toUpperCase()) {
+  const name = (t) => (t.pack ? `${t.label} (pack)` : labelOf(t.id))
+  const room = labelOf(effect?.room ?? '')
+  const goes = (effect?.goes ?? []).map((t) => `${name(t)} needs ${labelOf(t.because)}, so it goes too.`)
+  const uses = (effect?.uses ?? []).map((t) => `${name(t)} uses ${labelOf(t.because)}. It keeps working, with less.`)
+  const downloads = (effect?.downloads ?? []).map((d) => [d.what, sizeWords(d.bytes)].filter(Boolean).join(', '))
+  const count = 1 + (effect?.goes ?? []).length
+  return { title: `Remove ${room}?`, goesTitle: 'Also removed', goes, uses, downloads, stays: STAYS_LINE, button: count === 1 ? `Remove ${room}` : `Remove ${count} rooms` }
+}
+
+/** The popup's words for adding a room back that needs others: they come back with it. */
+export function additionWords(effect, labelOf = (id) => String(id).toUpperCase()) {
+  const room = labelOf(effect?.room ?? '')
+  const goes = (effect?.goes ?? []).map((t) => `Adding ${room} also adds back ${labelOf(t.id)}.`)
+  const count = 1 + goes.length
+  return { title: `Add ${room} back?`, goesTitle: 'Also added back', goes, uses: [], downloads: [], stays: '', button: count === 1 ? `Add ${room} back` : `Add ${count} rooms back` }
+}
+
+/** The ids everything that goes (the member confirms exactly these). */
+export function confirmedIds(effect) {
+  return (effect?.goes ?? []).map((t) => t.id)
+}
+
+/** Focus on development: every installed built-in room except DEV, PROJECTS and the house. */
+export function focusRooms(builtIn = [], rooms = {}) {
+  return builtIn.map((r) => r.id).filter((id) => !FOCUS_KEEP.includes(id) && rooms?.[id] !== false)
 }
 
 /** One thing a pack needs, in words: "Your Suno key", "Technology: calendar", "Castle 0.9.0". */
@@ -81,10 +125,10 @@ function carriedEntry(c, update) {
   return { key: `${update ? 'update' : 'carried'}:${c.id}`, kind: 'carried', id: c.id, label: c.room?.label || c.name, line: '', tip: '', shown: null, pack, update }
 }
 
-/** The list for one tab: Installed holds every room; Available the carried packs not installed; Updates the newer ones. */
+/** The list for one tab: Installed holds every room still there; Available the built-in rooms removed and the carried packs not installed; Updates the newer ones. */
 export function entriesFor(tab, entries, carried = []) {
-  if (tab === 'installed') return entries
-  if (tab === 'available') return carried.filter((c) => !c.installed).map((c) => carriedEntry(c, false))
+  if (tab === 'installed') return entries.filter((e) => !isRemovedRoom(e))
+  if (tab === 'available') return [...entries.filter(isRemovedRoom), ...carried.filter((c) => !c.installed).map((c) => carriedEntry(c, false))]
   return carried.filter((c) => c.installed && isNewer(c.version, c.installed)).map((c) => carriedEntry(c, true))
 }
 
