@@ -833,6 +833,7 @@ pub fn run() {
             rooms::rooms_set,
             recall::memory_recall,
             memory_weight::memory_weights,
+            memory_weight::memory_section_sleep,
             model_seats::model_tab,
             model_seats::model_seat_set,
             meaning_models::recall_meaning_status,

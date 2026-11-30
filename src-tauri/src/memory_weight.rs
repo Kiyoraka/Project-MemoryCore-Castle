@@ -23,6 +23,10 @@ pub struct Weight {
     pub tokens: u64,
     /// read at every wake
     pub wakes: bool,
+    /// a session section the member put to sleep until asked
+    pub sleeps: bool,
+    /// a session section's cap, in tokens
+    pub cap: Option<u64>,
 }
 
 fn sql(what: &'static str) -> impl Fn(mysql::Error) -> String {
@@ -33,10 +37,74 @@ fn sql(what: &'static str) -> impl Fn(mysql::Error) -> String {
 pub fn weights(conn: &mut impl Queryable) -> Result<Vec<Weight>, String> {
     let files: Vec<(String, String, Option<u32>)> =
         conn.query("SELECT path, body, boot_order FROM memory_files ORDER BY COALESCE(boot_order, 999), path").map_err(sql("Reading the memory"))?;
-    let sections: Vec<(String, String)> = conn.query("SELECT heading, body FROM session_sections ORDER BY position, id").map_err(sql("Reading the session memory"))?;
-    let mut out: Vec<Weight> = files.into_iter().map(|(path, body, boot)| Weight { kind: "file", name: path, tokens: tokens(&body), wakes: boot.is_some() }).collect();
-    out.extend(sections.into_iter().map(|(heading, body)| Weight { kind: "section", name: heading, tokens: tokens(&body), wakes: true }));
+    let mut out: Vec<Weight> =
+        files.into_iter().map(|(path, body, boot)| Weight { kind: "file", name: path, tokens: tokens(&body), wakes: boot.is_some(), sleeps: false, cap: None }).collect();
+    out.extend(sections(conn)?.into_iter().map(|s| Weight { kind: "section", tokens: tokens(&s.body), wakes: !s.sleeps, sleeps: s.sleeps, cap: s.cap, name: s.heading }));
     Ok(out)
+}
+
+/// One session section with its sleep and its cap.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Section {
+    pub heading: String,
+    pub body: String,
+    pub sleeps: bool,
+    pub cap: Option<u64>,
+}
+
+/// The session sections in order. A database a newer migration has not reached yet (no sleep or cap
+/// columns) reads as every section awake and uncapped.
+pub fn sections(conn: &mut impl Queryable) -> Result<Vec<Section>, String> {
+    match conn.query::<(String, String, u8, Option<u64>), _>("SELECT heading, body, sleeps, cap_tokens FROM session_sections ORDER BY position, id") {
+        Ok(rows) => Ok(rows.into_iter().map(|(heading, body, sleeps, cap)| Section { heading, body, sleeps: sleeps != 0, cap }).collect()),
+        Err(_) => {
+            let rows: Vec<(String, String)> = conn.query("SELECT heading, body FROM session_sections ORDER BY position, id").map_err(sql("Reading the session memory"))?;
+            Ok(rows.into_iter().map(|(heading, body)| Section { heading, body, sleeps: false, cap: None }).collect())
+        }
+    }
+}
+
+/// The session memory that wakes (every section not asleep, in order) and the sleeping ones.
+pub fn waking_session(conn: &mut impl Queryable) -> Result<(String, Vec<Section>), String> {
+    let all = sections(conn)?;
+    let text = all.iter().filter(|s| !s.sleeps).map(|s| s.body.as_str()).collect::<String>();
+    Ok((text, all.into_iter().filter(|s| s.sleeps).collect()))
+}
+
+/// The wake's last part when some sections sleep: one line each, with its weight and the command that
+/// brings it.
+pub fn sleeping_block(sleeping: &[Section]) -> String {
+    if sleeping.is_empty() {
+        return String::new();
+    }
+    let lines: Vec<String> = sleeping
+        .iter()
+        .map(|s| format!("- {} · about {} tokens · `castle-memory session show --section \"{}\"`", s.heading, tokens(&s.body), s.heading))
+        .collect();
+    format!("\n===== sleeping until asked =====\nThese parts of your session memory did not wake with you. Read one when it matters:\n{}\n", lines.join("\n"))
+}
+
+/// Puts a session section to sleep, or wakes it (the member's switch).
+pub fn set_sleeps(conn: &mut impl Queryable, heading: &str, sleeps: bool) -> Result<(), String> {
+    let n: Option<u64> = conn.exec_first("SELECT COUNT(*) FROM session_sections WHERE heading = ?", (heading,)).map_err(sql("Reading the section"))?;
+    if n.unwrap_or(0) == 0 {
+        return Err("There is no such section.".into());
+    }
+    conn.exec_drop("UPDATE session_sections SET sleeps = ? WHERE heading = ?", (sleeps as u8, heading)).map_err(sql("Saving the section"))
+}
+
+/// Settings > Database > What your companion carries: a section's Sleeps switch.
+#[tauri::command]
+pub async fn memory_section_sleep(heading: String, sleeps: bool, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<Vec<Weight>, String> {
+    let folder = store.get().memory_folder.ok_or("No MemoryCore folder is chosen yet.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = crate::store::source(std::path::Path::new(&folder)).ok_or("This needs the memory database: move your memory in first.")?;
+        crate::memdb::migrate(&mut conn)?;
+        set_sleeps(&mut conn, &heading, sleeps)?;
+        weights(&mut conn)
+    })
+    .await
+    .map_err(|_| "The section could not be changed.".to_string())?
 }
 
 /// The weight that wakes with the companion: (memory files, session memory).
@@ -59,7 +127,7 @@ pub fn weigh_lines(weights: &[Weight]) -> String {
     }
     let mut out: Vec<String> = weights
         .iter()
-        .map(|w| format!("{} · {} · about {} tokens{}", if w.kind == "file" { "FILE" } else { "SECTION" }, w.name, w.tokens, if w.wakes { "" } else { " · not read at wake" }))
+        .map(|w| format!("{} · {} · about {} tokens{}", if w.kind == "file" { "FILE" } else { "SECTION" }, w.name, w.tokens, if w.sleeps { " · sleeps until asked" } else if w.wakes { "" } else { " · not read at wake" }))
         .collect();
     let (files, session) = waking(weights);
     out.push(format!("WEIGHT about {} tokens at every wake (files {files}, session {session}) - an estimate", files + session));
@@ -83,7 +151,16 @@ mod tests {
     use super::*;
 
     fn w(kind: &'static str, name: &str, tokens: u64, wakes: bool) -> Weight {
-        Weight { kind, name: name.into(), tokens, wakes }
+        Weight { kind, name: name.into(), tokens, wakes, sleeps: false, cap: None }
+    }
+
+    #[test]
+    fn a_sleeping_section_is_named_with_the_way_to_read_it() {
+        let s = vec![Section { heading: "Backlog".into(), body: "x".repeat(400), sleeps: true, cap: None }];
+        let block = sleeping_block(&s);
+        assert!(block.contains("===== sleeping until asked ====="));
+        assert!(block.contains("- Backlog · about 100 tokens · `castle-memory session show --section \"Backlog\"`"));
+        assert_eq!(sleeping_block(&[]), "");
     }
 
     #[test]

@@ -522,8 +522,11 @@ fn memory_body(conn: &mut impl Queryable) -> Result<Option<String>, String> {
     let files: Vec<(String, String)> = conn
         .query("SELECT path, body FROM memory_files WHERE boot_order IS NOT NULL ORDER BY boot_order, path")
         .map_err(sql("Reading the memory"))?;
-    let session = session_text(conn)?;
-    if files.is_empty() && session.is_empty() {
+    // the sections the member put to sleep stay out of the wake and are named at its end
+    // (session_text stays whole: the move-in check and the room shelf read all of it)
+    let whole = session_text(conn)?;
+    let (session, sleeping) = crate::memory_weight::waking_session(conn).unwrap_or((whole.clone(), Vec::new()));
+    if files.is_empty() && whole.is_empty() {
         return Ok(None);
     }
     let file = if session.is_empty() { String::new() } else { session_file(conn)?.unwrap_or_default() };
@@ -534,6 +537,7 @@ fn memory_body(conn: &mut impl Queryable) -> Result<Option<String>, String> {
         body.push_str(&mood_block(&mood));
     }
     // how much woke with her, in one line (memory_weight.rs); a failed weighing costs nothing
+    body.push_str(&crate::memory_weight::sleeping_block(&sleeping));
     if let Ok(weights) = crate::memory_weight::weights(conn) {
         body.push_str(&crate::memory_weight::wake_line(&weights));
     }

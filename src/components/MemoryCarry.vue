@@ -2,7 +2,8 @@
 // Settings > Database > What your companion carries (S-1130-5, Part D): every memory file and session
 // section with its weight - an estimate in tokens - and the total that wakes with the companion.
 import { onMounted, ref } from 'vue'
-import { memoryWeights } from '../api/castle.js'
+import SettingSwitch from './settings/SettingSwitch.vue'
+import { memorySectionSleep, memoryWeights } from '../api/castle.js'
 import { carried, tokenWords } from './memorycarry.js'
 
 const weights = ref(null)
@@ -12,6 +13,14 @@ async function read() {
   problem.value = ''
   try {
     weights.value = carried(await memoryWeights())
+  } catch (reason) {
+    problem.value = String(reason)
+  }
+}
+async function sleep(w, on) {
+  problem.value = ''
+  try {
+    weights.value = carried(await memorySectionSleep(w.name, on))
   } catch (reason) {
     problem.value = String(reason)
   }
@@ -32,9 +41,11 @@ defineExpose({ read })
         <span class="weight">{{ tokenWords(w.tokens) }}<template v-if="!w.wakes"> · not read at wake</template></span>
       </div>
       <h4 v-if="weights.sections.length">Session memory</h4>
+      <p v-if="weights.sections.length" class="hint">A section that sleeps stays out of the wake; your companion is told it is there and how to read it when it matters.</p>
       <div v-for="w in weights.sections" :key="`s-${w.name}`" class="part">
         <span class="name">{{ w.name }}</span>
         <span class="weight">{{ tokenWords(w.tokens) }}</span>
+        <SettingSwitch :model-value="!!w.sleeps" :label="`${w.name} sleeps until asked`" @update:model-value="(on) => sleep(w, on)" />
       </div>
     </template>
   </div>

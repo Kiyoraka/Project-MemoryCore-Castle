@@ -9,6 +9,7 @@ export function tokenWords(n) {
 export function carried(weights = []) {
   const files = weights.filter((w) => w.kind === 'file')
   const sections = weights.filter((w) => w.kind === 'section')
-  const waking = weights.filter((w) => w.wakes).reduce((sum, w) => sum + (w.tokens ?? 0), 0)
+  // a sleeping section does not wake (rust sends wakes: false for it)
+  const waking = weights.filter((w) => w.wakes && !w.sleeps).reduce((sum, w) => sum + (w.tokens ?? 0), 0)
   return { files, sections, waking }
 }

@@ -14,4 +14,9 @@ describe('what the companion carries', () => {
     ])
     expect([c.files.length, c.sections.length, c.waking]).toEqual([2, 1, 130])
   })
+
+  it('leaves a sleeping section out of what wakes', () => {
+    const c = carried([{ kind: 'section', name: 'Backlog', tokens: 400, wakes: false, sleeps: true }, { kind: 'section', name: 'Today', tokens: 10, wakes: true }])
+    expect(c.waking).toBe(10)
+  })
 })
