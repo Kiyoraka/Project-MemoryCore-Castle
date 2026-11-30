@@ -279,7 +279,16 @@ The gear on the card (hover it) chooses its look: **Ring**, **Bar** or **Broom**
 
 ### Settings: five places
 
-Settings keeps everything in five places down its left side - **You** (Companion, Chat, Quick actions), **Rooms** (Library, Groups, Look, Home), **Connect** (Keys, ComfyUI, Automations, Neural Link), **Data** (Database, Backup) and **App** (Start-up, Alerts, Sentinel, About) - each with a few tabs along the top. **Search settings** above them finds any setting by its words: press Enter or click a result and Settings opens on that row and lights it for a moment.
+Settings keeps everything in five places down its left side - **You** (Companion, Chat, Quick actions, Models), **Rooms** (Library, Groups, Look, Home), **Connect** (Keys, ComfyUI, Automations, Neural Link), **Data** (Database, Backup) and **App** (Start-up, Alerts, Sentinel, About) - each with a few tabs along the top. **Search settings** above them finds any setting by its words: press Enter or click a result and Settings opens on that row and lights it for a moment.
+
+### Models: what each session thinks with
+
+**Settings › You › Models** gives every kind of session Castle starts its own model and effort, so a hard job gets the deep thinker and a quick one a fast, light model. There is a tab for each CLI - **Claude Code**, **Codex**, **Gemini** and **Grok** - and the one you use opens first.
+
+- **The seats**: Companion (HOME's chat and the DEV tabs), Story, Worldsmith, Scriptorium, Music Studio, Chat Room, Market, Automations and Helpers (the short answers Castle asks for in the background). A room you removed has no seat here. Each seat has a model list and effort chips (**Low** to **Max** on Claude Code, **Minimal** to **XHigh** on Codex); a choice is saved at once and the next session of that kind starts on it. Claude Code starts on Opus at High effort until you choose; Codex on its own default.
+- **The catalog** on the right lists the models with dots and a **?** that says what each is best for - the deepest thinker, a strong all-rounder, fast for everyday replies, quickest for simple commands. It is Castle's own guide, not a benchmark. On Claude Code, **Refresh** fetches the models your own account has, using the sign-in Claude Code already keeps (Castle never shows or stores it); when the list cannot be fetched, Opus, Sonnet and Haiku are offered and a line says why. Codex has no list of its own: the model your Codex settings name comes first, then gpt-5.5 and gpt-5.5-mini.
+- **Gemini and Grok** start on their own default for now: Castle cannot choose a model for them yet.
+- When a Claude model's weekly share is spent, a session still starts on the fallback model as before, keeping the seat's effort.
 
 ### Your rooms: the Library
 
