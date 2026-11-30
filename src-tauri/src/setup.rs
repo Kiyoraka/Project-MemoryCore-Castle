@@ -775,6 +775,7 @@ mod tests {
             assert!(text.contains("### The memory database") && text.contains("castle-memory diary add"));
             assert_eq!(text.matches("the way a person writes their own diary").count(), 2);
             assert!(text.contains("The diary never needs archiving") && text.contains("castle-memory diary rewrite"));
+            assert!(text.contains("castle-memory recall") && text.contains("never invent the day"), "the companion recalls before it answers");
             assert!(text.contains("on Rin's own computer") && !text.contains("{{"));
             // the section sits inside the block, once, and the block still closes
             assert_eq!(text.matches("### The memory database").count(), 1);
