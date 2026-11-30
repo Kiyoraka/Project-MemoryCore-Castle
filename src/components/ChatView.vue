@@ -217,6 +217,9 @@ const reactions = ref([])
 // HOME's lines about a DEV tab carry a chip naming it (devchips.js); every other room only hides
 // the marker.
 const devTabs = ref({ tabs: [], projects: [] })
+// the plan waiting for an answer (set further down from the newest plan file); declared before
+// `items`, which reads it, since the DEV chips' watch reads `items` as soon as the chat opens
+const waitingPlan = ref(null)
 const items = computed(() => {
   const built = buildItems(entries.value, waitingPlan.value)
   if (props.room) return withDevChips(built, entries.value, null, { chips: false })
@@ -313,7 +316,6 @@ const PLAN_QUESTION = /auto mode|manually approve|keep planning/i
 const planAsked = computed(() => !!menu.value?.options.some((option) => PLAN_QUESTION.test(option.label)))
 // The newest plan file, unless a plan card or the end of plan mode already followed it.
 const planFile = computed(() => openPlanFile(entries.value))
-const waitingPlan = ref(null)
 watch([planAsked, planFile], async ([asked, path]) => {
   if (!asked || !path) return
   try {
