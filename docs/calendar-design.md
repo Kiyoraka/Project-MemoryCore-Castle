@@ -84,7 +84,7 @@ An event can carry an automation: "at the event time (or N minutes before), run 
 
 ## 11. The room (UI)
 
-- Room id `calendar`, label CALENDAR, off at first, registered in `settings.rs` (`ROOMS`, `ROOMS_OFF_AT_FIRST`) and `App.vue`; a Settings page under the standard kit (`SettingGroup`/`SettingRow`, `docs/settings-standard.md`) with: first day of week (Mon/Sun), default view, default reminder lead time, 12/24 hour, which sources show.
+- Room id `calendar`, label CALENDAR, not installed at first, registered in `settings.rs` (`ROOMS`, `ROOMS_OFF_AT_FIRST`), `rooms.rs` (it uses DIARY, PROJECTS and AUTOMATIONS) and `App.vue`; a Settings page under the standard kit (`SettingGroup`/`SettingRow`, `docs/settings-standard.md`) with: first day of week (Mon/Sun), default view, default reminder lead time, 12/24 hour, which sources show.
 - Files: `src/views/CalendarView.vue`, `src/components/calendar/{MonthGrid,WeekGrid,AgendaList,DayPanel,EventForm,QuickAdd}.vue`, `src/calendar.js` (pure functions), `src/api/castle.js` entries.
 - Preload at start-up behind the loader with the other rooms; never on arrival.
 - All colours are theme variables; the dashed "proposed" style and today ring also work in every theme. Scrollbars and dropdowns follow the themed native controls.

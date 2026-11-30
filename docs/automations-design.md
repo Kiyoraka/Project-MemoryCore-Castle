@@ -19,7 +19,7 @@ Non-goals for v1: a visual node editor, running jobs for other people, cloud hos
 | A schedule that works while Castle is closed | Sentinel's `--sentinel-tick` run by the system scheduler (`schtasks`, `sentinel/watch.rs`, `sentinel/hand.rs`) |
 | Rows that the companions and the UI share | The Castle database (`memdb.rs`, migrations in `src-tauri/resources/schema/`, last is `017_project_tree.sql`) |
 | Secrets | Windows Credential Manager (`key.rs`, `KEYS`) |
-| A room, its off-at-first switch, its Settings | `settings.rs` `ROOMS` / `ROOMS_OFF_AT_FIRST`, `App.vue` `ROOMS` + `BUILT`, Settings standard (`docs/settings-standard.md`) |
+| A room, not installed at first, its Settings | `settings.rs` `ROOMS` / `ROOMS_OFF_AT_FIRST` (not installed at first), `rooms.rs` (removable, its leans), `App.vue` `ROOMS` + `BUILT`, Settings standard (`docs/settings-standard.md`) |
 | Pending-approval pattern for things the companion proposes | emotion traits (`trait propose`, member says yes on the PROFILE tab) |
 
 ## 3. The model
