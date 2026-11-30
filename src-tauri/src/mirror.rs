@@ -185,42 +185,14 @@ pub fn kept_rules(master: &str) -> Option<String> {
 /// when the instructions cannot be loaded.
 pub fn stub_of(plugin: &str, name: &str, master: &str, flows: &[String]) -> String {
     let front = front_matter(master).map(str::to_string).unwrap_or_else(|| format!("---\nname: {name}\n---"));
-    // Windows: how to run the same command from PowerShell (on macOS castle-memory is on PATH)
-    let powershell = if cfg!(windows) {
-        format!("(in PowerShell: `& \"$env:CASTLE_TOOLS\\castle-memory.cmd\" skill show --plugin \"{plugin}\" --name \"{name}\"`)\n\n")
-    } else {
-        String::new()
-    };
-    let how = if flows.is_empty() {
-        "Then follow what it prints exactly as if it were written here. A long skill prints its opening and a list of its sections: load a section with `--section <key>` when you reach it, or everything with `--all`.".to_string()
-    } else {
-        format!(
-            "This skill has flows: add `--for <flow>` to load only what the moment needs - {}. Then follow what it prints exactly as if it were written here. Without `--for` it prints its opening and its sections (`--section <key>`, or `--all`).",
-            flows.iter().map(|f| format!("`{f}`")).collect::<Vec<_>>().join(", ")
-        )
-    };
-    let own = kept_rules(master).map(|rules| format!("What always holds for this skill (its own rules):\n\n{rules}\n\n")).unwrap_or_default();
+    // Windows: the same command from PowerShell (on macOS castle-memory is on PATH)
+    let powershell = if cfg!(windows) { format!(" (PowerShell: `& \"$env:CASTLE_TOOLS\\castle-memory.cmd\" skill show --plugin \"{plugin}\" --name \"{name}\"`)") } else { String::new() };
+    let flows = if flows.is_empty() { String::new() } else { " Add `--for <flow>` for one moment; it names the flows.".to_string() };
+    let _ = master;
     format!(
-        "{front}\n\
-         {STUB_MARK} - written by MemoryCore Castle. This skill's instructions live in the memory database; change them there, never here. -->\n\
-         \n\
-         # {name}\n\
-         \n\
-         The instructions for this skill are kept in the memory database, not in this file.\n\
-         \n\
-         **Before you do anything for this skill, load them** by running:\n\
-         \n\
-         ```\n\
-         castle-memory skill show --plugin \"{plugin}\" --name \"{name}\"\n\
-         ```\n\
-         \n\
-         {powershell}\
-         {how}\n\
-         \n\
-         {own}\
-         Rules that hold even when the instructions cannot be loaded:\n\
-         - If the command says the database could not be reached, tell your person kindly that the memory database is stopped and that **Start** in Castle's Settings > Database brings it back. Do not guess the instructions, and do not act on this skill until they load.\n\
-         - Never write the instructions back into this file. To change this skill, prepare its folder and run `castle-memory skill save --plugin \"{plugin}\" --name \"{name}\" --dir <that folder>`. To name its flows: `castle-memory skill flows --plugin \"{plugin}\" --name \"{name}\" --set <file.json>`.\n"
+        "{front}\n{STUB_MARK} - MemoryCore Castle: the instructions live in the memory database; never write them here. -->\n\
+         Load this skill first: `castle-memory skill show --plugin \"{plugin}\" --name \"{name}\"`{powershell}, then follow what it prints.{flows}\n\
+         If the database is stopped, tell your person to press Start in Castle's Settings > Database, and do not act on this skill until it loads.\n"
     )
 }
 
@@ -903,7 +875,7 @@ mod tests {
         assert!(stub.starts_with("---\nname: image-generation\ndescription: MUST use when the user wants an image. Triggers on \"render this\".\n---\n<!-- castle:skill-stub"));
         assert!(stub.contains("castle-memory skill show --plugin \"lyra-skills\" --name \"image-generation\""));
         assert_eq!(stub.contains("$env:CASTLE_TOOLS\\castle-memory.cmd"), cfg!(windows));
-        assert!(stub.contains("Do not guess the instructions"));
+        assert!(stub.contains("do not act on this skill until it loads"));
         assert!(!stub.contains("Renders."));
         assert!(is_stub(&stub) && !is_stub(master));
         // the CLI reads the same name and description from the stub
@@ -918,9 +890,11 @@ mod tests {
     fn a_stub_carries_the_skills_own_rules_and_names_its_flows() {
         let master = "---\nname: diary\n---\n# Diary\n\n## Steps\nwrite it\n\n## Mandatory Rules\n- never invent a date\n- one entry per session\n";
         let stub = stub_of("p", "diary", master, &["write".into(), "read".into()]);
-        assert!(stub.contains("its own rules):\n\n### Mandatory Rules\n- never invent a date\n- one entry per session"));
-        assert!(!stub.contains("write it"), "the steps stay in the database");
-        assert!(stub.contains("add `--for <flow>`") && stub.contains("`write`, `read`"));
+        // the thin stub (Part E): the rules and the flow names live in the database with the rest
+        assert!(!stub.contains("never invent a date") && !stub.contains("write it"), "everything stays in the database");
+        assert!(stub.contains("--for <flow>"), "it says flows exist");
+        let body = stub.split("---\n").last().unwrap();
+        assert!(body.len() < 600, "a thin stub: {} bytes besides the front matter", body.len());
         // a marked section wins over a section named like rules
         let marked = "# X\n\n## Rules\nloose\n\n## Privacy <!-- castle:keep -->\n- never share the address\n";
         assert_eq!(kept_rules(marked).unwrap(), "### Privacy\n- never share the address");

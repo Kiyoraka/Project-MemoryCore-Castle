@@ -860,7 +860,17 @@ fn skill_show(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
         return mirror::flow_view(name, &body, keys);
     }
     // the skill's own instructions print by section when they are long; its other files print whole
-    if path == "SKILL.md" { mirror::skill_view(&body, ask.get("section"), ask.get("all").is_some()) } else { Ok(body) }
+    if path == "SKILL.md" {
+        let flows = mirror::flows_of(conn, ask.need("plugin")?, ask.need("name")?).unwrap_or_default();
+        let view = mirror::skill_view(&body, ask.get("section"), ask.get("all").is_some())?;
+        if flows.is_empty() || ask.get("section").is_some() {
+            return Ok(view);
+        }
+        Ok(format!("FLOWS {} - add `--for <flow>` to load only one moment's sections
+{view}", flows.iter().map(|(f, _, _)| f.as_str()).collect::<Vec<_>>().join(", ")))
+    } else {
+        Ok(body)
+    }
 }
 
 /// A skill's flows: listed, or replaced from a JSON file (`{"flow": {"sections": [keys], "note": ".."}}`).

@@ -224,11 +224,11 @@ mod tests {
     }
 
     #[test]
-    fn the_stub_of_shard_keeps_its_rules_and_the_load_line() {
+    fn the_stub_of_shard_is_thin_and_keeps_the_load_line() {
         let stub = crate::mirror::stub_of(PLUGIN, "shard", SHARD, &[]);
         assert!(crate::mirror::is_stub(&stub));
         assert!(stub.contains("castle-memory skill show --plugin \"castle\" --name \"shard\""));
-        assert!(stub.contains("Never split a file without your person's yes"));
+        assert!(!stub.contains("Never split a file without your person's yes"), "its rules live in the database now");
         assert!(!stub.contains("## The flow"), "the instructions stay in the database");
     }
 }
