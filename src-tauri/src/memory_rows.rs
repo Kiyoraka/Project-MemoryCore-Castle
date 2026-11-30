@@ -368,6 +368,40 @@ pub fn write_back(conn: &mut impl Queryable, memory: &Path) -> Result<usize, Str
     Ok(n)
 }
 
+// ---------- PAINT and PHOTO documents as rows ----------
+
+/// The memory folder above a studio document's folder (`<memory>/media-generation/<kind>/<name>`).
+pub fn memory_above(doc_dir: &Path) -> Option<&Path> {
+    doc_dir.parent()?.parent()?.parent()
+}
+
+/// Keeps a document as its row when the memory lives in the database (an old file beside it goes);
+/// None when it does not (the caller writes the file).
+pub fn doc_save(memory: &Path, kind: &str, name: &str, doc: &str) -> Option<()> {
+    let mut conn = crate::store::source(memory)?;
+    crate::memdb::migrate(&mut conn).ok()?;
+    conn.exec_drop("INSERT INTO studio_docs (kind, name, doc) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc)", (kind, name, doc)).ok()?;
+    let file = if kind == "paint" { "painting.json" } else { "doc.json" };
+    let _ = std::fs::remove_file(memory.join("media-generation").join(kind).join(name).join(file));
+    Some(())
+}
+
+/// A document's words from its row (any file written since is taken in first).
+pub fn doc_load(memory: &Path, kind: &str, name: &str) -> Option<String> {
+    let mut conn = crate::store::source(memory)?;
+    crate::memdb::migrate(&mut conn).ok()?;
+    let _ = take_in_under(&mut conn, memory, &format!("media-generation/{kind}/{name}/"));
+    conn.exec_first("SELECT doc FROM studio_docs WHERE kind = ? AND name = ?", (kind, name)).ok()?
+}
+
+/// The names of a studio's documents kept as rows (after taking in any files).
+pub fn doc_names(memory: &Path, kind: &str) -> Option<Vec<String>> {
+    let mut conn = crate::store::source(memory)?;
+    crate::memdb::migrate(&mut conn).ok()?;
+    let _ = take_in_under(&mut conn, memory, &format!("media-generation/{kind}/"));
+    conn.exec("SELECT name FROM studio_docs WHERE kind = ?", (kind,)).ok()
+}
+
 // ---------- the door (castle-memory story | media | song) ----------
 
 fn need<'a>(ask: &'a crate::door::Ask, name: &str) -> Result<&'a str, String> {

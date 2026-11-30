@@ -740,15 +740,25 @@ pub fn save_painting(memory: &Path, page: &PagePainting) -> Result<String, Strin
     std::fs::write(dir.join("flat.png"), flat).map_err(|_| fail())?;
     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
     let json = PaintingFile { version: 1, name: name.clone(), width, height, layers };
-    std::fs::write(dir.join("painting.json"), serde_json::to_string_pretty(&json).map_err(|_| fail())?).map_err(|_| fail())?;
+    let text = serde_json::to_string_pretty(&json).map_err(|_| fail())?;
+    // the painting's words are a row when the memory lives in the database; its pictures stay files
+    if crate::memory_rows::memory_above(&dir).and_then(|m| crate::memory_rows::doc_save(m, "paint", &name, &text)).is_none() {
+        std::fs::write(dir.join("painting.json"), text).map_err(|_| fail())?;
+    }
     Ok(name)
 }
 
 /// One painting read back for the page: member PNGs as data URLs, companion SVGs cleaned again.
 pub fn open_painting(memory: &Path, name: &str) -> Result<PagePainting, String> {
     let dir = painting_dir(memory, name, false)?;
-    let json = crate::files::fenced(&dir, &dir.join("painting.json").display().to_string())?;
-    let file: PaintingFile = serde_json::from_str(&std::fs::read_to_string(json).map_err(|_| "The painting could not be read.".to_string())?).map_err(|_| "The painting's file is damaged.".to_string())?;
+    let text = match crate::memory_rows::doc_load(memory, "paint", name) {
+        Some(text) => text,
+        None => {
+            let json = crate::files::fenced(&dir, &dir.join("painting.json").display().to_string())?;
+            std::fs::read_to_string(json).map_err(|_| "The painting could not be read.".to_string())?
+        }
+    };
+    let file: PaintingFile = serde_json::from_str(&text).map_err(|_| "The painting's file is damaged.".to_string())?;
     let (width, height) = clamp_size(file.width, file.height);
     let mut layers = Vec::new();
     for l in file.layers.into_iter().take(MAX_LAYERS) {
@@ -783,15 +793,16 @@ pub struct SavedPainting {
 
 /// The paintings kept, newest first.
 pub fn list_paintings(memory: &Path) -> Vec<SavedPainting> {
+    let rows = crate::memory_rows::doc_names(memory, "paint").unwrap_or_default();
     let Ok(entries) = std::fs::read_dir(paint_root(memory)) else { return Vec::new() };
     let mut out: Vec<SavedPainting> = entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.join("painting.json").is_file())
+        .filter(|p| p.join("painting.json").is_file() || p.file_name().is_some_and(|n| rows.iter().any(|r| *r == n.to_string_lossy())))
         .filter_map(|p| {
             let name = p.file_name()?.to_str()?.to_string();
             clean_name(&name).filter(|n| *n == name)?;
-            let json = p.join("painting.json");
+            let json = if p.join("painting.json").is_file() { p.join("painting.json") } else { p.join("flat.png") };
             let at = json.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
             let flat = p.join("flat.png");
             Some(SavedPainting { name, flat: if flat.is_file() { flat.display().to_string() } else { String::new() }, at })

@@ -1005,7 +1005,11 @@ pub fn save_in(root: &Path, save: &Save) -> Result<String, String> {
     for (file, bytes) in &pngs {
         std::fs::write(folder.join(file), bytes).map_err(|_| "A layer could not be saved.".to_string())?;
     }
-    std::fs::write(folder.join("doc.json"), text).map_err(|_| "The picture could not be saved.".to_string())?;
+    // the picture's words are a row when the memory lives in the database; its layers stay files
+    let kept = root.parent().and_then(Path::parent).and_then(|m| crate::memory_rows::doc_save(m, "photo", &name, &String::from_utf8_lossy(&text)));
+    if kept.is_none() {
+        std::fs::write(folder.join("doc.json"), text).map_err(|_| "The picture could not be saved.".to_string())?;
+    }
     if let Some((first, _)) = pngs.first() {
         let _ = std::fs::copy(folder.join(first), folder.join("thumb.png"));
     }
@@ -1023,12 +1027,14 @@ pub fn save_in(root: &Path, save: &Save) -> Result<String, String> {
 
 /// The saved projects, newest first (at most 40): `{ name, savedAt, thumb }`.
 pub fn list_in(root: &Path) -> Vec<Value> {
+    let rows = root.parent().and_then(Path::parent).and_then(|m| crate::memory_rows::doc_names(m, "photo")).unwrap_or_default();
     let mut found: Vec<(u64, Value)> = std::fs::read_dir(root)
         .map(|r| {
             r.flatten()
-                .filter(|e| !e.file_name().to_string_lossy().starts_with('.') && e.path().join("doc.json").is_file())
+                .filter(|e| !e.file_name().to_string_lossy().starts_with('.') && (e.path().join("doc.json").is_file() || rows.iter().any(|n| *n == e.file_name().to_string_lossy())))
                 .map(|e| {
-                    let at = std::fs::metadata(e.path().join("doc.json")).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+                    let stamp = if e.path().join("doc.json").is_file() { e.path().join("doc.json") } else { e.path().join("thumb.png") };
+                    let at = std::fs::metadata(stamp).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
                     let thumb = match std::fs::read(e.path().join("thumb.png")) {
                         Ok(b) if b.len() <= 2_000_000 => format!("data:image/png;base64,{}", b64().encode(b)),
                         _ => String::new(),
@@ -1046,8 +1052,15 @@ pub fn list_in(root: &Path) -> Vec<Value> {
 pub fn open_in(root: &Path, name: &str) -> Result<Value, String> {
     let name = clean_name(name).ok_or("That picture is not here.")?;
     let folder = root.join(&name);
-    let doc_file = crate::files::fenced(root, &folder.join("doc.json").display().to_string())?;
-    let doc: Value = std::fs::read(doc_file).ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or("That picture could not be opened.")?;
+    let from_row = root.parent().and_then(Path::parent).and_then(|m| crate::memory_rows::doc_load(m, "photo", &name));
+    let doc: Value = match from_row {
+        Some(text) => serde_json::from_str(&text).ok(),
+        None => {
+            let doc_file = crate::files::fenced(root, &folder.join("doc.json").display().to_string())?;
+            std::fs::read(doc_file).ok().and_then(|b| serde_json::from_slice(&b).ok())
+        }
+    }
+    .ok_or("That picture could not be opened.")?;
     check_doc(&doc)?;
     let mut layers = Vec::new();
     for layer in doc["layers"].as_array().cloned().unwrap_or_default() {
