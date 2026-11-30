@@ -1,6 +1,6 @@
 {
-  "at": "2026-11-29T07:47:17.482Z",
-  "merged": 92,
+  "at": "2026-11-30T22:57:26.444Z",
+  "merged": 99,
   "people": [
     {
       "login": "Brian-C69",
@@ -16,40 +16,42 @@
     },
     {
       "login": "OneNonly148",
-      "merged": 22,
+      "merged": 26,
       "built": [
+        "Start a .cmd launcher whose path has a space",
+        "A chip names the DEV tab a HOME line is about, and a click opens it",
+        "A Developer section - build output and caches of the DEV projects, worktrees removed only…",
+        "Widgets on a grid that never overlaps - Snap to grid, cell sizes, old layouts moved over",
         "The companion is told where a picture it makes is kept",
-        "TODAY and PROJECTS show every item and scroll; tick a reminder from HOME",
-        "Pictures drawn for the CHAT room are kept in STUDIO too",
-        "Answer a table in its own window - edit it, pick or tick rows, add your words",
-        "A link written in bold or italic opens on click",
-        "A refused Keychain read is asked again, not kept for the whole run"
+        "TODAY and PROJECTS show every item and scroll; tick a reminder from HOME"
       ]
     },
     {
       "login": "NecroSlav",
-      "merged": 7,
+      "merged": 8,
       "built": [
+        "Start ComfyUI when drawing with it is switched on",
         "Pick the prompt in a ComfyUI workflow, no JSON editing",
         "Draw STUDIO's plain pictures with your own ComfyUI",
         "A download answer that is only part of the release no longer counts as all of it",
         "Say Install will continue when a database download was interrupted",
-        "Carry the database download on from where it stopped",
-        "A long project status no longer stops moving the memory into the database"
+        "Carry the database download on from where it stopped"
       ]
     },
     {
       "login": "ashranhelmi",
-      "merged": 2,
+      "merged": 3,
       "built": [
+        "Add The Cockpit, a HUD theme with its own animated scene",
         "Mark WORLDSMITH's LOCALAPPDATA read as Windows-only",
         "Stop leaving companion room keys on the Portfolio"
       ]
     },
     {
       "login": "luqzainal",
-      "merged": 1,
+      "merged": 2,
       "built": [
+        "Update by itself, a switch in Settings > About",
         "Text boxes and the PROJECTS / FILES switch follow the theme"
       ]
     }

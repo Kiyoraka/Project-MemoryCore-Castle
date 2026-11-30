@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-01
+
 - Your memory lives in its database, all of it: stories, songs and albums, PAINT and PHOTO documents and the words behind every picture join the diary, library and look. An older Castle moves the rest in by itself, nothing is lost, and Export gives every file back.
 - Lighter skills: a skill's file on disk is now only its name, one load line and one line for a stopped database; its instructions (by section) and its other files are served from the database. MemoryCore's skills come built in: Save Diary, LRU Projects, Library, Reminders, Work Plan, Echo recall, Interactive Story, Song Creation, Image Prompt, Image Generation, Video Generation and Memory Compaction.
 - Your companion knows the time: the day, the date and the hour with every message, and a word when the part of the day turns (Settings > Companion > Tell the time).
