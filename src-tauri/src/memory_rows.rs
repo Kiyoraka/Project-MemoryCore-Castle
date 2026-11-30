@@ -355,17 +355,23 @@ pub fn write_back(conn: &mut impl Queryable, memory: &Path) -> Result<usize, Str
     }
     let media: Vec<(String, String, String)> = conn.query("SELECT kind, path, prompt FROM media WHERE prompt <> ''").map_err(sql("Reading the pictures' words"))?;
     for (kind, path, prompt) in media {
-        let base = std::path::Path::new(&path);
-        let stem = base.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        let dir = base.parent().map(|d| d.display().to_string().replace('\\', "/")).unwrap_or_default();
-        let suffix = match kind.as_str() {
-            "voice" => ".line.txt",
-            "song" if path.starts_with("music/") => ".lyrics.md",
-            _ => ".prompt.md",
-        };
-        put(format!("{dir}/{stem}{suffix}").trim_start_matches('/').to_string(), &prompt)?;
+        put(words_file(&kind, &path), &prompt)?;
     }
     Ok(n)
+}
+
+/// The file a media row's words are kept in beside what they describe (relative): `<stem>.prompt.md`,
+/// a song's `<stem>.lyrics.md` under music/, a voice's `<stem>.line.txt`.
+pub fn words_file(kind: &str, path: &str) -> String {
+    let base = std::path::Path::new(path);
+    let stem = base.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let dir = base.parent().map(|d| d.display().to_string().replace('\\', "/")).unwrap_or_default();
+    let suffix = match kind {
+        "voice" => ".line.txt",
+        "song" if path.starts_with("music/") => ".lyrics.md",
+        _ => ".prompt.md",
+    };
+    format!("{dir}/{stem}{suffix}").trim_start_matches('/').to_string()
 }
 
 // ---------- PAINT and PHOTO documents as rows ----------

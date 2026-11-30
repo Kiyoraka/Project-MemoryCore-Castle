@@ -354,6 +354,7 @@ watch(() => props.visible, (shown) => {
           <span class="spacer"></span>
           <button @click="load">Refresh</button>
         </nav>
+        <p v-if="lib.missing" class="missing-line">{{ lib.missing }} made {{ lib.missing === 1 ? 'file is' : 'files are' }} missing from {{ lib.missing === 1 ? 'its folder' : 'their folders' }}. Their words are still kept in your memory database.</p>
 
         <div v-if="tab === 'latest'" class="latest">
           <button v-if="latest" class="hero" :title="latest.name" @click="openPicture(latest.path)">
@@ -396,7 +397,11 @@ watch(() => props.visible, (shown) => {
                   <span class="group">{{ when(m.at) }}</span>
                 </div>
                 <ThemedAudio v-if="tab === 'songs' || tab === 'voices'" class="clip" :src="src(m.path)" />
-                <button v-if="tab === 'saved'" @click="chatMediaOpen(m.path, true)">Show file</button>
+                <details v-if="tab === 'saved' && m.words" class="saved-words">
+                  <summary>Read</summary>
+                  <pre>{{ m.words }}</pre>
+                </details>
+                <button v-else-if="tab === 'saved'" @click="chatMediaOpen(m.path, true)">Show file</button>
                 <span v-if="asking === m.path" class="inline-confirm">Delete? <button class="danger" @click="remove(m.path)">Yes</button> <button @click="asking = ''">No</button></span>
                 <button v-else class="text-delete" @click="asking = m.path">Delete</button>
               </div>
@@ -414,6 +419,17 @@ watch(() => props.visible, (shown) => {
 </template>
 
 <style scoped>
+.missing-line {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.saved-words pre {
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+}
 .studio {
   position: absolute;
   inset: 24px;

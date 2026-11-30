@@ -214,7 +214,7 @@ Once your memory is in the database (Settings > Database > **Move in**), your wo
 
 What stays a file: the pictures, audio and video themselves, your `.env`, Castle's block in CLAUDE.md and AGENTS.md, each skill's short note, and WORLD's worlds (a world's folder is what its 3D helper and My tech read).
 
-Already moved in on an older Castle? The first launch after the update moves the rest in by itself: each file is kept whole in the database and read back before it is removed. Files your companion's helpers write later (a new chapter, a scene, a picture's prompt) are taken in the next time the room reads them; a chapter is added to, never overwritten. **Export** and **Move back to files** (Settings > Database) write every one of them back where it was.
+Already moved in on an older Castle? The first launch after the update moves the rest in by itself: each file is kept whole in the database and read back before it is removed. Files your companion's helpers write later are taken in too: a new chapter or scene the next time its room reads it, a picture's prompt at Castle's next start. A chapter is added to, never overwritten. **Export** and **Move back to files** (Settings > Database) write every one of them back where it was.
 
 ### Keys
 
@@ -567,12 +567,12 @@ The idea is saved next to where the file would have gone (a `.prompt.md`, `.lyri
 Behind the canvas's tabs, everything made here is kept:
 - **Pictures**: large tiles at their own shape (shown from small copies Castle makes once and keeps in its own settings folder, never in your memory folder). Click one to see it large, and use the arrow keys to move between them.
 - **Videos**, **Songs** and **Voice**: play them right in Castle. Songs are grouped by album.
-- **Saved prompts**: the ideas saved while a key was missing, with **Show file**.
+- **Saved prompts**: the ideas saved while a key was missing, with **Show file**, or **Read** once Castle keeps their words in your memory database.
 - **Backups**: the pictures Castle kept before replacing one.
 
 Every item has a **Delete** (on a picture, the small ✕ in its corner). Castle asks **Delete? Yes / No** right there, and a deleted file goes to the Windows Recycle Bin, so you can restore it.
 
-Everything lives in your MemoryCore folder (`media-generation/`, `music/`), so it is part of your memory and your backup. The pictures you upload to a workflow are kept beside them in `studio-inputs/`.
+The pictures, videos and sounds live in your MemoryCore folder (`media-generation/`, `music/`), so they are part of your memory and your backup; with your memory in its database, the words behind them (prompts, lyrics, lines) are kept there. If a made file is moved or deleted outside Castle, the gallery says how many are missing from their folders, and their words stay kept. The pictures you upload to a workflow are kept beside them in `studio-inputs/`.
 
 ---
 

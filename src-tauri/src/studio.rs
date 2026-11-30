@@ -21,6 +21,9 @@ pub struct Made {
     pub group: Option<String>,
     /// seconds since 1970
     pub at: u64,
+    /// a saved prompt kept in the memory database (no file on disk): its words, read in place
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -35,6 +38,9 @@ pub struct Library {
     /// the pictures Castle kept before replacing one (`<name>.<job>-previous.png`,
     /// `<name>-previous-<n>.png`), on their own shelf so they never crowd Pictures
     pub backups: Vec<Made>,
+    /// made files the memory database knows (a size was kept) that are gone from their folders;
+    /// their rows stay (27C.3)
+    pub missing: usize,
 }
 
 /// The folders the companion's made things live in, and the only ones STUDIO may delete from. The
@@ -71,7 +77,7 @@ fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 
 fn made(path: &Path, group: Option<String>) -> Made {
     let at = path.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
-    Made { path: path.display().to_string(), name: path.file_name().unwrap_or_default().to_string_lossy().to_string(), group, at }
+    Made { path: path.display().to_string(), name: path.file_name().unwrap_or_default().to_string_lossy().to_string(), group, at, words: None }
 }
 
 /// The things made on the named shelves (SHELVES: everything in the memory folder -
@@ -86,11 +92,7 @@ pub fn library_of(folder: &Path, shelves: &[&str]) -> Library {
     for path in files {
         let rel = path.strip_prefix(folder).map(|p| p.display().to_string().replace('\\', "/")).unwrap_or_default();
         let parts: Vec<&str> = rel.split('/').collect();
-        let group = match parts.first() {
-            Some(&"music") if parts.len() > 2 => Some(parts[1].to_string()),
-            Some(&"adventures") if parts.len() > 2 => Some(parts[1].to_string()),
-            _ => None,
-        };
+        let group = group_of(&rel);
         let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         // a PAINT painting shows on the shelf as its flat picture, never its layers one by one
         if rel.starts_with("media-generation/paint/") && name != "flat.png" {
@@ -122,6 +124,59 @@ pub fn library_of(folder: &Path, shelves: &[&str]) -> Library {
         list.sort_by(|a, b| b.at.cmp(&a.at));
         list.truncate(LIMIT);
     }
+    lib
+}
+
+/// An album for a song, a world for a story scene.
+fn group_of(rel: &str) -> Option<String> {
+    let parts: Vec<&str> = rel.split('/').collect();
+    match parts.first() {
+        Some(&"music") | Some(&"adventures") if parts.len() > 2 => Some(parts[1].to_string()),
+        _ => None,
+    }
+}
+
+/// With the memory in the database, the media rows join the shelves: a prompt saved instead of a
+/// render (its file was taken in at launch, and nothing was ever made) is a saved prompt again,
+/// read from the row; a made file whose row kept its size but which is gone from its folder is
+/// counted as missing, and its row stays.
+pub fn with_rows(lib: &mut Library, folder: &Path, shelves: &[&str], rows: Vec<(String, String, String, u64, u64)>) {
+    for (kind, path, prompt, bytes, at) in rows {
+        if !shelves.iter().any(|s| path.starts_with(&format!("{s}/"))) || folder.join(&path).exists() {
+            continue;
+        }
+        if bytes > 0 {
+            lib.missing += 1;
+            continue;
+        }
+        if prompt.trim().is_empty() {
+            continue;
+        }
+        let rel = crate::memory_rows::words_file(&kind, &path);
+        let file = folder.join(&rel);
+        if file.exists() || lib.saved.iter().any(|m| Path::new(&m.path) == file) {
+            continue;
+        }
+        let name = file.file_name().unwrap_or_default().to_string_lossy().to_string();
+        lib.saved.push(Made { path: file.display().to_string(), name, group: group_of(&rel), at, words: Some(prompt) });
+    }
+    lib.saved.sort_by(|a, b| b.at.cmp(&a.at));
+    lib.saved.truncate(LIMIT);
+}
+
+fn media_rows(folder: &Path) -> Vec<(String, String, String, u64, u64)> {
+    use mysql::prelude::Queryable;
+    let Some(mut conn) = crate::store::source(folder) else { return Vec::new() };
+    if crate::memdb::migrate(&mut conn).is_err() {
+        return Vec::new();
+    }
+    conn.query("SELECT kind, path, prompt, bytes, UNIX_TIMESTAMP(made_at) FROM media").unwrap_or_default()
+}
+
+/// The shelves of the memory folder, with the memory database's media rows when it has one.
+pub fn library_with_rows(folder: &Path, shelves: &[&str]) -> Library {
+    let mut lib = library_of(folder, shelves);
+    with_rows(&mut lib, folder, shelves, media_rows(folder));
     lib
 }
 
@@ -172,11 +227,30 @@ pub fn deletable(memory: &Path, path: &str) -> Result<PathBuf, String> {
 pub async fn studio_delete(path: String, store: State<'_, SettingsStore>) -> Result<(), String> {
     let memory = store.get().memory_folder.map(PathBuf::from).ok_or("No MemoryCore folder is chosen yet.")?;
     tauri::async_runtime::spawn_blocking(move || {
+        // a saved prompt kept only in the memory database: its row goes
+        if !Path::new(&path).exists() {
+            if let Some(n) = forget_saved(&memory, &path) {
+                return if n > 0 { Ok(()) } else { Err("That saved prompt is not there any more.".into()) };
+            }
+        }
         let file = deletable(&memory, &path)?;
         trash::delete(&file).map_err(|_| "It could not be moved to the Recycle Bin. Close any app holding it and try again.".to_string())
     })
     .await
     .map_err(|_| "The delete could not finish.".to_string())?
+}
+
+/// Deletes the media row whose saved words a missing prompt file stood for; None without a database.
+fn forget_saved(memory: &Path, path: &str) -> Option<usize> {
+    use mysql::prelude::Queryable;
+    let rel = Path::new(path).strip_prefix(memory).ok()?.display().to_string().replace('\\', "/");
+    let mut conn = crate::store::source(memory)?;
+    let rows: Vec<(u64, String, String)> = conn.query("SELECT id, kind, path FROM media WHERE bytes = 0").ok()?;
+    let ids: Vec<u64> = rows.into_iter().filter(|(_, kind, p)| crate::memory_rows::words_file(kind, p) == rel).map(|(id, _, _)| id).collect();
+    for id in &ids {
+        conn.exec_drop("DELETE FROM media WHERE id = ?", (id,)).ok()?;
+    }
+    Some(ids.len())
 }
 
 /// Reading every shelf walks the memory folder and looks at each file, so it runs off the page's
@@ -186,7 +260,7 @@ pub async fn studio_delete(path: String, store: State<'_, SettingsStore>) -> Res
 pub async fn studio_library(made_here: Option<bool>, store: State<'_, SettingsStore>) -> Result<Library, String> {
     let Some(folder) = store.get().memory_folder else { return Ok(Library::default()) };
     let shelves: &'static [&'static str] = if made_here == Some(true) { &MADE_HERE } else { &SHELVES };
-    tauri::async_runtime::spawn_blocking(move || library_of(Path::new(&folder), shelves)).await.map_err(|_| "The library could not be read.".to_string())
+    tauri::async_runtime::spawn_blocking(move || library_with_rows(Path::new(&folder), shelves)).await.map_err(|_| "The library could not be read.".to_string())
 }
 
 /// The Pictures card's state for a way to draw (`env::picture_way`): the plan is "builtin", the
@@ -284,6 +358,36 @@ pub fn start_notice_watcher(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_prompt_in_the_database_shows_again_and_a_gone_file_is_counted() {
+        let root = std::env::temp_dir().join(format!("castle-studio-rows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("media-generation/image-generation")).unwrap();
+        std::fs::write(root.join("media-generation/image-generation/made.png"), b"x").unwrap();
+        std::fs::write(root.join("media-generation/image-generation/still.prompt.md"), "on disk").unwrap();
+        let mut lib = library_of(&root, &MADE_HERE);
+        let rows = vec![
+            // a prompt saved instead (no key), its file taken in at launch: shows from the row
+            ("picture".to_string(), "media-generation/image-generation/cat".to_string(), "A cat".to_string(), 0, 10),
+            // a picture that was made and is still there: nothing to add
+            ("picture".into(), "media-generation/image-generation/made.png".into(), "made".into(), 1, 11),
+            // a made picture gone from its folder: counted, never listed
+            ("picture".into(), "media-generation/image-generation/gone.png".into(), "gone".into(), 9, 12),
+            // its words file still on disk: shown once, from the file
+            ("picture".into(), "media-generation/image-generation/still".into(), "on disk".into(), 0, 13),
+            // a scene in a world is not STUDIO's
+            ("picture".into(), "adventures/moon/scenes/a.png".into(), "x".into(), 3, 14),
+        ];
+        with_rows(&mut lib, &root, &MADE_HERE, rows);
+        assert_eq!(lib.missing, 1);
+        let names: Vec<&str> = lib.saved.iter().map(|m| m.name.as_str()).collect();
+        assert!(names.contains(&"cat.prompt.md") && names.contains(&"still.prompt.md") && names.len() == 2, "{names:?}");
+        let cat = lib.saved.iter().find(|m| m.name == "cat.prompt.md").unwrap();
+        assert_eq!(cat.words.as_deref(), Some("A cat"));
+        assert!(lib.saved.iter().find(|m| m.name == "still.prompt.md").unwrap().words.is_none(), "a file on disk opens as a file");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_notice_belongs_to_the_room_that_made_it() {
