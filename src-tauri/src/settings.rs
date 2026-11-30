@@ -525,6 +525,9 @@ pub struct Settings {
     /// The rooms pinned to the top bar beside HOME and APPS (the room launcher). Every other room opens from
     /// APPS. A settings file without this key gets Castle's first pins; an empty list means none.
     pub pinned_rooms: Vec<String>,
+    /// Settings > Models: each kind of session's model and effort, per CLI (model_seats.rs):
+    /// cli id -> seat id -> choice. Missing means the seat's default.
+    pub model_seats: std::collections::BTreeMap<String, std::collections::BTreeMap<String, crate::model_seats::SeatChoice>>,
     /// The member's own groups for their rooms in APPS (his castle, his rule - Nov 28 2026): the groups'
     /// names and order, and which group each room sits in. Empty means Castle's five groups as built.
     /// The same arrangement is the member's sky in SPACE TECH when they become a ruler.
@@ -777,6 +780,7 @@ impl Default for Settings {
             dev_root: None,
             tab_order: Vec::new(),
             pinned_rooms: default_pinned_rooms(),
+            model_seats: std::collections::BTreeMap::new(),
             room_groups: RoomGroups::default(),
             worldsmith_online_ok: Vec::new(),
             widgets_off: Vec::new(),
@@ -1457,6 +1461,7 @@ mod tests {
             dev_root: Some("D:/Projects".into()),
             tab_order: vec!["dev".into(), "home".into(), "chat".into()],
             pinned_rooms: vec!["dev".into(), "calendar".into()],
+            model_seats: [("claude".to_string(), [("story".to_string(), crate::model_seats::SeatChoice { model: Some("sonnet".into()), effort: Some("high".into()) })].into())].into(),
             room_groups: RoomGroups::default(),
             worldsmith_online_ok: Vec::new(),
             widgets_off: vec!["growth".into()],

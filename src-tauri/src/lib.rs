@@ -108,6 +108,7 @@ mod rooms;
 mod recall;
 mod meaning;
 mod meaning_models;
+mod model_seats;
 mod roomturn;
 mod signin;
 mod screen;
