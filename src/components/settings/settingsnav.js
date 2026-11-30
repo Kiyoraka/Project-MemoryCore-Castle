@@ -12,6 +12,7 @@ export const SETTINGS_SECTIONS = [
       { id: 'companion', label: 'Companion', subtitle: 'Who {companion} is, what it thinks with, and its daily life.' },
       { id: 'chat', label: 'Chat', subtitle: 'The CHAT room, and {companion} in it.' },
       { id: 'quick', label: 'Quick actions', subtitle: "Your own buttons beside Save diary, typed into {companion}'s session." },
+      { id: 'models', label: 'Models', subtitle: 'The model and effort each kind of session runs on.' },
     ],
   },
   {

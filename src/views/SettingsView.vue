@@ -33,6 +33,7 @@ import CompanionPane from './settings/CompanionPane.vue'
 import ChatPane from './settings/ChatPane.vue'
 import RoomsPane from './settings/RoomsPane.vue'
 import KeysPane from './settings/KeysPane.vue'
+import ModelsPane from './settings/ModelsPane.vue'
 import { SETTINGS_PAGE } from './settings/settingsPage.js'
 
 const props = defineProps({
@@ -387,6 +388,9 @@ onMounted(async () => {
 
           <!-- ============ Keys ============ -->
           <KeysPane v-else-if="tab === 'keys'" />
+          <SettingGroup v-else-if="tab === 'models'" id="models" title="Models" free>
+            <ModelsPane />
+          </SettingGroup>
 
           <!-- ============ Database ============ -->
           <template v-else-if="tab === 'database'">

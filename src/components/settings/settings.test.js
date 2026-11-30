@@ -70,7 +70,7 @@ describe('moving through the sidebar and the tabs with keys', () => {
   it('steps through a section\'s tabs only', () => {
     expect(stepPage('keys', 'ArrowRight')).toBe('comfy')
     expect(stepPage('link', 'ArrowRight')).toBe('keys')
-    expect(stepPage('companion', 'End')).toBe('quick')
+    expect(stepPage('companion', 'End')).toBe('models')
   })
 })
 
