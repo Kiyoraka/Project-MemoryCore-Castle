@@ -665,6 +665,8 @@ pub fn sync_skills(conn: &mut impl Queryable, folder: &Path) -> Result<SkillSync
     let mut database: BTreeMap<SkillKey, (String, u64)> = rows.into_iter().map(|(p, n, f, body, at)| ((p, n, f), (body, at))).collect();
     let stubbed: Vec<(String, String)> = conn.query("SELECT plugin, name FROM skills WHERE stubbed = 1").map_err(sql("Reading the skills"))?;
     let is_stubbed = |key: &SkillKey| key.2 == "SKILL.md" && stubbed.iter().any(|(p, n)| *p == key.0 && *n == key.1);
+    // a stubbed skill's other text files (references, info pages) live only in the database (Part E)
+    let lives_in_rows = |key: &SkillKey| key.2 != "SKILL.md" && stubbed.iter().any(|(p, n)| *p == key.0 && *n == key.1);
     let flows = flow_names(conn)?;
     let flows_of_key = |key: &SkillKey| flows.get(&(key.0.clone(), key.1.clone())).cloned().unwrap_or_default();
     let mut report = SkillSync::default();
@@ -690,6 +692,27 @@ pub fn sync_skills(conn: &mut impl Queryable, folder: &Path) -> Result<SkillSync
             }
             continue;
         }
+        if lives_in_rows(key) {
+            // taken in when it is new or newer, then removed once the database holds the same words
+            let newer = match database.get(key) {
+                None => true,
+                Some((kept, kept_at)) => kept != body && at >= kept_at,
+            };
+            if newer {
+                if let Some((kept, _)) = database.get(key) {
+                    conn.exec_drop("INSERT INTO skill_file_history (plugin, name, path, body) VALUES (?, ?, ?, ?)", (&key.0, &key.1, &key.2, kept))
+                        .map_err(sql("Keeping a skill's older text"))?;
+                }
+                put_skill_file(conn, key, body, *at)?;
+                database.insert(key.clone(), (body.clone(), *at));
+                report.to_database += 1;
+            }
+            let held: Option<String> = conn.exec_first("SELECT body FROM skill_files WHERE plugin = ? AND name = ? AND path = ?", (&key.0, &key.1, &key.2)).map_err(sql("Reading a skill"))?;
+            if held.as_deref() == Some(body.as_str()) {
+                let _ = std::fs::remove_file(skill_dir(folder, &key.0, &key.1).join(&key.2));
+            }
+            continue;
+        }
         match database.get(key) {
             None => {
                 put_skill_file(conn, key, body, *at)?;
@@ -709,7 +732,7 @@ pub fn sync_skills(conn: &mut impl Queryable, folder: &Path) -> Result<SkillSync
         }
     }
     for (key, (body, _)) in &database {
-        if !disk.contains_key(key) {
+        if !disk.contains_key(key) && !lives_in_rows(key) {
             let text = if is_stubbed(key) { stub_of(&key.0, &key.1, body, &flows_of_key(key)) } else { body.clone() };
             write_skill_file(folder, key, &text)?;
             report.to_disk += 1;
@@ -764,7 +787,17 @@ pub fn set_stub(conn: &mut impl Queryable, folder: &Path, plugin: &str, name: &s
     let key = (plugin.to_string(), name.to_string(), "SKILL.md".to_string());
     let names: Vec<String> = flows_of(conn, plugin, name)?.into_iter().map(|(flow, _, _)| flow).collect();
     let text = if on { stub_of(plugin, name, &master, &names) } else { master };
-    write_skill_file(folder, &key, &text)
+    write_skill_file(folder, &key, &text)?;
+    // back to full files: the skill's other text files come back to disk too (stubbed, they live in rows)
+    if !on {
+        let others: Vec<(String, String)> = conn
+            .exec("SELECT path, body FROM skill_files WHERE plugin = ? AND name = ? AND path <> 'SKILL.md'", (plugin, name))
+            .map_err(sql("Reading the skill"))?;
+        for (path, body) in others {
+            write_skill_file(folder, &(plugin.to_string(), name.to_string(), path), &body)?;
+        }
+    }
+    Ok(())
 }
 
 /// Removes a skill from the database and its mirror from disk (its text stays in history).
