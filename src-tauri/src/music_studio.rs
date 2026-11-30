@@ -507,6 +507,12 @@ fn modified(path: &Path) -> u64 {
 /// the first take's picture. Tracks keep the number their song.json gives, else come in the order
 /// they were first sung. None for a folder with no take and no song.json.
 pub fn album_of(dir: &Path) -> Option<Album> {
+    album_with(dir, None)
+}
+
+/// `album_of` with the words from the memory database (each song's words by slug, and the album's),
+/// which win over any file still there.
+pub fn album_with(dir: &Path, rows: Option<(&HashMap<String, Value>, &Value)>) -> Option<Album> {
     let folder = dir.file_name()?.to_string_lossy().to_string();
     let mut takes: HashMap<String, HashMap<u32, (usize, PathBuf)>> = HashMap::new();
     let mut words: HashMap<String, Value> = HashMap::new();
@@ -530,10 +536,16 @@ pub fn album_of(dir: &Path) -> Option<Album> {
             pictures.push((stem.to_lowercase(), path));
         }
     }
+    let mut album_info = read_json(&dir.join("album.json"));
+    if let Some((songs, album)) = rows {
+        words.extend(songs.iter().map(|(k, v)| (k.to_lowercase(), v.clone())));
+        if !album.is_null() {
+            album_info = album.clone();
+        }
+    }
     if takes.is_empty() && words.is_empty() {
         return None;
     }
-    let album_info = read_json(&dir.join("album.json"));
     let mut slugs: Vec<String> = takes.keys().chain(words.keys()).cloned().collect();
     slugs.sort();
     slugs.dedup();
@@ -567,12 +579,24 @@ pub fn album_of(dir: &Path) -> Option<Album> {
 
 /// Every album on the song shelf, the newest first.
 pub fn albums_of(memory: &Path) -> Vec<Album> {
+    let rows = song_rows(memory);
     let Ok(entries) = std::fs::read_dir(memory.join(SONG_SHELF)) else { return Vec::new() };
+    let none = (HashMap::new(), Value::Null);
     let mut found: Vec<(u64, Album)> = entries
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_dir())
-        .filter_map(|dir| album_of(&dir).map(|album| (modified(&dir), album)))
+        .filter_map(|dir| {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let album = match rows.as_ref() {
+                Some(r) => {
+                    let (songs, info) = r.get(&name).unwrap_or(&none);
+                    album_with(&dir, Some((songs, info)))
+                }
+                None => album_of(&dir),
+            };
+            album.map(|album| (modified(&dir), album))
+        })
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.folder.cmp(&b.1.folder)));
     found.into_iter().map(|(_, a)| a).collect()
@@ -590,11 +614,62 @@ fn plain_part(name: &str) -> bool {
     !name.trim().is_empty() && name.len() <= 120 && name.chars().all(|c| c.is_alphanumeric() || "-_ ".contains(c)) && name != "." && name != ".."
 }
 
+/// The songs' and albums' words from the memory database, by album folder - after any song.json or
+/// album.json written since is taken in. None when the memory lives in files.
+fn song_rows(memory: &Path) -> Option<HashMap<String, (HashMap<String, Value>, Value)>> {
+    use mysql::prelude::Queryable;
+    let mut conn = crate::store::source(memory)?;
+    crate::memdb::migrate(&mut conn).ok()?;
+    crate::memory_rows::take_in_under(&mut conn, memory, &format!("{SONG_SHELF}/")).ok()?;
+    let mut out: HashMap<String, (HashMap<String, Value>, Value)> = HashMap::new();
+    for (album, slug, song) in conn.query::<(String, String, String), _>("SELECT album, slug, song FROM songs").ok()? {
+        out.entry(album).or_insert_with(|| (HashMap::new(), Value::Null)).0.insert(slug, serde_json::from_str(&song).unwrap_or(Value::Null));
+    }
+    for (slug, album) in conn.query::<(String, String), _>("SELECT slug, album FROM albums").ok()? {
+        out.entry(slug).or_insert_with(|| (HashMap::new(), Value::Null)).1 = serde_json::from_str(&album).unwrap_or(Value::Null);
+    }
+    Some(out)
+}
+
+/// A take added to a song's approvals (pure).
+pub fn with_approval(words: Value, take: u32) -> Value {
+    let mut words = match words {
+        Value::Object(map) => map,
+        _ => serde_json::Map::new(),
+    };
+    let mut approved: Vec<u64> = match words.get("approved") {
+        Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_u64()).collect(),
+        Some(Value::Number(n)) => n.as_u64().into_iter().collect(),
+        _ => Vec::new(),
+    };
+    if !approved.contains(&(take as u64)) {
+        approved.push(take as u64);
+        approved.sort();
+    }
+    words.insert("approved".into(), json!(approved));
+    Value::Object(words)
+}
+
 /// The member approves one take: added to the track's `approved` in its song.json (the other
 /// words there kept). A take is never approved by a play.
 pub fn approve(memory: &Path, album: &str, slug: &str, take: u32) -> Result<(), String> {
     if !plain_part(album) || !plain_part(slug) {
         return Err("That album or song name is not plain.".into());
+    }
+    // in the database: the song's row carries the approval
+    if let Some(mut conn) = crate::store::source(memory) {
+        use mysql::prelude::Queryable;
+        crate::memdb::migrate(&mut conn)?;
+        let _ = crate::memory_rows::take_in_under(&mut conn, memory, &format!("{SONG_SHELF}/{album}/"));
+        let song: Option<String> = conn.exec_first("SELECT song FROM songs WHERE album = ? AND slug = ?", (album, slug)).map_err(|_| "The song could not be read.".to_string())?;
+        let words = with_approval(song.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null), take);
+        let title = words["title"].as_str().unwrap_or_default().to_string();
+        conn.exec_drop(
+            "INSERT INTO songs (album, slug, title, song) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE song = VALUES(song)",
+            (album, slug, title, words.to_string()),
+        )
+        .map_err(|_| "The approval could not be kept.".to_string())?;
+        return Ok(());
     }
     let dir = memory.join(SONG_SHELF).join(album);
     if !dir.is_dir() {

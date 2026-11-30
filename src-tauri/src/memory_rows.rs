@@ -187,6 +187,17 @@ pub fn merged_part(old: Option<&str>, new: &str) -> String {
     }
 }
 
+/// A song's new words with the member's approvals kept (only the member's button writes them).
+pub fn keep_approvals(old: Option<&str>, new: &str) -> String {
+    let (Some(old), Ok(mut next)) = (old.and_then(|o| serde_json::from_str::<serde_json::Value>(o).ok()), serde_json::from_str::<serde_json::Value>(new)) else {
+        return new.to_string();
+    };
+    if let (Some(approved), Some(map)) = (old.get("approved").cloned(), next.as_object_mut()) {
+        map.insert("approved".into(), approved);
+    }
+    next.to_string()
+}
+
 /// Writes one file's row (inside the caller's transaction).
 fn write_row(tx: &mut impl Queryable, memory: &Path, f: &Found) -> Result<(), String> {
     match &f.row {
@@ -221,8 +232,10 @@ fn write_row(tx: &mut impl Queryable, memory: &Path, f: &Found) -> Result<(), St
             tx.exec_drop("INSERT INTO albums (slug, title, album) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), album = VALUES(album)", (slug, title, &f.body)).map_err(sql("Keeping an album"))
         }
         Row::Song { album, slug } => {
-            let title = serde_json::from_str::<serde_json::Value>(&f.body).ok().and_then(|v| v["title"].as_str().map(str::to_string)).unwrap_or_default();
-            tx.exec_drop("INSERT INTO songs (album, slug, title, song) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), song = VALUES(song)", (album, slug, title, &f.body)).map_err(sql("Keeping a song"))
+            let old: Option<String> = tx.exec_first("SELECT song FROM songs WHERE album = ? AND slug = ?", (album, slug)).map_err(sql("Reading a song"))?;
+            let body = keep_approvals(old.as_deref(), &f.body);
+            let title = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["title"].as_str().map(str::to_string)).unwrap_or_default();
+            tx.exec_drop("INSERT INTO songs (album, slug, title, song) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), song = VALUES(song)", (album, slug, title, body)).map_err(sql("Keeping a song"))
         }
         Row::Doc { kind, name } => {
             tx.exec_drop("INSERT INTO studio_docs (kind, name, doc) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc)", (kind, name, &f.body)).map_err(sql("Keeping a document"))
@@ -490,6 +503,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    #[test]
+    fn a_songs_new_words_keep_the_members_approvals() {
+        let kept = keep_approvals(Some(r#"{"title":"Rain","approved":[2]}"#), r#"{"title":"Rain","lyrics":"new"}"#);
+        let v: serde_json::Value = serde_json::from_str(&kept).unwrap();
+        assert_eq!((v["approved"][0].as_u64(), v["lyrics"].as_str()), (Some(2), Some("new")));
+        assert_eq!(keep_approvals(None, "{}"), "{}");
     }
 
     #[test]

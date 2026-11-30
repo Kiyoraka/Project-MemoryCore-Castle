@@ -88,6 +88,7 @@ The base is `https://api.sunoapi.org/api/v1`, with the member's own key in the e
 
 ## Where things go
 - **Takes** land where STUDIO keeps songs, so they show in STUDIO's gallery too: `<memory>\music\<album>\<NN>-<slug>.mp3` (NN the take, 01 and 02 for the two takes; the slug lowercase words joined by hyphens), their picture beside them as `<NN>-<slug>.jpg`. The album folder is lowercase words joined by hyphens.
+- **When `castle-memory` works here** (the memory lives in its database) a song's words are a row: read them with `castle-memory song show --album <album> --slug <slug>` and save them whole with `castle-memory song save --album <album> --slug <slug> --file <song.json>`; the approvals are kept for you. A song.json written by mistake is taken in when MUSIC STUDIO next reads the shelf.
 - **The song's words** in `<memory>\music\<album>\<slug>.song.json`: `{ "title", "style", "lyrics", "negative", "track": 1 }`. Keep `approved` as it is: only {{USER_NAME}}'s button writes it. A new album may have `album.json` `{ "title": "..." }`.
 - **Word timing** beside the take as `<NN>-<slug>.timing.json`: `{ "lines": [{ "start": 12.4, "text": "..." }], "words": [{ "word": "rain", "start": 12.4, "end": 12.9 }] }`.
 - **The WAV, cover art and video** in the album folder too (`<NN>-<slug>.wav`, `cover.jpg`, `<NN>-<slug>.mp4`).
