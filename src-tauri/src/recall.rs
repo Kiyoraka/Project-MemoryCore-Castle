@@ -173,6 +173,38 @@ pub fn by_words(pages: &[Page], wordings: &[String], limit: usize) -> Vec<Found>
     found
 }
 
+/// The words' pages and the meaning's entries merged by reciprocal-rank fusion: a page both found
+/// rises, and one only the meaning found shows with its nearest piece as the snippet.
+pub fn join_meaning(pages: &[Page], by_words: Vec<Found>, near: &[crate::meaning::Near], limit: usize) -> Vec<Found> {
+    let mut fused: Vec<(f64, Found)> = by_words.into_iter().enumerate().map(|(rank, f)| (1.0 / (FUSE_K + rank as f64 + 1.0), f)).collect();
+    for (rank, n) in near.iter().enumerate() {
+        let key = crate::store::diary_page_key(n.entry_id);
+        let add = 1.0 / (FUSE_K + rank as f64 + 1.0);
+        if let Some((score, f)) = fused.iter_mut().find(|(_, f)| f.file == key) {
+            *score += add;
+            if !f.by.iter().any(|b| b == "meaning") {
+                f.by.push("meaning".into());
+            }
+        } else if let Some(page) = pages.iter().find(|p| p.file == key) {
+            let snippet = n.preview.clone();
+            fused.push((add, Found { date: page.date.clone(), title: page.title.clone(), file: key, by: vec!["meaning".into()], snippet, answers: 0, score: 0.0 }));
+        }
+    }
+    fused.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.1.date.cmp(&a.1.date)));
+    fused.into_iter().take(limit).map(|(score, f)| Found { score, ..f }).collect()
+}
+
+/// One whole recall over the memory database: the words, and the meaning when the member switched
+/// it on. Returns the pages and how they were found.
+pub fn recall_rows(conn: &mut mysql::Conn, wordings: &[String], from: Option<&str>, to: Option<&str>, limit: usize) -> (Vec<Found>, &'static str) {
+    let pages = within(pages_of_rows(conn), from, to);
+    let words = by_words(&pages, wordings, POOL);
+    match wordings.first().and_then(|q| crate::meaning::near_for(conn, q)) {
+        Some(near) => (join_meaning(&pages, words, &near, limit), "by words and meaning"),
+        None => (words.into_iter().take(limit).collect(), "by words - meaning is off (Settings > Database > Recall by meaning)"),
+    }
+}
+
 /// Keeps the pages inside a date range (pages with no date are kept only when no range is given).
 pub fn within(pages: Vec<Page>, from: Option<&str>, to: Option<&str>) -> Vec<Page> {
     if from.is_none() && to.is_none() {
@@ -246,6 +278,24 @@ mod tests {
             page("2026-11-03", "Rainy walk", "A long walk in the rain, then hot tea at home."),
             page("2026-11-04", "Deliberate choices", "We spoke about choices, deliberately and slowly."),
         ]
+    }
+
+    #[test]
+    fn the_meaning_lifts_a_page_the_words_missed() {
+        let mut rows = diary();
+        for (i, p) in rows.iter_mut().enumerate() {
+            p.file = crate::store::diary_page_key(i as u64 + 1);
+        }
+        let words = by_words(&rows, &["build passed".into()], 20);
+        let near = vec![
+            crate::meaning::Near { entry_id: 3, score: 0.9, preview: "A long walk in the rain".into() },
+            crate::meaning::Near { entry_id: 2, score: 0.8, preview: "late night".into() },
+        ];
+        let joined = join_meaning(&rows, words, &near, 10);
+        assert_eq!(joined[0].title, "The green tests", "found by both, it stays first");
+        assert!(joined[0].by.contains(&"meaning".to_string()) && joined[0].by.contains(&"build".to_string()));
+        let walk = joined.iter().find(|f| f.title == "Rainy walk").expect("the meaning alone found it");
+        assert_eq!((walk.by.clone(), walk.snippet.as_str()), (vec!["meaning".to_string()], "A long walk in the rain"));
     }
 
     #[test]

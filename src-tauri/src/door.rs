@@ -5,6 +5,7 @@
 //!  castle-memory diary list [--month 2026-11] [--limit 20]      diary show --date 2026-11-10
 //!  castle-memory diary rewrite --date 2026-11-10 --session 1 [--title "..."] --file entry.md
 //!  castle-memory recall "<the memory as said>" ["<another wording>" ...] [--from D] [--to D] [--limit 10] [--json]
+//!  castle-memory recall index                 the meaning index made level with the diary (meaning on)
 //!  castle-memory reminder add --title "Call Rin" [--due 2026-11-12] [--detail "..."]
 //!  castle-memory reminder list | reminder done --id 3
 //!  castle-memory project add|update --name "Portfolio site" [--status ..] [--summary ..] [--file notes.md]
@@ -173,6 +174,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         return crate::finance::companion::door(conn, ask, memory);
     }
     match words.as_slice() {
+        ["recall", "index"] => recall_index(conn),
         ["recall", wordings @ ..] => recall(conn, ask, wordings),
         ["diary", "add"] => diary_add(conn, ask),
         ["diary", "rewrite"] => diary_rewrite(conn, ask),
@@ -291,12 +293,21 @@ fn recall(conn: &mut Conn, ask: &Ask, wordings: &[&str]) -> Result<String, Strin
         }
     }
     let limit: usize = ask.get("limit").and_then(|v| v.parse().ok()).unwrap_or(10).clamp(1, 50);
-    let pages = crate::recall::within(crate::recall::pages_of_rows(conn), ask.get("from"), ask.get("to"));
-    let found = crate::recall::by_words(&pages, &wordings, limit);
+    memdb::migrate(conn)?;
+    let (found, how) = crate::recall::recall_rows(conn, &wordings, ask.get("from"), ask.get("to"), limit);
     if ask.get("json").is_some() {
         return serde_json::to_string(&found).map_err(|_| "The pages could not be written as data.".to_string());
     }
-    Ok(crate::recall::lines(&found, wordings.len(), "by words"))
+    Ok(crate::recall::lines(&found, wordings.len(), how))
+}
+
+/// Brings the meaning index level with the whole diary (only the texts it has not seen are embedded).
+fn recall_index(conn: &mut Conn) -> Result<String, String> {
+    memdb::migrate(conn)?;
+    let mut guard = crate::meaning::loaded().ok_or("Recall by meaning is off: switch it on in Settings > Database first. Recall still finds by words.")?;
+    let model = guard.as_mut().ok_or("The model could not be loaded.")?;
+    let r = crate::meaning::refresh(conn, model, &mut |_, _| {})?;
+    Ok(format!("ECHO {} piece(s) · {} new, {} changed, {} gone · {} newly embedded", r.chunks, r.added, r.changed, r.gone, r.embedded))
 }
 
 fn diary_add(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
