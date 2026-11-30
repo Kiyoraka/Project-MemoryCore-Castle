@@ -214,6 +214,8 @@ Once your memory is in the database (Settings > Database > **Move in**), your wo
 
 What stays a file: the pictures, audio and video themselves, your `.env`, Castle's block in CLAUDE.md and AGENTS.md, each skill's short note, and WORLD's worlds (a world's folder is what its 3D helper and My tech read).
 
+**Private files stay out.** Moving in never takes a private file: a name ending `.local.md` (where many people keep keys and passwords), an `.env` file, or anything your memory folder's `.gitignore` leaves out. They stay where they are, are never copied into the database or its backup, and the move-in preview names them (*kept out (private)*). Diary pages named with their date and more (`2026-11-27-journal.md`) are read with that date, and a reminder written as a checkbox comes in open (`- [ ]`) or done (`- [x]`) by its box.
+
 Already moved in on an older Castle? The first launch after the update moves the rest in by itself: each file is kept whole in the database and read back before it is removed. Files your companion's helpers write later are taken in too: a new chapter or scene the next time its room reads it, a picture's prompt at Castle's next start. A chapter is added to, never overwritten. **Export** and **Move back to files** (Settings > Database) write every one of them back where it was.
 
 ### Keys

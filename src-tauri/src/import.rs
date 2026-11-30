@@ -71,6 +71,11 @@ pub struct Bundle {
     pub profile: Option<String>,
     /// the approved plans written out by moving back to files (plans/*.md with the header), by path
     pub plans: Vec<String>,
+    /// files left in place because they are private: `*.local.md`, `.env*`, or ignored by the
+    /// memory folder's git. Never read, never in the database or the dump, never deleted.
+    pub kept_out: Vec<String>,
+    /// the files the memory folder's git ignores, asked once before anything is collected
+    ignored: Vec<String>,
 }
 
 /// What the member is shown before and after moving in.
@@ -88,6 +93,8 @@ pub struct Counts {
     /// approved project plans
     pub plans: usize,
     pub skipped: Vec<String>,
+    /// private files left where they are (`*.local.md`, `.env*`, ignored by the folder's git)
+    pub kept_out: Vec<String>,
 }
 
 impl Bundle {
@@ -101,6 +108,7 @@ impl Bundle {
             skills: 0,
             plans: self.plans.len(),
             skipped: self.skipped.clone(),
+            kept_out: self.kept_out.clone(),
         }
     }
 
@@ -108,11 +116,18 @@ impl Bundle {
         self.originals.iter().find(|o| o.path == path).map(|o| o.body.as_str())
     }
 
-    /// Reads a file into the originals (once); false when it is missing or not UTF-8 text.
+    /// Reads a file into the originals (once); false when it is missing, private (named in
+    /// `kept_out`, never read) or not UTF-8 text.
     fn take(&mut self, folder: &Path, path: &Path) -> bool {
         let relative = relative(folder, path);
         if self.body_of(&relative).is_some() {
             return true;
+        }
+        if is_private(&relative) || self.ignored.contains(&relative) {
+            if path.is_file() && !self.kept_out.contains(&relative) {
+                self.kept_out.push(relative);
+            }
+            return false;
         }
         match std::fs::read(path).map(String::from_utf8) {
             Ok(Ok(body)) => {
@@ -164,6 +179,76 @@ fn stem(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
 }
 
+/// A file a member keeps to themselves by its name: `*.local.md` or `.env*` (any case).
+fn is_private(relative: &str) -> bool {
+    let name = relative.rsplit('/').next().unwrap_or(relative).to_lowercase();
+    name.ends_with(".local.md") || name.starts_with(".env")
+}
+
+/// No console window flashes up when Castle runs git.
+fn no_window(command: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
+/// Which of `rels` (relative to `folder`, forward slashes) the folder's git ignores, in one
+/// `git check-ignore` run, never through a shell. The paths go in on stdin, so a long diary can
+/// never overflow the command line. No git, not a repo, or any failure: nothing is ignored.
+fn git_ignored(folder: &Path, rels: &[String]) -> Vec<String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    if rels.is_empty() {
+        return Vec::new();
+    }
+    let mut command = Command::new("git");
+    command
+        .args(["check-ignore", "--stdin", "-z"])
+        .current_dir(folder)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    no_window(&mut command);
+    let Ok(mut child) = command.spawn() else {
+        return Vec::new();
+    };
+    let input: Vec<u8> = rels.iter().flat_map(|r| r.bytes().chain(std::iter::once(0))).collect();
+    // written beside the reading, so a full pipe either way can never hold both sides
+    let writer = child.stdin.take().map(|mut stdin| std::thread::spawn(move || stdin.write_all(&input)));
+    let output = child.wait_with_output();
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
+    // exit 1 = none ignored, 128 = not a repo: both leave stdout empty
+    output
+        .map(|o| String::from_utf8_lossy(&o.stdout).split('\0').map(|p| p.replace('\\', "/")).filter(|p| !p.is_empty()).collect())
+        .unwrap_or_default()
+}
+
+/// Every file a collector may take, relative: what the folder's git is asked about.
+fn candidates(folder: &Path) -> Vec<String> {
+    let mut files = vec![folder.join("master-memory.md"), folder.join(crate::traits::MARKDOWN_FILE), folder.join(crate::profile::EXPORT_FILE)];
+    for dir in ["main", "daily-diary", "projects", "plans"] {
+        md_under(&folder.join(dir), &mut files);
+    }
+    files.into_iter().filter(|p| p.is_file()).map(|p| relative(folder, &p)).collect()
+}
+
+/// The date a diary page's name starts with, and the rest of the name as words:
+/// "2026-11-27-DHelm-Journal" -> ("2026-11-27", "DHelm Journal"). None unless the date is
+/// followed by `-` or `_` (the words may be empty: "2026-11-27-").
+fn dated_name(name: &str) -> Option<(String, String)> {
+    let date = name.get(..10).filter(|d| crate::door::is_date(d))?;
+    let rest = name[10..].strip_prefix(['-', '_'])?;
+    let words = rest.replace(['-', '_'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    Some((date.to_string(), words))
+}
+
 // ---------- collect ----------
 
 /// True for the template's empty diary page: it still carries the brackets nobody filled in
@@ -198,6 +283,9 @@ fn collect_diary(folder: &Path, bundle: &mut Bundle) {
             let name = stem(&path);
             if is_md(&path) && crate::door::is_date(&name) {
                 found.push((Some(name), path));
+            } else if let Some((date, _)) = dated_name(&name).filter(|_| is_md(&path)) {
+                // "2026-11-27-DHelm-Journal.md": the day it starts with
+                found.push((Some(date), path));
             } else if path.is_dir() && crate::door::is_date(&name) {
                 for file in sorted(&path).into_iter().filter(|f| is_md(f)) {
                     found.push((Some(name.clone()), file));
@@ -232,7 +320,11 @@ fn collect_diary(folder: &Path, bundle: &mut Bundle) {
         if is_placeholder_diary(text) {
             continue;
         }
-        let title = memory::diary_title(text).unwrap_or_else(|| stem(&path));
+        // a page with no heading of its own: the words after a dated name, or the name itself
+        let title = memory::diary_title(text).unwrap_or_else(|| {
+            let name = stem(&path);
+            dated_name(&name).map(|(_, words)| words).filter(|w| !w.is_empty()).unwrap_or(name)
+        });
         let n = numbers.entry(date.clone()).or_insert(0);
         *n += 1;
         bundle.diary.push(DiaryRow { date, session_no: *n, title, source_file });
@@ -251,6 +343,20 @@ pub fn reminder_line(item: &str, open: bool) -> Option<ReminderRow> {
     (!title.is_empty()).then(|| ReminderRow { title: title.to_string(), due, detail: detail.to_string(), open })
 }
 
+/// A reminder item's own box: "[ ] Call" -> (open, "Call"), "[x] Call" / "[X] Call" -> (done,
+/// "Call"). None for an item without one.
+fn checkbox(item: &str) -> Option<(bool, &str)> {
+    let item = item.trim_start();
+    let (open, rest) = match item.get(..3)? {
+        "[ ]" => (true, &item[3..]),
+        "[x]" | "[X]" => (false, &item[3..]),
+        _ => return None,
+    };
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| (open, rest.trim_start()))
+}
+
+/// The reminders: an item with a box is open or done by its box, whatever heading it sits
+/// under; an item without one is open only under `## Open`.
 fn collect_reminders(folder: &Path, bundle: &mut Bundle) {
     let path = folder.join("main").join("reminders.md");
     if !bundle.take(folder, &path) {
@@ -262,8 +368,12 @@ fn collect_reminders(folder: &Path, bundle: &mut Bundle) {
         let trimmed = line.trim();
         if let Some(heading) = trimmed.strip_prefix("## ") {
             open = heading.trim().eq_ignore_ascii_case("open");
-        } else if let Some(row) = trimmed.strip_prefix("- ").and_then(|item| reminder_line(item, open)) {
-            bundle.reminders.push(row);
+        } else if let Some(item) = trimmed.strip_prefix("- ") {
+            let row = match checkbox(item) {
+                Some((boxed_open, rest)) => reminder_line(rest, boxed_open),
+                None => reminder_line(item, open),
+            };
+            bundle.reminders.extend(row);
         }
     }
 }
@@ -385,7 +495,8 @@ fn collect_plans(folder: &Path, bundle: &mut Bundle) {
 }
 
 pub fn collect(folder: &Path) -> Bundle {
-    let mut bundle = Bundle::default();
+    // the private files are known before anything is read, so no collector can take one
+    let mut bundle = Bundle { ignored: git_ignored(folder, &candidates(folder)), ..Bundle::default() };
     collect_diary(folder, &mut bundle);
     collect_memory(folder, &mut bundle);
     collect_reminders(folder, &mut bundle);
@@ -766,6 +877,115 @@ mod tests {
         assert!(root.join("plugins/rin-skills/skills/save-diary/SKILL.md").is_file());
         // APPEARANCE's notes are taken in by move_in (appearance_db::take_in), never by this
         assert!(root.join("appearance/companion.md").is_file());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn private_files_are_kept_out_named_and_never_deleted() {
+        let root = rich("private");
+        let w = |rel: &str, text: &str| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        w("main/credentials.local.md", "# Keys\nSMTP_PASSWORD=hunter2\n");
+        w("main/.env.md", "API_KEY=abc\n");
+        w("main/Notes.LOCAL.md", "mine\n");
+        w("projects/active/hosting.local.md", "# Hosting\nroot password\n");
+        w("daily-diary/current/2026-11-12/notes.local.md", "## Private day\n");
+        let bundle = collect(&root);
+        let counts = bundle.counts();
+        assert_eq!(counts.kept_out, vec!["daily-diary/current/2026-11-12/notes.local.md", "main/.env.md", "main/credentials.local.md", "main/Notes.LOCAL.md", "projects/active/hosting.local.md"]);
+        assert!(bundle.originals.iter().all(|o| !counts.kept_out.contains(&o.path)), "none of them is read into the database");
+        assert!(bundle.originals.iter().all(|o| !o.body.contains("hunter2") && !o.body.contains("API_KEY")));
+        assert!(!bundle.memory.iter().any(|m| m.contains("local") || m.contains(".env")));
+        assert!(!bundle.diary.iter().any(|d| d.source_file.contains(".local.")) && !bundle.projects.iter().any(|p| p.name == "Hosting"));
+        // everything else is collected exactly as before
+        assert_eq!((counts.files, counts.diary, counts.memory), (16, 6, 4));
+        assert_eq!(serde_json::to_value(&counts).unwrap()["keptOut"][2], "main/credentials.local.md");
+        delete_originals(&root, &bundle).unwrap();
+        for kept in &counts.kept_out {
+            assert!(root.join(kept).is_file(), "{kept} stays on disk");
+        }
+        assert!(!root.join("master-memory.md").exists(), "the rest went as usual");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_file_the_memory_folders_git_ignores_is_kept_out() {
+        let root = rich("gitignored");
+        let git = |args: &[&str]| std::process::Command::new("git").args(args).current_dir(&root).output().map(|o| o.status.success()).unwrap_or(false);
+        if !git(&["init", "-q"]) {
+            eprintln!("git is not installed here: the ignore rule is not checked");
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        }
+        std::fs::write(root.join(".gitignore"), "main/secrets.md\n2026-11-14/\n").unwrap();
+        std::fs::write(root.join("main/secrets.md"), "# Secrets\npassword\n").unwrap();
+        std::fs::create_dir_all(root.join("daily-diary/current/2026-11-14")).unwrap();
+        std::fs::write(root.join("daily-diary/current/2026-11-14/note.md"), "## hidden day\n").unwrap();
+        let bundle = collect(&root);
+        assert_eq!(bundle.counts().kept_out, vec!["daily-diary/current/2026-11-14/note.md", "main/secrets.md"]);
+        assert_eq!(bundle.counts().diary, 6, "the ignored day is not a diary page");
+        assert!(bundle.body_of("main/secrets.md").is_none() && !bundle.memory.contains(&"main/secrets.md".to_string()));
+        assert_eq!(bundle.memory, vec!["master-memory.md", "main/identity-core.md", "main/relationship-memory.md"]);
+        delete_originals(&root, &bundle).unwrap();
+        assert!(root.join("main/secrets.md").is_file() && root.join("daily-diary/current/2026-11-14/note.md").is_file());
+        // where git cannot run, nothing is ignored
+        assert!(git_ignored(&std::env::temp_dir().join("castle-import-no-such-folder"), &["main/secrets.md".into()]).is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_diary_page_named_after_its_date_and_more_is_read_with_both() {
+        let root = rich("dated");
+        let w = |rel: &str, text: &str| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        w("daily-diary/current/2026-11-27-DHelm-Journal.md", "Just words, no heading.\n");
+        w("daily-diary/current/2026-11-28_morning_walk.md", "# Daily Diary\n\n## Session 1 - By the river\nquiet\n");
+        w("daily-diary/archived/2026-10/2026-10-05-Autumn_Notes.md", "leaves\n");
+        // not a date at its start, and a date run straight into letters: neither is a dated page
+        w("daily-diary/current/notes-2026-11-27.md", "x\n");
+        w("daily-diary/current/2026-11-29journal.md", "y\n");
+        let bundle = collect(&root);
+        let row = |file: &str| bundle.diary.iter().find(|d| d.source_file.ends_with(file)).map(|d| (d.date.clone(), d.title.clone()));
+        assert_eq!(row("2026-11-27-DHelm-Journal.md"), Some((Some("2026-11-27".into()), "DHelm Journal".into())));
+        assert_eq!(row("2026-11-28_morning_walk.md"), Some((Some("2026-11-28".into()), "By the river".into())), "its own heading wins");
+        assert_eq!(row("2026-10-05-Autumn_Notes.md"), Some((Some("2026-10-05".into()), "Autumn Notes".into())));
+        assert!(row("notes-2026-11-27.md").is_none() && row("2026-11-29journal.md").is_none());
+        assert_eq!(dated_name("2026-11-27-"), Some(("2026-11-27".into(), String::new())));
+        assert_eq!(dated_name("2026-11-27"), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_reminder_with_a_box_is_open_or_done_by_its_box() {
+        let root = std::env::temp_dir().join(format!("castle-import-boxes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("main")).unwrap();
+        std::fs::write(
+            root.join("main/reminders.md"),
+            "# Reminders\n## 2026-11-26 \u{2014} hosting\n- [ ] **Renew the domain** (by 2026-12-01): before it lapses\n- [x] Pay the server\n- [X] **Send invoice**: done\n- Unboxed under a date\n\
+             ## Open\n- **Water plants** (by 2026-11-30)\n- [x] Boxed done under Open\n- [ ]\n## Completed\n- [ ] Boxed open under Completed\n- Old thing\n",
+        )
+        .unwrap();
+        let bundle = collect(&root);
+        let got: Vec<(&str, Option<&str>, &str, bool)> = bundle.reminders.iter().map(|r| (r.title.as_str(), r.due.as_deref(), r.detail.as_str(), r.open)).collect();
+        assert_eq!(got, vec![
+            ("Renew the domain", Some("2026-12-01"), "before it lapses", true),
+            ("Pay the server", None, "", false),
+            ("Send invoice", None, "done", false),
+            ("Unboxed under a date", None, "", false),
+            ("Water plants", Some("2026-11-30"), "", true),
+            ("Boxed done under Open", None, "", false),
+            ("Boxed open under Completed", None, "", true),
+            ("Old thing", None, "", false),
+        ]);
+        assert_eq!(checkbox("[x]Call"), None, "a box must stand apart from the words");
+        assert_eq!(checkbox("[link](x)"), None);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

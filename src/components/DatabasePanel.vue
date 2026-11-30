@@ -272,6 +272,9 @@ onMounted(async () => {
       <p v-if="preview?.skipped?.length" class="next warn">
         Left where they are (not plain text): {{ preview.skipped.join(', ') }}
       </p>
+      <p v-if="preview?.keptOut?.length" class="next">
+        Kept out (private, left where they are): {{ preview.keptOut.join(', ') }}
+      </p>
       <template v-if="preview?.files">
         <label class="toggle has-tip"><input v-model="sure" type="checkbox" /> I understand the files are deleted after they are safely in the database<HelpTip block text="Castle copies every file into the database, reads each one back to check it, and only then deletes the files; your skills stay as files too. Export to markdown gives everything back whenever you like." /></label>
         <div class="row">
