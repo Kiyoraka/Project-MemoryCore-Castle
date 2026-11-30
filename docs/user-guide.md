@@ -354,6 +354,17 @@ These rooms let you read your companion's memory without leaving Castle (they ap
 
 Pick a page on the left to read it on the right; type in **Search** to find one. **Show file** opens the page's folder (for a memory still kept in files). Your companion writes the pages; clicking a project or the diary on HOME opens it here.
 
+### Find a memory
+
+DIARY's box has two ways to search, side by side above it: **Titles** finds a page by its title or date, as always, and **Find a memory** finds a day from your own words - *the night we fixed the build together*, *when we planted tomatoes*. Type the memory and press **Enter**: the days it found replace the month list, best first, each with its date, the piece of the page that found it and what found it (*by: build, fixed* for its words, *by meaning*, or both). Click one to read that day.
+
+It finds the day even when the page says it differently: rare words count most, a page has to answer at least half of what you said, and with **Recall by meaning** on it also finds pages that mean the same in other words, or in another language. Your companion uses the same finder when you ask whether it remembers something (`castle-memory recall`), with two or three wordings of its own beside yours, and reads the day before it answers. Under the list, a line says how the days were found. Everything happens on your computer.
+
+**Recall by meaning** (Settings › Database, under the memory database) is off until you choose a model. It needs your memory in its database.
+- **Small model** - about 130 MB; it reads your diary at about 600 pieces a minute.
+- **Large model** - about 560 MB; the better finder of the two, about 80 pieces a minute, so a long diary can take up to an hour the first time.
+The size shows on the button before anything downloads; the download is checked against its fingerprint and thrown away if it does not match. Then Castle reads your whole diary once ("Reading your diary... 412 of 2,180 pieces"); after that a new page takes seconds. **Read again** reads anything new now, and **Remove the model** deletes the model and what was read - DIARY's Find a memory goes back to words. The model and ONNX Runtime run on your computer only: no diary line, question or result ever leaves it. They are not part of Castle's installer, and removing the DIARY room deletes them too.
+
 ### PROJECTS
 
 Each project sits on a shelf. Above an open project, its chip says where it is and the buttons move it: **Pause** (with an optional reason), **Resume**, **Archive**, **Back to active**, **Delete…** and **Restore**. Delete always asks first; a deleted project waits 30 days on **Recently deleted**, then it is gone for good.
