@@ -281,6 +281,8 @@ fn all_leans(app: &AppHandle) -> (Vec<LeanRow>, BTreeSet<String>) {
 pub fn downloads_of(room: &str) -> Vec<(&'static str, std::path::PathBuf)> {
     match room {
         "worldsmith" => vec![("WORLDSMITH's helper", crate::worldsmith::helper::home())],
+        // Echo's model and ONNX Runtime belong to the diary they read
+        "diary" => vec![("Recall by meaning's model", crate::meaning::home())],
         _ => Vec::new(),
     }
 }
@@ -395,6 +397,9 @@ pub async fn rooms_set(app: AppHandle, room: String, installed: bool, confirmed:
             .chain(effect.goes.iter().filter(|t| !t.pack).map(|t| t.id.clone()))
             .flat_map(|r| downloads_of(&r).into_iter().map(move |(w, p)| (r.clone(), w, p)))
         {
+            if path == crate::meaning::home() {
+                crate::meaning::unload();
+            }
             let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
         }
     }
@@ -537,7 +542,8 @@ mod tests {
     #[test]
     fn worldsmiths_helper_is_its_download_and_others_have_none() {
         assert_eq!(downloads_of("worldsmith").len(), 1);
-        assert!(downloads_of("diary").is_empty() && downloads_of("market").is_empty());
+        assert_eq!(downloads_of("diary").len(), 1, "the recall model goes with DIARY");
+        assert!(downloads_of("market").is_empty());
     }
 
     #[test]

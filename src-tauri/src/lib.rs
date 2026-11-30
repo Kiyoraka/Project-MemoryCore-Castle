@@ -107,6 +107,7 @@ mod roomread;
 mod rooms;
 mod recall;
 mod meaning;
+mod meaning_models;
 mod roomturn;
 mod signin;
 mod screen;
@@ -825,6 +826,10 @@ pub fn run() {
             rooms::room_removal,
             rooms::room_addition,
             rooms::rooms_set,
+            meaning_models::recall_meaning_status,
+            meaning_models::recall_meaning_install,
+            meaning_models::recall_meaning_rebuild,
+            meaning_models::recall_meaning_remove,
             signin::member_sign_in,
             screen::castle_window_layout,
             signin::member_sign_in_cancel,

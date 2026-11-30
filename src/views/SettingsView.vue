@@ -12,6 +12,7 @@ import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
 import ModalSheet from '../components/ModalSheet.vue'
 import BackupPanel from '../components/BackupPanel.vue'
 import DatabasePanel from '../components/DatabasePanel.vue'
+import RecallMeaning from '../components/RecallMeaning.vue'
 import HelpersStatus from '../components/HelpersStatus.vue'
 import ContributorsWall from '../components/ContributorsWall.vue'
 import SettingsPage from '../components/settings/SettingsPage.vue'
@@ -394,6 +395,9 @@ onMounted(async () => {
             </SettingGroup>
             <SettingGroup id="memory-db" title="Memory database" free>
               <DatabasePanel :companion="settings.companionName ?? 'your companion'" @changed="emit('saved')" />
+            </SettingGroup>
+            <SettingGroup id="recall-meaning" title="Recall by meaning" free>
+              <RecallMeaning />
             </SettingGroup>
           </template>
 

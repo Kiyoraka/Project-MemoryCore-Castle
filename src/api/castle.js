@@ -535,6 +535,13 @@ export const diaryStamp = () => invoke('diary_stamp')
 //   version, downloadBytes, partialBytes (an interrupted download's size on disk, 0 if none), keepRunning }; dbMemory -> { name, reachable, movedIn, canRestore };
 //   dbMovePreview / dbMoveIn -> { files, diary, reminders, projects, memory, skills, skipped }
 export const dbStatus = () => invoke('db_status')
+// Recall by meaning (Castle Echo): the model the member chooses, downloaded only then (meaning_models.rs)
+export const recallMeaningStatus = () => invoke('recall_meaning_status')
+export const recallMeaningInstall = (model) => invoke('recall_meaning_install', { model })
+export const recallMeaningRebuild = () => invoke('recall_meaning_rebuild')
+export const recallMeaningRemove = () => invoke('recall_meaning_remove')
+export const onRecallDownload = (handler) => listen('castle://recall-download', (event) => handler(event.payload))
+export const onRecallIndex = (handler) => listen('castle://recall-index', (event) => handler(event.payload))
 export const dbInstall = () => invoke('db_install')
 export const dbStart = () => invoke('db_start')
 export const dbStop = () => invoke('db_stop')

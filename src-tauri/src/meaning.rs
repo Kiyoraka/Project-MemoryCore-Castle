@@ -335,9 +335,17 @@ pub fn active() -> Option<(Active, ModelSpec, std::path::PathBuf)> {
     (active.runtime.is_file() && folder.join("model.onnx").is_file() && folder.join("tokenizer.json").is_file()).then_some((active, spec, folder))
 }
 
+static MODEL: std::sync::Mutex<Option<Onnx>> = std::sync::Mutex::new(None);
+
+/// Lets go of the loaded model (before its files are removed).
+pub fn unload() {
+    if let Ok(mut guard) = MODEL.lock() {
+        *guard = None;
+    }
+}
+
 /// The chosen model, loaded once for this process (the door's run, or the app's lifetime).
 pub fn loaded() -> Option<std::sync::MutexGuard<'static, Option<Onnx>>> {
-    static MODEL: std::sync::Mutex<Option<Onnx>> = std::sync::Mutex::new(None);
     let mut guard = MODEL.lock().ok()?;
     let (active, spec, folder) = active()?;
     if guard.as_ref().is_none_or(|m| m.spec.name != spec.name) {
