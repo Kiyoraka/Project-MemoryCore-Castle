@@ -1,0 +1,2 @@
+# the built-in skills ship inside the app (include_str!): the same bytes on every checkout and build
+src-tauri/resources/skills/*.md text eol=lf

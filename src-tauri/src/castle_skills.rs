@@ -163,7 +163,8 @@ mod tests {
     fn every_built_in_skill_is_a_whole_skill_with_its_mark_and_its_kept_rules() {
         for (name, version, body) in BUILT_IN {
             assert!(crate::mirror::front_matter(body).is_some(), "{name}: front matter");
-            assert!(body.contains(&format!("name: {name}\n")), "{name}: its name");
+            // read by line: a checkout may give the file Windows line endings
+            assert!(body.lines().any(|l| l.trim_end() == format!("name: {name}")), "{name}: its name");
             assert!(crate::mirror::skill_description(body).is_some(), "{name}: a description");
             assert_eq!(version_of(body), version, "{name}: the mark carries its version");
             if name == "shard" {
