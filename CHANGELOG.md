@@ -4,6 +4,14 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- Your memory lives in its database, all of it: stories, songs and albums, PAINT and PHOTO documents and the words behind every picture join the diary, library and look. An older Castle moves the rest in by itself, nothing is lost, and Export gives every file back.
+- Lighter skills: a skill's file on disk is now only its name, one load line and one line for a stopped database; its instructions (by section) and its other files are served from the database. MemoryCore's skills come built in: Save Diary, LRU Projects, Library, Reminders, Work Plan, Echo recall, Interactive Story, Song Creation, Image Prompt, Image Generation, Video Generation and Memory Compaction.
+- Your companion knows the time: the day, the date and the hour with every message, and a word when the part of the day turns (Settings > Companion > Tell the time).
+- A brief when it wakes: the last diary page, the reminders due and each active project's next task (Settings > Companion > Open with a brief).
+- Three books beside the diary: Decisions, Lessons and Topics, kept by your companion, read in DIARY, searched by Find a memory.
+- Forge: your companion proposes a skill after doing the same task by hand three times; it waits in Settings > Database > Skills > Proposed for your Approve.
+- DEV: your companion looks before changing (survey, scan, inspect, audit, read only) and commits only when asked - or each finished task by itself where you tick Commit finished work by itself.
+- STUDIO's saved prompts read from the database again, and the gallery says how many made files are missing from their folders.
 - Settings > ComfyUI: switching drawing on now starts your ComfyUI when it is not running and a start file is set, and the page checks the connection every time you open it.
 - HOME's widgets sit on a grid and never overlap: Snap to grid (on by default) moves and sizes them by whole cells (1×1, 2×1, 2×2, 3×3 or any size), lists scroll inside their card, a half-screen window shows the same layout in fewer columns, and your old layout moves over with every widget kept. Snap off brings back free places with S, M, L and a corner to resize.
 - DEV tabs in HOME's chat: a line about a DEV tab carries a chip naming it (needs your go, finished or FYI); a click opens that tab, and the DEV button counts the ones you have not seen.
@@ -12,6 +20,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - DEV > Run: a project's own dev server in a console of its own per tab, its command read from the project (Laravel, package.json, compose) or typed, a found command asked once, Stop ending only what it started, Open in browser once it listens.
 - Move in keeps private files out (*.local.md, .env, anything your memory folder's git ignores) and names them in the preview; dated diary page names and checkbox reminders are read as they mean.
 - SWEEP's Developer section looks only inside the DEV projects themselves (never a repository around them), keeps a worktree with links or ignored files from going whole, sees on Windows what is in use, and the Rust build caches row no longer deletes a DEV project's target or its installers.
+- The Cockpit, a HUD theme flying HOME through space, with its own scene; it holds still with reduce motion and rests when Castle is not in front. Three more themes - The Ember Tide, The Firefly River, The Violet Surf - and a chooser in THEME to wear any theme directly.
+- A program whose path has a space (a .cmd launcher, a Flutter SDK) starts again on Windows.
 
 ## 0.9.0 - 2026-11-29
 

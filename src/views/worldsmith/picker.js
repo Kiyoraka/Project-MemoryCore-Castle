@@ -6,6 +6,7 @@
 export const ONLINE_WORDS = 'This game is talking to the internet. If it is a single-player game that only checks in or saves to the cloud, go ahead. Never use this while playing online with other people.'
 
 // programs that are never a game: the Castle itself, Windows' own and the usual tools
+// platform: windows-only - names to leave out of the picker, never run; on macOS none of them appears
 const NOT_GAMES = new Set(['memorycore-castle.exe', 'explorer.exe', 'taskmgr.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe', 'windowsterminal.exe', 'conhost.exe', 'code.exe', 'notepad.exe', 'searchhost.exe', 'applicationframehost.exe', 'systemsettings.exe', 'textinputhost.exe', 'shellexperiencehost.exe', 'startmenuexperiencehost.exe', 'alice-keep.exe'])
 
 /**
