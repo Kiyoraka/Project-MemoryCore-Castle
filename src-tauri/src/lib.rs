@@ -112,6 +112,7 @@ mod model_seats;
 mod memory_weight;
 mod dream;
 mod memory_rows;
+mod skill_sections;
 mod roomturn;
 mod signin;
 mod screen;

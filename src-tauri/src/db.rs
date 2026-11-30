@@ -845,6 +845,8 @@ fn settle_skills(app: &AppHandle, settings: &crate::settings::Settings) {
             let _ = crate::mirror::backfill_titles(&mut conn);
             let _ = crate::import::drop_placeholder_entries(&mut conn);
             let _ = crate::mirror::sync_skills(&mut conn, &folder);
+            // every skill indexed by section, as Home's skill book keeps them
+            let _ = crate::skill_sections::reindex(&mut conn);
             if crate::store::moved_in(&mut conn) {
                 // an older Castle's stories, songs, studio documents and picture words move in by themselves
                 if let Err(why) = crate::memory_rows::take_in(&mut conn, &folder, true) {
