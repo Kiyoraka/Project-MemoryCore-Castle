@@ -9,6 +9,7 @@ import SettingSwitch from '../../components/settings/SettingSwitch.vue'
 import SettingChoice from '../../components/settings/SettingChoice.vue'
 import SettingText from '../../components/settings/SettingText.vue'
 import SettingPill from '../../components/settings/SettingPill.vue'
+import OpenAICompatible from '../../components/OpenAICompatible.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
 import { providerSwitch, roomCompanionRefresh, avatarClear, avatarGet, avatarSet, chooseFolder, choosePicture, openUrl, setupApply, setupCheckCli, setupInspect, setupInstallCli, SETUP_INSTALL_EVENT, voiceStudioStatus } from '../../api/castle.js'
 import { listen } from '@tauri-apps/api/event'
@@ -18,6 +19,19 @@ const { settings, locked, done, attempt, saveRow, save, rows, companionLabel, wo
 
 const avatar = ref(null)
 const cliCheck = ref(null)
+
+// OpenAI-compatible endpoint preferences live in the browser, not in settings.json —
+// they are just an address and a model name, and need no Rust change. The key stays in keyring.
+const OPENAI_PREFS = 'castle.openai.compat'
+function loadOpenaiPrefs() {
+  try { return JSON.parse(localStorage.getItem(OPENAI_PREFS)) || {} } catch { return {} }
+}
+const openaiPrefs = ref(loadOpenaiPrefs())
+const openaiOpen = ref(false)
+function saveOpenaiPrefs(patch) {
+  openaiPrefs.value = { ...openaiPrefs.value, ...patch }
+  localStorage.setItem(OPENAI_PREFS, JSON.stringify(openaiPrefs.value))
+}
 
 // ---------- Companion ----------
 
@@ -167,7 +181,20 @@ onMounted(async () => {
     >
       <SettingSwitch :model-value="valueOf(settings, 'shareFallback')" label="Start on another model when a weekly share is spent" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('share-fallback', { shareFallback: on })" />
     </SettingRow>
+    <SettingRow id="openai-compat" label="OpenAI-compatible endpoint" description="Talk to Ollama, LM Studio, vLLM or OpenAI from a separate chat. The companion's memory session still uses the CLI above.">
+      <div class="openai-setup">
+        <label>Base URL <input :value="openaiPrefs.base || 'http://localhost:11434'" placeholder="http://localhost:11434" @change="(e) => saveOpenaiPrefs({ base: e.target.value })" /></label>
+        <label>Model <input :value="openaiPrefs.model || 'llama3.2'" placeholder="llama3.2" @change="(e) => saveOpenaiPrefs({ model: e.target.value })" /></label>
+        <button @click="openaiOpen = true">Open chat</button>
+      </div>
+    </SettingRow>
   </SettingGroup>
+
+  <Teleport to="body">
+    <div v-if="openaiOpen" class="openai-modal" role="dialog" aria-label="OpenAI-compatible chat">
+      <OpenAICompatible :base="openaiPrefs.base || 'http://localhost:11434'" :model="openaiPrefs.model || 'llama3.2'" @close="openaiOpen = false" />
+    </div>
+  </Teleport>
 
   <SettingGroup id="names" title="Name and picture" tip="Names already written in your memory files stay as they are - ask your companion to update the memory if you rename.">
     <SettingRow id="companion-name" label="Companion's name">
@@ -213,3 +240,9 @@ onMounted(async () => {
 </template>
 
 <style scoped src="./settings-page.css"></style>
+<style scoped>
+.openai-setup { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.openai-setup label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-dim); }
+.openai-setup input { padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--widget-background); color: var(--text); }
+.openai-modal { position: fixed; inset: 10% 18%; z-index: 1200; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-background); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+</style>

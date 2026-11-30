@@ -22,6 +22,10 @@ export const castleWindowLayout = (layout) => invoke('castle_window_layout', { l
 export const onWindowLayoutChanged = (handler) => listen('window-layout-changed', () => handler())
 export const saveSettings = (settings) => invoke('save_settings', { settings })
 export const chooseFolder = (title) => invoke('choose_folder', { title })
+// Talk to any OpenAI-compatible endpoint (Ollama, LM Studio, OpenAI, …). -> the reply text.
+// messages: [{ role: 'user' | 'assistant' | 'system', content }]
+export const openaiChat = (messages, base = null, model = null) =>
+  invoke('openai_chat', { messages, base, model, key: null })
 
 // First-run setup. -> FolderState { exists, isMemorycore, needsNames, entryFile, companionName }
 export const setupInspect = (folder) => invoke('setup_inspect', { folder })

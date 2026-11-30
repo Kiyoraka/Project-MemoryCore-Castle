@@ -129,6 +129,7 @@ mod castle_skills;
 mod finance;
 mod fresh_start;
 mod describe;
+mod openai_compat;
 mod market_shop;
 mod keeper;
 mod traits;
@@ -422,6 +423,7 @@ pub fn run() {
             roomalert::alert_sound_preview,
             roomalert::alert_sounds_folder,
             providers::providers_list,
+            openai_compat::openai_chat,
             providers::image_request,
             providers::image_jobs,
             messages::send_message,
