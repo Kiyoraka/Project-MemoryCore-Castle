@@ -5,6 +5,11 @@ export function tokenWords(n) {
   return `about ${Number(n ?? 0).toLocaleString('en-US')} tokens`
 }
 
+/** The cap Settings suggests beside a section (memory_weight.rs suggested_cap, the same rule). */
+export function suggestedCap(tokens) {
+  return Math.ceil((Math.max(tokens ?? 0, 150) * 5) / 4 / 100) * 100
+}
+
 /** The weights split into the files and the session sections, and what wakes with the companion. */
 export function carried(weights = []) {
   const files = weights.filter((w) => w.kind === 'file')

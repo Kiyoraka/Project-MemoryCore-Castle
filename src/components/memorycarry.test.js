@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carried, tokenWords } from './memorycarry.js'
+import { carried, suggestedCap, tokenWords } from './memorycarry.js'
 
 describe('what the companion carries', () => {
   it('says a weight as an estimate', () => {
@@ -13,6 +13,10 @@ describe('what the companion carries', () => {
       { kind: 'section', name: 'Open threads', tokens: 30, wakes: true },
     ])
     expect([c.files.length, c.sections.length, c.waking]).toEqual([2, 1, 130])
+  })
+
+  it('suggests a cap with room to breathe, as Castle does', () => {
+    expect([suggestedCap(0), suggestedCap(400), suggestedCap(1000)]).toEqual([200, 500, 1300])
   })
 
   it('leaves a sleeping section out of what wakes', () => {

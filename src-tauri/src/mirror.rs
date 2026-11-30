@@ -461,6 +461,15 @@ pub fn set_section(conn: &mut impl Queryable, heading: &str, content: &str) -> R
     }
     let body = if heading == TOP { format!("{}\n", content.trim_end()) } else { format!("## {heading}\n{}\n\n", content.trim_end()) };
     let old: Option<String> = conn.exec_first("SELECT body FROM session_sections WHERE heading = ?", (heading,)).map_err(sql("Reading the section"))?;
+    // a cap: a write that leaves the section above it and heavier is refused, its words kept (memory_weight.rs)
+    if let Some(old) = old.as_deref() {
+        let cap = crate::memory_weight::cap_of(conn, heading);
+        let (was, now) = (crate::memory_weight::tokens(old), crate::memory_weight::tokens(&body));
+        if crate::memory_weight::cap_refuses(cap, was, now) {
+            crate::memory_weight::keep_refused(conn, heading, &body);
+            return Err(crate::memory_weight::refusal(heading, cap.unwrap_or(0), now));
+        }
+    }
     match old {
         Some(old) if old == body => Ok("unchanged"),
         Some(old) => {

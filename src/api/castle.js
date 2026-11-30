@@ -540,6 +540,7 @@ export const dbStatus = () => invoke('db_status')
 // Settings > Database > What your companion carries (memory_weight.rs): every memory file and session section, weighed
 export const memoryWeights = () => invoke('memory_weights')
 export const memorySectionSleep = (heading, sleeps) => invoke('memory_section_sleep', { heading, sleeps })
+export const memorySectionCap = (heading, cap) => invoke('memory_section_cap', { heading, cap })
 // Settings > Models (model_seats.rs): one CLI's tab, and one seat's model and effort
 export const modelTab = (cli, refresh = false) => invoke('model_tab', { cli, refresh })
 export const modelSeatSet = (cli, seat, model, effort) => invoke('model_seat_set', { cli, seat, model, effort })

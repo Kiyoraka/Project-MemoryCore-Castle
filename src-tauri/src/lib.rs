@@ -834,6 +834,7 @@ pub fn run() {
             recall::memory_recall,
             memory_weight::memory_weights,
             memory_weight::memory_section_sleep,
+            memory_weight::memory_section_cap,
             model_seats::model_tab,
             model_seats::model_seat_set,
             meaning_models::recall_meaning_status,

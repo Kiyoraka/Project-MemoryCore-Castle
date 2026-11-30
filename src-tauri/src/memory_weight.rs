@@ -107,6 +107,62 @@ pub async fn memory_section_sleep(heading: String, sleeps: bool, store: tauri::S
     .map_err(|_| "The section could not be changed.".to_string())?
 }
 
+// ---------- caps: replace, never grow ----------
+
+/// The one write a cap refuses: one that leaves the section above its cap AND heavier than it was. A
+/// lighter write always passes (an over-cap section is cut in steps); a section with no cap never refuses.
+pub fn cap_refuses(cap: Option<u64>, old_tokens: u64, new_tokens: u64) -> bool {
+    cap.is_some_and(|cap| new_tokens > cap && new_tokens > old_tokens)
+}
+
+/// The plain sentence a refused write says.
+pub fn refusal(heading: &str, cap: u64, new_tokens: u64) -> String {
+    format!("\"{heading}\" has a cap of about {cap} tokens and this would make it about {new_tokens}: replace or shorten what is there instead of adding to it. Your words are kept in the section's history.")
+}
+
+/// A section's cap, None when it has none (or the database has no caps yet).
+pub fn cap_of(conn: &mut impl Queryable, heading: &str) -> Option<u64> {
+    conn.exec_first::<Option<u64>, _, _>("SELECT cap_tokens FROM session_sections WHERE heading = ?", (heading,)).ok().flatten().flatten()
+}
+
+/// Keeps refused words in the section's history, marked refused, so nothing is lost.
+pub fn keep_refused(conn: &mut impl Queryable, heading: &str, body: &str) {
+    if conn.exec_drop("INSERT INTO session_section_history (heading, body, refused) VALUES (?, ?, 1)", (heading, body)).is_err() {
+        let _ = conn.exec_drop("INSERT INTO session_section_history (heading, body) VALUES (?, ?)", (heading, body));
+    }
+}
+
+/// The cap Settings suggests beside a section: its weight now, with room to breathe, in hundreds.
+pub fn suggested_cap(tokens: u64) -> u64 {
+    (tokens.max(150) * 5 / 4).div_ceil(100) * 100
+}
+
+/// Sets or clears a section's cap (the member's own choice in Settings).
+pub fn set_cap(conn: &mut impl Queryable, heading: &str, cap: Option<u64>) -> Result<(), String> {
+    let n: Option<u64> = conn.exec_first("SELECT COUNT(*) FROM session_sections WHERE heading = ?", (heading,)).map_err(sql("Reading the section"))?;
+    if n.unwrap_or(0) == 0 {
+        return Err("There is no such section.".into());
+    }
+    if cap.is_some_and(|c| !(50..=100_000).contains(&c)) {
+        return Err("A cap is between 50 and 100,000 tokens.".into());
+    }
+    conn.exec_drop("UPDATE session_sections SET cap_tokens = ? WHERE heading = ?", (cap, heading)).map_err(sql("Saving the section"))
+}
+
+/// Settings > Database > What your companion carries: a section's cap (None clears it).
+#[tauri::command]
+pub async fn memory_section_cap(heading: String, cap: Option<u64>, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<Vec<Weight>, String> {
+    let folder = store.get().memory_folder.ok_or("No MemoryCore folder is chosen yet.")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = crate::store::source(std::path::Path::new(&folder)).ok_or("This needs the memory database: move your memory in first.")?;
+        crate::memdb::migrate(&mut conn)?;
+        set_cap(&mut conn, &heading, cap)?;
+        weights(&mut conn)
+    })
+    .await
+    .map_err(|_| "The cap could not be changed.".to_string())?
+}
+
 /// The weight that wakes with the companion: (memory files, session memory).
 pub fn waking(weights: &[Weight]) -> (u64, u64) {
     let files = weights.iter().filter(|w| w.kind == "file" && w.wakes).map(|w| w.tokens).sum();
@@ -152,6 +208,21 @@ mod tests {
 
     fn w(kind: &'static str, name: &str, tokens: u64, wakes: bool) -> Weight {
         Weight { kind, name: name.into(), tokens, wakes, sleeps: false, cap: None }
+    }
+
+    #[test]
+    fn a_cap_refuses_only_a_write_that_grows_past_it() {
+        assert!(cap_refuses(Some(100), 90, 120), "past the cap and heavier");
+        assert!(!cap_refuses(Some(100), 150, 130), "over the cap but lighter: cut in steps");
+        assert!(!cap_refuses(Some(100), 150, 150), "the same weight never grows");
+        assert!(!cap_refuses(Some(100), 40, 90), "under the cap");
+        assert!(!cap_refuses(None, 10, 100_000), "no cap, never refused");
+        assert!(refusal("Backlog", 100, 120).contains("replace or shorten"));
+    }
+
+    #[test]
+    fn the_suggested_cap_leaves_room_to_breathe() {
+        assert_eq!((suggested_cap(0), suggested_cap(400), suggested_cap(1_000)), (200, 500, 1_300));
     }
 
     #[test]

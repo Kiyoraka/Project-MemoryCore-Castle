@@ -3,8 +3,8 @@
 // section with its weight - an estimate in tokens - and the total that wakes with the companion.
 import { onMounted, ref } from 'vue'
 import SettingSwitch from './settings/SettingSwitch.vue'
-import { memorySectionSleep, memoryWeights } from '../api/castle.js'
-import { carried, tokenWords } from './memorycarry.js'
+import { memorySectionCap, memorySectionSleep, memoryWeights } from '../api/castle.js'
+import { carried, suggestedCap, tokenWords } from './memorycarry.js'
 
 const weights = ref(null)
 const problem = ref('')
@@ -21,6 +21,14 @@ async function sleep(w, on) {
   problem.value = ''
   try {
     weights.value = carried(await memorySectionSleep(w.name, on))
+  } catch (reason) {
+    problem.value = String(reason)
+  }
+}
+async function cap(w, value) {
+  problem.value = ''
+  try {
+    weights.value = carried(await memorySectionCap(w.name, value))
   } catch (reason) {
     problem.value = String(reason)
   }
@@ -46,6 +54,10 @@ defineExpose({ read })
         <span class="name">{{ w.name }}</span>
         <span class="weight">{{ tokenWords(w.tokens) }}</span>
         <SettingSwitch :model-value="!!w.sleeps" :label="`${w.name} sleeps until asked`" @update:model-value="(on) => sleep(w, on)" />
+        <span class="cap">
+          <template v-if="w.cap">cap {{ w.cap.toLocaleString('en-US') }} · <button type="button" class="link" @click="cap(w, null)">no cap</button></template>
+          <button v-else type="button" class="link" :title="'A write that would make it heavier than the cap is refused, and its words kept'" @click="cap(w, suggestedCap(w.tokens))">Cap at {{ suggestedCap(w.tokens).toLocaleString('en-US') }}</button>
+        </span>
       </div>
     </template>
   </div>
@@ -80,8 +92,18 @@ h4 {
   border-bottom: 1px solid var(--line, rgba(200, 180, 255, 0.15));
   font-size: 13px;
 }
-.weight {
+.weight,
+.cap {
   opacity: 0.75;
   white-space: nowrap;
+  font-size: 12px;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, #b48cff);
+  font: inherit;
+  cursor: pointer;
 }
 </style>
