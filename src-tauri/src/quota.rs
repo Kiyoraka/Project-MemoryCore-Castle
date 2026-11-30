@@ -248,7 +248,9 @@ fn token_in(text: &str, now: i64) -> Option<(String, i64)> {
     (until > now).then_some((token, until))
 }
 
-fn claude_token() -> Option<String> {
+/// Claude Code's own sign-in token (the Keychain on macOS), never printed or logged. Also read by
+/// model_seats.rs for the member's model list.
+pub(crate) fn claude_token() -> Option<String> {
     #[cfg(target_os = "macos")]
     if let Some(token) = keychain_token() {
         return Some(token);

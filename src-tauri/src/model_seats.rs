@@ -130,6 +130,167 @@ pub fn with_choice(mut settings: Settings, cli: Cli, seat: &str, choice: SeatCho
     Ok(settings)
 }
 
+// ---------- the model lists (the catalog) ----------
+
+/// One model the page lists: its id (what the CLI is given), its name, and Castle's own note and
+/// rank for its family - a guide, not a benchmark.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelInfo {
+    pub id: String,
+    pub name: String,
+    pub note: String,
+    /// 1 to 5 dots
+    pub rank: u8,
+}
+
+/// The family word in a model's id, or "" when Castle does not know it.
+pub fn family_of(id: &str) -> &'static str {
+    let id = id.to_lowercase();
+    ["fable", "mythos", "opus", "sonnet", "haiku", "gpt"].into_iter().find(|f| id.contains(f)).unwrap_or("")
+}
+
+/// The note and the rank for a family.
+pub fn note_of(family: &str) -> (&'static str, u8) {
+    match family {
+        "fable" | "mythos" => ("The deepest thinker, for the hardest work.", 5),
+        "opus" => ("A strong all-rounder for code, analysis and long writing.", 4),
+        "sonnet" => ("Fast and capable for everyday replies and edits.", 3),
+        "haiku" => ("The quickest and cheapest, for simple commands.", 2),
+        "gpt" => ("The model Codex runs.", 4),
+        _ => ("New - no note yet.", 0),
+    }
+}
+
+fn info(id: &str, name: &str) -> ModelInfo {
+    let (note, rank) = note_of(family_of(id));
+    ModelInfo { id: id.to_string(), name: name.to_string(), note: note.to_string(), rank }
+}
+
+/// What every CLI can always be given, when no list can be read.
+pub fn aliases(cli: Cli) -> Vec<ModelInfo> {
+    match cli {
+        Cli::Claude => vec![info("opus", "Opus"), info("sonnet", "Sonnet"), info("haiku", "Haiku")],
+        Cli::Codex => vec![info("gpt-5.5", "gpt-5.5"), info("gpt-5.5-mini", "gpt-5.5-mini")],
+        Cli::Gemini | Cli::Grok => Vec::new(),
+    }
+}
+
+/// Pure: the models in an answer from Anthropic's /v1/models, in the order it lists them.
+pub fn models_in(answer: &serde_json::Value) -> Vec<ModelInfo> {
+    answer["data"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(|m| {
+                    let id = m["id"].as_str()?;
+                    Some(info(id, m["display_name"].as_str().unwrap_or(id)))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The member's own Claude models, read with the sign-in Claude Code keeps.
+fn claude_models() -> Result<Vec<ModelInfo>, String> {
+    let token = crate::quota::claude_token().ok_or("Claude Code is not signed in on this computer.")?;
+    let client = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(10)).build().map_err(|_| "The model list could not be fetched just now.".to_string())?;
+    let answer = client
+        .get("https://api.anthropic.com/v1/models?limit=100")
+        .bearer_auth(token)
+        .header("anthropic-beta", "oauth-2025-04-20")
+        .header("anthropic-version", "2023-06-01")
+        .send()
+        .map_err(|_| "The model list could not be fetched just now.".to_string())?;
+    if !answer.status().is_success() {
+        return Err("The model list could not be fetched just now.".into());
+    }
+    let list = models_in(&answer.json().map_err(|_| "The model list could not be read.".to_string())?);
+    if list.is_empty() {
+        Err("The model list came back empty.".into())
+    } else {
+        Ok(list)
+    }
+}
+
+/// The model a Codex config.toml names, when it names one Castle may pass on.
+pub fn codex_config_model(config: &str) -> Option<String> {
+    config
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("model") && !l.starts_with("model_"))
+        .find_map(|l| l.split_once('=').map(|(_, v)| v.trim().trim_matches('"').to_string()))
+        .filter(|m| crate::oneshot::clean_model(m).is_some())
+}
+
+/// Codex keeps no list of its own: the model its config names comes first, then the names it takes.
+fn codex_models() -> Vec<ModelInfo> {
+    let config = crate::env::home_dir().map(|h| h.join(".codex").join("config.toml")).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let mut out: Vec<ModelInfo> = codex_config_model(&config).map(|m| info(&m, &m)).into_iter().collect();
+    for a in aliases(Cli::Codex) {
+        if !out.iter().any(|m| m.id == a.id) {
+            out.push(a);
+        }
+    }
+    out
+}
+
+/// One seat as a tab shows it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeatView {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub choice: SeatChoice,
+}
+
+/// One CLI's tab: its models (fetched, or the aliases with a line why), its efforts and its seats.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tab {
+    pub cli: &'static str,
+    pub fetched: bool,
+    pub problem: Option<String>,
+    pub models: Vec<ModelInfo>,
+    pub efforts: Vec<&'static str>,
+    pub seats: Vec<SeatView>,
+    /// Gemini and Grok: Castle cannot choose for them yet
+    pub fixed: bool,
+}
+
+pub fn tab(settings: &Settings, cli: Cli, fetch: bool) -> Tab {
+    let (models, fetched, problem) = match cli {
+        Cli::Claude if fetch => match claude_models() {
+            Ok(m) => (m, true, None),
+            Err(why) => (aliases(cli), false, Some(format!("{why} The catalog shows Opus, Sonnet and Haiku."))),
+        },
+        Cli::Claude => (aliases(cli), false, None),
+        Cli::Codex => (codex_models(), true, None),
+        Cli::Gemini | Cli::Grok => (Vec::new(), false, None),
+    };
+    let seats = visible(settings).into_iter().map(|s| SeatView { id: s.id, label: s.label, choice: choice_for(settings, cli, s.id) }).collect();
+    Tab { cli: cli.id(), fetched, problem, models, efforts: efforts(cli).to_vec(), seats, fixed: matches!(cli, Cli::Gemini | Cli::Grok) }
+}
+
+/// Settings > Models: one tab's models and seats (Refresh fetches the Claude list again).
+#[tauri::command]
+pub async fn model_tab(cli: String, refresh: bool, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<Tab, String> {
+    let cli = Cli::from_id(&cli).ok_or("That is not a CLI Castle knows.")?;
+    let settings = store.get();
+    tauri::async_runtime::spawn_blocking(move || tab(&settings, cli, refresh)).await.map_err(|_| "The models could not be read.".to_string())
+}
+
+/// Settings > Models: one seat's model and effort for one CLI.
+#[tauri::command]
+pub fn model_seat_set(cli: String, seat: String, model: Option<String>, effort: Option<String>, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<SeatChoice, String> {
+    let cli = Cli::from_id(&cli).ok_or("That is not a CLI Castle knows.")?;
+    let next = with_choice(store.get(), cli, &seat, SeatChoice { model, effort })?;
+    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
+    let kept = choice_for(&next, cli, &seat);
+    *store.current.lock().unwrap() = next;
+    Ok(kept)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +345,34 @@ mod tests {
         assert!(with_choice(settings(Cli::Claude), Cli::Claude, "nope", SeatChoice::default()).is_err());
         assert!(with_choice(settings(Cli::Claude), Cli::Claude, "story", SeatChoice { model: Some("a b".into()), effort: None }).is_err());
         assert!(with_choice(settings(Cli::Claude), Cli::Claude, "story", SeatChoice { model: None, effort: Some("minimal".into()) }).is_err());
+    }
+
+    #[test]
+    fn the_catalog_names_each_family_and_reads_the_answer() {
+        assert_eq!(family_of("claude-opus-5-5"), "opus");
+        assert_eq!(note_of("fable").1, 5);
+        assert_eq!(note_of("").0, "New - no note yet.");
+        let answer = serde_json::json!({"data": [{"id": "claude-sonnet-5-5", "display_name": "Sonnet 5.5"}, {"id": "claude-new-1"}]});
+        let list = models_in(&answer);
+        assert_eq!((list[0].name.as_str(), list[0].rank), ("Sonnet 5.5", 3));
+        assert_eq!((list[1].name.as_str(), list[1].rank), ("claude-new-1", 0));
+        assert_eq!(aliases(Cli::Claude).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["opus", "sonnet", "haiku"]);
+    }
+
+    #[test]
+    fn codex_s_config_model_comes_first_when_it_is_safe() {
+        assert_eq!(codex_config_model("model = \"gpt-5.5\"\nmodel_reasoning_effort = \"high\""), Some("gpt-5.5".into()));
+        assert_eq!(codex_config_model("model_reasoning_effort = \"high\""), None);
+        assert_eq!(codex_config_model("model = \"--bad\""), None);
+    }
+
+    #[test]
+    fn a_tab_never_fetches_unless_asked_and_gemini_is_fixed() {
+        let s = settings(Cli::Claude);
+        let t = tab(&s, Cli::Claude, false);
+        assert!(!t.fetched && t.problem.is_none() && t.models.len() == 3);
+        assert_eq!(t.efforts, vec!["low", "medium", "high", "xhigh", "max"]);
+        assert!(tab(&s, Cli::Gemini, false).fixed);
     }
 
     #[test]

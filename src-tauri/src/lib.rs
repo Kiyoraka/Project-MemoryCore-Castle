@@ -828,6 +828,8 @@ pub fn run() {
             rooms::room_addition,
             rooms::rooms_set,
             recall::memory_recall,
+            model_seats::model_tab,
+            model_seats::model_seat_set,
             meaning_models::recall_meaning_status,
             meaning_models::recall_meaning_install,
             meaning_models::recall_meaning_rebuild,
