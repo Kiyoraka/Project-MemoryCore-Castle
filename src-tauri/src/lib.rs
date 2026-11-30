@@ -111,6 +111,7 @@ mod meaning_models;
 mod model_seats;
 mod memory_weight;
 mod dream;
+mod memory_rows;
 mod roomturn;
 mod signin;
 mod screen;
