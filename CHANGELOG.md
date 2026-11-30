@@ -11,6 +11,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Update by itself (Settings > About, off at first): a new signed version installs on its own only after 10 minutes away from Castle with nothing running (no chat waiting for an answer, no DEV tab, picture, automation or Sweep at work), after a one-minute countdown you can stop with Not now.
 - DEV > Run: a project's own dev server in a console of its own per tab, its command read from the project (Laravel, package.json, compose) or typed, a found command asked once, Stop ending only what it started, Open in browser once it listens.
 - Move in keeps private files out (*.local.md, .env, anything your memory folder's git ignores) and names them in the preview; dated diary page names and checkbox reminders are read as they mean.
+- SWEEP's Developer section looks only inside the DEV projects themselves (never a repository around them), keeps a worktree with links or ignored files from going whole, sees on Windows what is in use, and the Rust build caches row no longer deletes a DEV project's target or its installers.
 
 ## 0.9.0 - 2026-11-29
 

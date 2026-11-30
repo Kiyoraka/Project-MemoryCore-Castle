@@ -7,8 +7,11 @@
 //! (every installer stays), the npm cache (`npm cache clean --force`), the pnpm store's unused
 //! packages (`pnpm store prune`) and `~/.cargo/registry/cache`.
 //! Off at the start, picked per item: a project's node_modules, .next and bin/obj (beside a .csproj);
-//! a worktree's build output; a whole worktree, only when merged, clean and not in use, through
-//! `git worktree remove` without --force (the branch stays).
+//! a worktree's build output; a whole worktree, only when merged, clean, not in use, holding no link
+//! and no ignored file outside its build folders, through `git worktree remove` without --force (the
+//! branch stays).
+//! Only the DEV project folders themselves are scanned (a repo they sit in, or the main checkout of
+//! a worktree that is a DEV project, is not), and the worktrees of a DEV project that is a checkout.
 //! Never: Docker data, databases and their snapshots or backups, anything git tracks, a dirty or
 //! unpushed-unmerged worktree as a whole, anything a running program uses (shown with the reason).
 //! Links are never followed. Every check runs again when Clean is pressed, and each item writes
@@ -233,14 +236,79 @@ pub fn git_facts(dir: &Path) -> GitFacts {
     facts
 }
 
-/// Whether git tracks anything inside `dir` (such a folder is never offered).
-fn tracked(repo: &Path, dir: &Path) -> bool {
-    let Ok(rel) = dir.strip_prefix(repo) else { return false };
+/// Whether a folder sits in a git checkout (a `.git` beside it or above it).
+fn in_a_repo(dir: &Path) -> bool {
+    dir.ancestors().any(|a| a.join(".git").exists())
+}
+
+/// Why `dir` may not be cleaned for git's sake: git tracks something in it. Asked in `checkout`,
+/// the DEV project or the worktree the folder sits in (never another checkout of the same repo,
+/// where the folder would not be found). Careful when unsure: a folder outside `checkout`, or a git
+/// that does not answer inside a repo, is refused.
+fn tracked(checkout: &Path, dir: &Path) -> Option<String> {
+    let Ok(rel) = dir.strip_prefix(checkout) else { return Some("git tracks files in it".into()) };
     let rel = rel.to_string_lossy().replace('\\', "/");
-    match git(repo, &["ls-files", "--", &rel]) {
-        Some(r) if r.ok => !r.out.trim().is_empty(),
-        Some(_) => false, // not a git folder
-        None => repo.join(".git").exists(), // git did not answer: careful in a repo
+    match git(checkout, &["ls-files", "--", &rel]) {
+        Some(r) if r.ok => (!r.out.trim().is_empty()).then(|| "git tracks files in it".into()),
+        // not a git folder; or a repo git refused to read (ownership and the like): careful
+        _ if in_a_repo(checkout) => Some("git could not say what it tracks here".into()),
+        _ => None,
+    }
+}
+
+/// How many names a refusal line shows before "+N more".
+const NAMED: usize = 3;
+
+fn named(list: &[String]) -> String {
+    let head = list.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+    if list.len() > NAMED { format!("{head} (+{} more)", list.len() - NAMED) } else { head }
+}
+
+/// The ignored files and folders of a worktree that `git worktree remove` would delete without a
+/// word (`.env`, a local database, secrets), outside the build folders this section knows. Read
+/// from `git status --porcelain --ignored -z`; Err when git cannot say.
+fn ignored_outside(worktree: &Path, dirs: &[BuildDir]) -> Result<Vec<String>, ()> {
+    let r = git(worktree, &["status", "--porcelain", "--ignored", "-z"]).filter(|r| r.ok).ok_or(())?;
+    Ok(r.out
+        .split('\0')
+        .filter_map(|entry| entry.strip_prefix("!! "))
+        .filter(|rel| !rel.is_empty())
+        .filter(|rel| !dirs.iter().any(|d| within(&worktree.join(rel.trim_end_matches('/')), &d.path)))
+        .map(|rel| rel.to_string())
+        .collect())
+}
+
+/// The first link (a symlink, or on Windows any reparse point: a junction) inside `dir`, walked
+/// without following any; `Err(folder)` for a folder that could not be read.
+fn first_link(dir: &Path) -> Result<Option<PathBuf>, PathBuf> {
+    let entries = std::fs::read_dir(dir).map_err(|_| dir.to_path_buf())?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { return Err(path) };
+        if sweep::is_link(&meta) {
+            return Ok(Some(path));
+        }
+        if meta.is_dir() {
+            if let Some(link) = first_link(&path)? {
+                return Ok(Some(link));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Why a merged, clean worktree still may not go whole: git could delete through a link inside it,
+/// or delete ignored files that are not build output. None when `git worktree remove` is safe.
+fn whole_refusal(worktree: &Path, dirs: &[BuildDir]) -> Option<String> {
+    match first_link(worktree) {
+        Ok(Some(link)) => return Some(format!("holds a link ({}) · build output only", rel_label(worktree, &link))),
+        Err(folder) => return Some(format!("{} could not be read · build output only", rel_label(worktree, &folder))),
+        Ok(None) => {}
+    }
+    match ignored_outside(worktree, dirs) {
+        Ok(list) if list.is_empty() => None,
+        Ok(list) => Some(format!("ignored files git would delete: {} · build output only", named(&list))),
+        Err(()) => Some("git could not list its ignored files · build output only".into()),
     }
 }
 
@@ -261,6 +329,39 @@ pub struct InUse {
     pub ports: HashMap<u32, Vec<u16>>,
     /// running program names, lowercase
     pub names: Vec<String>,
+    /// Windows: each node.exe, its command line (lowercase) in `command` and its working folder in
+    /// `path` (empty when unknown). npm and pnpm run as node.exe there, never under their own name.
+    pub node: Vec<Opened>,
+}
+
+/// A path as compared: one kind of slash, no `\\?\`, no slash at the end; on Windows lowercase too
+/// (its file system ignores case, and git, sysinfo and the settings write the same folder apart).
+pub fn path_key(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+    let key = if cfg!(windows) { text.replace('\\', "/").to_lowercase() } else { text.to_string() };
+    key.trim_end_matches('/').to_string()
+}
+
+/// Whether `path` is `base` or inside it (a name that only starts like the folder is not inside).
+pub fn within(path: &Path, base: &Path) -> bool {
+    let (path, base) = (path_key(path), path_key(base));
+    !base.is_empty() && (path == base || path.starts_with(&format!("{base}/")))
+}
+
+/// The programs that build into, or serve from, a kind of build folder.
+fn builders(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "target" => &["cargo", "rustc", "cargo-tauri", "rust-analyzer"],
+        "node_modules" | ".next" => &["node", "npm", "pnpm", "yarn", "bun", "deno", "next"],
+        "bin" | "obj" => &["dotnet", "msbuild", "vbcscompiler", "devenv"],
+        _ => &[],
+    }
+}
+
+fn bare_name(command: &str) -> String {
+    let lower = command.to_lowercase();
+    lower.strip_suffix(".exe").unwrap_or(&lower).to_string()
 }
 
 /// Reads `lsof -n -P -F pcnT`: `p<pid>`, `c<command>`, then per file `n<name>` and for a socket
@@ -286,7 +387,8 @@ pub fn parse_lsof(text: &str) -> InUse {
             }
             'n' => {
                 last_name = rest.to_string();
-                if rest.starts_with('/') {
+                // a path (a socket's "*:3200" or "host:port->host:port" is not one)
+                if rest.starts_with('/') || Path::new(rest).is_absolute() {
                     // "/path (deleted)" and similar notes after the path are dropped
                     let path = rest.split(" (").next().unwrap_or(rest);
                     seen.files.push(Opened { pid, command: command.clone(), path: PathBuf::from(path) });
@@ -309,18 +411,45 @@ pub fn parse_lsof(text: &str) -> InUse {
 impl InUse {
     /// "in use: node on :3000" when a running program works in or holds a file under `path`.
     pub fn user_of(&self, path: &Path) -> Option<String> {
-        let hit = self.files.iter().find(|o| o.path.starts_with(path))?;
+        let hit = self.files.iter().find(|o| within(&o.path, path))?;
+        Some(self.reason(hit))
+    }
+
+    fn reason(&self, hit: &Opened) -> String {
         let ports = self.ports.get(&hit.pid).map(|p| p.iter().map(|n| format!(":{n}")).collect::<Vec<_>>().join(", ")).unwrap_or_default();
         let who = if hit.command.is_empty() { "a running program".to_string() } else { hit.command.clone() };
-        Some(if ports.is_empty() { format!("in use: {who}") } else { format!("in use: {who} on {ports}") })
+        if ports.is_empty() { format!("in use: {who}") } else { format!("in use: {who} on {ports}") }
+    }
+
+    /// A build folder of `kind` held by a program that builds into it, working in the folder that
+    /// holds it (`holder`: the one with the Cargo.toml, package.json or .csproj) or anywhere under
+    /// it. Windows shows no open files, only working folders: cargo run from the project, or
+    /// `next dev` from the app, works beside `target` or `.next`, never inside.
+    pub fn builder_in(&self, holder: &Path, kind: &str) -> Option<String> {
+        let names = builders(kind);
+        let hit = self.files.iter().find(|o| names.contains(&bare_name(&o.command).as_str()) && within(&o.path, holder))?;
+        Some(self.reason(hit))
     }
 
     pub fn running(&self, names: &[&str]) -> Option<String> {
         self.names.iter().find(|n| names.contains(&n.trim_end_matches(".exe"))).map(|n| n.trim_end_matches(".exe").to_string())
     }
+
+    /// npm or pnpm at work: running under its own name (macOS, Linux), or on Windows a node.exe
+    /// whose command line names it, or any node.exe working in a DEV project.
+    pub fn package_tool(&self, tool: &str, projects: &[PathBuf]) -> Option<String> {
+        if let Some(n) = self.running(&[tool]) {
+            return Some(format!("in use: {n} is running"));
+        }
+        if self.node.iter().any(|n| n.command.contains(tool)) {
+            return Some(format!("in use: {tool} is running"));
+        }
+        self.node.iter().find_map(|n| projects.iter().find(|p| !n.path.as_os_str().is_empty() && within(&n.path, p))).map(|p| format!("in use: node is running in {}", name_of(p)))
+    }
 }
 
-/// One pass over this computer: lsof (macOS, Linux) and every program's working folder.
+/// One pass over this computer: lsof (macOS, Linux), every program's working folder, and on
+/// Windows each node.exe's command line.
 fn read_in_use() -> InUse {
     let mut seen = InUse::default();
     #[cfg(not(windows))]
@@ -330,14 +459,21 @@ fn read_in_use() -> InUse {
     }
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
     if let Ok(mut system) = System::new() {
-        system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always));
+        let kind = ProcessRefreshKind::nothing().with_cwd(UpdateKind::Always);
+        let kind = if cfg!(windows) { kind.with_cmd(UpdateKind::Always) } else { kind };
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
         for (pid, process) in system.processes() {
             let name = process.name().to_string_lossy().to_string();
             if !seen.names.contains(&name.to_lowercase()) {
                 seen.names.push(name.to_lowercase());
             }
-            if let Some(cwd) = process.cwd().filter(|c| c.components().count() > 1) {
-                seen.files.push(Opened { pid: pid.as_u32(), command: name, path: cwd.to_path_buf() });
+            let cwd = process.cwd().filter(|c| c.components().count() > 1).map(Path::to_path_buf);
+            if cfg!(windows) && bare_name(&name) == "node" {
+                let command = process.cmd().iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ").to_lowercase();
+                seen.node.push(Opened { pid: pid.as_u32(), command, path: cwd.clone().unwrap_or_default() });
+            }
+            if let Some(cwd) = cwd {
+                seen.files.push(Opened { pid: pid.as_u32(), command: name, path: cwd });
             }
         }
     }
@@ -535,11 +671,17 @@ fn same(a: &Path, b: &Path) -> bool {
     canon(a) == canon(b)
 }
 
-/// The items of an active project (a DEV project or a repo's main checkout).
+/// Why a build folder of a project cannot be cleaned now: git tracks it, or a program works in it,
+/// or a program that builds into it works beside it.
+fn build_blocked(project: &Path, dir: &BuildDir, path: &Path, env: &Env) -> Option<String> {
+    tracked(project, &dir.path).or_else(|| env.in_use.user_of(path)).or_else(|| dir.path.parent().and_then(|holder| env.in_use.builder_in(holder, dir.kind)))
+}
+
+/// The items of an active project: a DEV project folder itself (`repo` is the main checkout of the
+/// repo it sits in, shown on the sheet; git is asked in the project).
 fn project_items(project: &Path, repo: &Path, env: &Env, out: &mut Vec<DevItem>) {
     let pname = name_of(project);
     for dir in find_build_dirs(project) {
-        let tracked_here = tracked(repo, &dir.path);
         if dir.kind == "target" {
             for (sub, kind) in [("debug", "target-debug"), ("release", "target-release")] {
                 let path = dir.path.join(sub);
@@ -561,7 +703,7 @@ fn project_items(project: &Path, repo: &Path, env: &Env, out: &mut Vec<DevItem>)
                     let keep = keep_for(&dir);
                     it.bytes = wipe(&path, &keep, true, &mut |_| {}).bytes;
                 }
-                it.blocked = if tracked_here { Some("git tracks files in it".into()) } else { env.in_use.user_of(&path) };
+                it.blocked = build_blocked(project, &dir, &path, env);
                 out.push(it);
             }
         } else {
@@ -577,7 +719,7 @@ fn project_items(project: &Path, repo: &Path, env: &Env, out: &mut Vec<DevItem>)
             if env.sizes {
                 it.bytes = size_of(&dir.path);
             }
-            it.blocked = if tracked_here { Some("git tracks files in it".into()) } else { env.in_use.user_of(&dir.path) };
+            it.blocked = build_blocked(project, &dir, &dir.path, env);
             out.push(it);
         }
     }
@@ -594,7 +736,7 @@ fn worktree_item(wt: &Worktree, repo: &Path, env: &Env) -> DevItem {
     it.pushed = facts.pushed;
     it.last_commit = facts.last_commit;
     it.dirty = facts.dirty;
-    let dirs: Vec<BuildDir> = find_build_dirs(path).into_iter().filter(|d| !tracked(path, &d.path)).collect();
+    let dirs: Vec<BuildDir> = find_build_dirs(path).into_iter().filter(|d| tracked(path, &d.path).is_none()).collect();
     if env.sizes {
         it.bytes = dirs.iter().map(|d| wipe(&d.path, &keep_for(d), true, &mut |_| {}).bytes).sum();
         it.whole_bytes = size_of(path);
@@ -603,12 +745,17 @@ fn worktree_item(wt: &Worktree, repo: &Path, env: &Env) -> DevItem {
     if it.blocked.is_none() && facts.merged_into.is_none() && !facts.pushed {
         it.blocked = Some("not merged and not pushed".into());
     }
+    let mut refused = None;
     if it.blocked.is_none() {
         if !dirs.is_empty() {
             it.choices.push("build".into());
         }
         if facts.merged_into.is_some() && !facts.dirty && !wt.locked {
-            it.choices.push("whole".into());
+            // git worktree remove deletes ignored files and may go through a link: walked first
+            refused = whole_refusal(path, &dirs);
+            if refused.is_none() {
+                it.choices.push("whole".into());
+            }
         }
     }
     it.detail = if facts.dirty {
@@ -618,12 +765,12 @@ fn worktree_item(wt: &Worktree, repo: &Path, env: &Env) -> DevItem {
     } else if facts.merged_into.is_none() && facts.pushed {
         "pushed, not merged · build output only".into()
     } else {
-        String::new()
+        refused.unwrap_or_default()
     };
     it
 }
 
-fn cache_items(env: &Env, out: &mut Vec<DevItem>) {
+fn cache_items(projects: &[PathBuf], env: &Env, out: &mut Vec<DevItem>) {
     let building = env.in_use.running(&["cargo", "rustc"]);
     if let Some(cache) = &env.cargo_cache {
         let mut it = item(GROUP_DEFAULT, "cargo", cache);
@@ -645,7 +792,7 @@ fn cache_items(env: &Env, out: &mut Vec<DevItem>) {
             if env.sizes {
                 it.bytes = size_of(&dir.join("_cacache"));
             }
-            it.blocked = env.in_use.running(&["npm"]).map(|n| format!("in use: {n} is running"));
+            it.blocked = env.in_use.package_tool("npm", projects);
             out.push(it);
         }
     }
@@ -656,7 +803,7 @@ fn cache_items(env: &Env, out: &mut Vec<DevItem>) {
             it.on = true;
             it.bytes_known = false;
             it.detail = if env.sizes { format!("pnpm store prune · the store holds {}", human(size_of(&dir))) } else { "pnpm store prune".into() };
-            it.blocked = env.in_use.running(&["pnpm"]).map(|n| format!("in use: {n} is running"));
+            it.blocked = env.in_use.package_tool("pnpm", projects);
             out.push(it);
         }
     }
@@ -685,30 +832,35 @@ fn human(bytes: u64) -> String {
 /// Everything the Developer section offers for these DEV projects. Nothing is deleted.
 pub fn scan_with(projects: &[PathBuf], env: &Env) -> DevScan {
     let mut items = Vec::new();
-    let mut actives: Vec<PathBuf> = Vec::new();
+    // (the DEV folder, the main checkout of the repo it sits in)
+    let mut actives: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut linked: Vec<(Worktree, PathBuf)> = Vec::new();
     for folder in projects.iter().filter(|p| p.is_dir()) {
         let list = worktrees_of(folder);
         let main = list.first().map(|w| w.path.clone()).unwrap_or_else(|| folder.clone());
+        // only the DEV folder itself is a project: never the repo it sits in (a monorepo's app, a
+        // folder inside a dotfiles repo) and never the main checkout of a worktree that is one
+        if !actives.iter().any(|(a, _)| same(a, folder)) {
+            actives.push((folder.clone(), main.clone()));
+        }
+        // the repo's other worktrees, only when the DEV folder is itself one of its checkouts
+        if !list.iter().any(|w| same(&w.path, folder)) {
+            continue;
+        }
         for (i, wt) in list.into_iter().enumerate() {
-            if wt.bare || wt.prunable || !wt.path.is_dir() {
+            // the main checkout is never offered as a worktree; a DEV project is a project
+            if i == 0 || wt.bare || wt.prunable || !wt.path.is_dir() || projects.iter().any(|p| same(p, &wt.path)) {
                 continue;
             }
-            let active = i == 0 || projects.iter().any(|p| same(p, &wt.path));
-            if active {
-                if !actives.iter().any(|a| same(a, &wt.path)) {
-                    actives.push(wt.path.clone());
-                }
-            } else if !linked.iter().any(|(w, _)| same(&w.path, &wt.path)) {
+            if !linked.iter().any(|(w, _)| same(&w.path, &wt.path)) {
                 linked.push((wt, main.clone()));
             }
         }
     }
-    for project in &actives {
-        let repo = worktrees_of(project).first().map(|w| w.path.clone()).unwrap_or_else(|| project.clone());
-        project_items(project, &repo, env, &mut items);
+    for (project, repo) in &actives {
+        project_items(project, repo, env, &mut items);
     }
-    cache_items(env, &mut items);
+    cache_items(projects, env, &mut items);
     for (wt, repo) in &linked {
         items.push(worktree_item(wt, repo, env));
     }
@@ -800,7 +952,7 @@ fn clean_one(it: &DevItem, how: &str, result: &mut DevCleaned, progress: &mut dy
         }
         ("worktree", "build") => {
             result.how = "walk, build output".into();
-            for dir in find_build_dirs(&path).into_iter().filter(|d| !tracked(&path, &d.path)) {
+            for dir in find_build_dirs(&path).into_iter().filter(|d| tracked(&path, &d.path).is_none()) {
                 let base = result.freed;
                 let t = wipe(&dir.path, &keep_for(&dir), false, &mut |b| progress(base + b));
                 result.freed += t.bytes;
@@ -1088,13 +1240,250 @@ mod tests {
         let mut e = env();
         e.cargo_cache = Some(base.clone());
         let mut items = Vec::new();
-        cache_items(&e, &mut items);
+        cache_items(&[], &e, &mut items);
         assert_eq!((items[0].bytes, items[0].on, items[0].blocked.clone()), (20, true, None));
         e.in_use.names = vec!["cargo".into()];
         let mut items = Vec::new();
-        cache_items(&e, &mut items);
+        cache_items(&[], &e, &mut items);
         assert_eq!(items[0].blocked.as_deref(), Some("in use: cargo is running"));
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    /// A link to a folder: a symlink on macOS and Linux, a junction on Windows (`mklink /J`, each
+    /// path its own argument). False when it could not be made (the test then says so and stops).
+    fn link_dir(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            // mklink takes only backslashes; `join("a/b")` leaves forward ones
+            let native = |p: &Path| PathBuf::from(p.to_string_lossy().replace('/', "\\"));
+            let made = Command::new("cmd").args(["/c", "mklink", "/J"]).arg(native(link)).arg(native(target)).output().is_ok_and(|o| o.status.success());
+            made && std::fs::symlink_metadata(link).is_ok_and(|m| sweep::is_link(&m))
+        }
+    }
+
+    fn paths(scan: &DevScan) -> Vec<String> {
+        scan.items.iter().map(|i| i.path.clone()).collect()
+    }
+
+    #[test]
+    fn only_the_dev_folders_themselves_are_scanned() {
+        let base = tree("only");
+        // a monorepo whose app is the DEV project: the repo's own target and its worktree stay out
+        let mono = base.join("mono");
+        std::fs::create_dir_all(&mono).unwrap();
+        sh(&mono, &["init", "-q", "-b", "main"]);
+        write(&mono.join("Cargo.toml"), 1);
+        std::fs::write(mono.join(".gitignore"), "target/\nnode_modules/\nworktrees/\n").unwrap();
+        write(&mono.join("apps/desktop/package.json"), 1);
+        sh(&mono, &["add", "."]);
+        sh(&mono, &["commit", "-q", "-m", "one"]);
+        write(&mono.join("target/debug/big"), 50);
+        write(&mono.join("apps/desktop/node_modules/a.js"), 5);
+        sh(&mono, &["worktree", "add", "-q", "-b", "feat/side", "worktrees/side"]);
+        write(&mono.join("worktrees/side/target/debug/x"), 3);
+        let app = mono.join("apps/desktop");
+        let scan = scan_with(std::slice::from_ref(&app), &env());
+        assert_eq!((scan.projects, scan.worktrees), (1, 0), "{:?}", paths(&scan));
+        assert!(scan.items.iter().all(|i| within(Path::new(&i.path), &app)), "only the app is scanned: {:?}", paths(&scan));
+        assert!(scan.items.iter().any(|i| i.name == "desktop node_modules"));
+
+        // a plain folder inside a dotfiles repo in the home folder: the home repo is never scanned
+        let home = base.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        sh(&home, &["init", "-q", "-b", "main"]);
+        write(&home.join("Cargo.toml"), 1);
+        std::fs::write(home.join(".gitignore"), "target/\n").unwrap();
+        sh(&home, &["add", "."]);
+        sh(&home, &["commit", "-q", "-m", "dotfiles"]);
+        write(&home.join("target/release/tool"), 70);
+        let tool = home.join("code/tool");
+        write(&tool.join("package.json"), 1);
+        write(&tool.join("node_modules/x.js"), 4);
+        let scan = scan_with(std::slice::from_ref(&tool), &env());
+        assert_eq!((scan.projects, scan.worktrees), (1, 0));
+        assert_eq!(scan.items.len(), 1, "{:?}", paths(&scan));
+        assert_eq!(scan.items[0].name, "tool node_modules");
+        assert!(!scan.items[0].on && scan.items[0].blocked.is_none());
+
+        // a DEV project that is a linked worktree: its main checkout is neither scanned nor offered
+        let (base2, repo) = fixture("wtproject");
+        let merged = repo.join("worktrees/merged");
+        let scan = scan_with(std::slice::from_ref(&merged), &env());
+        assert_eq!((scan.projects, scan.worktrees), (1, 3), "the other linked worktrees, never the main checkout");
+        assert!(!scan.items.iter().any(|i| i.kind != "worktree" && !within(Path::new(&i.path), &merged)), "nothing of the main checkout: {:?}", paths(&scan));
+        assert!(!scan.items.iter().any(|i| i.kind == "worktree" && same(Path::new(&i.path), &repo)));
+        assert_eq!(by_name(&scan, "merged target/debug").bytes, 10);
+        let _ = std::fs::remove_dir_all(base);
+        let _ = std::fs::remove_dir_all(base2);
+    }
+
+    #[test]
+    fn git_is_asked_in_the_worktree_that_is_the_project() {
+        let (base, repo) = fixture("tracked");
+        let wt = repo.join("worktrees/pushed");
+        write(&wt.join("web/package.json"), 1);
+        write(&wt.join("web/node_modules/vendored.js"), 9);
+        sh(&wt, &["add", "."]);
+        sh(&wt, &["commit", "-q", "-m", "vendored packages"]);
+        let scan = scan_with(std::slice::from_ref(&wt), &env());
+        let vendored = by_name(&scan, "pushed web/node_modules");
+        assert_eq!(vendored.blocked.as_deref(), Some("git tracks files in it"), "git is asked in the worktree, not the main checkout");
+        let done = clean_with(std::slice::from_ref(&wt), &[Pick { id: vendored.id.clone(), how: "clean".into() }], &env(), &base.join("log"), &mut |_, _| {});
+        assert!(!done[0].ok && wt.join("web/node_modules/vendored.js").exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn ignored_files_keep_a_worktree_from_going_whole() {
+        let (base, repo) = fixture("ignored");
+        std::fs::create_dir_all(repo.join(".git/info")).unwrap();
+        std::fs::write(repo.join(".git/info/exclude"), ".env\n*.db\n").unwrap();
+        let wt = repo.join("worktrees/merged");
+        std::fs::write(wt.join(".env"), "SECRET=1").unwrap();
+        write(&wt.join("data/app.db"), 8);
+        let scan = scan_with(std::slice::from_ref(&repo), &env());
+        let merged = by_name(&scan, "· merged");
+        assert_eq!(merged.choices, ["build"], "git worktree remove would delete them unasked");
+        assert!(merged.blocked.is_none() && !merged.dirty);
+        assert!(merged.detail.starts_with("ignored files git would delete: ") && merged.detail.contains(".env"), "{}", merged.detail);
+        let done = clean_with(std::slice::from_ref(&repo), &[Pick { id: merged.id.clone(), how: "whole".into() }], &env(), &base.join("log"), &mut |_, _| {});
+        assert!(!done[0].ok && done[0].note == "no longer offered");
+        assert!(wt.join(".env").exists() && wt.join("data/app.db").exists());
+        // (ignored build output alone, target/, never stands in the way: see a_scan_sorts_worktrees)
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_link_inside_keeps_a_worktree_from_going_whole() {
+        let (base, repo) = fixture("wholelink");
+        let wt = repo.join("worktrees/merged");
+        let outside = base.join("outside");
+        write(&outside.join("precious.txt"), 99);
+        // inside target/: ignored build output, so only the link stands in the way
+        if !link_dir(&outside, &wt.join("target/debug/link")) {
+            eprintln!("skipped: this system could not make a link");
+            let _ = std::fs::remove_dir_all(base);
+            return;
+        }
+        let scan = scan_with(std::slice::from_ref(&repo), &env());
+        let merged = by_name(&scan, "· merged");
+        assert_eq!(merged.choices, ["build"]);
+        assert_eq!(merged.detail, "holds a link (target/debug/link) · build output only");
+        let log = base.join("log");
+        let done = clean_with(std::slice::from_ref(&repo), &[Pick { id: merged.id.clone(), how: "whole".into() }], &env(), &log, &mut |_, _| {});
+        assert!(!done[0].ok && wt.is_dir());
+        let done = clean_with(std::slice::from_ref(&repo), &[Pick { id: merged.id.clone(), how: "build".into() }], &env(), &log, &mut |_, _| {});
+        assert!(done[0].ok && done[0].freed == 10);
+        assert!(outside.join("precious.txt").exists(), "nothing is deleted through the link");
+        assert!(std::fs::symlink_metadata(wt.join("target/debug/link")).is_ok(), "the link itself stays");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_is_never_entered_by_the_finder() {
+        let base = tree("findjunction");
+        write(&base.join("Cargo.toml"), 1);
+        write(&base.join("target/debug/app"), 10);
+        let outside = base.join("outside");
+        write(&outside.join("Cargo.toml"), 1);
+        write(&outside.join("target/debug/precious"), 99);
+        write(&outside.join("web/package.json"), 1);
+        write(&outside.join("web/node_modules/x.js"), 1);
+        write(&base.join("linked/Cargo.toml"), 1);
+        if !link_dir(&outside.join("target"), &base.join("linked/target")) || !link_dir(&outside, &base.join("shortcut")) {
+            eprintln!("skipped: mklink /J did not work here");
+            let _ = std::fs::remove_dir_all(base);
+            return;
+        }
+        let found: Vec<String> = find_build_dirs(&base).iter().map(|d| rel_label(&base, &d.path)).collect();
+        assert!(found.contains(&"target".to_string()));
+        assert!(!found.contains(&"linked/target".to_string()), "a junction named target is never taken: {found:?}");
+        assert!(!found.iter().any(|f| f.starts_with("shortcut")), "a junction is never entered: {found:?}");
+        assert!(find_build_dirs(&base.join("shortcut")).is_empty(), "a junction as the root is not walked");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_walk_never_deletes_through_a_junction() {
+        let base = tree("wipejunction");
+        let target = base.join("target");
+        write(&target.join("release/app.exe"), 100);
+        write(&target.join("release/bundle/nsis/Castle_setup.exe"), 300);
+        let outside = base.join("outside");
+        write(&outside.join("precious.txt"), 99);
+        write(&outside.join("deep/more.txt"), 5);
+        if !link_dir(&outside, &target.join("release/link")) {
+            eprintln!("skipped: mklink /J did not work here");
+            let _ = std::fs::remove_dir_all(base);
+            return;
+        }
+        let dir = BuildDir { path: target.clone(), kind: "target" };
+        let keep = keep_for(&dir);
+        assert_eq!(wipe(&target, &keep, true, &mut |_| {}).bytes, 100, "the dry walk does not count through it");
+        assert_eq!(wipe(&target, &keep, false, &mut |_| {}).bytes, 100);
+        assert!(outside.join("precious.txt").exists() && outside.join("deep/more.txt").exists(), "the junction's target keeps its files");
+        assert!(std::fs::symlink_metadata(target.join("release/link")).is_ok(), "the junction itself stays");
+        assert!(target.join("release/bundle/nsis/Castle_setup.exe").exists(), "every installer stays");
+        assert!(wipe(&target.join("release/link"), &keep_nothing, false, &mut |_| {}).bytes == 0 && outside.join("precious.txt").exists(), "a junction as the root is not walked");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn paths_compare_without_case_or_slash_kind_on_windows() {
+        let seen = InUse { files: vec![Opened { pid: 4, command: "node.exe".into(), path: PathBuf::from(r"C:\Code\Shop\Worktrees\Audit") }], ..Default::default() };
+        assert_eq!(seen.user_of(Path::new("c:/code/shop/worktrees/audit")).as_deref(), Some("in use: node.exe"));
+        assert_eq!(seen.user_of(Path::new(r"\\?\C:\CODE\shop")).as_deref(), Some("in use: node.exe"), "a folder above it");
+        assert_eq!(seen.user_of(Path::new("c:/code/shop/worktrees/aud")), None, "a prefix of a name is not the folder");
+    }
+
+    #[test]
+    fn a_program_that_builds_into_a_folder_holds_it_from_beside_it() {
+        let base = tree("builder");
+        write(&base.join("Cargo.toml"), 1);
+        write(&base.join("target/debug/app"), 10);
+        write(&base.join("web/package.json"), 1);
+        write(&base.join("web/.next/cache/x"), 10);
+        let work = |command: &str, dir: &Path| Opened { pid: 9, command: command.into(), path: dir.to_path_buf() };
+        // on Windows the folder comes back in another case and with the other slash
+        let shown = |p: &Path| if cfg!(windows) { PathBuf::from(p.to_string_lossy().to_uppercase().replace('/', "\\")) } else { p.to_path_buf() };
+        let scan_using = |files: Vec<Opened>| {
+            let mut e = env();
+            e.in_use.files = files;
+            scan_with(std::slice::from_ref(&base), &e)
+        };
+        let scan = scan_using(vec![work(if cfg!(windows) { "cargo.exe" } else { "cargo" }, &shown(&base.join("src")))]);
+        assert_eq!(by_name(&scan, "target/debug").blocked.as_deref(), Some(if cfg!(windows) { "in use: cargo.exe" } else { "in use: cargo" }), "cargo working in the project holds its target");
+        assert_eq!(by_name(&scan, "web/.next").blocked, None, "cargo does not hold .next");
+        let scan = scan_using(vec![work("node", &shown(&base.join("web")))]);
+        assert_eq!(by_name(&scan, "web/.next").blocked.as_deref(), Some("in use: node"), "next dev works beside .next");
+        assert_eq!(by_name(&scan, "target/debug").blocked, None);
+        let scan = scan_using(vec![work("bash", &base)]);
+        assert!(scan.items.iter().all(|i| i.blocked.is_none()), "a shell open in the project holds nothing");
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn npm_and_pnpm_are_seen_when_they_run_as_node() {
+        let shop = PathBuf::from(if cfg!(windows) { r"C:\Code\Shop" } else { "/code/Shop" });
+        let node = |command: &str, cwd: &str| Opened { pid: 3, command: command.into(), path: PathBuf::from(cwd) };
+        let seen = InUse { node: vec![node(r#""c:\program files\nodejs\node.exe" "c:\program files\nodejs\node_modules\npm\bin\npm-cli.js" install"#, "")], ..Default::default() };
+        assert_eq!(seen.package_tool("npm", &[]).as_deref(), Some("in use: npm is running"));
+        assert_eq!(seen.package_tool("pnpm", &[]), None);
+        let seen = InUse { node: vec![node(r"node c:\users\me\appdata\roaming\npm\node_modules\pnpm\bin\pnpm.cjs install", "")], ..Default::default() };
+        assert_eq!(seen.package_tool("pnpm", &[]).as_deref(), Some("in use: pnpm is running"));
+        let inside = if cfg!(windows) { r"c:\code\shop\web" } else { "/code/Shop/web" };
+        let seen = InUse { node: vec![node("node server.js", inside)], ..Default::default() };
+        assert_eq!(seen.package_tool("npm", std::slice::from_ref(&shop)).as_deref(), Some("in use: node is running in Shop"));
+        assert_eq!(seen.package_tool("pnpm", &[]), None, "a node outside every DEV project is not npm");
+        let seen = InUse { names: vec!["npm".into()], ..Default::default() };
+        assert_eq!(seen.package_tool("npm", &[]).as_deref(), Some("in use: npm is running"), "its own name, as on macOS and Linux");
     }
 
     #[test]

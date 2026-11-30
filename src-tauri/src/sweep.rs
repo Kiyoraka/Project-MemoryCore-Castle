@@ -3,7 +3,8 @@
 //! cleans only when the member presses the button, and writes one log line per group.
 //!
 //! Never touched by design: documents, downloads, desktop, pictures, the memory folder, project
-//! folders (only cargo's own build caches in them, the Rust group), cookies, saved passwords and
+//! folders (only cargo's own build caches in them, the Rust group, and never a DEV project's
+//! `target`: the Developer section owns it and keeps its installers), cookies, saved passwords and
 //! Castle's own folders. In Temp, the Claude Code sessions'
 //! `claude` scratchpads and anything changed in the last 24 hours stay.
 //!
@@ -242,7 +243,7 @@ fn test_roots(test: &Path, group: &str) -> Vec<Root> {
         "browser" | "crash" => vec![Root::plain(path)],
         "thumbs" => vec![Root { path, temp: false, prefix: Some("thumbcache_"), skip: None, spare: None }],
         // `<root>/rust` is one project: its `target` folders with cargo's tag
-        "rust" => rust_roots(&[path], std::env::current_exe().ok(), &[]),
+        "rust" => rust_roots(&[path], &[], std::env::current_exe().ok(), &[]),
         _ => Vec::new(),
     }
 }
@@ -276,7 +277,7 @@ fn windows_roots(group: &str) -> Vec<Root> {
                 vec![Root::plain(l.join("CrashDumps")), Root::plain(wer.join("ReportArchive")), Root::plain(wer.join("ReportQueue"))]
             })
             .unwrap_or_default(),
-        "rust" => rust_roots(&projects(), std::env::current_exe().ok(), &running(&["cargo.exe", "rustc.exe"])),
+        "rust" => rust_roots(&projects(), &owned(), std::env::current_exe().ok(), &running(&["cargo.exe", "rustc.exe"])),
         _ => Vec::new(),
     }
 }
@@ -307,7 +308,7 @@ fn mac_roots(group: &str) -> Vec<Root> {
             out
         }
         "crash" => home.map(|h| vec![Root::plain(h.join("Library").join("Logs").join("DiagnosticReports"))]).unwrap_or_default(),
-        "rust" => rust_roots(&projects(), std::env::current_exe().ok(), &running(&["cargo", "rustc"])),
+        "rust" => rust_roots(&projects(), &owned(), std::env::current_exe().ok(), &running(&["cargo", "rustc"])),
         _ => Vec::new(),
     }
 }
@@ -325,6 +326,19 @@ pub fn set_projects(list: Vec<PathBuf>) {
 
 fn projects() -> Vec<PathBuf> {
     PROJECTS.lock().unwrap().clone()
+}
+
+/// The DEV projects alone: their `target` folders belong to the sheet's Developer section (which
+/// keeps `release/bundle`, every installer), so this group leaves them alone and the two never
+/// clean the same folder.
+static OWNED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+pub fn set_owned(list: Vec<PathBuf>) {
+    *OWNED.lock().unwrap() = list;
+}
+
+fn owned() -> Vec<PathBuf> {
+    OWNED.lock().unwrap().clone()
 }
 
 /// A path as compared: lowercase, one kind of slash, no slash at the end.
@@ -350,11 +364,14 @@ pub fn projects_of(dev_projects: &[String], dev_root: Option<&str>, memory_folde
 
 /// Every cargo build folder of these projects: a folder named `target` or `target-<something>` right
 /// in the project or its `src-tauri`, and only one that carries cargo's own `CACHEDIR.TAG`, so nothing
-/// else can be taken for one. The `spare` file (Castle's own exe) stays; a running build skips them all.
-pub fn rust_roots(projects: &[PathBuf], spare: Option<PathBuf>, building: &[String]) -> Vec<Root> {
+/// else can be taken for one. A `target` of an `owned` project (a DEV project) is the Developer
+/// section's and stays. The `spare` file (Castle's own exe) stays; a running build skips them all.
+pub fn rust_roots(projects: &[PathBuf], owned: &[PathBuf], spare: Option<PathBuf>, building: &[String]) -> Vec<Root> {
     let skip = (!building.is_empty()).then(|| "A Rust build is running - its caches are skipped".to_string());
+    let owned: Vec<String> = owned.iter().map(|o| same_key(o)).collect();
     let mut out: Vec<Root> = Vec::new();
     for project in projects {
+        let dev = owned.contains(&same_key(project));
         for base in [project.clone(), project.join("src-tauri")] {
             for entry in std::fs::read_dir(&base).into_iter().flatten().flatten() {
                 let name = entry.file_name().to_string_lossy().to_lowercase();
@@ -362,6 +379,9 @@ pub fn rust_roots(projects: &[PathBuf], spare: Option<PathBuf>, building: &[Stri
                 let real_dir = std::fs::symlink_metadata(&path).map(|m| m.is_dir() && !is_link(&m)).unwrap_or(false);
                 if !real_dir || !(name == "target" || name.starts_with("target-")) || !path.join("CACHEDIR.TAG").is_file() {
                     continue;
+                }
+                if dev && name == "target" {
+                    continue; // the Developer section's
                 }
                 if out.iter().any(|r| r.path == path) {
                     continue;
@@ -707,9 +727,11 @@ pub fn sweep_status(store: tauri::State<'_, crate::settings::SettingsStore>) -> 
 fn know_projects(store: &crate::settings::SettingsStore) {
     let list = {
         let settings = store.current.lock().unwrap();
-        projects_of(&settings.dev_projects, settings.dev_root.as_deref(), settings.memory_folder.as_deref())
+        let owned = settings.dev_projects.iter().filter(|p| !p.trim().is_empty()).map(PathBuf::from).collect();
+        (projects_of(&settings.dev_projects, settings.dev_root.as_deref(), settings.memory_folder.as_deref()), owned)
     };
-    set_projects(list);
+    set_projects(list.0);
+    set_owned(list.1);
 }
 
 /// What can be freed now (a walk of every offered group: off the page's thread; nothing deleted).
@@ -909,18 +931,21 @@ mod tests {
         let exe = shop.join("src-tauri").join("target").join("release").join("memorycore-castle.exe");
         write(&exe, 8);
         let projects = vec![shop.clone(), castle.clone(), base.join("not-made-yet")];
-        let roots = rust_roots(&projects, Some(exe.clone()), &[]);
+        let roots = rust_roots(&projects, &[], Some(exe.clone()), &[]);
         let mut found: Vec<String> = roots.iter().map(|r| r.path.strip_prefix(&base).unwrap().to_string_lossy().replace('\\', "/")).collect();
         found.sort();
         assert_eq!(found, vec!["Castle/src-tauri/target-test", "Castle/target", "shop/src-tauri/target"], "untagged folders and other names are never taken");
+        let mut beside_dev: Vec<String> = rust_roots(&projects, &[castle.clone()], None, &[]).iter().map(|r| r.path.strip_prefix(&base).unwrap().to_string_lossy().replace('\\', "/")).collect();
+        beside_dev.sort();
+        assert_eq!(beside_dev, vec!["Castle/src-tauri/target-test", "shop/src-tauri/target"], "a DEV project's target is the Developer section's: this group leaves it alone");
         assert!(roots.iter().filter(|r| !r.path.starts_with(&shop)).all(|r| r.spare.is_none()), "the exe is spared only in the folder it sits in");
         let shop_root = roots.iter().find(|r| r.path.starts_with(&shop)).unwrap();
         let t = sweep_root(shop_root, false, SystemTime::now(), &mut |_| {});
         assert_eq!(t.files, 2, "the cache files and its marker go");
         assert!(exe.exists(), "the running Castle's own exe stays");
         assert!(castle.join("src-tauri").join("target-plain").join("debug").join("big.rlib").exists(), "an untagged folder is never touched");
-        assert!(rust_roots(&projects, None, &["cargo.exe".into()]).iter().all(|r| r.skip.is_some()), "a running build skips them all");
-        assert_eq!(note_of(&rust_roots(&projects, None, &["rustc.exe".into()])), "A Rust build is running - its caches are skipped");
+        assert!(rust_roots(&projects, &[], None, &["cargo.exe".into()]).iter().all(|r| r.skip.is_some()), "a running build skips them all");
+        assert_eq!(note_of(&rust_roots(&projects, &[], None, &["rustc.exe".into()])), "A Rust build is running - its caches are skipped");
         let _ = std::fs::remove_dir_all(base);
     }
 
