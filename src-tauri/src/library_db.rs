@@ -345,7 +345,12 @@ mod tests {
     #[test]
     #[ignore]
     fn live_the_library_taken_in_and_kept() {
-        let spec = std::env::var("CASTLE_TEST_DB").expect("set CASTLE_TEST_DB");
+        let spec = std::env::var("CASTLE_TEST_DB").unwrap_or_else(|_| {
+            // platform: windows-only - an on-demand live test run on Windows, where Castle's settings live under APPDATA
+            let folder = std::env::var("APPDATA").unwrap() + "/com.memorycore.castle/settings.json";
+            let port = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(folder).unwrap()).unwrap()["dbPort"].as_u64().unwrap();
+            format!("{port}:root:{}", crate::key::db_root().unwrap_or_default())
+        });
         let mut parts = spec.splitn(3, ':');
         let port: u16 = parts.next().unwrap().parse().unwrap();
         let (admin, admin_pw) = (parts.next().unwrap().to_string(), parts.next().unwrap_or("").to_string());

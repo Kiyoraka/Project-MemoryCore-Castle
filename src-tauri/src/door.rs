@@ -26,7 +26,7 @@
 //!  castle-memory story list | show --world <w> [--part N] | beat add | part save | setting save | summary save
 //!  castle-memory media add --kind <k> --path <rel> --file <prompt> | media list     castle-memory song show|save --album <a> --slug <s>
 //!  castle-memory session show [--section "Open threads"] | session set --section ".." --file .. | session clear --section ".."
-//!  castle-memory skill list | skill show --plugin p --name n [--for flow | --section key | --all] | skill sync
+//!  castle-memory skill list | skill show --plugin p --name n [--for flow | --section key | --all | --path <file>] | skill sync
 //!  castle-memory skill flows --plugin p --name n [--set <file.json>]   the flows a firing loads by name
 //!  castle-memory skill save --plugin p --name n --dir <folder> | skill remove --plugin p --name n
 //!  castle-memory skill stub --plugin p --name n      a small SKILL.md on disk, the instructions loaded from here
@@ -842,7 +842,8 @@ fn skill_list(conn: &mut Conn) -> Result<String, String> {
 }
 
 fn skill_show(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
-    let path = ask.get("path").unwrap_or("SKILL.md");
+    // `--file` is the same as `--path` here: one of the skill's other files (a reference, an info page)
+    let path = ask.get("path").or_else(|| ask.get("file")).unwrap_or("SKILL.md");
     let body: Option<String> = conn
         .exec_first("SELECT body FROM skill_files WHERE plugin = ? AND name = ? AND path = ?", (ask.need("plugin")?, ask.need("name")?, path))
         .map_err(sql("Reading the skill"))?;
@@ -857,12 +858,14 @@ fn skill_show(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
                 format!("SKILL {name} has no flow `{flow}`. Flows: {}", flows.iter().map(|(f, _, _)| f.as_str()).collect::<Vec<_>>().join(", "))
             });
         };
-        return mirror::flow_view(name, &body, keys);
+        let files = other_files_line(conn, plugin, name)?;
+        return Ok(format!("{}{files}", mirror::flow_view(name, &body, keys)?));
     }
     // the skill's own instructions print by section when they are long; its other files print whole
     if path == "SKILL.md" {
         let flows = mirror::flows_of(conn, ask.need("plugin")?, ask.need("name")?).unwrap_or_default();
         let view = mirror::skill_view(&body, ask.get("section"), ask.get("all").is_some())?;
+        let view = format!("{view}{}", other_files_line(conn, ask.need("plugin")?, ask.need("name")?)?);
         if flows.is_empty() || ask.get("section").is_some() {
             return Ok(view);
         }
@@ -871,6 +874,19 @@ fn skill_show(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
     } else {
         Ok(body)
     }
+}
+
+/// The skill's other text files, named after its instructions: served from the database, they are no
+/// longer beside its SKILL.md on disk (Part E), so a `Read reference/...` step reads them through here.
+fn other_files_line(conn: &mut Conn, plugin: &str, name: &str) -> Result<String, String> {
+    let paths: Vec<String> = conn
+        .exec("SELECT path FROM skill_files WHERE plugin = ? AND name = ? AND path <> 'SKILL.md' ORDER BY path", (plugin, name))
+        .map_err(sql("Reading the skill"))?;
+    Ok(if paths.is_empty() {
+        String::new()
+    } else {
+        format!("\nFILES {} - read one: `castle-memory skill show --plugin \"{plugin}\" --name \"{name}\" --path <file>`", paths.join(", "))
+    })
 }
 
 /// A skill's flows: listed, or replaced from a JSON file (`{"flow": {"sections": [keys], "note": ".."}}`).

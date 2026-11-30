@@ -539,6 +539,112 @@ mod tests {
         root
     }
 
+    /// An isolated database for one live test: `CASTLE_TEST_DB=port:admin:password`, or the installed
+    /// database's port and stored root key.
+    fn live_database(label: &str) -> (crate::memdb::Access, mysql::Conn) {
+        let config = std::env::var("CASTLE_TEST_DB").unwrap_or_else(|_| {
+            // platform: windows-only - an on-demand live test run on Windows, where Castle's settings live under APPDATA
+            let folder = std::env::var("APPDATA").unwrap() + "/com.memorycore.castle/settings.json";
+            let port = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(folder).unwrap()).unwrap()["dbPort"].as_u64().unwrap();
+            format!("{port}:root:{}", crate::key::db_root().unwrap_or_default())
+        });
+        let mut parts = config.splitn(3, ':');
+        let port = parts.next().unwrap().parse().unwrap();
+        let (user, pass) = (parts.next().unwrap().to_string(), parts.next().unwrap_or("").to_string());
+        let access = crate::memdb::provision(port, &user, &pass, &format!("{label} {}", std::process::id())).unwrap();
+        let mut conn = crate::memdb::open(&access).unwrap();
+        crate::memdb::migrate(&mut conn).unwrap();
+        (access, conn)
+    }
+
+    /// Part E end to end against a real server: an older Castle's words move in at launch (read back
+    /// whole before any file goes, binary files untouched), a second launch finds nothing, the helper's
+    /// files written since are taken in without a loss, and Move back to files gives every file back.
+    #[test]
+    #[ignore]
+    fn live_every_word_moves_in_reads_back_and_moves_out() {
+        let (access, mut conn) = live_database("Rows Test");
+        let m = folder("live");
+        let w = |rel: &str, body: &[u8]| {
+            let p = m.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, body).unwrap();
+        };
+        let words: Vec<(&str, &str)> = vec![
+            ("adventures/moon-road/setting.md", "# The Moon Road\n\nA road of silver dust.\n"),
+            ("adventures/moon-road/summary.md", "They met at the inn.\n"),
+            ("adventures/moon-road/story/story-1.md", "The inn was warm.\n"),
+            ("adventures/moon-road/stage/beat-0001.json", r#"{"lines":["Hello"]}"#),
+            ("music/first-light/album.json", r#"{"title":"First Light"}"#),
+            ("music/first-light/rain.song.json", r#"{"title":"Rain","lyrics":"la","approved":[1]}"#),
+            ("media-generation/paint/sky/painting.json", r#"{"layers":[]}"#),
+            ("media-generation/photo/beach/doc.json", r#"{"edits":[]}"#),
+            ("media-generation/pictures/cat.prompt.md", "A cat on a windowsill.\n"),
+        ];
+        for (rel, body) in &words {
+            w(rel, body.as_bytes());
+        }
+        w("media-generation/pictures/cat.png", b"\x89PNG picture");
+
+        // the launch move-in: an older layout, taken in with removal
+        assert_eq!(take_in(&mut conn, &m, true).unwrap(), words.len());
+        for (rel, body) in &words {
+            assert!(!m.join(rel).exists(), "{rel} is removed once it reads back");
+            let kept: Option<String> = conn.exec_first("SELECT body FROM imported_files WHERE path = ?", (rel,)).unwrap();
+            assert_eq!(kept.as_deref(), Some(*body), "{rel} kept whole in imported_files");
+        }
+        assert!(m.join("media-generation/pictures/cat.png").is_file(), "a picture never moves");
+        let story: Option<(String, String, String)> = conn.query_first("SELECT title, setting, summary FROM stories WHERE world = 'moon-road'").unwrap();
+        assert_eq!(story.unwrap(), ("The Moon Road".into(), words[0].1.into(), words[1].1.into()));
+        let media: Option<(String, String, u64, String)> = conn.query_first("SELECT kind, prompt, bytes, sha256 FROM media WHERE path = 'media-generation/pictures/cat.png'").unwrap();
+        let (kind, prompt, bytes, sha) = media.unwrap();
+        assert_eq!((kind.as_str(), prompt.as_str(), bytes), ("picture", "A cat on a windowsill.\n", 12));
+        assert_eq!(sha, crate::db::sha256_hex(b"\x89PNG picture"));
+
+        // the next launch: nothing left to take in
+        assert_eq!(take_in(&mut conn, &m, true).unwrap(), 0);
+
+        // the helper writes again from 1: a new scene file is added, a taken beat number moves on,
+        // and a song sent again keeps the member's approvals
+        w("adventures/moon-road/setting.md", words[0].1.as_bytes());
+        w("adventures/moon-road/story/story-1.md", b"Snow began to fall.\n");
+        w("adventures/moon-road/stage/beat-0001.json", br#"{"lines":["Snow"]}"#);
+        w("music/first-light/rain.song.json", br#"{"title":"Rain","lyrics":"la la"}"#);
+        assert_eq!(take_in_under(&mut conn, &m, "adventures/").unwrap(), 3);
+        assert_eq!(take_in(&mut conn, &m, true).unwrap(), 1);
+        let part: Option<String> = conn.query_first("SELECT p.body FROM story_parts p JOIN stories s ON s.id = p.story_id WHERE s.world = 'moon-road' AND p.part = 1").unwrap();
+        let part = part.unwrap();
+        assert!(part.contains("The inn was warm.") && part.contains("Snow began to fall."), "never a loss: {part}");
+        let beats: Vec<(u32, String)> = conn.query("SELECT number, card FROM story_beats ORDER BY number").unwrap();
+        assert_eq!(beats, vec![(1, r#"{"lines":["Hello"]}"#.into()), (2, r#"{"lines":["Snow"]}"#.into())]);
+        let song: Option<String> = conn.query_first("SELECT song FROM songs WHERE album = 'first-light' AND slug = 'rain'").unwrap();
+        let song: serde_json::Value = serde_json::from_str(&song.unwrap()).unwrap();
+        assert_eq!((song["lyrics"].as_str(), song["approved"][0].as_u64()), (Some("la la"), Some(1)));
+
+        // the door reads what the rooms read
+        let shown = crate::door::run(&mut conn, &crate::door::parse(&["story", "show", "--world", "moon-road", "--part", "1"].map(String::from)).unwrap(), &m).unwrap();
+        assert!(shown.contains("Snow began to fall."));
+
+        // Move back to files: every row is a file again, where it came from
+        let out = folder("live-out");
+        assert!(write_back(&mut conn, &out).unwrap() >= words.len());
+        for (rel, body) in &words[..] {
+            let back = std::fs::read_to_string(out.join(rel)).unwrap_or_else(|_| panic!("{rel} written back"));
+            match *rel {
+                "adventures/moon-road/story/story-1.md" => assert_eq!(back, part),
+                "music/first-light/rain.song.json" => assert!(back.contains("la la") && back.contains("approved")),
+                _ => assert_eq!(back, *body, "{rel} comes back word for word"),
+            }
+        }
+        assert_eq!(std::fs::read_to_string(out.join("adventures/moon-road/stage/beat-0002.json")).unwrap(), r#"{"lines":["Snow"]}"#);
+        // and what comes back reads the same way in again
+        assert_eq!(collect(&out).len(), words.len() + 1);
+
+        let _ = std::fs::remove_dir_all(&m);
+        let _ = std::fs::remove_dir_all(&out);
+        conn.query_drop(format!("DROP DATABASE `{}`", access.name)).unwrap();
+    }
+
     #[test]
     fn a_songs_new_words_keep_the_members_approvals() {
         let kept = keep_approvals(Some(r#"{"title":"Rain","approved":[2]}"#), r#"{"title":"Rain","lyrics":"new"}"#);

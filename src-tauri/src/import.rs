@@ -800,7 +800,12 @@ mod tests {
     #[ignore]
     fn live_plans_move_out_and_back_in() {
         use crate::plans::{copy_plan, mark, Which};
-        let spec = std::env::var("CASTLE_TEST_DB").expect("set CASTLE_TEST_DB");
+        let spec = std::env::var("CASTLE_TEST_DB").unwrap_or_else(|_| {
+            // platform: windows-only - an on-demand live test run on Windows, where Castle's settings live under APPDATA
+            let folder = std::env::var("APPDATA").unwrap() + "/com.memorycore.castle/settings.json";
+            let port = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(folder).unwrap()).unwrap()["dbPort"].as_u64().unwrap();
+            format!("{port}:root:{}", crate::key::db_root().unwrap_or_default())
+        });
         let mut parts = spec.splitn(3, ':');
         let port: u16 = parts.next().unwrap().parse().unwrap();
         let (admin, admin_pw) = (parts.next().unwrap().to_string(), parts.next().unwrap_or("").to_string());
@@ -892,7 +897,7 @@ mod tests {
         let mut backed_up = false;
         let counts = move_in(&mut conn, &root, || { backed_up = true; Ok(()) }).unwrap();
         assert!(backed_up);
-        assert_eq!(counts, Counts { skills: 2, ..before.counts() });
+        assert_eq!(counts, Counts { skills: 1 + crate::castle_skills::BUILT_IN.len(), ..before.counts() });
         // the memory boots from the database now, in order, session memory last and exact
         let boot = crate::mirror::boot(&mut conn).unwrap();
         let at = |needle: &str| boot.find(needle).unwrap_or_else(|| panic!("missing {needle}"));
@@ -930,33 +935,40 @@ mod tests {
 
         // the skills: in the database, still on disk; a deleted file comes back, a hand edit is taken in
         let skill = root.join("plugins/rin-skills/skills/save-diary");
-        assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap(), crate::mirror::SkillSync { to_database: 0, to_disk: 0, same: 3, skills: 2 });
-        std::fs::remove_file(skill.join("reference/flows.md")).unwrap();
-        assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap().to_disk, 1);
-        assert_eq!(std::fs::read_to_string(skill.join("reference/flows.md")).unwrap(), "flows\n");
+        // (served from the database since the move-in: only the stub's SKILL.md is on disk, Part E)
+        assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap(), crate::mirror::SkillSync { to_database: 0, to_disk: 0, same: 1 + crate::castle_skills::BUILT_IN.len(), skills: 1 + crate::castle_skills::BUILT_IN.len() });
+        assert!(!skill.join("reference/flows.md").exists(), "the reference lives in the database only");
+        let kept: Option<String> = conn.query_first("SELECT body FROM skill_files WHERE plugin = 'rin-skills' AND name = 'save-diary' AND path = 'reference/flows.md'").unwrap();
+        assert_eq!(kept.as_deref(), Some("flows\n"));
         std::thread::sleep(std::time::Duration::from_millis(1100));
         std::fs::write(skill.join("SKILL.md"), "---\nname: save-diary\ndescription: Edited by hand\n---\n# Save diary v2\n").unwrap();
         assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap().to_database, 1);
-        let described: Option<String> = conn.query_first("SELECT description FROM skills WHERE name = 'save-diary'").unwrap();
+        let described: Option<String> = conn.query_first("SELECT description FROM skills WHERE plugin = 'rin-skills' AND name = 'save-diary'").unwrap();
         assert_eq!(described.as_deref(), Some("Edited by hand"));
         let older: Option<u64> = conn.query_first("SELECT COUNT(*) FROM skill_file_history").unwrap();
         assert_eq!(older, Some(1));
 
         // one skill switched to a stub: the disk keeps the front matter and the command, the
         // database keeps the instructions, and nothing else about the skill changes
-        let master = std::fs::read_to_string(skill.join("SKILL.md")).unwrap();
+        // (a stub since the move-in: the hand edit was taken in as its instructions and the stub written back)
+        let master: String = conn.query_first("SELECT body FROM skill_files WHERE plugin = 'rin-skills' AND name = 'save-diary' AND path = 'SKILL.md'").unwrap().unwrap();
+        assert!(master.contains("# Save diary v2") && crate::mirror::is_stub(&std::fs::read_to_string(skill.join("SKILL.md")).unwrap()));
         let door = |conn: &mut Conn, line: &[&str]| crate::door::run(conn, &crate::door::parse(&line.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap(), &root);
         assert!(door(&mut conn, &["skill", "stub", "--plugin", "rin-skills", "--name", "save-diary"]).unwrap().starts_with("SKILL is a stub now"));
         let on_disk = std::fs::read_to_string(skill.join("SKILL.md")).unwrap();
         assert!(crate::mirror::is_stub(&on_disk) && on_disk.starts_with("---\nname: save-diary\ndescription: Edited by hand\n---\n"));
         assert!(on_disk.contains("castle-memory skill show --plugin \"rin-skills\" --name \"save-diary\"") && !on_disk.contains("# Save diary v2"));
-        assert_eq!(door(&mut conn, &["skill", "show", "--plugin", "rin-skills", "--name", "save-diary"]).unwrap(), master.trim_end());
+        let shown = door(&mut conn, &["skill", "show", "--plugin", "rin-skills", "--name", "save-diary"]).unwrap();
+        assert!(shown.starts_with(master.trim_end()) && shown.ends_with("FILES reference/flows.md - read one: `castle-memory skill show --plugin \"rin-skills\" --name \"save-diary\" --path <file>`"), "{shown}");
+        // a stubbed skill's reference lives in the database only (Part E)
+        assert!(!skill.join("reference/flows.md").exists());
+        assert_eq!(door(&mut conn, &["skill", "show", "--plugin", "rin-skills", "--name", "save-diary", "--file", "reference/flows.md"]).unwrap(), "flows\n");
         assert!(door(&mut conn, &["skill", "list"]).unwrap().contains("rin-skills/save-diary [stub] · Edited by hand"));
-        // a sync leaves the stub alone and the instructions untouched
-        assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap(), crate::mirror::SkillSync { to_database: 0, to_disk: 0, same: 3, skills: 2 });
-        let kept: Option<String> = conn.query_first("SELECT body FROM skill_files WHERE name = 'save-diary' AND path = 'SKILL.md'").unwrap();
+        // a sync leaves the stub alone and the instructions untouched (the reference is in rows now)
+        assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap(), crate::mirror::SkillSync { to_database: 0, to_disk: 0, same: 1 + crate::castle_skills::BUILT_IN.len(), skills: 1 + crate::castle_skills::BUILT_IN.len() });
+        let kept: Option<String> = conn.query_first("SELECT body FROM skill_files WHERE plugin = 'rin-skills' AND name = 'save-diary' AND path = 'SKILL.md'").unwrap();
         assert_eq!(kept.as_deref(), Some(master.as_str()));
-        // a stub someone edited or deleted is written back; the other files still mirror
+        // a stub someone edited or deleted is written back
         std::fs::write(skill.join("SKILL.md"), format!("{on_disk}\nextra by hand\n")).unwrap();
         assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap().to_disk, 1);
         assert_eq!(std::fs::read_to_string(skill.join("SKILL.md")).unwrap(), on_disk);
@@ -966,11 +978,11 @@ mod tests {
         assert_eq!((taken.to_database, taken.to_disk), (1, 1));
         let now_disk = std::fs::read_to_string(skill.join("SKILL.md")).unwrap();
         assert!(crate::mirror::is_stub(&now_disk) && now_disk.contains("description: Version three"));
-        assert_eq!(door(&mut conn, &["skill", "show", "--plugin", "rin-skills", "--name", "save-diary"]).unwrap(), "---\nname: save-diary\ndescription: Version three\n---\n# Save diary v3");
+        assert!(door(&mut conn, &["skill", "show", "--plugin", "rin-skills", "--name", "save-diary"]).unwrap().starts_with("---\nname: save-diary\ndescription: Version three\n---\n# Save diary v3\nFILES reference/flows.md"));
         // and back to a whole file
         assert!(door(&mut conn, &["skill", "full", "--plugin", "rin-skills", "--name", "save-diary"]).unwrap().starts_with("SKILL is a whole file again"));
         assert_eq!(std::fs::read_to_string(skill.join("SKILL.md")).unwrap(), "---\nname: save-diary\ndescription: Version three\n---\n# Save diary v3\n");
-        assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap().same, 3);
+        assert_eq!(crate::mirror::sync_skills(&mut conn, &root).unwrap().same, 2 + crate::castle_skills::BUILT_IN.len());
         assert!(door(&mut conn, &["skill", "stub", "--plugin", "rin-skills", "--name", "nope"]).is_err());
 
         assert!(crate::mirror::remove_skill(&mut conn, &root, "rin-skills", "save-diary").unwrap());
@@ -980,12 +992,12 @@ mod tests {
         assert!(root.join("daily-diary/current/2026-11-09.md").is_file());
 
         let count = |conn: &mut Conn, table: &str| -> u64 { conn.query_first(format!("SELECT COUNT(*) FROM {table}")).unwrap().unwrap() };
-        assert_eq!((count(&mut conn, "imported_files"), count(&mut conn, "diary_entries"), count(&mut conn, "reminders"), count(&mut conn, "projects"), count(&mut conn, "link_notes")), (16, 6, 3, 3, 0));
+        assert_eq!((count(&mut conn, "imported_files"), count(&mut conn, "diary_entries"), count(&mut conn, "reminders"), count(&mut conn, "projects"), count(&mut conn, "link_notes")), (17, 6, 3, 3, 0)); // 16 files and the look's card (appearance_db keeps it too)
         // a memory moved in before Castle knew the placeholder: the row goes, the kept file stays
         conn.exec_drop("INSERT INTO diary_entries (session_no, title, body, source_file) VALUES (9, 'x', ?, 'daily-diary/Daily-Diary-002.md')", (before.body_of("daily-diary/Daily-Diary-002.md").unwrap(),)).unwrap();
         assert_eq!(drop_placeholder_entries(&mut conn).unwrap(), 1);
         assert_eq!(drop_placeholder_entries(&mut conn).unwrap(), 0);
-        assert_eq!((count(&mut conn, "imported_files"), count(&mut conn, "diary_entries")), (16, 6));
+        assert_eq!((count(&mut conn, "imported_files"), count(&mut conn, "diary_entries")), (17, 6));
         let body: Option<String> = conn.query_first("SELECT body FROM diary_entries WHERE source_file LIKE '%/diary-1.md'").unwrap();
         assert_eq!(body.as_deref(), Some("# Diary\r\n\r\n## Morning - The clinic moved\r\nRows now.\r\n"));
 

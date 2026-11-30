@@ -788,13 +788,20 @@ pub fn set_stub(conn: &mut impl Queryable, folder: &Path, plugin: &str, name: &s
     let names: Vec<String> = flows_of(conn, plugin, name)?.into_iter().map(|(flow, _, _)| flow).collect();
     let text = if on { stub_of(plugin, name, &master, &names) } else { master };
     write_skill_file(folder, &key, &text)?;
-    // back to full files: the skill's other text files come back to disk too (stubbed, they live in rows)
-    if !on {
-        let others: Vec<(String, String)> = conn
-            .exec("SELECT path, body FROM skill_files WHERE plugin = ? AND name = ? AND path <> 'SKILL.md'", (plugin, name))
-            .map_err(sql("Reading the skill"))?;
-        for (path, body) in others {
-            write_skill_file(folder, &(plugin.to_string(), name.to_string(), path), &body)?;
+    // back to full files: the skill's other text files come back to disk too; stubbed, they live in
+    // rows, and each leaves the disk now when the database holds the same words
+    let others: Vec<(String, String)> = conn
+        .exec("SELECT path, body FROM skill_files WHERE plugin = ? AND name = ? AND path <> 'SKILL.md'", (plugin, name))
+        .map_err(sql("Reading the skill"))?;
+    for (path, body) in others {
+        let key = (plugin.to_string(), name.to_string(), path);
+        if !on {
+            write_skill_file(folder, &key, &body)?;
+        } else {
+            let file = skill_dir(folder, plugin, name).join(&key.2);
+            if std::fs::read_to_string(&file).ok().as_deref() == Some(body.as_str()) {
+                let _ = std::fs::remove_file(file);
+            }
         }
     }
     Ok(())
@@ -986,5 +993,69 @@ mod tests {
         assert_eq!(found.keys().map(|k| k.2.as_str()).collect::<Vec<_>>(), vec!["SKILL.md", "reference/flows.md"]);
         assert_eq!(found.keys().next().unwrap().0, "rin-skills");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Part E's lighter skills against a real server: a member's own skill becomes a thin stub, its
+    /// reference leaves the disk once the database holds the same words and is served by the door; an
+    /// edit made on disk is taken in with the older words kept; All as full files brings it all back.
+    #[test]
+    #[ignore]
+    fn live_a_skill_is_only_its_name_on_disk_until_all_as_full_files() {
+        let config = std::env::var("CASTLE_TEST_DB").unwrap_or_else(|_| {
+            // platform: windows-only - an on-demand live test run on Windows, where Castle's settings live under APPDATA
+            let folder = std::env::var("APPDATA").unwrap() + "/com.memorycore.castle/settings.json";
+            let port = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(folder).unwrap()).unwrap()["dbPort"].as_u64().unwrap();
+            format!("{port}:root:{}", crate::key::db_root().unwrap_or_default())
+        });
+        let mut parts = config.splitn(3, ':');
+        let port = parts.next().unwrap().parse().unwrap();
+        let (user, pass) = (parts.next().unwrap().to_string(), parts.next().unwrap_or("").to_string());
+        let access = crate::memdb::provision(port, &user, &pass, &format!("Light Skills Test {}", std::process::id())).unwrap();
+        let mut c = crate::memdb::open(&access).unwrap();
+        crate::memdb::migrate(&mut c).unwrap();
+        let memory = std::env::temp_dir().join(format!("castle-light-skills-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&memory);
+        let dir = memory.join("plugins/mine/skills/tea");
+        std::fs::create_dir_all(dir.join("reference")).unwrap();
+        let master = "---\nname: tea\ndescription: Use when your person says brew tea.\n---\n# Tea\n\n## How\nBoil the water.\n\n## Rules\n- never burn the leaves\n";
+        std::fs::write(dir.join("SKILL.md"), master).unwrap();
+        std::fs::write(dir.join("reference/kinds.md"), "Green, black, white.\n").unwrap();
+        std::fs::write(dir.join("cup.png"), b"\x89PNG cup").unwrap();
+
+        // the first launch meets the skill; the second finds it served from the database
+        sync_skills(&mut c, &memory).unwrap();
+        sync_skills(&mut c, &memory).unwrap();
+        let stub = std::fs::read_to_string(dir.join("SKILL.md")).unwrap();
+        assert!(is_stub(&stub) && stub.starts_with("---\nname: tea\ndescription: Use when your person says brew tea.\n---\n"), "the same words fire it");
+        assert!(stub.contains("castle-memory skill show --plugin \"mine\" --name \"tea\"") && !stub.contains("Boil the water"));
+        assert!(stub.split("---\n").last().unwrap().len() < 600, "a thin stub");
+        assert!(!dir.join("reference/kinds.md").exists(), "the reference lives in the database only");
+        assert!(dir.join("cup.png").is_file(), "a picture stays on disk");
+        let ask = |words: &[&str]| crate::door::parse(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>()).unwrap();
+        let shown = crate::door::run(&mut c, &ask(&["skill", "show", "--plugin", "mine", "--name", "tea"]), &memory).unwrap();
+        assert!(shown.contains("Boil the water.") && shown.contains("never burn the leaves"), "the door serves the whole skill");
+        let reference = crate::door::run(&mut c, &ask(&["skill", "show", "--plugin", "mine", "--name", "tea", "--file", "reference/kinds.md"]), &memory).unwrap();
+        assert_eq!(reference, "Green, black, white.\n");
+
+        // a third launch writes nothing back; a reference edited on disk is taken in, the old kept
+        assert_eq!(sync_skills(&mut c, &memory).unwrap().to_disk, 0);
+        assert!(!dir.join("reference/kinds.md").exists(), "never written back");
+        std::fs::write(dir.join("reference/kinds.md"), "Green, black, white, oolong.\n").unwrap();
+        sync_skills(&mut c, &memory).unwrap();
+        assert!(!dir.join("reference/kinds.md").exists());
+        let now: Option<String> = c.query_first("SELECT body FROM skill_files WHERE plugin = 'mine' AND name = 'tea' AND path = 'reference/kinds.md'").unwrap();
+        assert_eq!(now.as_deref(), Some("Green, black, white, oolong.\n"));
+        let old: Option<String> = c.query_first("SELECT body FROM skill_file_history WHERE plugin = 'mine' AND name = 'tea' AND path = 'reference/kinds.md'").unwrap();
+        assert_eq!(old.as_deref(), Some("Green, black, white.\n"));
+
+        // All as full files: the whole SKILL.md and its reference come back, and stay
+        set_stub(&mut c, &memory, "mine", "tea", false).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("SKILL.md")).unwrap(), master);
+        assert_eq!(std::fs::read_to_string(dir.join("reference/kinds.md")).unwrap(), "Green, black, white, oolong.\n");
+        sync_skills(&mut c, &memory).unwrap();
+        assert!(dir.join("reference/kinds.md").is_file(), "a skill in full files keeps its files");
+
+        let _ = std::fs::remove_dir_all(&memory);
+        c.query_drop(format!("DROP DATABASE `{}`", access.name)).unwrap();
     }
 }
