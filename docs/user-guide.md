@@ -374,6 +374,17 @@ It finds the day even when the page says it differently: rare words count most, 
 - **Large model** - about 560 MB; the better finder of the two, about 80 pieces a minute, so a long diary can take up to an hour the first time.
 The size shows on the button before anything downloads; the download is checked against its fingerprint and thrown away if it does not match. Then Castle reads your whole diary once ("Reading your diary... 412 of 2,180 pieces"); after that a new page takes seconds. **Read again** reads anything new now, and **Remove the model** deletes the model and what was read - DIARY's Find a memory goes back to words. The model and ONNX Runtime run on your computer only: no diary line, question or result ever leaves it. They are not part of Castle's installer, and removing the DIARY room deletes them too.
 
+### What your companion carries
+
+Every time your companion wakes it reads its memory: its memory files and its session memory, the notes it keeps about what is going on now. Over a year that grows. **Settings › Database › What your companion carries** shows how much, so you can keep it light:
+
+- **The weight.** Each memory file and each session section shows its size in tokens (about four characters a token - a guide for what is growing, not a bill), and the total that wakes with your companion. Your companion sees the same total at the end of its wake, and `castle-memory memory weigh` lists each part.
+- **Sleeps until asked.** Switch a session section to sleep and it stays out of the wake. Your companion is told at the end of its wake which parts slept, how big each is, and the one command that reads it when it matters - nothing is forgotten, only carried less often. Switch it off to wake it again.
+- **A cap.** **Cap at...** (it suggests a size with room to breathe) gives a section a cap. A write that would leave the section above its cap *and* heavier than before is refused with one plain sentence, so your companion replaces or shortens instead of piling on; the refused words are kept in the section's history, so nothing is lost. A write that makes a section lighter always passes, so an over-full section can be cut down in steps. **no cap** takes it away. A section with no cap is never refused.
+- **Dreams.** **Dream** asks your companion to read its recent diary and session memory and propose tidier words: a long section shortened, a line the diary shows has changed, the same thing said twice. Each change shows the old words and the new side by side, the reason and its proof (the diary day that holds the words). **Accept** writes it (the older words are kept in the history, and a cap still applies), **Set aside** leaves it, and **Undo** puts the old words back - the change stays on the list either way. Your companion can propose a dream itself (`castle-memory dream propose`), but only you accept or undo. A dream never drops a question nobody answered, a promise or a date still ahead.
+
+If you never open this, nothing changes: your companion wakes with all of its memory, as before.
+
 ### PROJECTS
 
 Each project sits on a shelf. Above an open project, its chip says where it is and the buttons move it: **Pause** (with an optional reason), **Resume**, **Archive**, **Back to active**, **Delete…** and **Restore**. Delete always asks first; a deleted project waits 30 days on **Recently deleted**, then it is gone for good.
