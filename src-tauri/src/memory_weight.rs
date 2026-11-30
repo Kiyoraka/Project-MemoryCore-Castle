@@ -255,3 +255,39 @@ mod tests {
         assert_eq!(weigh_lines(&[]), "MEMORY nothing in the database");
     }
 }
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    /// Opt-in, isolated database (CASTLE_TEST_DB=port:admin:password): a member who never touches this
+    /// wakes whole; a sleeping section leaves the wake and is named at its end; a capped section refuses
+    /// only a heavier write, keeps the refused words, and lets a lighter one through.
+    #[test]
+    #[ignore]
+    fn sleep_and_caps_on_a_real_database() {
+        let spec = std::env::var("CASTLE_TEST_DB").expect("CASTLE_TEST_DB=port:admin:password");
+        let mut bits = spec.splitn(3, ':');
+        let port = bits.next().unwrap().parse().unwrap();
+        let admin = bits.next().unwrap();
+        let pw = bits.next().unwrap_or("");
+        let access = crate::memdb::provision(port, admin, pw, &format!("Weight Test {}", std::process::id())).unwrap();
+        let mut c = crate::memdb::open(&access).unwrap();
+        crate::memdb::migrate(&mut c).unwrap();
+        crate::mirror::set_section(&mut c, "Today", "a walk").unwrap();
+        crate::mirror::set_section(&mut c, "Backlog", &"old idea ".repeat(50)).unwrap();
+        let whole = crate::mirror::boot(&mut c).unwrap();
+        assert!(whole.contains("a walk") && whole.contains("old idea") && !whole.contains("sleeping until asked"), "untouched, the wake is whole");
+        set_sleeps(&mut c, "Backlog", true).unwrap();
+        let light = crate::mirror::boot(&mut c).unwrap();
+        assert!(light.contains("a walk") && !light.contains("old idea old idea"));
+        assert!(light.contains("- Backlog · about") && light.contains("castle-memory session show --section \"Backlog\""));
+        set_cap(&mut c, "Today", Some(50)).unwrap();
+        let heavy = "word ".repeat(80);
+        assert!(crate::mirror::set_section(&mut c, "Today", &heavy).is_err(), "above the cap and heavier");
+        let kept: u64 = c.query_first("SELECT COUNT(*) FROM session_section_history WHERE heading = 'Today' AND refused = 1").unwrap().unwrap();
+        assert_eq!(kept, 1, "the refused words are kept");
+        set_cap(&mut c, "Backlog", Some(50)).unwrap();
+        assert!(crate::mirror::set_section(&mut c, "Backlog", &"old idea ".repeat(40)).is_ok(), "over the cap but lighter passes");
+    }
+}
