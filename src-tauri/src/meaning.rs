@@ -544,3 +544,60 @@ mod tests {
         assert!(spec("nope").is_none());
     }
 }
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    /// A stand-in model that counts every text it is asked to read.
+    struct Counting {
+        read: usize,
+    }
+    impl Embed for Counting {
+        fn model(&self) -> &str {
+            "counting"
+        }
+        fn embed(&mut self, texts: &[String], _query: bool) -> Result<Vec<Vec<f32>>, String> {
+            self.read += texts.len();
+            Ok(texts.iter().map(|t| normalized(vec![t.len() as f32, 1.0])).collect())
+        }
+    }
+
+    /// Opt-in, isolated database (CASTLE_TEST_DB=port:admin:password): a text goes through the model
+    /// once, a changed entry is read again alone, a deleted one leaves the index, and a recall with no
+    /// model on disk answers by words and says so.
+    #[test]
+    #[ignore]
+    fn a_text_is_read_once_and_the_index_follows_the_diary() {
+        let spec = std::env::var("CASTLE_TEST_DB").expect("CASTLE_TEST_DB=port:admin:password");
+        let mut bits = spec.splitn(3, ':');
+        let port = bits.next().unwrap().parse().unwrap();
+        let admin = bits.next().unwrap();
+        let pw = bits.next().unwrap_or("");
+        let access = crate::memdb::provision(port, admin, pw, &format!("Meaning Test {}", std::process::id())).unwrap();
+        let mut c = crate::memdb::open(&access).unwrap();
+        crate::memdb::migrate(&mut c).unwrap();
+        c.exec_drop("INSERT INTO diary_entries (entry_date, title, body) VALUES (?, ?, ?)", ("2026-11-01", "Garden", "We planted tomatoes.")).unwrap();
+        c.exec_drop("INSERT INTO diary_entries (entry_date, title, body) VALUES (?, ?, ?)", ("2026-11-02", "Build", "The build passed.")).unwrap();
+        let mut m = Counting { read: 0 };
+        let first = refresh(&mut c, &mut m, &mut |_, _| {}).unwrap();
+        assert_eq!((first.chunks, first.added, first.embedded, m.read), (2, 2, 2, 2));
+        let again = refresh(&mut c, &mut m, &mut |_, _| {}).unwrap();
+        assert_eq!((again.added, again.embedded, m.read), (0, 0, 2), "nothing read twice");
+        c.query_drop("UPDATE diary_entries SET body = 'We planted tomatoes and basil.' WHERE title = 'Garden'").unwrap();
+        let changed = refresh(&mut c, &mut m, &mut |_, _| {}).unwrap();
+        assert_eq!((changed.changed, changed.embedded, m.read), (1, 1, 3), "only the changed piece is read");
+        c.query_drop("DELETE FROM diary_entries WHERE title = 'Build'").unwrap();
+        let gone = refresh(&mut c, &mut m, &mut |_, _| {}).unwrap();
+        assert_eq!(gone.gone, 1);
+        let vectors: u64 = c.query_first("SELECT COUNT(*) FROM recall_vectors").unwrap().unwrap();
+        assert_eq!(vectors, 1, "a vector no piece names is dropped");
+        let near = nearest(&mut c, &mut m, "tomatoes", 5).unwrap();
+        assert_eq!(near.len(), 1);
+        let empty = std::env::temp_dir().join(format!("castle-no-models-{}", std::process::id()));
+        std::env::set_var("CASTLE_MODELS_HOME", &empty);
+        let (found, how) = crate::recall::recall_rows(&mut c, &["planted tomatoes".into()], None, None, 5);
+        assert_eq!(found[0].title, "Garden");
+        assert!(how.starts_with("by words - meaning is off"));
+    }
+}
