@@ -341,6 +341,41 @@ mod tests {
         assert!(dot(&q, &v[0]) > dot(&q, &v[1]), "the garden, asked in Malay, is nearer than the build");
     }
 
+    /// Opt-in measure on a real memory (CASTLE_MEMORY = its folder, CASTLE_MODELS_HOME = a scratch
+    /// folder): each model's first reading of the whole diary, timed, and what one question finds.
+    /// It writes only the index tables, which are rebuilt from the diary at any time.
+    #[test]
+    #[ignore]
+    fn measure_both_models_on_a_real_memory() {
+        use mysql::prelude::Queryable;
+        let folder = std::path::PathBuf::from(std::env::var("CASTLE_MEMORY").expect("CASTLE_MEMORY"));
+        let mut conn = crate::store::source(&folder).expect("the memory lives in its database");
+        crate::memdb::migrate(&mut conn).unwrap();
+        let question = std::env::var("CASTLE_MEASURE_ASK").unwrap_or_else(|_| "a happy evening together".into());
+        for spec in meaning::MODELS {
+            let started = std::time::Instant::now();
+            let active = install(spec, &|_, _| {}).expect("install");
+            let downloaded = started.elapsed();
+            conn.exec_drop("DELETE FROM recall_vectors WHERE model = ?", (spec.name,)).unwrap();
+            let mut model = meaning::Onnx::load(&active.runtime, &meaning::home().join(spec.name), spec).expect("load");
+            let started = std::time::Instant::now();
+            let r = meaning::refresh(&mut conn, &mut model, &mut |_, _| {}).expect("refresh");
+            let read = started.elapsed();
+            let bytes: u64 = conn.exec_first("SELECT COALESCE(SUM(LENGTH(vector)), 0) FROM recall_vectors WHERE model = ?", (spec.name,)).unwrap().unwrap_or(0);
+            let near = meaning::nearest(&mut conn, &mut model, &question, 3).unwrap();
+            eprintln!(
+                "MEASURE {} · download {:.0}s · {} pieces read in {:.1}s ({:.0} ms a piece) · {} KB of vectors · nearest: {:?}",
+                spec.name,
+                downloaded.as_secs_f64(),
+                r.chunks,
+                read.as_secs_f64(),
+                read.as_secs_f64() * 1000.0 / r.embedded.max(1) as f64,
+                bytes / 1024,
+                near.iter().map(|n| (n.entry_id, (n.score * 1000.0).round() / 1000.0)).collect::<Vec<_>>()
+            );
+        }
+    }
+
     #[test]
     fn a_library_comes_out_of_its_wheel() {
         let mut wheel = Vec::new();

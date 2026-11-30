@@ -365,6 +365,17 @@ pub fn near_for(conn: &mut impl Queryable, question: &str) -> Option<Vec<Near>> 
 
 // ---------- the real model ----------
 
+/// ONNX Runtime allows one environment per process: it is made the first time a model loads and
+/// shared by every model after (a member who switches models in one session needs the second).
+fn environment(runtime: &Path) -> Result<&'static ort::environment::Environment, String> {
+    static ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> = std::sync::OnceLock::new();
+    ENV.get_or_init(|| {
+        ort::init_from(runtime).map_err(|e| format!("ONNX Runtime could not be loaded: {e}"))?.build().map_err(|e| format!("ONNX Runtime did not start: {e}"))
+    })
+    .as_ref()
+    .map_err(Clone::clone)
+}
+
 /// ONNX Runtime with one model loaded, on the processor. Loaded once and kept.
 pub struct Onnx {
     spec: ModelSpec,
@@ -377,9 +388,9 @@ impl Onnx {
     /// `runtime` is the downloaded ONNX Runtime library, `folder` the model's own folder
     /// (model.onnx and tokenizer.json).
     pub fn load(runtime: &Path, folder: &Path, spec: ModelSpec) -> Result<Onnx, String> {
-        let env = ort::init_from(runtime).map_err(|e| format!("ONNX Runtime could not be loaded: {e}"))?.build().map_err(|e| format!("ONNX Runtime did not start: {e}"))?;
+        let env = environment(runtime)?;
         let threads = std::thread::available_parallelism().map(|n| n.get().clamp(1, 8)).unwrap_or(4);
-        let session = ort::session::Session::builder(&env)
+        let session = ort::session::Session::builder(env)
             .map_err(|e| format!("The model could not be prepared: {e}"))?
             .with_intra_threads(threads)
             .map_err(|e| format!("The model could not be prepared: {e}"))?

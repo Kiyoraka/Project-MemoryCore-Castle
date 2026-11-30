@@ -5,14 +5,14 @@ export const MODEL_CHOICES = [
   {
     name: 'e5-small',
     label: 'Small model',
-    line: 'About 130 MB. Quick to read your diary; good at most memories.',
-    tip: 'multilingual-e5-small: many languages, English and Malay included. Reading a long diary takes minutes.',
+    line: 'About 130 MB. Reads your diary fast, about 600 pieces a minute.',
+    tip: 'multilingual-e5-small: many languages, English and Malay included. Measured on a home PC: about 90 ms a piece of diary, so a year of diary is read in minutes. New pages after that take seconds.',
   },
   {
     name: 'bge-m3',
     label: 'Large model',
-    line: 'About 560 MB. Slower to read your diary; the best at finding.',
-    tip: 'bge-m3: many languages, and the better finder of the two. Reading a long diary can take up to an hour.',
+    line: 'About 560 MB. The best at finding; reads about 80 pieces a minute.',
+    tip: 'bge-m3: many languages, and the better finder of the two. Measured on a home PC: about 0.7 s a piece of diary, so a long diary can take up to an hour the first time. New pages after that take seconds.',
   },
 ]
 
