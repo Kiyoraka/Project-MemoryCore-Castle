@@ -29,6 +29,26 @@ describe('a theme\'s widget skin', () => {
   })
 })
 
+describe('the added built-in choices', () => {
+  it('discovers the three new themes with valid walls, skins and borrowed pictures', () => {
+    const themes = builtInThemes()
+    const expected = {
+      'ember-archive': { skin: 'carved-wood', wallpaperFrom: 'sunset-shore' },
+      'verdant-signal': { skin: 'bioluminescent', wallpaperFrom: 'green-river' },
+      'violet-frequency': { skin: 'ripple-glass', wallpaperFrom: 'star-shore' },
+    }
+    for (const [id, want] of Object.entries(expected)) {
+      const theme = themes.find((t) => t.id === id)
+      expect(theme?.name).toMatch(/^The /)
+      expect(theme.wallpaperFrom).toBe(want.wallpaperFrom)
+      expect(theme.wallpaperUrl).toBeTruthy()
+      expect(theme.widgetSkin).toBe(want.skin)
+      expect(skinClass(theme)).toBe(`skin-${want.skin}`)
+      expect(theme.motion?.kind).toBe('twinkle')
+    }
+  })
+})
+
 describe('living wallpapers', () => {
   it('gives the two shores and the river their looping videos and leaves the drawn motion to The Constellation alone', () => {
     const themes = builtInThemes()

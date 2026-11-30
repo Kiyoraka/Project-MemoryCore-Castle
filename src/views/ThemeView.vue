@@ -17,6 +17,7 @@ import {
 } from '../api/castle.js'
 import { loadUserThemes, userThemeFolders } from '../composables/useThemes.js'
 import DiaryPage from '../components/DiaryPage.vue'
+import GlassSelect from '../components/GlassSelect.vue'
 import HelpTip from '../components/HelpTip.vue'
 import { lookOf } from '../components/diaryviews.js'
 import { absPath } from './dev/tree.js'
@@ -90,6 +91,14 @@ async function showMain() {
 }
 function pick(i) {
   if (Math.abs(place(i)) === 1) slide(place(i))
+}
+// Pick a theme straight from the list, without walking the carousel one arrow at a time.
+const themeOptions = computed(() => themes.value.map((t) => ({ value: t.id, label: `${t.name}${t.source === 'yours' ? ' (yours)' : ''}` })))
+async function chooseById(id) {
+  const found = themes.value.find((t) => t.id === id)
+  if (!found) return
+  shownAt.value = indexOf(themes.value, id)
+  await use(found)
 }
 function dragStart(e) {
   if (e.button !== 0 || e.target.closest('button, input, textarea, a')) return
@@ -332,6 +341,9 @@ onMounted(() => load(false))
           <button class="arrow" aria-label="Earlier theme" :disabled="themes.length < 2" @click="shownAt = step(shownAt, -1, themes.length)">‹</button>
           <strong>{{ shown?.name ?? '' }}</strong>
           <button class="arrow" aria-label="Later theme" :disabled="themes.length < 2" @click="shownAt = step(shownAt, 1, themes.length)">›</button>
+        </div>
+        <div class="choose"><span>Choose a theme</span>
+          <GlassSelect :model-value="currentId" :options="themeOptions" :disabled="!!busy" placeholder="Choose a theme" @change="chooseById" />
         </div>
         <!-- a dot for each theme; once there are many of yours, a count keeps the card the same height -->
         <p v-if="themes.length <= 12" class="dots" aria-hidden="true"><i v-for="(t, i) in themes" :key="t.id" :class="{ on: i === shownAt, worn: t.id === currentId }" /></p>
@@ -711,6 +723,20 @@ input {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.choose {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  background: linear-gradient(var(--panel-background), var(--panel-background)), #04081c;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.choose :deep(.glass-select) { flex: 1; min-width: 0; }
 .arrow {
   width: 36px;
   height: 36px;
