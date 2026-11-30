@@ -820,6 +820,16 @@ One arrangement serves every theme and survives a restart: the theme only decide
 
 **Stack (optional).** Choose what the project is built with: **Frontend**, **Backend**, **Database**, **Hosting** and **Mobile**, each **none** by default, with **Other...** for anything not listed (type its name). The line under them shows what your companion will set up. When the project opens, your companion wakes, answers once, and then hears one plain sentence, for example *"Set up a new project: Next.js frontend, NestJS backend, PostgreSQL database, deployed on Vercel. Start with a plan: set up the environment, scaffold the project, then deployment."* It plans before it builds, and asks before anything costs money or goes online. Leave everything on none to start with an empty project, as before.
 
+### Run your project
+
+Press **Run** in a project's tab and Castle starts the project's own dev server in a console of its own, apart from your companion's chat, so the server's output never fills the talk.
+
+- **Where the command comes from.** Castle reads the project's files: a Laravel project gives `composer run dev` when its composer.json has one, or `php artisan serve`; a `package.json` gives its `dev` script (or `start`), run with npm, pnpm or yarn, whichever the project uses; a compose file gives `docker compose up`. Otherwise type the command yourself. You can edit it any time, and pressing **Run** saves your command for this project. One program per command: `&&`, pipes and redirects are refused.
+- **One question first.** The first time Castle runs a command it found, it asks (*"Run `npm run dev` from this project's package.json?"*), because a project you cloned can contain anything. Say yes once and it does not ask again for that project. A command you typed yourself never asks.
+- **Stop only stops what it started.** **Stop** and **Restart** end only the server this Run started, and what it started in turn. Servers under Live servers that you started elsewhere are never touched. Closing the tab, or Castle, stops its run too.
+- **Open in browser** appears once the project's server is listening on a port.
+- **Flutter and Android** run from the **Phone** button; the Run panel points you there.
+
 ### Live servers
 
 **SERVERS: N live** in the tab strip lists every developer server listening on this computer: its port, the program, the project it belongs to, and whether your companion started it in a tab or it runs in a project's folder. **open ↗** opens it in your browser. Each tab also shows a **LIVE** line with its own servers. Castle only shows them: it never stops a server, so a port another project uses is always left alone.

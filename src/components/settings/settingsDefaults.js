@@ -29,6 +29,8 @@ export const SETTINGS_DEFAULTS = {
   wakeBrief: true,
   forgeProposals: true,
   devAutoCommit: [],
+  devRunCommands: [],
+  devRunTrusted: [],
   displayClock: false,
   clockFormat: '24h',
   voicestudioOn: false,

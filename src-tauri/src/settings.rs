@@ -461,6 +461,12 @@ pub struct Settings {
     /// Each DEV project's own database logins, by `dev_tabs::same_folder_key` (the Database panel's
     /// form). Never a password: those are kept by Windows Credential Manager / the Keychain.
     pub project_databases: BTreeMap<String, ProjectDb>,
+    /// Each DEV project's run command the member typed (folder -> command), for its Run panel
+    /// (dev_run.rs). Kept by the Run panel's own commands, never by the Settings page.
+    pub dev_run_commands: Vec<(String, String)>,
+    /// The found run commands the member allowed, as `folder|command` (dev_run::trust_key): a
+    /// command found in a project's files asks once before its first run there.
+    pub dev_run_trusted: Vec<String>,
     /// Castle's session is only this companion: the member's personal Claude Code setup (its
     /// own CLAUDE.md, hooks and plugins) is left out, and Castle hands the companion her
     /// instructions itself. Off by default; for a PC where that setup is another companion.
@@ -807,6 +813,8 @@ impl Default for Settings {
             dev_tab_numbers: Vec::new(),
             dev_projects: Vec::new(),
             project_databases: BTreeMap::new(),
+            dev_run_commands: Vec::new(),
+            dev_run_trusted: Vec::new(),
             only_this_companion: false,
             diary_look: "list".into(),
             main_start: "rested".into(),
@@ -1538,6 +1546,8 @@ mod tests {
                 "d:/projects/shop".to_string(),
                 ProjectDb { local: None, production: Some(DbLogin { host: "db.example".into(), port: 25060, database: "shop".into(), user: "app".into(), ca: None }) },
             )]),
+            dev_run_commands: vec![("D:/Projects/shop".into(), "npm run dev -- --port 3001".into())],
+            dev_run_trusted: vec!["D:/Projects/shop|npm run dev".into()],
             only_this_companion: true,
             diary_look: "book".into(),
             main_start: "continue".into(),

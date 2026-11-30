@@ -12,6 +12,7 @@ mod emulator_grpc;
 mod emulator;
 mod cmd_phone;
 mod phone_run;
+mod dev_run;
 mod apps;
 mod shell;
 mod thumbs;
@@ -238,6 +239,9 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
         settings.dev_tabs = current.dev_tabs.clone();
         settings.dev_tab_numbers = current.dev_tab_numbers.clone();
         settings.dev_projects = current.dev_projects.clone();
+        // a project's run command and the found commands allowed are kept by the Run panel's own commands
+        settings.dev_run_commands = current.dev_run_commands.clone();
+        settings.dev_run_trusted = current.dev_run_trusted.clone();
         // the gauges' gear is saved only by its own command (meter_watch_save)
         settings.meter_watch = current.meter_watch;
         // the rooms are saved only by rooms_set (their rows lead), the model seats only by model_seat_set
@@ -389,6 +393,7 @@ pub fn run() {
         .manage(emulator::Phones::default())
         .manage(cmd_phone::Screens::default())
         .manage(phone_run::PhoneRuns::default())
+        .manage(dev_run::DevRuns::default())
         .manage(automations::health::Health::default())
         .manage(alerts::ActiveRoom::default())
         .manage(session::MainHost::default())
@@ -471,6 +476,11 @@ pub fn run() {
             cmd_phone::phone_restart,
             cmd_phone::phone_run_stop,
             cmd_phone::phone_run_info,
+            dev_run::dev_run_plan,
+            dev_run::dev_run_start,
+            dev_run::dev_run_restart,
+            dev_run::dev_run_stop,
+            dev_run::dev_run_info,
             dev::dev_resize,
             dev::dev_snapshot,
             dev::dev_chat_poll,
@@ -1168,6 +1178,10 @@ pub fn run() {
                 // a phone has no window of its own: one left behind would run unseen
                 for run in app.state::<phone_run::PhoneRuns>().hosts.iter() {
                     run.kill();
+                }
+                // a project's dev server Castle started ends with Castle (only the trees it started)
+                for slot in 0..dev_tabs::SLOTS {
+                    dev_run::end(&app.state::<dev_run::DevRuns>(), slot);
                 }
                 emulator::stop_all(&app.state::<emulator::Phones>());
             }

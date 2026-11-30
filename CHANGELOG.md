@@ -9,6 +9,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - DEV tabs in HOME's chat: a line about a DEV tab carries a chip naming it (needs your go, finished or FYI); a click opens that tab, and the DEV button counts the ones you have not seen.
 - Sweep has a Developer section: build output and package caches in your DEV projects and their worktrees, with its own Scan, rebuildable things ticked, a merged worktree removed through git only when it is clean and idle, and installers always kept. DEV's Free disk space… opens it, and HOME's Sweep card warns at 90% full.
 - Update by itself (Settings > About, off at first): a new signed version installs on its own only after 10 minutes away from Castle with nothing running (no chat waiting for an answer, no DEV tab, picture, automation or Sweep at work), after a one-minute countdown you can stop with Not now.
+- DEV > Run: a project's own dev server in a console of its own per tab, its command read from the project (Laravel, package.json, compose) or typed, a found command asked once, Stop ending only what it started, Open in browser once it listens.
+- Move in keeps private files out (*.local.md, .env, anything your memory folder's git ignores) and names them in the preview; dated diary page names and checkbox reminders are read as they mean.
 
 ## 0.9.0 - 2026-11-29
 

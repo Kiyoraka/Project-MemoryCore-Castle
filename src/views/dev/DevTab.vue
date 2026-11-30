@@ -7,6 +7,7 @@ import PlanPanel from './PlanPanel.vue'
 import SourcePanel from './SourcePanel.vue'
 import ProjectDatabase from './ProjectDatabase.vue'
 import PhonePanel from './PhonePanel.vue'
+import RunPanel from './RunPanel.vue'
 import { useSaveClose } from './useSaveClose.js'
 import { devCloseTab, memoryFeatures, mobileCheck } from '../../api/castle.js'
 import { devOpenLink } from '../../api/devgit.js'
@@ -39,6 +40,8 @@ const sourceOpen = ref(false)
 const databaseOpen = ref(false)
 // a Flutter or Android project gets a Phone (Mobile setup, then the docked phone); read once when shown
 const phoneOpen = ref(false)
+// the project's own dev server (npm run dev, php artisan serve...) in a console of its own
+const runOpen = ref(false)
 const mobileKind = ref(null)
 let mobileRead = false
 watch(
@@ -190,6 +193,7 @@ async function closeNow() {
         <button :class="{ on: sourceOpen }" :aria-pressed="sourceOpen" @click="sourceOpen = !sourceOpen">Source</button>
         <button :class="{ on: planOpen }" :aria-pressed="planOpen" @click="planOpen = !planOpen">Plan</button>
         <button :class="{ on: databaseOpen }" :aria-pressed="databaseOpen" title="This project's own database: Local and Production" @click="databaseOpen = !databaseOpen">Database</button>
+        <button v-if="tab.folder" :class="{ on: runOpen }" :aria-pressed="runOpen" title="Run this project's own dev server in a console of its own" @click="runOpen = !runOpen">Run</button>
         <button v-if="mobileKind" :class="{ on: phoneOpen }" :aria-pressed="phoneOpen" title="A phone for this app: Mobile setup, then the phone itself" @click="phoneOpen = !phoneOpen">Phone</button>
         <button :class="{ on: logOpen }" :aria-pressed="logOpen" @click="logOpen = !logOpen">Log</button>
         <button :disabled="closing" @click="askClose">{{ closing ? 'Closing…' : 'Close session' }}</button>
@@ -228,6 +232,7 @@ async function closeNow() {
       <SourcePanel v-if="sourceOpen" class="plan-side" :slot="tab.slot" :folder="tab.folder" :companion="companion" :shown="shown && sourceOpen" @ask="say" />
       <PlanPanel v-if="planOpen" class="plan-side" :index="tab.slot" :shown="shown && planOpen" />
       <ProjectDatabase v-if="databaseOpen" :slot="tab.slot" :shown="shown && databaseOpen" />
+      <RunPanel v-if="runOpen && tab.folder" :index="tab.slot" :shown="shown && runOpen" :servers="servers" @phone="phoneOpen = true" />
       <PhonePanel v-if="phoneOpen" :index="tab.slot" :shown="shown && phoneOpen" :running="running" :say="say" :busy="busy" />
     </div>
 
