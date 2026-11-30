@@ -347,6 +347,9 @@ pub struct Settings {
     /// In the Marketplace town, the shopkeeper explains items and answers questions through one short
     /// run of the member's own CLI (keeper.rs). Off: the item's own description shows instead.
     pub keeper_speaks: bool,
+    /// The companion is told the day, the date, the hour and the period with every message, and hears
+    /// when the period changes (clock.rs): the message hook for Claude Code, the wake greeting for the others.
+    pub tell_time: bool,
     /// Optional local-time clock immediately before the top bar's music controls.
     pub display_clock: bool,
     /// "12h" or "24h".
@@ -712,6 +715,7 @@ impl Default for Settings {
             room_shelf_on: false,
             daily_mood_on: true,
             keeper_speaks: true,
+            tell_time: true,
             display_clock: false,
             clock_format: "24h".into(),
             voicestudio_on: false,
@@ -1385,6 +1389,7 @@ mod tests {
             room_shelf_on: true,
             daily_mood_on: false,
             keeper_speaks: false,
+            tell_time: false,
             display_clock: true,
             clock_format: "12h".into(),
             voicestudio_on: true,

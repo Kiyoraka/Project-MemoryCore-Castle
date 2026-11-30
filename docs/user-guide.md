@@ -104,6 +104,8 @@ At the top sit your companion's picture and name. A **green dot** on the picture
 
 **Today's mood.** Under the name sits your companion's mood for the day: a few mood words as small coloured chips and one sentence on how it speaks today. Every morning, at Castle's first start of the day, it wakes in a new mood: Castle draws three words at random and your companion writes its mood from them, its traits and what it wears today, so no two days are alike. The mood colours how it talks with you, and in CHAT, and it stays the day. When something truly moves it (a big win, sad news, a long tiring night, a sweet moment), your companion may change its mood itself, at most three times a day; point at the sentence to see when and why. If Claude Code or Codex cannot be reached in the morning, Castle picks a simple mood by itself and tries again at the next start. Every mood is kept in your memory database. Turn the daily mood off in **Settings > Companion > Mood** (each morning's mood is one short run on your own plan).
 
+**The time.** Your companion knows the day, the date and the hour. With Claude Code it is told them with every message you send, with the part of the day (morning, afternoon, evening or night), and it hears once when the part of the day changes: it greets you by the hour and lets the evening or the night colour how it talks. Codex is told when it wakes. Nothing is sent anywhere: the time comes from your own computer. Turn it off with **Settings > Companion > Daily life > Tell <companion> the time**; the change starts at your companion's next wake.
+
 ### Chat
 
 Chat shows your conversation as message bubbles, like a messaging app.

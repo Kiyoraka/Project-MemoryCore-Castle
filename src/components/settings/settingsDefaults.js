@@ -24,6 +24,7 @@ export const SETTINGS_DEFAULTS = {
   roomShelfOn: false,
   dailyMoodOn: true,
   keeperSpeaks: true,
+  tellTime: true,
   displayClock: false,
   clockFormat: '24h',
   voicestudioOn: false,

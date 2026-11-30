@@ -333,18 +333,21 @@ pub fn status_line_command(tools: &Path) -> String {
 }
 
 /// The hook Claude Code runs on each message: Castle's own program asks whether the member just
-/// pushed (pushed.rs), and its one line, when there is one, reaches the companion.
-pub fn pushed_hook_command() -> Option<String> {
+/// pushed (pushed.rs), and its one line, when there is one, reaches the companion. With `time` (the
+/// member lets the companion be told the time) it prints the time line first, keeping each session's
+/// last period in that folder (clock.rs).
+pub fn pushed_hook_command(time: Option<&Path>) -> Option<String> {
     let castle = std::env::current_exe().ok()?;
-    Some(format!("\"{}\" {}", castle.display(), crate::pushed::FLAG))
+    let time = time.map(|folder| format!(" {} \"{}\"", crate::clock::FLAG, folder.display())).unwrap_or_default();
+    Some(format!("\"{}\" {}{time}", castle.display(), crate::pushed::FLAG))
 }
 
-/// The settings file's text: the status line, the push hook, and the member's own voice setting
-/// when they have one.
-pub fn session_settings_text(tools: &Path, voice: &serde_json::Map<String, serde_json::Value>) -> String {
+/// The settings file's text: the status line, the message hook (the push line, and the time line
+/// when `time` names where its periods are kept), and the member's own voice setting when they have one.
+pub fn session_settings_text(tools: &Path, voice: &serde_json::Map<String, serde_json::Value>, time: Option<&Path>) -> String {
     let mut settings = voice.clone();
     settings.insert("statusLine".to_string(), serde_json::json!({ "type": "command", "command": status_line_command(tools) }));
-    if let Some(command) = pushed_hook_command() {
+    if let Some(command) = pushed_hook_command(time) {
         settings.insert("hooks".to_string(), serde_json::json!({ "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": command }] }] }));
     }
     serde_json::Value::Object(settings).to_string()
@@ -405,7 +408,9 @@ pub fn claude_voice() -> VoiceView {
 /// `home`: the home chat's own keys (home_settings), which go in a file of their own, so a DEV tab
 /// or another room waking meanwhile never rewrites the home session's settings.
 pub fn ensure_session_settings(store: &SettingsStore, tools: &Path, home: &serde_json::Map<String, serde_json::Value>) -> Option<PathBuf> {
-    let status = tools.join(STATUS_LINE_SCRIPT).is_file().then(|| session_settings_text(tools, &personal_voice()));
+    // Settings > You > Companion > Tell the time: the hook prints the time line (clock.rs)
+    let time = store.get().tell_time.then(|| store.folder());
+    let status = tools.join(STATUS_LINE_SCRIPT).is_file().then(|| session_settings_text(tools, &personal_voice(), time.as_deref()));
     if status.is_none() && home.is_empty() {
         return None;
     }
@@ -656,7 +661,9 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
     let prompt = prompt.filter(|p| !(resumed && *p == WAKE_PROMPT));
-    if let Some(prompt) = prompt { args.push(prompt.to_owned()); }
+    // a CLI with no message hook (Codex, Gemini, Grok) hears the time in its wake greeting (clock.rs)
+    let prompt = prompt.map(|p| if p == WAKE_PROMPT && settings.cli != Cli::Claude { crate::clock::wake_greeting(p, settings.tell_time) } else { p.to_owned() });
+    if let Some(prompt) = &prompt { args.push(prompt.clone()); }
     let started = host.start(
         pty::launch_command(&program, &folder, &vars, &args),
         cols.max(20),
@@ -1060,7 +1067,8 @@ mod tests {
         assert_eq!(written["statusLine"]["command"], format!("\"{}\" \"{script}\"", crate::env::node().display()));
         // the push is heard: Castle's own program, asked on each message
         let hook = written["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap();
-        assert!(hook.ends_with("\" --pushed") && hook.contains(&std::env::current_exe().unwrap().display().to_string()), "{hook}");
+        // and, with Tell the time on (the default), the time line, its periods kept in Castle's settings folder
+        assert!(hook.ends_with(&format!("\" --pushed --time \"{}\"", store.folder().display())) && hook.contains(&std::env::current_exe().unwrap().display().to_string()), "{hook}");
         // beside them only the member's own voice setting, if they have one on this computer
         assert!(written.as_object().unwrap().keys().all(|k| ["statusLine", "hooks", "voiceEnabled", "voice"].contains(&k.as_str())));
 
@@ -1081,7 +1089,7 @@ mod tests {
         assert!(voice_of("{}").is_empty() && voice_of("not json").is_empty() && voice_of("").is_empty());
 
         let tools = Path::new("C:/castle/tools");
-        let written: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice)).unwrap();
+        let written: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice, None)).unwrap();
         assert_eq!(written["voice"]["mode"], "hold");
         assert_eq!(written["voiceEnabled"], true);
         // Castle's status line, never the member's own
@@ -1090,7 +1098,10 @@ mod tests {
         let hooks = written["hooks"].as_object().unwrap();
         assert_eq!(hooks.keys().collect::<Vec<_>>(), vec!["UserPromptSubmit"]);
         assert!(written["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap().ends_with(" --pushed"));
-        let plain: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice_of(""))).unwrap();
+        // a folder for the periods adds the time line (Tell the time on); None above asks only about the push
+        let timed: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice, Some(Path::new("C:/castle/settings")))).unwrap();
+        assert!(timed["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap().ends_with(" --pushed --time \"C:/castle/settings\""));
+        let plain: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice_of(""), None)).unwrap();
         assert_eq!(plain.as_object().unwrap().len(), 2, "the status line and the push hook");
     }
 

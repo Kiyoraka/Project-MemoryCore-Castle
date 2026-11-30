@@ -19,6 +19,7 @@ mod backup;
 mod chat;
 mod chatroom;
 mod clipboard;
+mod clock;
 mod comfy;
 mod commands;
 mod credits;
@@ -339,7 +340,7 @@ pub fn run() {
     }
     // `--pushed`: the session's hook asks whether the member just pushed; it reads git's files and ends, no window
     if args.first().map(String::as_str) == Some(pushed::FLAG) {
-        std::process::exit(pushed::main());
+        std::process::exit(pushed::main(&args[1..]));
     }
     // `--sweep-deep <result file>`: Sweep's Deep clean, run elevated by Castle itself; it ends, no window
     if args.first().map(String::as_str) == Some(sweep::DEEP_FLAG) {

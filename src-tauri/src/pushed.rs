@@ -172,9 +172,21 @@ pub fn run(folder: &Path) -> Option<String> {
     Some(format!("PUSHED: {count} commit{} to {remote}/{remote_branch} ({}..{})", if count == 1 { "" } else { "s" }, &old[..7], &now[..7]))
 }
 
-/// `memorycore-castle --pushed`: prints the line for the current folder when there is one. Always
-/// ends well, so the hook never stands in the member's way.
-pub fn main() -> i32 {
+/// `memorycore-castle --pushed [--time <folder>]`: prints the time line first when asked (clock.rs),
+/// then the push line for the current folder when there is one. Always ends well, so the hook never
+/// stands in the member's way.
+pub fn main(args: &[String]) -> i32 {
+    if let Some(folder) = args.iter().position(|a| a == crate::clock::FLAG).and_then(|i| args.get(i + 1)) {
+        // Claude Code hands the hook its session as JSON on the input; a terminal gives none
+        use std::io::{IsTerminal, Read};
+        let mut input = String::new();
+        if !std::io::stdin().is_terminal() {
+            let _ = std::io::stdin().take(64 * 1024).read_to_string(&mut input);
+        }
+        for line in crate::clock::lines(Path::new(folder), &input) {
+            println!("{line}");
+        }
+    }
     if let Some(line) = std::env::current_dir().ok().and_then(|d| run(&d)) {
         println!("{line}");
     }

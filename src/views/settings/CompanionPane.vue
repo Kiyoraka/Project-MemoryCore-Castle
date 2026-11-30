@@ -187,6 +187,9 @@ onMounted(async () => {
   </SettingGroup>
 
   <SettingGroup id="daily" title="Daily life">
+    <SettingRow id="time" :label="`Tell ${companionLabel} the time`" :description="`${companionLabel} knows the day, the date and the hour, and greets you by it.`" :tip="`With every message ${companionLabel} is told the day, the date, the hour and the part of the day (morning, afternoon, evening or night), and hears once when the part of the day changes, so it greets you by the hour and lets the evening or the night colour how it talks. With Codex it is told when it wakes. It starts with ${companionLabel}'s next wake. Off: it is never told the time.`">
+      <SettingSwitch :model-value="valueOf(settings, 'tellTime')" :label="`Tell ${companionLabel} the time`" :disabled="locked" @update:model-value="(on) => saveRow('time', { tellTime: on })" />
+    </SettingRow>
     <SettingRow id="mood" label="A new mood every day" :description="`Shows under the portrait and colours how ${companionLabel} talks.`" :tip="`Every morning ${companionLabel} wakes in a new mood, written from three words drawn at random, its traits and today's look. It shows under its portrait, colours how it talks, and stays the day - unless something truly moves it and it changes the mood itself. Each morning's mood is one short run on your own plan.`">
       <SettingSwitch :model-value="valueOf(settings, 'dailyMoodOn')" label="A new mood every day" :disabled="locked" @update:model-value="(on) => saveRow('mood', { dailyMoodOn: on })" />
     </SettingRow>
