@@ -158,12 +158,26 @@ pub fn project_shelves(conn: &mut Conn) -> Vec<Shelf> {
         .collect()
 }
 
+/// LIBRARY's shelves from its rows: one shelf a section, each book a page (`db/library/<id>.md`).
+pub fn library_shelves(conn: &mut Conn) -> Vec<Shelf> {
+    let books = crate::library_db::books(conn).unwrap_or_default();
+    let mut shelves: Vec<Shelf> = Vec::new();
+    for b in books {
+        let page = Page { title: b.title.clone(), file: format!("{PAGE_PREFIX}library/{}.md", b.id), date: None, tree: None };
+        match shelves.iter_mut().find(|s| s.name == b.shelf) {
+            Some(s) => s.pages.push(page),
+            None => shelves.push(Shelf { name: b.shelf.clone(), pages: vec![page] }),
+        }
+    }
+    shelves
+}
+
 /// (kind, id) of a database page path: "db/diary/12.md" -> ("diary", 12).
 pub fn page_of(file: &str) -> Option<(&str, u64)> {
     let rest = file.strip_prefix(PAGE_PREFIX)?;
     let (kind, name) = rest.split_once('/')?;
     let id = name.strip_suffix(".md")?.parse().ok()?;
-    matches!(kind, "diary" | "project").then_some((kind, id))
+    matches!(kind, "diary" | "project" | "library").then_some((kind, id))
 }
 
 /// The text of a database page, for the room's reader.
@@ -171,6 +185,11 @@ pub fn read(conn: &mut Conn, file: &str) -> Result<String, String> {
     let (kind, id) = page_of(file).ok_or("That page is not in the database.")?;
     let gone = || "That page is not in the database any more.".to_string();
     match kind {
+        "library" => {
+            let row: Option<(String, String)> = conn.exec_first("SELECT title, body FROM library_books WHERE id = ?", (id,)).map_err(|_| "The page could not be read.".to_string())?;
+            let (_, body) = row.ok_or_else(gone)?;
+            Ok(body)
+        }
         "diary" => {
             let row: Option<(u32, String, String, Option<String>, Option<String>)> = conn
                 .exec_first("SELECT session_no, title, body, source_file, DATE_FORMAT(entry_date, '%Y-%m-%d') FROM diary_entries WHERE id = ?", (id,))

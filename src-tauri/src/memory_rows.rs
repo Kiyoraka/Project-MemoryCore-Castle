@@ -308,6 +308,119 @@ pub fn write_back(conn: &mut impl Queryable, memory: &Path) -> Result<usize, Str
     Ok(n)
 }
 
+// ---------- the door (castle-memory story | media | song) ----------
+
+fn need<'a>(ask: &'a crate::door::Ask, name: &str) -> Result<&'a str, String> {
+    ask.get(name).map(str::trim).filter(|v| !v.is_empty()).ok_or(format!("--{name} is needed."))
+}
+
+/// `story list` · `story show --world <w> [--part N]` · `story beat add --world <w> --file <card.json>`
+/// · `story part save --world <w> --part N --file <text>` · `story setting save|summary save --world <w> --file <text>`
+pub fn story_door(conn: &mut mysql::Conn, ask: &crate::door::Ask, words: &[&str]) -> Result<String, String> {
+    crate::memdb::migrate(conn)?;
+    match words {
+        ["list"] => {
+            let rows: Vec<(String, String, u64)> = conn
+                .query("SELECT s.world, s.title, (SELECT COUNT(*) FROM story_parts p WHERE p.story_id = s.id) FROM stories s ORDER BY s.world")
+                .map_err(sql("Reading the stories"))?;
+            Ok(if rows.is_empty() { "STORY none yet".into() } else { rows.into_iter().map(|(w, t, n)| format!("{w} · {t} · {n} part(s)")).collect::<Vec<_>>().join("\n") })
+        }
+        ["show"] => {
+            let world = need(ask, "world")?;
+            let row: Option<(u64, String, String)> = conn.exec_first("SELECT id, setting, summary FROM stories WHERE world = ?", (world,)).map_err(sql("Reading the story"))?;
+            let (id, setting, summary) = row.ok_or(format!("STORY no world named {world}"))?;
+            if let Some(part) = ask.get("part").and_then(|p| p.parse::<u32>().ok()) {
+                let body: Option<String> = conn.exec_first("SELECT body FROM story_parts WHERE story_id = ? AND part = ?", (id, part)).map_err(sql("Reading the story"))?;
+                return body.ok_or(format!("STORY no part {part}"));
+            }
+            let parts: Vec<u32> = conn.exec("SELECT part FROM story_parts WHERE story_id = ? ORDER BY part", (id,)).map_err(sql("Reading the story"))?;
+            Ok(format!("{setting}\n\n===== summary =====\n{summary}\n\n===== parts =====\n{}", parts.iter().map(|p| format!("part {p}: castle-memory story show --world {world} --part {p}")).collect::<Vec<_>>().join("\n")))
+        }
+        ["beat", "add"] => {
+            let world = need(ask, "world")?;
+            let card = ask.text()?.ok_or("--file <card.json> is needed.")?;
+            serde_json::from_str::<serde_json::Value>(&card).map_err(|_| "The beat card is not JSON.".to_string())?;
+            let id = story_id(conn, world)?;
+            let next: Option<u32> = conn.exec_first("SELECT COALESCE(MAX(number), 0) + 1 FROM story_beats WHERE story_id = ?", (id,)).map_err(sql("Keeping a beat"))?;
+            let n = next.unwrap_or(1);
+            conn.exec_drop("INSERT INTO story_beats (story_id, number, card) VALUES (?, ?, ?)", (id, n, card.trim())).map_err(sql("Keeping a beat"))?;
+            Ok(format!("STORY beat {n} kept for {world}"))
+        }
+        ["part", "save"] => {
+            let world = need(ask, "world")?;
+            let part: u32 = need(ask, "part")?.parse().map_err(|_| "--part is a number.".to_string())?;
+            let body = ask.text()?.ok_or("--file is needed.")?;
+            let id = story_id(conn, world)?;
+            conn.exec_drop("INSERT INTO story_parts (story_id, part, body) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE body = VALUES(body)", (id, part, &body)).map_err(sql("Keeping a story part"))?;
+            Ok(format!("STORY part {part} saved for {world}"))
+        }
+        [which @ ("setting" | "summary"), "save"] => {
+            let world = need(ask, "world")?;
+            let body = ask.text()?.ok_or("--file is needed.")?;
+            let id = story_id(conn, world)?;
+            if *which == "setting" {
+                let title = body.lines().find_map(|l| l.trim().strip_prefix("# ").map(|h| h.trim().to_string())).unwrap_or_else(|| world.replace('-', " "));
+                conn.exec_drop("UPDATE stories SET setting = ?, title = ? WHERE id = ?", (&body, title, id)).map_err(sql("Keeping a story"))?;
+            } else {
+                conn.exec_drop("UPDATE stories SET summary = ? WHERE id = ?", (&body, id)).map_err(sql("Keeping a story"))?;
+            }
+            Ok(format!("STORY {which} saved for {world}"))
+        }
+        _ => Err("story list | story show --world <w> [--part N] | story beat add --world <w> --file <card.json> | story part save --world <w> --part N --file <text> | story setting save | summary save --world <w> --file <text>".into()),
+    }
+}
+
+/// `media add --kind picture|video|song|voice --path <relative path> --file <prompt>` · `media list [--kind k]`
+pub fn media_door(conn: &mut mysql::Conn, ask: &crate::door::Ask, memory: &Path, words: &[&str]) -> Result<String, String> {
+    crate::memdb::migrate(conn)?;
+    match words {
+        ["add"] => {
+            let kind = need(ask, "kind")?;
+            if !["picture", "video", "song", "voice"].contains(&kind) {
+                return Err("--kind is picture, video, song or voice.".into());
+            }
+            let path = need(ask, "path")?.replace('\\', "/");
+            if path.contains("..") || Path::new(&path).is_absolute() {
+                return Err("--path is a path inside the memory folder, like media-generation/images/sunset.png.".into());
+            }
+            let prompt = ask.text()?.unwrap_or_default();
+            let f = Found { rel: String::new(), body: prompt, row: Row::Media { kind: match kind { "video" => "video", "song" => "song", "voice" => "voice", _ => "picture" }, path: path.clone() } };
+            write_row(conn, memory, &f)?;
+            Ok(format!("MEDIA kept {path}"))
+        }
+        ["list"] => {
+            let rows: Vec<(String, String, u64)> = match ask.get("kind") {
+                Some(k) => conn.exec("SELECT kind, path, bytes FROM media WHERE kind = ? ORDER BY made_at DESC LIMIT 50", (k,)),
+                None => conn.query("SELECT kind, path, bytes FROM media ORDER BY made_at DESC LIMIT 50"),
+            }
+            .map_err(sql("Reading the media"))?;
+            Ok(if rows.is_empty() { "MEDIA none yet".into() } else { rows.into_iter().map(|(k, p, b)| format!("{k} · {p}{}", if b == 0 { " · the file is missing" } else { "" })).collect::<Vec<_>>().join("\n") })
+        }
+        _ => Err("media add --kind picture|video|song|voice --path <relative path> --file <prompt> | media list [--kind k]".into()),
+    }
+}
+
+/// `song show --album <a> --slug <s>` · `song save --album <a> --slug <s> --file <song.json>`
+pub fn song_door(conn: &mut mysql::Conn, ask: &crate::door::Ask, words: &[&str]) -> Result<String, String> {
+    crate::memdb::migrate(conn)?;
+    let album = need(ask, "album")?;
+    let slug = need(ask, "slug")?;
+    match words {
+        ["show"] => {
+            let song: Option<String> = conn.exec_first("SELECT song FROM songs WHERE album = ? AND slug = ?", (album, slug)).map_err(sql("Reading the song"))?;
+            song.ok_or(format!("SONG no {slug} in {album}"))
+        }
+        ["save"] => {
+            let body = ask.text()?.ok_or("--file <song.json> is needed.")?;
+            serde_json::from_str::<serde_json::Value>(&body).map_err(|_| "The song is not JSON.".to_string())?;
+            let f = Found { rel: String::new(), body, row: Row::Song { album: album.to_string(), slug: slug.to_string() } };
+            write_row(conn, Path::new(""), &f)?;
+            Ok(format!("SONG {slug} saved in {album}"))
+        }
+        _ => Err("song show|save --album <a> --slug <s> [--file <song.json>]".into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

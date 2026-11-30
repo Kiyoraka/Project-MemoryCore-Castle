@@ -502,9 +502,13 @@ pub fn memory_shelves(room: String, store: tauri::State<crate::settings::Setting
 
 /// A room's shelves, from the database when the memory lives there, else from its files.
 pub fn shelves_of(folder: &Path, room: &str) -> Vec<Shelf> {
-    if matches!(room, "diary" | "projects") {
+    if matches!(room, "diary" | "projects" | "library") {
         if let Some(mut conn) = crate::store::source(folder) {
-            return if room == "diary" { crate::store::diary_shelves(&mut conn) } else { crate::store::project_shelves(&mut conn) };
+            return match room {
+                "diary" => crate::store::diary_shelves(&mut conn),
+                "projects" => crate::store::project_shelves(&mut conn),
+                _ => crate::store::library_shelves(&mut conn),
+            };
         }
     }
     match room {
