@@ -952,6 +952,9 @@ fn export(conn: &mut Conn, to: &Path) -> Result<String, String> {
         write(&to.join(path), body)?;
     }
 
+    // stories, songs, studio documents and picture words as they are now (over their old copies)
+    crate::memory_rows::write_back(conn, to)?;
+
     // the memory files and the session memory as they are now
     let files: Vec<(String, String)> = conn.query("SELECT path, body FROM memory_files ORDER BY path").map_err(sql("Reading the memory"))?;
     for (path, body) in &files {

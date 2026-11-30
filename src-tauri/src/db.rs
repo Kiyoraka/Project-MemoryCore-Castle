@@ -846,6 +846,10 @@ fn settle_skills(app: &AppHandle, settings: &crate::settings::Settings) {
             let _ = crate::import::drop_placeholder_entries(&mut conn);
             let _ = crate::mirror::sync_skills(&mut conn, &folder);
             if crate::store::moved_in(&mut conn) {
+                // an older Castle's stories, songs, studio documents and picture words move in by themselves
+                if let Err(why) = crate::memory_rows::take_in(&mut conn, &folder, true) {
+                    eprintln!("MemoryCore Castle: {why}");
+                }
                 if let Err(why) = crate::rooms::settle(app, &mut conn) {
                     eprintln!("MemoryCore Castle: {why}");
                 }

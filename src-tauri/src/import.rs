@@ -557,6 +557,8 @@ pub fn move_in(conn: &mut Conn, folder: &Path, before_delete: impl FnOnce() -> R
     crate::memdb::migrate(conn)?;
     crate::appearance_db::take_in(conn, folder)?;
     crate::library_db::take_in(conn, folder)?;
+    // stories, songs, studio documents and the words beside each picture (memory_rows.rs)
+    crate::memory_rows::take_in(conn, folder, true)?;
     crate::door::dump(conn, &folder.join("backup").join("memory.sql"))?;
     before_delete()?;
     delete_originals(folder, &bundle)?;
