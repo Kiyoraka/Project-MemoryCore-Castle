@@ -18,6 +18,7 @@ mod thumbs;
 mod backup;
 mod chat;
 mod chatroom;
+mod books;
 mod briefing;
 mod clipboard;
 mod clock;
@@ -837,6 +838,7 @@ pub fn run() {
             rooms::room_addition,
             rooms::rooms_set,
             recall::memory_recall,
+            books::memory_books,
             memory_weight::memory_weights,
             memory_weight::memory_section_sleep,
             memory_weight::memory_section_cap,

@@ -237,13 +237,17 @@ pub fn pages(folder: &Path) -> Vec<Page> {
         .collect()
 }
 
-/// Every diary row as a page.
+/// Every diary row as a page, and the pages of the companion's three books (decisions, lessons and
+/// topics, each titled with its book).
 pub fn pages_of_rows(conn: &mut impl mysql::prelude::Queryable) -> Vec<Page> {
-    conn.query::<(u64, Option<String>, String, String), _>("SELECT id, DATE_FORMAT(entry_date, '%Y-%m-%d'), title, body FROM diary_entries")
+    let mut pages: Vec<Page> = conn
+        .query::<(u64, Option<String>, String, String), _>("SELECT id, DATE_FORMAT(entry_date, '%Y-%m-%d'), title, body FROM diary_entries")
         .unwrap_or_default()
         .into_iter()
         .map(|(id, date, title, body)| Page { date, title, body, file: crate::store::diary_page_key(id) })
-        .collect()
+        .collect();
+    pages.extend(crate::books::recall_pages(conn));
+    pages
 }
 
 /// What the DIARY room's Find a memory shows: the days found, and how they were found.
@@ -287,7 +291,7 @@ pub fn lines(found: &[Found], wordings: usize, how: &str) -> String {
         .iter()
         .map(|f| {
             let date = f.date.clone().unwrap_or_else(|| "earlier".into());
-            let read = f.date.as_ref().map(|d| format!("castle-memory diary show --date {d}")).unwrap_or_else(|| "castle-memory diary list".into());
+            let read = crate::books::read_command(&f.file, f.date.as_deref());
             format!("FOUND {date} · {} · {} of {wordings} wording(s) · by: {} · {} · read: {read}", f.title, f.answers, f.by.join(", "), f.snippet)
         })
         .collect();

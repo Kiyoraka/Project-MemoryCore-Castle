@@ -17,7 +17,7 @@ import DiaryPage from '../components/DiaryPage.vue'
 import DiaryRecall from '../components/DiaryRecall.vue'
 import { pageOf } from '../components/diaryrecall.js'
 import { bookPages, lookOf, PAGE_DESIGNS } from '../components/diaryviews.js'
-import { chatMediaOpen, getSettings, memoryRead, memoryRecall, memoryShelves } from '../api/castle.js'
+import { chatMediaOpen, getSettings, memoryBooks, memoryRead, memoryRecall, memoryShelves } from '../api/castle.js'
 import { absPath } from './dev/tree.js'
 
 const props = defineProps({
@@ -62,10 +62,32 @@ async function find() {
 }
 function setFinding(on) {
   finding.value = on
+  book.value = ''
   found.value = []
   asked.value = false
   foundHow.value = ''
 }
+// DIARY > Decisions, Lessons and Topics: the companion's three books, read-only like the diary
+const BOOK_EMPTY = {
+  decision: 'No decisions yet. Your companion writes down a choice that was not obvious, with its reasons.',
+  lesson: 'No lessons yet. When something fails and is fixed, your companion keeps what it learned.',
+  topic: 'No topics yet. Ask your companion to save a fix or a command to a topic.',
+}
+const book = ref('')
+const bookShelves = ref([])
+async function setBook(kind) {
+  setFinding(false)
+  book.value = kind
+  bookShelves.value = []
+  try {
+    bookShelves.value = await memoryBooks(kind)
+    const first = bookShelves.value[0]?.pages[0]
+    if (first) open(first)
+  } catch (reason) {
+    problem.value = String(reason)
+  }
+}
+const isBookPage = (file) => /^db\/(decision|lesson|topic)\//.test(file ?? '')
 const current = ref(null)
 const text = ref('')
 const problem = ref('')
@@ -113,8 +135,9 @@ function changed() {
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
-  if (!q) return shelves.value
-  return shelves.value
+  const from = book.value ? bookShelves.value : shelves.value
+  if (!q) return from
+  return from
     .map((s) => ({ ...s, pages: s.pages.filter((p) => p.title.toLowerCase().includes(q) || (p.date ?? '').includes(q)) }))
     .filter((s) => s.pages.length)
 })
@@ -166,7 +189,8 @@ async function load() {
     shelves.value = []
   }
   const wanted = props.openFile && shelves.value.flatMap((s) => s.pages).find((p) => p.file === props.openFile)
-  const keep = current.value && shelves.value.flatMap((s) => s.pages).find((p) => p.file === current.value.file)
+  // a page of the companion's books stays open while HOME refreshes the diary around it
+  const keep = current.value && (isBookPage(current.value.file) ? current.value : shelves.value.flatMap((s) => s.pages).find((p) => p.file === current.value.file))
   const first = shelves.value[0]?.pages[0]
   const next = wanted || keep || first
   if (next && next.file !== current.value?.file) open(next)
@@ -191,9 +215,13 @@ watch(() => [props.room, props.stamp, props.openFile], load)
       <DiaryCalendar v-if="look === 'calendar'" :shelves="shelves" :current="current" @open="open" />
       <template v-else>
       <div v-if="room === 'diary'" class="find-switch" role="tablist" aria-label="How the box searches">
-        <button role="tab" :aria-selected="!finding" :class="{ on: !finding }" @click="setFinding(false)">Titles</button>
+        <button role="tab" :aria-selected="!finding && !book" :class="{ on: !finding && !book }" @click="setFinding(false)">Titles</button>
         <button role="tab" :aria-selected="finding" :class="{ on: finding }" @click="setFinding(true)">Find a memory</button>
+        <button role="tab" :aria-selected="book === 'decision'" :class="{ on: book === 'decision' }" @click="setBook('decision')">Decisions</button>
+        <button role="tab" :aria-selected="book === 'lesson'" :class="{ on: book === 'lesson' }" @click="setBook('lesson')">Lessons</button>
+        <button role="tab" :aria-selected="book === 'topic'" :class="{ on: book === 'topic' }" @click="setBook('topic')">Topics</button>
       </div>
+      <p v-if="room === 'diary' && book && !bookShelves.length" class="empty">{{ BOOK_EMPTY[book] }}</p>
       <input v-model="query" type="search" :placeholder="finding ? 'the night we fixed the build together…' : 'Search'" :aria-label="finding ? 'Find a memory' : 'Search'" @keydown.enter="find" />
       <DiaryRecall v-if="room === 'diary' && finding" :found="found" :how="foundHow" :current="current?.file ?? ''" :busy="findBusy" :asked="asked" @open="(f) => open(pageOf(f))" />
       <p v-if="!shelves.length" class="empty">{{ EMPTY[room] }}</p>
@@ -235,7 +263,7 @@ watch(() => [props.room, props.stamp, props.openFile], load)
     </aside>
     <article class="page widget">
       <!-- a diary entry wears the page that goes with the way it is browsed -->
-      <template v-if="current && room === 'diary'">
+      <template v-if="current && room === 'diary' && !isBookPage(current.file)">
         <button v-if="!current.file.startsWith('db/')" class="small show-file" title="Show the file in its folder" @click="openOutside">Show file</button>
         <DiaryPage :design="PAGE_DESIGNS[look]" :page="current" :text="text" :problem="problem" :pages="diaryPages" :companion="companion" @open="open" />
       </template>
@@ -445,11 +473,12 @@ h1 {
 }
 .find-switch {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 6px;
 }
 .find-switch button {
-  flex: 1;
+  flex: 1 1 auto;
   padding: 4px 8px;
   font-size: 12px;
   opacity: 0.7;

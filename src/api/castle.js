@@ -252,6 +252,8 @@ export const spiralKept = () => invoke('spiral_kept')
 export const memoryRead = (file) => invoke('memory_read', { file })
 // DIARY > Find a memory (recall.rs): { found: [{ date, title, file, by, snippet, answers, score }], how }
 export const memoryRecall = (question) => invoke('memory_recall', { question })
+// DIARY > Decisions, Lessons and Topics: one of the companion's books (decision | lesson | topic)
+export const memoryBooks = (book) => invoke('memory_books', { book })
 
 // The desktop.
 // the graphics-card gauges ({ gauges, on, found }) and their switch

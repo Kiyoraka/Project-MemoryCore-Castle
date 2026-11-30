@@ -6,6 +6,7 @@
 //!  castle-memory diary rewrite --date 2026-11-10 --session 1 [--title "..."] --file entry.md
 //!  castle-memory recall "<the memory as said>" ["<another wording>" ...] [--from D] [--to D] [--limit 10] [--json]
 //!  castle-memory recall index                 the meaning index made level with the diary (meaning on)
+//!  castle-memory decision add|list|show · postmortem add|list|show · topic add|list|show   the companion's three books
 //!  castle-memory reminder add --title "Call Rin" [--due 2026-11-12] [--detail "..."]
 //!  castle-memory reminder list | reminder done --id 3
 //!  castle-memory project add|update --name "Portfolio site" [--status ..] [--summary ..] [--file notes.md]
@@ -193,6 +194,9 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["media", rest @ ..] => crate::memory_rows::media_door(conn, ask, memory, rest),
         ["song", rest @ ..] => crate::memory_rows::song_door(conn, ask, rest),
         ["recall", "index"] => recall_index(conn),
+        ["decision", rest @ ..] => crate::books::decision_door(conn, ask, rest),
+        ["postmortem", rest @ ..] => crate::books::postmortem_door(conn, ask, rest),
+        ["topic", rest @ ..] => crate::books::topic_door(conn, ask, rest),
         ["recall", wordings @ ..] => recall(conn, ask, wordings),
         ["diary", "add"] => diary_add(conn, ask),
         ["diary", "rewrite"] => diary_rewrite(conn, ask),
@@ -980,6 +984,8 @@ fn export(conn: &mut Conn, to: &Path) -> Result<String, String> {
 
     // stories, songs, studio documents and picture words as they are now (over their old copies)
     crate::memory_rows::write_back(conn, to)?;
+    // the companion's three books: readable pages and books/books.json, which moving in reads back
+    crate::books::write_back(conn, to)?;
 
     // the memory files and the session memory as they are now
     let files: Vec<(String, String)> = conn.query("SELECT path, body FROM memory_files ORDER BY path").map_err(sql("Reading the memory"))?;
