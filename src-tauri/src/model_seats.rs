@@ -376,6 +376,36 @@ mod tests {
     }
 
     #[test]
+    fn every_room_starts_on_a_real_seat() {
+        use crate::session::Room;
+        for room in [Room::Main, Room::Story, Room::Worldsmith, Room::Scriptorium, Room::Music] {
+            assert!(SEATS.iter().any(|s| s.id == room.seat()), "{:?}", room.seat());
+        }
+        for seat in ["chat-room", "market", "automations", "helpers"] {
+            assert!(SEATS.iter().any(|s| s.id == seat), "{seat}");
+        }
+    }
+
+    #[test]
+    fn sonnet_for_story_reaches_its_cli_on_claude_and_on_codex() {
+        let s = with_choice(settings(Cli::Claude), Cli::Claude, "story", SeatChoice { model: Some("sonnet".into()), effort: Some("medium".into()) }).unwrap();
+        assert_eq!(args_for(&s, crate::session::Room::Story.seat(), None), vec!["--model", "sonnet", "--effort", "medium"]);
+        let mut s = with_choice(s, Cli::Codex, "story", SeatChoice { model: Some("gpt-5.5-mini".into()), effort: Some("low".into()) }).unwrap();
+        s.cli = Cli::Codex;
+        assert_eq!(args_for(&s, "story", None), vec!["-m", "gpt-5.5-mini", "-c", "model_reasoning_effort=low"]);
+    }
+
+    /// Opt-in and live: the member's own Claude list, read with Claude Code's sign-in on this PC.
+    #[test]
+    #[ignore]
+    fn the_members_own_claude_list_comes_back() {
+        let t = tab(&settings(Cli::Claude), Cli::Claude, true);
+        assert!(t.fetched, "{:?}", t.problem);
+        assert!(t.models.iter().any(|m| m.rank >= 3), "a known family is in the list");
+        eprintln!("LIVE {} models: {:?}", t.models.len(), t.models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn a_removed_rooms_seat_is_hidden() {
         let mut s = settings(Cli::Claude);
         s.rooms.insert("market".into(), false);
