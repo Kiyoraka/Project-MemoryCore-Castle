@@ -155,6 +155,11 @@ pub fn start(app: &AppHandle) {
         let mut engine = Engine::default();
         loop {
             std::thread::sleep(TICK);
+            // MARKET removed: nothing of it runs until the member adds it back
+            if !app.state::<crate::settings::SettingsStore>().get().room_on("market") {
+                engine.conn = None;
+                continue;
+            }
             match std::panic::catch_unwind(AssertUnwindSafe(|| engine.tick(&app))) {
                 Ok(Ok(true)) => {
                     let _ = app.emit(CHANGED_EVENT, ());

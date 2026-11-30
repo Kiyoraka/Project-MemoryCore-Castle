@@ -217,7 +217,8 @@ pub fn start(app: &AppHandle) {
             let state = app.state::<DiscordState>();
             let settings = app.state::<SettingsStore>().get();
             let token = crate::key::load(ACCOUNT);
-            let (true, Some(token)) = (settings.discord_bridge_on, token) else {
+            // MESSAGING removed: the bridge stays idle even when its own switch is on
+            let (true, Some(token)) = (settings.discord_bridge_on && settings.room_on("messaging"), token) else {
                 *state.connected.lock().unwrap() = false;
                 *state.problem.lock().unwrap() = None;
                 std::thread::sleep(Duration::from_secs(3));

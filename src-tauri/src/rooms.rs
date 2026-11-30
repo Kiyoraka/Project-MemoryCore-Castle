@@ -66,16 +66,21 @@ pub fn builtin_leans() -> Vec<LeanRow> {
 
 /// The installed packs' leans on rooms (or on other packs) as rows.
 pub fn pack_leans(packs: &[crate::packs::PackInfo]) -> Vec<LeanRow> {
-    let mut rows = Vec::new();
-    for p in packs {
-        for need in p.needs.iter().filter_map(|n| n.technology.as_ref()) {
-            rows.push(LeanRow { who: p.id.clone(), pack: true, label: p.name.clone(), on: need.clone(), lean: Lean::Need });
-        }
-        for used in &p.uses {
-            rows.push(LeanRow { who: p.id.clone(), pack: true, label: p.name.clone(), on: used.clone(), lean: Lean::Use });
-        }
-    }
-    rows
+    packs
+        .iter()
+        .flat_map(|p| {
+            let needs: Vec<String> = p.needs.iter().filter_map(|n| n.technology.clone()).collect();
+            leans_of_pack(&p.id, &p.name, &needs, &p.uses, p.holds_data)
+        })
+        .collect()
+}
+
+/// One pack's leans. A pack that holds the member's records never goes as a side effect: it stays,
+/// and only stops opening until the room it needs is back.
+pub fn leans_of_pack(id: &str, name: &str, needs: &[String], uses: &[String], holds_data: bool) -> Vec<LeanRow> {
+    let need = if holds_data { Lean::Use } else { Lean::Need };
+    let row = |on: &String, lean| LeanRow { who: id.to_string(), pack: true, label: name.to_string(), on: on.clone(), lean };
+    needs.iter().map(|on| row(on, need)).chain(uses.iter().map(|on| row(on, Lean::Use))).collect()
 }
 
 /// A room or pack that a removal or an addition touches, and the one it leans on.
@@ -290,6 +295,36 @@ fn all_leans(app: &AppHandle) -> (Vec<LeanRow>, BTreeSet<String>) {
     (leans, ids)
 }
 
+/// A room's own downloads: what each is and where it lives. Deleted when the room is removed; the
+/// room downloads them again when it is added back and asks for them.
+pub fn downloads_of(room: &str) -> Vec<(&'static str, std::path::PathBuf)> {
+    match room {
+        "worldsmith" => vec![("WORLDSMITH's helper", crate::worldsmith::helper::home())],
+        _ => Vec::new(),
+    }
+}
+
+/// Bytes on disk under a folder (or one file).
+fn bytes_under(path: &std::path::Path) -> u64 {
+    match std::fs::metadata(path) {
+        Ok(m) if m.is_file() => m.len(),
+        Ok(_) => std::fs::read_dir(path).map(|e| e.flatten().map(|e| bytes_under(&e.path())).sum()).unwrap_or(0),
+        Err(_) => 0,
+    }
+}
+
+/// The downloads every room that goes takes with it: only those that are on disk.
+fn with_downloads(mut effect: Effect) -> Effect {
+    let rooms: Vec<String> = std::iter::once(effect.room.clone()).chain(effect.goes.iter().filter(|t| !t.pack).map(|t| t.id.clone())).collect();
+    effect.downloads = rooms
+        .iter()
+        .flat_map(|room| downloads_of(room).into_iter().map(move |(what, path)| (room.clone(), what, path)))
+        .filter(|(_, _, path)| path.exists())
+        .map(|(room, what, path)| Download { room, what: what.to_string(), bytes: bytes_under(&path) })
+        .collect();
+    effect
+}
+
 /// What removing a room would do, for the popup: every room and pack that goes with it, those that
 /// keep working with less, and the downloads deleted.
 #[tauri::command]
@@ -299,8 +334,90 @@ pub async fn room_removal(app: AppHandle, room: String, store: State<'_, Setting
     }
     let settings = store.get();
     let app2 = app.clone();
-    let (leans, packs) = tauri::async_runtime::spawn_blocking(move || all_leans(&app2)).await.map_err(|_| "The rooms could not be read.".to_string())?;
-    Ok(removal(&room, &leans, &|id| packs.contains(id) || settings.room_on(id)))
+    tauri::async_runtime::spawn_blocking(move || {
+        let (leans, packs) = all_leans(&app2);
+        with_downloads(removal(&room, &leans, &|id| packs.contains(id) || settings.room_on(id)))
+    })
+    .await
+    .map_err(|_| "The rooms could not be read.".to_string())
+}
+
+/// The answer to one Remove or Add back: `done` when it happened; otherwise the list changed since
+/// the member saw it, and `effect` is the new one to show.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetOutcome {
+    pub done: bool,
+    pub effect: Effect,
+    pub rooms: BTreeMap<String, bool>,
+}
+
+/// Whether the member confirmed exactly what the effect does (the ids of everything that goes).
+pub fn confirmed_matches(effect: &Effect, confirmed: &[String]) -> bool {
+    let mut want: Vec<&str> = effect.goes.iter().map(|t| t.id.as_str()).collect();
+    let mut got: Vec<&str> = confirmed.iter().map(String::as_str).collect();
+    want.sort_unstable();
+    got.sort_unstable();
+    want == got
+}
+
+/// The rooms after one confirmed change: the room and every room that goes (or comes back) with it.
+pub fn rooms_after(rooms: &BTreeMap<String, bool>, effect: &Effect, installed: bool) -> BTreeMap<String, bool> {
+    let mut next = rooms.clone();
+    next.insert(effect.room.clone(), installed);
+    for t in effect.goes.iter().filter(|t| !t.pack) {
+        next.insert(t.id.clone(), installed);
+    }
+    next
+}
+
+/// Removes a room (and what needs it) or adds it back (and what it needs), once the member confirmed
+/// exactly that list in the popup. The house is refused; a list that changed meanwhile is handed
+/// back and nothing happens. The rows are written first, then the settings copy, then what ran for
+/// each removed room stops, the packs that needed it go (their data kept) and its downloads are
+/// deleted. The member's own things in a room are never touched.
+#[tauri::command]
+pub async fn rooms_set(app: AppHandle, room: String, installed: bool, confirmed: Vec<String>, store: State<'_, SettingsStore>) -> Result<SetOutcome, String> {
+    if !is_removable(&room) {
+        return Err(format!("{} is part of Castle and always stays.", room.to_uppercase()));
+    }
+    let before = store.get();
+    let app2 = app.clone();
+    let snapshot = before.clone();
+    let room2 = room.clone();
+    let effect = tauri::async_runtime::spawn_blocking(move || {
+        let (leans, packs) = all_leans(&app2);
+        let on = |id: &str| packs.contains(id) || snapshot.room_on(id);
+        if installed { addition(&room2, &leans, &on) } else { with_downloads(removal(&room2, &leans, &on)) }
+    })
+    .await
+    .map_err(|_| "The rooms could not be read.".to_string())?;
+    if !confirmed_matches(&effect, &confirmed) {
+        return Ok(SetOutcome { done: false, effect, rooms: before.rooms.clone() });
+    }
+    let mut next = before.clone();
+    next.rooms = rooms_after(&before.rooms, &effect, installed);
+    let next = next.normalized();
+    if let Some(mut conn) = next.memory_folder.as_deref().and_then(|f| crate::store::source(std::path::Path::new(f))) {
+        save(&mut conn, &next.rooms)?;
+    }
+    settings::save(&store.path, &next).map_err(|_| "The rooms could not be saved.".to_string())?;
+    *store.current.lock().unwrap() = next.clone();
+    pause_changed(&app, &before, &next);
+    if !installed {
+        if let Ok(base) = crate::packs::base_of(&app) {
+            for pack in effect.goes.iter().filter(|t| t.pack) {
+                let _ = crate::packs::remove_with_room(&base, &pack.id);
+            }
+        }
+        for (_, _, path) in std::iter::once(effect.room.clone())
+            .chain(effect.goes.iter().filter(|t| !t.pack).map(|t| t.id.clone()))
+            .flat_map(|r| downloads_of(&r).into_iter().map(move |(w, p)| (r.clone(), w, p)))
+        {
+            let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        }
+    }
+    Ok(SetOutcome { done: true, effect, rooms: next.rooms })
 }
 
 /// What adding a room back would do: the rooms it needs that come back with it.
@@ -406,6 +523,49 @@ mod tests {
         let (rooms, write) = settled(&stored, &switches);
         assert_eq!(rooms, stored);
         assert!(!write, "nothing new to write");
+    }
+
+    #[test]
+    fn a_confirmation_must_match_the_list_exactly() {
+        let leans = vec![row("b", "a", Lean::Need), row("c", "b", Lean::Need)];
+        let e = removal("a", &leans, &|_| true);
+        assert!(confirmed_matches(&e, &["c".into(), "b".into()]), "order does not matter");
+        assert!(!confirmed_matches(&e, &["b".into()]), "a list that grew since is refused");
+        assert!(!confirmed_matches(&e, &[]));
+        assert!(confirmed_matches(&removal("x", &leans, &|_| true), &[]));
+    }
+
+    #[test]
+    fn the_rooms_after_a_change_take_the_room_and_its_needers_not_packs() {
+        let rows = vec![row("b", "a", Lean::Need), LeanRow { who: "p".into(), pack: true, label: "P".into(), on: "a".into(), lean: Lean::Need }];
+        let e = removal("a", &rows, &|_| true);
+        let after = rooms_after(&map(&[("a", true), ("b", true), ("c", true)]), &e, false);
+        assert_eq!(after, map(&[("a", false), ("b", false), ("c", true)]));
+        assert!(!after.contains_key("p"), "a pack is removed as a pack, never as a room switch");
+    }
+
+    #[test]
+    fn a_pack_that_holds_records_never_goes_as_a_side_effect() {
+        let needs = vec!["calendar".to_string()];
+        assert_eq!(leans_of_pack("habits", "Habit Tracker", &needs, &[], true)[0].lean, Lean::Use);
+        let rows = leans_of_pack("habits", "Habit Tracker", &needs, &["diary".to_string()], false);
+        assert_eq!(rows[0].lean, Lean::Need);
+        assert_eq!((rows[1].on.as_str(), rows[1].lean), ("diary", Lean::Use));
+    }
+
+    #[test]
+    fn worldsmiths_helper_is_its_download_and_others_have_none() {
+        assert_eq!(downloads_of("worldsmith").len(), 1);
+        assert!(downloads_of("diary").is_empty() && downloads_of("market").is_empty());
+    }
+
+    #[test]
+    fn what_ran_on_its_own_now_asks_whether_its_room_is_there() {
+        assert!(include_str!("market/engine.rs").contains("room_on(\"market\")"));
+        assert!(include_str!("market/companion.rs").contains("room_on(\"market\")"));
+        for bridge in [include_str!("bridges/telegram.rs"), include_str!("bridges/discord.rs"), include_str!("bridges/whatsapp.rs")] {
+            assert!(bridge.contains("room_on(\"messaging\")"));
+        }
     }
 
     #[test]

@@ -424,7 +424,8 @@ pub fn start(app: &AppHandle) {
             let state = app.state::<WhatsAppState>();
             let store = app.state::<SettingsStore>();
             let settings = store.get();
-            if !settings.whatsapp_bridge_on {
+            // MESSAGING removed: the bridge stays idle even when its own switch is on
+            if !settings.whatsapp_bridge_on || !settings.room_on("messaging") {
                 if running(&state) {
                     stop(&state);
                 }

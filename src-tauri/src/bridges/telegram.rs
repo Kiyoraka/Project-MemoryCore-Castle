@@ -222,7 +222,8 @@ pub fn start(app: &AppHandle) {
             let state = app.state::<TelegramState>();
             let settings = app.state::<SettingsStore>().get();
             let token = crate::key::load(ACCOUNT);
-            let (true, Some(token)) = (settings.telegram_bridge_on, token) else {
+            // MESSAGING removed: the bridge stays idle even when its own switch is on
+            let (true, Some(token)) = (settings.telegram_bridge_on && settings.room_on("messaging"), token) else {
                 offset = None; // switched on again: do not answer messages sent while it was off
                 *state.connected.lock().unwrap() = false;
                 *state.problem.lock().unwrap() = None;

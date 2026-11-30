@@ -823,6 +823,7 @@ pub fn run() {
             rooms::rooms_apply,
             rooms::room_removal,
             rooms::room_addition,
+            rooms::rooms_set,
             signin::member_sign_in,
             screen::castle_window_layout,
             signin::member_sign_in_cancel,

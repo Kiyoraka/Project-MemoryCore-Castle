@@ -407,6 +407,11 @@ pub fn start(app: &AppHandle) {
         }
         let mut last_round: Option<Instant> = None;
         loop {
+            // MARKET removed: nothing of it runs until the member adds it back
+            if !app.state::<crate::settings::SettingsStore>().get().room_on("market") {
+                std::thread::sleep(LOOK_EVERY);
+                continue;
+            }
             if !TURNING.load(Ordering::SeqCst) {
                 let _ = round_due(&app, &mut last_round);
             }

@@ -557,6 +557,12 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
 /// Removes an installed pack and its own saved settings.
 /// Removes a pack's files; its own saved settings go too only when the member chose "Remove its data
 /// too" (kept, an install again finds them).
+/// A pack taken out because a room it needs was removed: its data kept, its check forgotten.
+pub(crate) fn remove_with_room(base: &Path, id: &str) -> Result<(), String> {
+    verified().remove(id);
+    remove(base, id, false)
+}
+
 pub fn remove(base: &Path, id: &str, remove_data: bool) -> Result<(), String> {
     if !safe_name(id) {
         return Err("That is not a pack.".into());
