@@ -193,7 +193,23 @@ Castle reads what your memory already holds, so you are never asked twice:
 
 - The names, in place of MemoryCore's `[AI_NAME]`, `[YOUR_NAME]` and `[RELATIONSHIP_STYLE]` placeholders (only when they are still there).
 - A short block in **CLAUDE.md** and **AGENTS.md** that tells Claude Code and Codex who your companion is and to load your memory first. Castle only rewrites the part between its two `castle` markers; anything you write outside them stays.
-- **Each skill's SKILL.md, as a short note**, once your memory is in the database. The skill's instructions are kept in the database; the note on disk keeps the skill's name and description (so it fires on the same words), the skill's own rules (they hold even when the database is stopped) and the one command that loads the rest, a flow or a section at a time. Each firing reads far less than the whole file. **Settings > Database > Skills** shows each skill's size as a note against the whole file, and its flows. Untick a skill to put its whole file back; **All from the database** and **All as full files** switch every skill at once and ask first. A skill your companion installs later becomes a note by itself. To give a long skill flows, ask your companion: it names the sections each kind of moment needs (`castle-memory skill flows`).
+- **Each skill's SKILL.md, as a very short note**, once your memory is in the database. The note keeps only the skill's name and description (so it fires on the same words), the one command that loads it, and a line saying what to do when the database is stopped: a few lines in all. Everything else lives in the database: the instructions, kept section by section, and the skill's other files (its references and info pages), which are no longer beside it on disk. Your companion loads the instructions when the skill fires, a flow or a section at a time, and reads a reference through the same command (it names each one). Pictures a skill uses stay on disk. **Settings > Database > Skills** shows each skill's size as a note against the whole file, and its flows. Untick a skill to put its whole file and its other files back; **All from the database** and **All as full files** switch every skill at once and ask first. A skill your companion installs later becomes a note by itself, and a whole file you drop in is taken in as its new instructions (the older words are kept). To give a long skill flows, ask your companion: it names the sections each kind of moment needs (`castle-memory skill flows`).
+- **MemoryCore's skills, built in.** Castle brings its own copy of each MemoryCore skill, written for the memory database: Save Diary, LRU Projects, Library, Reminders, Work Plan, Echo recall, Interactive Story, Song Creation, Image Prompt, Image Generation, Video Generation and Memory Compaction, beside Castle's own Shard. There is nothing to install: they are in **Settings > Database > Skills** after the update and fire on the same words as MemoryCore's. A newer Castle replaces only an older copy of its own.
+
+### What lives in your memory database
+
+Once your memory is in the database (Settings > Database > **Move in**), your words live there, not in files:
+
+- the diary, your companion's memory files and session memory, reminders, projects with their tasks and plans;
+- LIBRARY's books, APPEARANCE's look, MY PROFILE's readings;
+- **STORY**: each adventure's setting, summary, chapters and stage scenes;
+- **MUSIC STUDIO**: albums and songs, with the parts you approved;
+- **PAINT** and **PHOTO** documents;
+- the words behind each picture, video, song and voice line (its prompt or lyrics), with the file's size and fingerprint.
+
+What stays a file: the pictures, audio and video themselves, your `.env`, Castle's block in CLAUDE.md and AGENTS.md, each skill's short note, and WORLD's worlds (a world's folder is what its 3D helper and My tech read).
+
+Already moved in on an older Castle? The first launch after the update moves the rest in by itself: each file is kept whole in the database and read back before it is removed. Files your companion's helpers write later (a new chapter, a scene, a picture's prompt) are taken in the next time the room reads them; a chapter is added to, never overwritten. **Export** and **Move back to files** (Settings > Database) write every one of them back where it was.
 
 ### Keys
 
@@ -537,7 +553,7 @@ A workflow's picture is drawn when you press **Create picture**. With the key, O
 
 ### When a key is missing
 
-The idea is saved next to where the file would have gone (a `.prompt.md`, `.lyrics.md` or `.line.txt` file), and a note appears at the bottom right: *"Saved the lyrics instead - add the Suno key in Settings to hear it sung."* Add the key, then ask again to make the real thing.
+The idea is saved next to where the file would have gone (a `.prompt.md`, `.lyrics.md` or `.line.txt` file; with your memory in the database, Castle takes those words in and keeps them there), and a note appears at the bottom right: *"Saved the lyrics instead - add the Suno key in Settings to hear it sung."* Add the key, then ask again to make the real thing.
 
 ### The gallery
 
@@ -624,7 +640,7 @@ Each scene ends with numbered choices - type a number, or write anything you wan
 
 ### Saving and coming back
 
-- Press **Save adventure** (or type *save adventure*). Your story is kept in `adventures/<world>/` inside your memory.
+- Press **Save adventure** (or type *save adventure*). Your story is kept in your memory database (in `adventures/<world>/` when your memory is still kept in files).
 - Under **YOUR WORLDS**, **Continue** picks an unfinished adventure back up; **Read** opens its chapters to read again; scene pictures show as small pictures you can open.
 - **Leave the story** ends the story session (your everyday session keeps running).
 
