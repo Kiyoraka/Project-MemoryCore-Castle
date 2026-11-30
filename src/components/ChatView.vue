@@ -19,6 +19,7 @@ import PlanViewer from './PlanViewer.vue'
 import TableSheet from './TableSheet.vue'
 import { worldSignals } from '../world3d/signals.js'
 import { readsClaudeScreen, readsCodexAsk } from './providers.js'
+import { awaitingAnswer, busyFlags, chatBusyKey, heldBusy, reportBusy } from './busy.js'
 
 // CHAT: a session as a conversation between two people. This file reads the session's record and
 // the Log screen and holds the state; the conversation (ChatEntries), the choice card (ChatChoices)
@@ -279,6 +280,20 @@ watch(
   { immediate: true },
 )
 watch(() => props.running, (on) => { if (signalsWorld()) worldSignals.asleep = !on }, { immediate: true })
+
+// For Update by itself (busy.js): this chat is busy while the companion works or while a message
+// the member sent waits for its answer (the typing bubble alone misses the thinking before it).
+// While Castle is hidden the record is not read, so a busy chat stays busy until it is seen again.
+const busyKey = chatBusyKey(props.room)
+const awaiting = computed(() => awaitingAnswer(entries.value, { running: props.running, now: now.value, pending: pendingMessages.value.length }))
+const chatBusy = computed(() => typing.value || awaiting.value)
+const reportChat = () => reportBusy(busyKey, heldBusy({ on: chatBusy.value, was: !!busyFlags[busyKey], visible: document.visibilityState === 'visible' }))
+watch(chatBusy, reportChat, { immediate: true })
+document.addEventListener('visibilitychange', reportChat)
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', reportChat)
+  reportBusy(busyKey, false)
+})
 
 const planOpen = ref(null)
 

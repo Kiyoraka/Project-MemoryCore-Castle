@@ -147,9 +147,8 @@ const settingsOpen = ref(false)
 const settingsSection = ref('companion')
 // the update line for Settings > About
 const updateInfo = ref(null)
-// Settings > About > Update by itself, and whether the companion is working (it waits for quiet)
+// Settings > About > Update by itself (UpdateChip reads what is busy from busy.js itself)
 const updateByItself = ref(false)
-const companionBusy = ref(false)
 // Rooms that are built; any other room shows its name until its phase lands.
 const BUILT = new Set(['browser', 'launcher', 'home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'studio', 'appearance', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music'])
 // Tabs with something new waiting (the story speaking while the member is elsewhere).
@@ -897,7 +896,6 @@ watch(settingsStamp, () => {
           :cli="cli"
           @settings="openSettings"
           @setup="openSetup"
-          @busy="companionBusy = $event"
         >
           <template #header="{ running, busy }"><CompanionHeader :name="companion" :avatar="avatar" :running="running" :busy="busy" /></template>
         </TerminalPanel>
@@ -1006,7 +1004,7 @@ watch(settingsStamp, () => {
       <NoticeToasts @keys="openKeys" />
       <MeterAlert />
       <AmbientMusic />
-      <UpdateChip :auto="updateByItself" :busy="companionBusy" @status="updateInfo = $event" @about="openSettings('about')" />
+      <UpdateChip :auto="updateByItself" @status="updateInfo = $event" @about="openSettings('about')" />
       <LinkMenu />
       <SweepSheetHost :theme-look="theme?.sweep?.look ?? ''" />
       <SetupView v-if="setupOpen" :reopened="setupReopened" @done="setupDone" @close="setupOpen = false" />

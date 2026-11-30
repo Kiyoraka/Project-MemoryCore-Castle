@@ -450,7 +450,7 @@ onMounted(async () => {
                 <button @click="emit('whatsnew')">What's new</button>
                 <button @click="releasesPage().then(openUrl).catch(() => {})">All releases</button>
               </SettingRow>
-              <SettingRow id="update-by-itself" label="Update by itself" :description="`A new version installs on its own once ${companionLabel} has been quiet for two minutes: the diary is saved first, then Castle restarts.`" tip="Off, the top bar offers Update now instead. A copy you built yourself never updates by itself.">
+              <SettingRow id="update-by-itself" label="Update by itself" :description="`A new version installs on its own only when you have been away from Castle for 10 minutes and nothing is running. A countdown comes first, and Not now stops it. Castle then restarts.`" tip="Off, the top bar offers Update now instead. A copy you built yourself never updates by itself. Your memory, settings and keys stay as they are.">
                 <SettingSwitch :model-value="valueOf(settings, 'updateByItself')" label="Update by itself" :disabled="locked" @update:model-value="(on) => saveRow('update-by-itself', { updateByItself: on })" />
               </SettingRow>
               <SettingRow v-if="copiesLine(copies)" id="copies" :label="copies?.leftover || copies?.two ? 'Two copies of Castle' : 'An older Castle'" :description="copiesLine(copies)" tip="An installer run from inside another app can leave a copy of Castle in that app's private folder, and Windows may start that copy. Castle keeps Start with Windows and the Start menu pointing at the real one; the leftover folder can be deleted once Castle opens from the right place." />

@@ -1,24 +1,25 @@
 <script setup>
 // On the top bar when a newer Castle is out. Official builds: "Update ready" - the notes can be
-// read first, and Update now saves the diary first: the companion is asked to save it, and Castle
-// waits until the diary changes (three minutes at most, or Skip). Then the update downloads, its
-// signature is checked, it installs and Castle restarts. A member's own build: a quiet "X is out"
-// that opens Settings > About (it updates with git pull, never by itself).
-// With "Update by itself" on (Settings > About), an official build presses Update now for the
-// member once the companion has been quiet for QUIET_MS (autoupdate.js).
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { diaryStamp, installCopies, terminalState, terminalWrite, updateCheck, updateInstall } from '../api/castle.js'
+// read first, and Update now downloads the update, checks its signature, installs it and restarts
+// Castle. Nothing is typed into the companion's session: the memory lives in the database, so a
+// restart loses nothing. A member's own build: a quiet "X is out" that opens Settings > About (it
+// updates with git pull, never by itself).
+// With "Update by itself" on (Settings > About), an official build updates only when Castle has
+// been left alone: nothing busy (busy.js) and no key, click or wheel for ten minutes. A countdown
+// chip comes first, with Not now; any input or busy source stops it (autoupdate.js).
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { automationList, imageJobs, installCopies, providerSwitchStatus, updateCheck, updateInstall } from '../api/castle.js'
 import { copiesChip, copiesLine } from './copies.js'
-import { QUIET_MS, mayUpdateByItself } from './autoupdate.js'
+import { armed, createCountdown } from './autoupdate.js'
+import { busyNow, busyTimes, quietSince, reportBusy, watchBackground } from './busy.js'
+import { useSweep } from '../composables/useSweep.js'
+import { useSweepDev } from '../composables/useSweepDev.js'
 import MarkdownText from './MarkdownText.vue'
 import HelpTip from './HelpTip.vue'
-import { typeLine } from './typeline.js'
 
 const props = defineProps({
   // Settings > About > Update by itself
   auto: { type: Boolean, default: false },
-  // the companion is working (TerminalPanel's busy)
-  busy: { type: Boolean, default: false },
 })
 const emit = defineEmits(['status', 'about'])
 const status = ref(null)
@@ -26,11 +27,26 @@ const step = ref('')
 const notesOpen = ref(false)
 // another copy of Castle on this PC: said before an update, and as its own chip
 const copies = ref(null)
-let skip = false
 let timer
-let quietTimer
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// An update that failed is never tried again by itself (Update now still can); kept per version.
+const FAILED_KEY = 'castle.update.failed'
+function readFailed() {
+  try {
+    return localStorage.getItem(FAILED_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+const failedVersion = ref(readFailed())
+function markFailed(version) {
+  failedVersion.value = version ?? ''
+  try {
+    localStorage.setItem(FAILED_KEY, failedVersion.value)
+  } catch {
+    // remembered for this run only
+  }
+}
 
 async function check() {
   try {
@@ -41,44 +57,88 @@ async function check() {
   }
 }
 
-async function saveDiaryFirst() {
-  const state = await terminalState().catch(() => null)
-  if (!state?.running) return
-  const before = await diaryStamp()
-  step.value = 'Saving the diary first…'
-  await typeLine(terminalWrite, 'save diary')
-  for (let waited = 0; waited < 180 && !skip; waited += 3) {
-    await sleep(3000)
-    if ((await diaryStamp()) > before) {
-      // give the companion a moment to finish writing
-      await sleep(5000)
-      return
-    }
-  }
-}
-
 async function updateNow() {
-  skip = false
+  const version = status.value?.available
   try {
-    await saveDiaryFirst()
     step.value = 'Downloading the update…'
     await updateInstall()
   } catch (reason) {
+    markFailed(version)
     step.value = String(reason)
   }
 }
 
-// Update by itself: any change (busy again, switched off, an update starting) restarts the quiet
-// wait, so the update only begins after QUIET_MS without the companion working.
+// ---------- Update by itself ----------
+
+const sweep = useSweep()
+const sweepDev = useSweepDev()
 watch(
-  () => [status.value, props.auto, props.busy, step.value],
-  () => {
-    clearTimeout(quietTimer)
-    if (!mayUpdateByItself({ status: status.value, on: props.auto, busy: props.busy, step: step.value })) return
-    quietTimer = setTimeout(() => {
-      if (mayUpdateByItself({ status: status.value, on: props.auto, busy: props.busy, step: step.value })) updateNow()
-    }, QUIET_MS)
+  () => !!(sweep.cleaning.value || sweep.deepBusy.value || sweepDev.cleaning.value),
+  (on) => reportBusy('sweep', on),
+  { immediate: true },
+)
+
+const failed = computed(() => !!status.value?.available && failedVersion.value === status.value.available)
+const isArmed = computed(() => armed({ status: status.value, on: props.auto, failed: failed.value }))
+const gateInput = () => {
+  const { busy } = busyNow()
+  return {
+    status: status.value,
+    on: props.auto,
+    failed: failed.value,
+    step: step.value,
+    busy,
+    quietSince: quietSince({ busy, lastInput: busyTimes.lastInput, lastBusy: busyTimes.lastBusy }),
+  }
+}
+
+let background = null
+// The last look before the restart: pictures, automations and the provider read again.
+async function autoInstall() {
+  await background?.refresh()
+  const { busy } = busyNow()
+  if (busy || !isArmed.value || step.value) return false
+  await updateNow()
+  return true
+}
+const countdown = createCountdown({ install: autoInstall })
+const counting = ref(false)
+const secondsLeft = ref(0)
+function tick() {
+  const view = countdown.step(gateInput())
+  counting.value = view.counting
+  secondsLeft.value = view.secondsLeft
+}
+// Not now on the button's own pointerdown (or Enter/Space): the press is input too and stops the
+// countdown at once, so a click would land on a chip already gone.
+function notNow() {
+  const view = countdown.notNow()
+  counting.value = view.counting
+  secondsLeft.value = view.secondsLeft
+}
+
+// Only while it could happen: the background is read and the clock ticks; off, nothing runs.
+let clock
+watch(
+  isArmed,
+  (on) => {
+    clearInterval(clock)
+    background?.stop()
+    background = null
+    if (!on) {
+      tick()
+      return
+    }
+    background = watchBackground({ images: imageJobs, automations: automationList, providerSwitch: providerSwitchStatus })
+    clock = setInterval(tick, 1000)
+    tick()
   },
+  { immediate: true },
+)
+// a busy source or an input stops a countdown at once, not on the next second
+watch(
+  () => [busyNow().busy, busyTimes.lastInput, step.value],
+  () => isArmed.value && tick(),
 )
 
 onMounted(() => {
@@ -88,24 +148,29 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   clearInterval(timer)
-  clearTimeout(quietTimer)
+  clearInterval(clock)
+  background?.stop()
 })
 </script>
 
 <template>
   <div v-if="status?.available && status.canInstall" class="update">
-    <template v-if="!step">
+    <template v-if="counting && !step">
+      <span role="status">Updating to {{ status.available }} in {{ secondsLeft }} s</span>
+      <button class="quiet" @pointerdown="notNow" @keydown.enter.space.prevent="notNow" @click="notNow">Not now</button>
+      <HelpTip block text="Castle has been left alone for ten minutes with nothing running, so it updates by itself and restarts. Not now waits until you have been away again. Your memory, settings and keys stay as they are." />
+    </template>
+    <template v-else-if="!step">
       <span>Update ready: {{ status.available }}</span>
       <button v-if="status.notes" class="quiet" @click="notesOpen = !notesOpen">What's new</button>
       <span v-if="copiesLine(copies)" class="warn" :title="copiesLine(copies)">{{ copiesChip(copies) }}</span>
       <button @click="updateNow">Update now</button>
-      <HelpTip block text="The diary is saved first, then Castle restarts on the new version. Your memory, settings and keys stay as they are." />
+      <HelpTip block text="Castle restarts on the new version. Your memory, settings and keys stay as they are." />
     </template>
     <template v-else>
       <span>{{ step }}</span>
-      <button v-if="step.startsWith('Saving')" @click="skip = true">Skip</button>
     </template>
-    <div v-if="notesOpen && !step" class="notes">
+    <div v-if="notesOpen && !step && !counting" class="notes">
       <MarkdownText :text="status.notes" />
     </div>
   </div>

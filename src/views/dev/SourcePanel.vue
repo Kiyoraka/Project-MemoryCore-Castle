@@ -39,6 +39,8 @@ const message = ref('')
 const problem = ref('')
 const notice = ref('')
 const working = ref(false)
+// a commit or push in progress is busy: Update by itself never restarts Castle in the middle of one
+watch(working, (on) => window.dispatchEvent(new CustomEvent('castle-dev-busy', { detail: { slot: props.slot, busy: on, what: 'git' } })))
 const askingPush = ref(false)
 const cancelPush = ref(null)
 const remote = ref(null)
