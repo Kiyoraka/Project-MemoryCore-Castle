@@ -95,7 +95,7 @@ fn run_with_effort(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit
     // platform: windows-only - a .cmd / .bat launcher exists only on Windows
     let mut command = if script {
         let mut c = Command::new("cmd.exe");
-        c.arg("/c").arg(&program);
+        c.args(["/d", "/c", "call"]).arg(&program); // `call`: keeps quoted paths with spaces whole
         c
     } else {
         Command::new(&program)

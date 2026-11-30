@@ -73,7 +73,9 @@ pub fn free_preview_port(busy: impl Fn(u16) -> bool) -> Option<u16> {
 pub fn console_parts(program: &Path, args: &[String]) -> (String, Vec<String>) {
     let program_text = program.to_string_lossy().to_string();
     if cfg!(windows) {
-        let mut all = vec!["/c".to_string(), program_text];
+        // `call` keeps a quoted path with a space whole (cmd strips the first and last quote of a line
+        // that starts with one); `/d` skips AutoRun, as the other launchers do since #118
+        let mut all = vec!["/d".to_string(), "/c".to_string(), "call".to_string(), program_text];
         all.extend(args.iter().cloned());
         ("cmd.exe".into(), all)
     } else if program.file_name().is_some_and(|n| n == "gradlew") {
@@ -298,7 +300,8 @@ mod tests {
         let (first, rest) = console_parts(Path::new("proj/gradlew"), &args);
         if cfg!(windows) {
             assert_eq!(first, "cmd.exe");
-            assert_eq!(rest[0], "/c");
+            assert_eq!(&rest[..3], ["/d", "/c", "call"], "a Flutter SDK or project path with a space stays whole");
+            assert_eq!(rest[3], "proj/gradlew");
         } else {
             assert_eq!((first.as_str(), rest.len()), ("sh", 2));
         }
