@@ -13,7 +13,7 @@ use mysql::prelude::Queryable;
 pub const PLUGIN: &str = "castle";
 
 /// Castle's own skills: (name, version, the whole SKILL.md text).
-pub const BUILT_IN: [(&str, u32, &str); 14] = [
+pub const BUILT_IN: [(&str, u32, &str); 16] = [
     ("shard", 1, SHARD),
     // MemoryCore's own skills, written for the memory database's door (resources/skills/)
     ("save-diary", 1, include_str!("../resources/skills/save-diary.md")),
@@ -30,6 +30,8 @@ pub const BUILT_IN: [(&str, u32, &str); 14] = [
     ("memory-compaction", 1, include_str!("../resources/skills/memory-compaction.md")),
     // the MemoryCore features Castle grew from (Part F)
     ("forge", 1, include_str!("../resources/skills/forge.md")),
+    ("observe", 1, include_str!("../resources/skills/observe.md")),
+    ("commit", 1, include_str!("../resources/skills/commit.md")),
 ];
 
 /// Shard: a code file grown past 1,000 lines becomes a thin master with focused children, and
@@ -168,7 +170,8 @@ mod tests {
                 let rules = crate::mirror::kept_rules(body).unwrap();
                 assert!(rules.contains("Never split a file without your person's yes"), "{name}: the stub keeps its rules");
             }
-            assert!(name == "shard" || body.contains("castle-memory"), "{name}: written for the memory database's door");
+            // the project skills (shard, observe, commit) work on a project's files, not the memory
+            assert!(["shard", "observe", "commit"].contains(&name) || body.contains("castle-memory"), "{name}: written for the memory database's door");
             assert!(crate::mirror::folder_name_ok(name));
         }
     }

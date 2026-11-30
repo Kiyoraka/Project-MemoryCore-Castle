@@ -851,6 +851,14 @@ A **Flutter** project (a `pubspec.yaml` with a `flutter:` section) or an **Andro
 
 ---
 
+### Looking before changing
+
+In a DEV tab your companion looks before it touches anything it has not read yet. You can ask for it by depth: *"survey this project"* (about half a minute: what the project is, whether it builds, where git stands), *"scan"* (the folders, the dependencies, the entry points), *"inspect the login flow"* (one area in depth) or *"audit the whole thing"* (every area, then the risks ranked, only when you ask). Looking only reads: nothing is edited, installed or committed until it has told you what it saw, and it never opens a secret file such as `.env`.
+
+### Commits
+
+Your companion commits when you ask (*"commit this"*): only the files of the task it finished, named one by one, with a message saying what changed and why. It never stages a secret file and never pushes. To let it commit each finished task by itself in one project, open **⋯** beside the project under **PROJECTS** and tick **Commit finished work by itself** (off for every project until you tick it). It starts with that project's next session; untick it to go back to commits on request.
+
 ### When you push
 
 Push from a DEV tab (or from your own terminal while the tab is open) and your companion hears it within a minute: Castle sees the push land and, once the tab is quiet, says *"My push landed."* in it for you, so she reports it without you writing a thing: one line saying how many commits went where, said once. A fetch of someone else's commits never wakes her. If your project names its live address (in its CLAUDE.md, or the plan), she opens it once and tells you whether it answers. She never pushes or deploys herself. Castle keeps the last push it saw inside the project's `.git` folder, so nothing new appears in your project. It works with Claude Code, whose sessions read Castle's own settings; Codex sessions do not hear it.

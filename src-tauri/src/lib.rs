@@ -958,6 +958,7 @@ pub fn run() {
             forge::db_skill_proposals,
             forge::db_skill_proposal_decide,
             forge::db_forge_switch,
+            dev::dev_auto_commit,
             emotion::db_traits,
             emotion::db_trait_save,
             emotion::db_trait_activate,

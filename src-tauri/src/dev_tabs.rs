@@ -164,11 +164,24 @@ pub fn boot_file(settings_folder: &Path, slot: usize) -> PathBuf {
 }
 
 /// What the companion is told when she wakes in a project: who she is there, and how plans work.
-pub fn dev_block(companion: &str, member: &str, project: &str, memory_loaded: bool) -> String {
+pub fn dev_block(companion: &str, member: &str, project: &str, memory_loaded: bool, auto_commit: bool) -> String {
     let memory = if memory_loaded {
         "Your memory is below - Castle read it from your database when it woke you."
     } else {
         "Your memory is not loaded in this session: run `castle-memory boot` first and follow what it prints."
+    };
+    // the project's own switch, DEV > PROJECTS > ... > Commit finished work by itself (off unless ticked)
+    let commits = if auto_commit {
+        format!(
+            "{member} lets you commit here: after each task you finish (its build or tests pass), commit it yourself with the \
+             commit skill (`castle-memory skill show --plugin castle --name commit`): only that task's files, named one by one, \
+             never a secret file (.env, keys, credentials), and never a push."
+        )
+    } else {
+        format!(
+            "Commit only when {member} asks (\"commit this\"), with the commit skill (`castle-memory skill show --plugin castle \
+             --name commit`): only that task's files, named one by one, never a secret file, and never a push."
+        )
     };
     format!(
         "# You are {companion}, at work\n\n\
@@ -179,6 +192,12 @@ pub fn dev_block(companion: &str, member: &str, project: &str, memory_loaded: bo
          When {member} approves a plan, run `castle-memory plan copy` so it is kept in your memory, then walk it one \
          item at a time: `castle-memory plan next` -> do that item -> `castle-memory plan mark --next`. \
          `castle-memory plan status` shows where you are; {member} sees the same plan in Castle's Plan panel.\n\n\
+         ## Look first\n\
+         Before you change an area of this project you have not read yet, or when {member} says survey, scan, inspect \
+         or audit, use the observe skill (`castle-memory skill show --plugin castle --name observe`): read-only, then \
+         report what you saw before changing anything.\n\n\
+         ## Commits\n\
+         {commits}\n\n\
          ## Long files\n\
          When a code file you edit passes 1,000 lines, run `castle-memory skill show --plugin castle --name shard` \
          and follow it: you propose how to split it, {member} decides, and nothing is split before their yes.\n\n\
@@ -274,9 +293,14 @@ mod tests {
 
     #[test]
     fn the_work_block_names_the_companion_the_project_and_the_plan_verbs() {
-        let block = dev_block("Lyra", "Rin", "shop", true);
+        let block = dev_block("Lyra", "Rin", "shop", true, false);
         assert!(block.contains("You are Lyra") && block.contains("**shop**") && block.contains("castle-memory plan copy"));
-        assert!(dev_block("Lyra", "Rin", "shop", false).contains("castle-memory boot"));
+        assert!(dev_block("Lyra", "Rin", "shop", false, false).contains("castle-memory boot"));
+        // Observation and the commit switch (Part F): look first, read-only; commits only when asked unless switched on
+        assert!(block.contains("--name observe") && block.contains("read-only"));
+        assert!(block.contains("Commit only when Rin asks") && !block.contains("lets you commit here"), "off by default");
+        let auto = dev_block("Lyra", "Rin", "shop", true, true);
+        assert!(auto.contains("Rin lets you commit here") && auto.contains("never a secret file") && auto.contains("never a push"));
         assert!(block.contains("castle-memory skill show --plugin castle --name shard") && block.contains("Rin decides"), "a long file is Shard's, on the member's yes");
         assert!(block.contains("`PUSHED:` line from Castle means Rin just pushed") && block.contains("Never push, deploy"), "a push is said once, never made");
         #[cfg(windows)]

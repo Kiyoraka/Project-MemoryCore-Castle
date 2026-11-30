@@ -142,6 +142,7 @@ fn prepare_boot(store: &SettingsStore, settings: &Settings, slot: usize, project
         settings.member_name.as_deref().unwrap_or("the member"),
         &dev_tabs::name_of(&project.display().to_string()),
         memory.is_some(),
+        settings.auto_commits(project),
     );
     // an isolated session reads no CLAUDE.md by itself, so the project's own travels here
     let mut text = block;
@@ -154,6 +155,22 @@ fn prepare_boot(store: &SettingsStore, settings: &Settings, slot: usize, project
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, text).ok()?;
     Some((file, memory.is_some()))
+}
+
+/// DEV > PROJECTS > ... > Commit finished work by itself: the project's switch (off unless ticked); the
+/// folders it is on for, after the change. It reaches the companion at that project's next wake.
+#[tauri::command]
+pub fn dev_auto_commit(folder: String, on: bool, store: tauri::State<SettingsStore>) -> Result<Vec<String>, String> {
+    let mut next = store.get();
+    let same = |f: &String| crate::settings::same_folder(f, &folder);
+    next.dev_auto_commit.retain(|f| !same(f));
+    if on {
+        next.dev_auto_commit.push(folder.trim_end_matches(['/', '\\']).to_string());
+    }
+    crate::settings::save(&store.path, &next).map_err(|_| "The switch could not be saved.".to_string())?;
+    let list = next.dev_auto_commit.clone();
+    *store.current.lock().unwrap() = next;
+    Ok(list)
 }
 
 fn wake(app: &AppHandle, store: &SettingsStore, hosts: &DevHosts, slot: usize, cols: u16, rows: u16) -> Result<(), String> {

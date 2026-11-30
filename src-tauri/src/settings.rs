@@ -356,6 +356,9 @@ pub struct Settings {
     /// The companion may propose skills (forge.rs); each waits for the member's Approve. Mirrored into
     /// the memory database's castle_switches for the door.
     pub forge_proposals: bool,
+    /// The DEV projects whose companion commits each finished task by itself (the commit skill); every
+    /// other project commits only when asked. Off for every project until ticked.
+    pub dev_auto_commit: Vec<String>,
     /// Optional local-time clock immediately before the top bar's music controls.
     pub display_clock: bool,
     /// "12h" or "24h".
@@ -724,6 +727,7 @@ impl Default for Settings {
             tell_time: true,
             wake_brief: true,
             forge_proposals: true,
+            dev_auto_commit: Vec::new(),
             display_clock: false,
             clock_format: "24h".into(),
             voicestudio_on: false,
@@ -1069,6 +1073,25 @@ pub struct SettingsStore {
     pub startup_note: Mutex<Option<String>>,
 }
 
+/// Two folder paths name the same folder: slashes either way, a trailing slash, and on Windows the
+/// letters' case do not matter.
+pub fn same_folder(a: &str, b: &str) -> bool {
+    let norm = |p: &str| {
+        let p = p.replace('\\', "/");
+        let p = p.trim_end_matches('/');
+        if cfg!(windows) { p.to_lowercase() } else { p.to_string() }
+    };
+    norm(a) == norm(b)
+}
+
+impl Settings {
+    /// Whether this DEV project's companion commits each finished task by itself.
+    pub fn auto_commits(&self, project: &Path) -> bool {
+        let project = project.display().to_string();
+        self.dev_auto_commit.iter().any(|f| same_folder(f, &project))
+    }
+}
+
 impl SettingsStore {
     pub fn open(folder: &Path) -> Self {
         let path = folder.join(FILE_NAME);
@@ -1400,6 +1423,7 @@ mod tests {
             tell_time: false,
             wake_brief: false,
             forge_proposals: false,
+            dev_auto_commit: vec!["D:/Projects/shop".into()],
             display_clock: true,
             clock_format: "12h".into(),
             voicestudio_on: true,
@@ -1507,6 +1531,15 @@ mod tests {
         assert!(text.contains("\"browserOutPlace\":{\"x\":2000,\"y\":-40,\"w\":1100.0,\"h\":760.0}"));
         let back: Settings = serde_json::from_str(&text).unwrap();
         assert_eq!(back.browser_out_place, saved.browser_out_place);
+    }
+
+    #[test]
+    fn a_project_commits_by_itself_only_when_ticked() {
+        let s = Settings { dev_auto_commit: vec!["D:/Projects/shop/".into()], ..Settings::default() };
+        assert!(Settings::default().dev_auto_commit.is_empty(), "off for every project by default");
+        assert!(s.auto_commits(Path::new("D:/Projects/shop")));
+        assert!(!s.auto_commits(Path::new("D:/Projects/garden")));
+        assert!(same_folder("D:\\Projects\\shop", "D:/Projects/shop/"));
     }
 
     #[test]

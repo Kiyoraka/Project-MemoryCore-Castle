@@ -581,6 +581,8 @@ export const dbSkillStubAll = (on) => invoke('db_skill_stub_all', { on })
 export const dbSkillProposals = () => invoke('db_skill_proposals')
 export const dbSkillProposalDecide = (id, approve) => invoke('db_skill_proposal_decide', { id, approve })
 export const dbForgeSwitch = (on) => invoke('db_forge_switch', { on })
+// DEV > PROJECTS > ... > Commit finished work by itself: the folders it is on for, after the change
+export const devAutoCommit = (folder, on) => invoke('dev_auto_commit', { folder, on })
 // The emotion engine (PROFILE). A trait: { number, name, line, body, audience, origin, why, status, updatedAt }.
 export const dbTraits = () => invoke('db_traits')
 // draft = { name, line, body, audience, why }; number given = new words for that trait, else a new active one

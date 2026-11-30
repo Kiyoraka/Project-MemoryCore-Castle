@@ -6,7 +6,7 @@ import FileView from './dev/FileView.vue'
 import NewProject from './dev/NewProject.vue'
 import LiveServers from './dev/LiveServers.vue'
 import { serversOf } from './dev/devprojects.js'
-import { chooseFolder, devNewSession, devOpen, devRemoveProject, devServers, devState } from '../api/castle.js'
+import { chooseFolder, devAutoCommit, devNewSession, devOpen, devRemoveProject, devServers, devState, getSettings } from '../api/castle.js'
 import { MAX_TABS, folderName, newSlot, nextActive, orderTabs, recentProjects, removeQuestion, samePath, tabForFolder, tabLabel } from './dev/devtabs.js'
 
 // The DEV room: the projects on the left, kept until the member removes one; the sessions along
@@ -113,6 +113,21 @@ function endSession(slot) {
 
 // the ⋯ menu of one project, and Remove project… with its question
 const menuFor = ref(null)
+// each project's own switch: its companion commits each finished task by itself (off unless ticked)
+const autoCommit = ref([])
+const commitsItself = (project) => autoCommit.value.some((f) => samePath(f, project.folder))
+async function toggleAutoCommit(project) {
+  try {
+    autoCommit.value = await devAutoCommit(project.folder, !commitsItself(project))
+  } catch (reason) {
+    problem.value = String(reason)
+  }
+}
+getSettings()
+  .then((view) => {
+    autoCommit.value = view.settings.devAutoCommit ?? []
+  })
+  .catch(() => {})
 const removing = ref(null)
 const removeAsk = computed(() => (removing.value ? removeQuestion(removing.value, state.value.tabs) : null))
 const keepButton = ref(null)
@@ -295,6 +310,12 @@ onBeforeUnmount(() => {
           <button class="row-btn row-more" aria-haspopup="menu" :aria-expanded="isMenu(project)" :aria-label="`More for ${project.name}`" @click="toggleMenu(project.folder)">⋯</button>
           <div v-if="isMenu(project)" class="row-menu" role="menu" @keydown.esc.stop="menuFor = null">
             <button role="menuitem" :disabled="busy || full || project.missing" @click="startSession(project.folder)">New session</button>
+            <button
+              role="menuitemcheckbox"
+              :aria-checked="commitsItself(project)"
+              :title="`On: the companion commits each task it finishes in ${project.name} by itself (only that task's files, never a secret file, never a push). Off: only when you ask. It starts at the next session.`"
+              @click="toggleAutoCommit(project)"
+            >{{ commitsItself(project) ? '✓ ' : '' }}Commit finished work by itself</button>
             <button role="menuitem" class="danger" @click="askRemove(project)">Remove project…</button>
           </div>
         </li>
