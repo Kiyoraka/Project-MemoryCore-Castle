@@ -1,13 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_WAVE, EVENT_GAPS, hullAfterHit, nextGap, rollWave, shouldRun, sunOnScreen, SUN } from './cockpit.js'
+import { FIRST_WAVE, EVENT_GAPS, hullAfterHit, nextGap, rollWave, shouldRun, shouldTurn, sunOnScreen, SUN } from './cockpit.js'
 
 describe('the cockpit flight', () => {
-  it('runs only when Moving wallpapers is on, on HOME, in a visible window', () => {
-    expect(shouldRun({ enabled: true, visible: true, awake: true })).toBe(true)
-    expect(shouldRun({ enabled: false, visible: true, awake: true })).toBe(false)
-    expect(shouldRun({ enabled: true, visible: false, awake: true })).toBe(false)
-    expect(shouldRun({ enabled: true, visible: true, awake: false })).toBe(false)
+  it('runs only when Moving wallpapers is on, on HOME, in a visible window that is in front', () => {
+    const all = { enabled: true, visible: true, awake: true, focused: true }
+    expect(shouldRun(all)).toBe(true)
+    expect(shouldRun({ ...all, enabled: false })).toBe(false)
+    expect(shouldRun({ ...all, visible: false })).toBe(false)
+    expect(shouldRun({ ...all, awake: false })).toBe(false)
     expect(shouldRun()).toBe(false)
+  })
+
+  it('rests while another window is in front', () => {
+    expect(shouldRun({ enabled: true, visible: true, awake: true, focused: false })).toBe(false)
+    expect(shouldRun({ enabled: true, visible: true, awake: true })).toBe(false)
+  })
+
+  it('holds still when Windows asks for less motion', () => {
+    expect(shouldRun({ enabled: true, visible: true, awake: true, focused: true, calm: true })).toBe(false)
+  })
+
+  it('rests while the graphics card has lost its context', () => {
+    expect(shouldRun({ enabled: true, visible: true, awake: true, focused: true, lost: true })).toBe(false)
+  })
+
+  it('turns the card pages only on HOME, in a visible window that is in front', () => {
+    const all = { visible: true, awake: true, focused: true }
+    expect(shouldTurn(all)).toBe(true)
+    expect(shouldTurn({ ...all, visible: false })).toBe(false)
+    expect(shouldTurn({ ...all, awake: false })).toBe(false)
+    expect(shouldTurn({ ...all, focused: false })).toBe(false)
+    expect(shouldTurn()).toBe(false)
   })
 
   it('flies straight first, then rolls in a wave that eases in and out, then flies straight again', () => {

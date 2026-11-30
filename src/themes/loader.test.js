@@ -47,6 +47,26 @@ describe('the added built-in choices', () => {
       expect(theme.motion?.kind).toBe('twinkle')
     }
   })
+
+  it('names and describes what their borrowed pictures show, never a library, a grove or a city', () => {
+    const themes = builtInThemes()
+    const expected = {
+      'ember-archive': { name: 'The Ember Tide', shows: /sunset beach/ },
+      'verdant-signal': { name: 'The Firefly River', shows: /emerald river/ },
+      'violet-frequency': { name: 'The Violet Surf', shows: /night beach/ },
+    }
+    for (const [id, want] of Object.entries(expected)) {
+      const theme = themes.find((t) => t.id === id)
+      expect(theme.name).toBe(want.name)
+      expect(theme.description).toMatch(want.shows)
+      for (const text of [theme.name, theme.description]) {
+        expect(text).not.toMatch(/library|archive|shelves|pages|lamplit|grove|city|neon|signal|frequency|wavelength/i)
+      }
+    }
+    // every built-in theme keeps a name of its own
+    const names = themes.map((t) => t.name)
+    expect(new Set(names).size).toBe(names.length)
+  })
 })
 
 describe('living wallpapers', () => {

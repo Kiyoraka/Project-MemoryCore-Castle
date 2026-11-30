@@ -1,10 +1,18 @@
 // The Cockpit's flight, kept pure so it is tested: when it runs, the roll waves, where the sun's
 // flare sits on screen, the hull after a hit, and the gaps between the automatic events.
 
-// Runs only while Moving wallpapers is on, HOME is showing and the window is visible.
-// Otherwise the cockpit holds one still frame and the GPU rests.
-export function shouldRun({ enabled = false, visible = false, awake = false } = {}) {
-  return Boolean(enabled && visible && awake)
+// Runs only while Moving wallpapers is on, HOME is showing, the window is visible AND in front (the
+// one being used: typing in another window must not share the graphics card with the flight), the
+// graphics card has its context, and Windows is not asking for less motion. Otherwise the cockpit
+// holds one still frame and the GPU rests.
+export function shouldRun({ enabled = false, visible = false, awake = false, focused = false, calm = false, lost = false } = {}) {
+  return Boolean(enabled && visible && awake && focused && !calm && !lost)
+}
+
+// Whether the cards may turn their pages on their own: only while HOME is showing and the window is
+// visible and in front, so nothing changes behind the member's back.
+export function shouldTurn({ visible = false, awake = false, focused = false } = {}) {
+  return Boolean(visible && awake && focused)
 }
 
 // Roll manoeuvres come in waves: mostly straight flight, then a 10-16 s roll that eases in and out,

@@ -342,11 +342,12 @@ onMounted(() => load(false))
           <strong>{{ shown?.name ?? '' }}</strong>
           <button class="arrow" aria-label="Later theme" :disabled="themes.length < 2" @click="shownAt = step(shownAt, 1, themes.length)">›</button>
         </div>
-        <div class="choose"><span>Choose a theme</span>
+        <!-- Left/Right move inside the chooser, never the carousel behind it -->
+        <div class="choose" @keydown.left.stop @keydown.right.stop><span>Choose a theme</span>
           <GlassSelect :model-value="currentId" :options="themeOptions" :disabled="!!busy" placeholder="Choose a theme" @change="chooseById" />
         </div>
         <!-- a dot for each theme; once there are many of yours, a count keeps the card the same height -->
-        <p v-if="themes.length <= 12" class="dots" aria-hidden="true"><i v-for="(t, i) in themes" :key="t.id" :class="{ on: i === shownAt, worn: t.id === currentId }" /></p>
+        <p v-if="themes.length <= 16" class="dots" aria-hidden="true"><i v-for="(t, i) in themes" :key="t.id" :class="{ on: i === shownAt, worn: t.id === currentId }" /></p>
         <p v-else class="dots count">{{ shownAt + 1 }} / {{ themes.length }}</p>
         <p class="line" :title="shown?.description">{{ shown?.description }}</p>
         <div v-if="shown" class="row centre">
@@ -723,19 +724,25 @@ input {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* the chooser is one more row of the plinth, between the name and the dots: no gap above it, no
+   rounded foot (the line under the dots closes the plinth), and a fixed height, so the main case
+   never changes height as the themes are stepped through */
 .choose {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-top: none;
-  border-radius: 0 0 12px 12px;
+  box-sizing: border-box;
+  height: 52px;
+  margin: -8px 0 0;
+  padding: 6px 12px;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
   background: linear-gradient(var(--panel-background), var(--panel-background)), #04081c;
+  -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur));
   font-size: 13px;
   color: var(--text-dim);
 }
+.choose > span { flex: none; white-space: nowrap; }
 .choose :deep(.glass-select) { flex: 1; min-width: 0; }
 .arrow {
   width: 36px;

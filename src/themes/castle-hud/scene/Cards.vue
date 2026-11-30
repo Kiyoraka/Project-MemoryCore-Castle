@@ -3,16 +3,21 @@
 // frame we draw (glass, a thin border, cut corners, a glow on hover); the widget itself is placed on it
 // through the theme-scene placer (themes/scenes.js), so HOME keeps every widget's own behaviour.
 // Cards with more than one widget turn their pages like an MFD: every 12 s, held for a minute after a
-// page is picked. The chat panel folds down at the bottom-centre. Nothing here moves the member's own
+// page is picked, and only while HOME is in view in a window that is in front. The chat panel folds down at the bottom-centre. Nothing here moves the member's own
 // widget arrangement, which other themes keep using.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { scenePlacer } from '../../scenes.js'
+import { shouldTurn } from './cockpit.js'
 import { BARE, BEZEL, CHAMFER, FIXED, FLAT, FLEX, MARGIN, SIDE, bezelStrip, cardOf, chatWidth, distribute, edges, frameOf, homography, layout, pagesOf, patch, quad, share, sizeOf, toScreen } from './layout.js'
 
 const props = defineProps({
   width: { type: Number, default: 1 },
   height: { type: Number, default: 1 },
   hit: { type: Boolean, default: false },
+  // HOME in view, the window visible and in front: the pages turn by themselves only then
+  visible: { type: Boolean, default: true },
+  awake: { type: Boolean, default: true },
+  focused: { type: Boolean, default: true },
 })
 
 const frames = ref(null)
@@ -426,6 +431,8 @@ function pick(k, i) {
 }
 
 function turnPages() {
+  // never while HOME is hidden or the window is minimised or behind another
+  if (!shouldTurn({ visible: props.visible, awake: props.awake, focused: props.focused })) return
   const now = performance.now()
   const next = { ...pageAt.value }
   let changed = false
@@ -825,6 +832,12 @@ onBeforeUnmount(() => {
   animation-delay: 0.09s;
 }
 /* v9's glitch: two short pulses, a red/cyan split and a dip (no strobe) */
+/* less motion asked for: the cards never glitch (the scene also never hits then) */
+@media (prefers-reduced-motion: reduce) {
+  .home:has(.cockpit.hit) > .widget-slot {
+    animation: none !important;
+  }
+}
 @keyframes cockpit-glitch {
   0% { --cockpit-gx: 0px; --cockpit-gy: 0px; }
   8% { --cockpit-gx: -7px; --cockpit-gy: 0px; filter: drop-shadow(3px 0 0 rgba(255, 40, 60, 0.85)) drop-shadow(-3px 0 0 rgba(0, 230, 255, 0.85)); }
@@ -911,8 +924,8 @@ onBeforeUnmount(() => {
 .home:has(.cockpit) > .terminal-panel > .header,
 .home:has(.cockpit) > .manage-widgets,
 .home:has(.cockpit) .cockpit button,
-body:has(.cockpit) .sheet-window,
-body:has(.cockpit) .gauge-panel {
+body:has(.cockpit.shown) .sheet-window,
+body:has(.cockpit.shown) .gauge-panel {
   font-family: 'Cockpit Body', system-ui, -apple-system, 'Segoe UI', sans-serif !important;
 }
 .home:has(.cockpit) > .widget-slot h3,
@@ -1008,7 +1021,7 @@ body:has(.cockpit) .gauge-panel {
 
 /* every button on the cockpit's widgets is a plain rectangle (as agreed in the browser version) */
 /* switches and checkboxes keep Castle's own shape (a square track around a round knob looked unfinished) */
-:is(.home:has(.cockpit) > .widget-slot, .home:has(.cockpit) > .terminal-panel, body:has(.cockpit) :is(.gauge-panel, .weather-panel, .sweep-panel, .sweep-sheet))
+:is(.home:has(.cockpit) > .widget-slot, .home:has(.cockpit) > .terminal-panel, body:has(.cockpit.shown) :is(.gauge-panel, .weather-panel, .sweep-panel, .sweep-sheet))
   :is(button:not([role='switch']), input:not([type='checkbox']):not([type='radio']):not([type='range']), select) {
   border-radius: 0 !important;
 }
@@ -1202,12 +1215,14 @@ body:has(.cockpit) .gauge-panel {
   content: '✦ ';
 }
 
-/* the pop-ups (sheets, gauge settings) in the cockpit look while the cockpit is on */
-body:has(.cockpit) .sheet-window,
-body:has(.cockpit) .gauge-panel,
-body:has(.cockpit) .weather-panel,
-body:has(.cockpit) .sweep-panel,
-body:has(.cockpit) .sweep-sheet {
+/* the pop-ups (sheets, gauge settings) in the cockpit look while the cockpit is on and HOME is the
+   room in view (.shown): HOME stays in the page in every room, so without it every room's sheets
+   would wear the cockpit's look */
+body:has(.cockpit.shown) .sheet-window,
+body:has(.cockpit.shown) .gauge-panel,
+body:has(.cockpit.shown) .weather-panel,
+body:has(.cockpit.shown) .sweep-panel,
+body:has(.cockpit.shown) .sweep-sheet {
   border-radius: 0 !important;
   background:
     linear-gradient(135deg, transparent calc(50% - 0.8px), rgba(110, 225, 255, 0.6) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px)) top left / 14px 14px no-repeat,
@@ -1220,9 +1235,9 @@ body:has(.cockpit) .sweep-sheet {
 }
 /* the pop-ups that open beside their widget sit in the centre instead: the widgets are bent onto
    curved cards, so "beside" lands far away */
-body:has(.cockpit) .gauge-panel,
-body:has(.cockpit) .weather-panel,
-body:has(.cockpit) .sweep-panel {
+body:has(.cockpit.shown) .gauge-panel,
+body:has(.cockpit.shown) .weather-panel,
+body:has(.cockpit.shown) .sweep-panel {
   position: fixed !important;
   left: 50% !important;
   top: 50% !important;
@@ -1232,12 +1247,12 @@ body:has(.cockpit) .sweep-panel {
   max-height: 80vh;
   overflow: auto;
 }
-body:has(.cockpit) .sheet-head {
+body:has(.cockpit.shown) .sheet-head {
   letter-spacing: 0.18em;
   text-transform: uppercase;
   border-bottom: 1px solid rgba(110, 225, 255, 0.2);
 }
-body:has(.cockpit) .gauge-panel button {
+body:has(.cockpit.shown) .gauge-panel button {
   border-radius: 0 !important;
 }
 </style>

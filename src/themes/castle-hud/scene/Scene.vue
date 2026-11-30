@@ -4,8 +4,9 @@
 // far stars, dust streaming past in a spiral, a lens flare from a sun just past the right edge, the
 // ship's roll in waves (the whole sky turns), acceleration, asteroid hits (ripple, red tint, shake,
 // "IMPACT DETECTED") and the pitch ladder, bank arc and speed and altitude tapes. 30 frames a second
-// at most; it rests off HOME and with the window hidden, and holds one still frame while Moving
-// wallpapers is off.
+// at most; it rests off HOME, with the window hidden or another window in front, and holds one still
+// frame while Moving wallpapers is off or Windows asks for less motion (no hits, no shake, no blink).
+// A lost graphics context (a GPU reset, sleep and resume) is rebuilt when the card gives it back.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import Cards from './Cards.vue'
@@ -29,6 +30,13 @@ const tintEl = ref(null)
 const alert = ref(false)
 const hull = ref(100)
 const awake = ref(document.visibilityState === 'visible')
+// in front: Castle's window is the one being used (SpaceTech's rule)
+const focused = ref(document.hasFocus())
+// Windows' "show animations" off: the sky is drawn once and holds still
+const calmQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+const calm = ref(calmQuery?.matches ?? false)
+// the graphics card took the context away (a GPU reset, sleep and resume) until it gives it back
+const lost = ref(false)
 const size = ref({ w: 1, h: 1 })
 // the alert sits in the gap under the gauges card, above the pitch ladder (DHelm: overlapping nothing)
 const alertTop = ref(0)
@@ -36,9 +44,9 @@ const ALERT_H = 32
 const hitOn = ref(false)
 const chatUp = ref(false)
 let hitTimer = 0
-// the event sounds: only with Wallpaper sounds on, HOME showing and the window visible
+// the event sounds: only with Wallpaper sounds on, HOME showing and the window visible and in front
 const sfx = createSfx()
-const heard = () => props.sound && props.visible && awake.value
+const heard = () => props.sound && props.visible && awake.value && focused.value
 const onMusic = (e) => typeof e.detail?.volume === 'number' && sfx.setVolume(e.detail.volume)
 const onPress = () => sfx.wake()
 
@@ -177,6 +185,8 @@ function accelerate() {
 }
 
 function impact() {
+  // never with less motion asked for: no red flash, no shake, no blinking alert
+  if (calm.value) return
   if (heard()) sfx.impact()
   f.hit = 1
   f.shake = 1
@@ -477,9 +487,24 @@ function frame(now) {
   draw()
 }
 
+// with less motion asked for, a hit under way ends at once: the still frame shows no red, no shake
+// and no alert
+function settle() {
+  f.hit = 0
+  f.shake = 0
+  clearTimeout(hitTimer)
+  clearTimeout(alertTimer)
+  hitOn.value = false
+  alert.value = false
+}
+
 function sync() {
-  const on = shouldRun({ enabled: props.enabled, visible: props.visible, awake: awake.value })
-  if (on === running) return
+  if (calm.value) settle()
+  const on = shouldRun({ enabled: props.enabled, visible: props.visible, awake: awake.value, focused: focused.value, calm: calm.value, lost: lost.value })
+  if (on === running) {
+    if (!running) draw()
+    return
+  }
   running = on
   cancelAnimationFrame(handle)
   if (running) {
@@ -489,8 +514,58 @@ function sync() {
 }
 
 const onVisibility = () => (awake.value = document.visibilityState === 'visible')
+const onFocus = () => (focused.value = true)
+const onBlur = () => (focused.value = false)
+const onCalm = (e) => (calm.value = e.matches)
 
-watch(() => [props.enabled, props.visible, awake.value], sync)
+// ---------- a lost graphics context ----------
+
+function disposeSky() {
+  for (const s of [bgScene, scene]) {
+    s?.traverse((o) => {
+      o.geometry?.dispose?.()
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []
+      for (const m of mats) m.dispose?.()
+    })
+  }
+  renderer?.dispose()
+}
+
+// a GPU reset or sleep and resume: say we will handle it (preventDefault), so the card may give the
+// context back, and rest until it does
+function onContextLost(e) {
+  e.preventDefault()
+  lost.value = true
+}
+
+// back: the sky is built again on the same canvas, where the ship had got to (the flight, the turn of
+// the stars, the place of the last hit), so it never stays black
+function onContextRestored() {
+  const spin = stars?.rotation.z ?? 0
+  const hitAt = nebula?.uniforms.uHitP.value.clone()
+  disposeSky()
+  renderer = null
+  try {
+    buildSky(sky.value)
+  } catch (error) {
+    // the card gave back a context that cannot draw: handed to Vue (below), so ThemeScene's fence
+    // takes the scene away and HOME shows the theme's still wallpaper
+    skyError.value = error
+    return
+  }
+  stars.rotation.z = spin
+  if (hitAt) nebula.uniforms.uHitP.value.copy(hitAt)
+  lost.value = false
+  resize()
+}
+
+// a watcher's error reaches the parent's onErrorCaptured, which a canvas listener's never would
+const skyError = ref(null)
+watch(skyError, (error) => {
+  if (error) throw error
+})
+
+watch(() => [props.enabled, props.visible, awake.value, focused.value, calm.value, lost.value], sync)
 
 onMounted(() => {
   buildSky(sky.value)
@@ -504,7 +579,13 @@ onMounted(() => {
   })
   observer.observe(box.value)
   resize()
+  sky.value.addEventListener('webglcontextlost', onContextLost)
+  sky.value.addEventListener('webglcontextrestored', onContextRestored)
   document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('focus', onFocus)
+  window.addEventListener('blur', onBlur)
+  calmQuery?.addEventListener?.('change', onCalm)
+  focused.value = document.hasFocus()
   window.addEventListener('castle-music', onMusic)
   window.addEventListener('pointerdown', onPress)
   getSettings()
@@ -521,29 +602,29 @@ onBeforeUnmount(() => {
   clearTimeout(alertTimer)
   clearTimeout(hitTimer)
   observer?.disconnect()
+  sky.value?.removeEventListener('webglcontextlost', onContextLost)
+  sky.value?.removeEventListener('webglcontextrestored', onContextRestored)
   document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('focus', onFocus)
+  window.removeEventListener('blur', onBlur)
+  calmQuery?.removeEventListener?.('change', onCalm)
   window.removeEventListener('castle-music', onMusic)
   window.removeEventListener('pointerdown', onPress)
   sfx.close()
   const home = box.value?.closest('.home')
   for (const name of ['--cockpit-zoom', '--cockpit-cx', '--cockpit-cy', '--cockpit-sx', '--cockpit-sy']) home?.style.removeProperty(name)
-  for (const s of [bgScene, scene]) {
-    s?.traverse((o) => {
-      o.geometry?.dispose?.()
-      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []
-      for (const m of mats) m.dispose?.()
-    })
-  }
-  renderer?.dispose()
+  disposeSky()
   renderer?.forceContextLoss?.()
   renderer = null
 })
 </script>
 
 <template>
-  <div ref="box" class="cockpit" :class="{ hit: hitOn, 'chat-up': chatUp }" data-cockpit-scene>
+  <!-- shown: only while HOME is the room in view (HOME stays in the page in every room, v-show), so
+       the cockpit's look for pop-ups never reaches another room's sheets -->
+  <div ref="box" class="cockpit" :class="{ shown: visible, hit: hitOn, 'chat-up': chatUp }" data-cockpit-scene>
     <canvas ref="sky" class="sky" aria-hidden="true"></canvas>
-    <Cards v-model:chat-up="chatUp" :width="size.w" :height="size.h" :hit="hitOn" />
+    <Cards v-model:chat-up="chatUp" :width="size.w" :height="size.h" :hit="hitOn" :visible="visible" :awake="awake" :focused="focused" />
     <canvas ref="hud" class="fly" aria-hidden="true"></canvas>
     <div ref="tintEl" class="tint" aria-hidden="true"></div>
     <div class="alert" :class="{ on: alert }" :style="{ top: `${alertTop}px` }" aria-hidden="true"><span class="tri">⚠</span>IMPACT DETECTED<small>HULL {{ hull }}%</small></div>
@@ -619,6 +700,12 @@ onBeforeUnmount(() => {
 @keyframes cockpit-blink {
   50% {
     opacity: 0.18;
+  }
+}
+/* less motion asked for: nothing blinks (the scene also never raises the alert then) */
+@media (prefers-reduced-motion: reduce) {
+  .alert.on {
+    animation: none;
   }
 }
 </style>
