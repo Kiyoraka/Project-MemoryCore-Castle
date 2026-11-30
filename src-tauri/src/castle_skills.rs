@@ -13,7 +13,16 @@ use mysql::prelude::Queryable;
 pub const PLUGIN: &str = "castle";
 
 /// Castle's own skills: (name, version, the whole SKILL.md text).
-pub const BUILT_IN: [(&str, u32, &str); 1] = [("shard", 1, SHARD)];
+pub const BUILT_IN: [(&str, u32, &str); 7] = [
+    ("shard", 1, SHARD),
+    // MemoryCore's own skills, written for the memory database's door (resources/skills/)
+    ("save-diary", 1, include_str!("../resources/skills/save-diary.md")),
+    ("lru-projects", 1, include_str!("../resources/skills/lru-projects.md")),
+    ("library", 1, include_str!("../resources/skills/library.md")),
+    ("reminders", 1, include_str!("../resources/skills/reminders.md")),
+    ("work-plan", 1, include_str!("../resources/skills/work-plan.md")),
+    ("echo-recall", 1, include_str!("../resources/skills/echo-recall.md")),
+];
 
 /// Shard: a code file grown past 1,000 lines becomes a thin master with focused children, and
 /// only on the member's yes.
@@ -147,8 +156,11 @@ mod tests {
             assert!(body.contains(&format!("name: {name}\n")), "{name}: its name");
             assert!(crate::mirror::skill_description(body).is_some(), "{name}: a description");
             assert_eq!(version_of(body), version, "{name}: the mark carries its version");
-            let rules = crate::mirror::kept_rules(body).unwrap();
-            assert!(rules.contains("Never split a file without your person's yes"), "{name}: the stub keeps its rules");
+            if name == "shard" {
+                let rules = crate::mirror::kept_rules(body).unwrap();
+                assert!(rules.contains("Never split a file without your person's yes"), "{name}: the stub keeps its rules");
+            }
+            assert!(name == "shard" || body.contains("castle-memory"), "{name}: written for the memory database's door");
             assert!(crate::mirror::folder_name_ok(name));
         }
     }
