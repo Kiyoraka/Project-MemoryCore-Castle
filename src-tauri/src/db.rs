@@ -604,6 +604,8 @@ pub async fn db_restore(app: AppHandle) -> Result<String, String> {
         let line = crate::door::restore(&mut conn, &folder.join(crate::backup::DUMP_FILE))?;
         crate::memdb::migrate(&mut conn)?;
         let _ = crate::mirror::sync_skills(&mut conn, &folder);
+        // the rooms the member removed on the old PC stay removed here
+        let _ = crate::rooms::settle(&app, &mut conn);
         let s = store.get();
         if let (Some(companion), Some(member)) = (s.companion_name.as_deref(), s.member_name.as_deref()) {
             let _ = crate::setup::write_blocks(&folder, companion, member);
@@ -819,7 +821,7 @@ pub fn start_with_castle(app: &AppHandle) {
         let s = app.state::<SettingsStore>().get();
         let home = home();
         if s.db_external {
-            settle_skills(&s);
+            settle_skills(&app, &s);
             return;
         }
         if !installed(&home) {
@@ -829,19 +831,25 @@ pub fn start_with_castle(app: &AppHandle) {
             eprintln!("MemoryCore Castle: the database did not start: {why}");
             return;
         }
-        settle_skills(&s);
+        settle_skills(&app, &s);
     });
 }
 
 /// The skills on disk and in the database made the same (a file someone deleted comes back,
-/// a file edited by hand is taken in). Quiet: a memory with no database is left alone.
-fn settle_skills(settings: &crate::settings::Settings) {
+/// a file edited by hand is taken in), and the rooms the member removed read from their rows.
+/// Quiet: a memory with no database is left alone.
+fn settle_skills(app: &AppHandle, settings: &crate::settings::Settings) {
     let Some(folder) = settings.memory_folder.as_ref().map(PathBuf::from).filter(|f| crate::setup::has_database(f)) else { return };
     if let Ok(mut conn) = crate::memdb::open_for(&folder) {
         if crate::memdb::migrate(&mut conn).is_ok() {
             let _ = crate::mirror::backfill_titles(&mut conn);
             let _ = crate::import::drop_placeholder_entries(&mut conn);
             let _ = crate::mirror::sync_skills(&mut conn, &folder);
+            if crate::store::moved_in(&mut conn) {
+                if let Err(why) = crate::rooms::settle(app, &mut conn) {
+                    eprintln!("MemoryCore Castle: {why}");
+                }
+            }
         }
     }
 }

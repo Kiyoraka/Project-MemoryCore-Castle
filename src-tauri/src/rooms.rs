@@ -177,14 +177,25 @@ pub async fn rooms_apply(app: AppHandle, rooms: BTreeMap<String, bool>, store: S
     let mut next = before.clone();
     next.rooms = rooms;
     let next = next.normalized();
+    // the memory database first: the choice is its row, the settings file only its copy
+    if let Some(mut conn) = next.memory_folder.as_deref().and_then(|f| crate::store::source(std::path::Path::new(f))) {
+        save(&mut conn, &next.rooms)?;
+    }
     settings::save(&store.path, &next).map_err(|_| "The rooms could not be saved.".to_string())?;
     let saved = next.rooms.clone();
+    *store.current.lock().unwrap() = next.clone();
+    pause_changed(&app, &before, &next);
+    Ok(saved)
+}
+
+/// Stops what runs for a room just removed (and brings back what a room just added needs at once).
+fn pause_changed(app: &AppHandle, before: &settings::Settings, next: &settings::Settings) {
+    let app = app.clone();
     let story = (before.room_on("story"), next.room_on("story"));
     let world = (before.room_on("world"), next.room_on("world"));
     let worldsmith = (before.room_on(crate::worldsmith::ROOM), next.room_on(crate::worldsmith::ROOM));
     let scriptorium = (before.room_on(crate::scriptorium_host::ROOM), next.room_on(crate::scriptorium_host::ROOM));
     let music = (before.room_on(crate::music_studio::ROOM), next.room_on(crate::music_studio::ROOM));
-    *store.current.lock().unwrap() = next;
     if worldsmith == (true, false) {
         // the game let go, every frozen value stopped, the helper ended
         crate::worldsmith::pipe::stop(&app);
@@ -206,7 +217,68 @@ pub async fn rooms_apply(app: AppHandle, rooms: BTreeMap<String, bool>, store: S
         (false, true) => crate::world::restore(&app),
         _ => {}
     }
-    Ok(saved)
+}
+
+// ---------- the choice as rows (036_castle_rooms) ----------
+
+pub const INSTALLED: &str = "installed";
+pub const REMOVED: &str = "removed";
+
+/// The member's choices as the table holds them (room -> installed). Empty when nothing is stored yet.
+pub fn load(conn: &mut impl mysql::prelude::Queryable) -> Result<BTreeMap<String, bool>, String> {
+    let rows: Vec<(String, String)> = conn.query("SELECT room, state FROM castle_rooms").map_err(|_| "The rooms could not be read from the memory database.".to_string())?;
+    Ok(rows.into_iter().filter(|(room, _)| is_removable(room)).map(|(room, state)| (room, state != REMOVED)).collect())
+}
+
+/// Writes each choice as a row, all in one go (a removal and what goes with it never land halfway).
+pub fn save(conn: &mut mysql::Conn, choices: &BTreeMap<String, bool>) -> Result<(), String> {
+    use mysql::prelude::Queryable;
+    let mut tx = conn.start_transaction(mysql::TxOpts::default()).map_err(|_| "The rooms could not be saved.".to_string())?;
+    for (room, installed) in choices.iter().filter(|(room, _)| is_removable(room)) {
+        tx.exec_drop(
+            "INSERT INTO castle_rooms (room, state) VALUES (?, ?) ON DUPLICATE KEY UPDATE state = VALUES(state)",
+            (room, if *installed { INSTALLED } else { REMOVED }),
+        )
+        .map_err(|_| "The rooms could not be saved.".to_string())?;
+    }
+    tx.commit().map_err(|_| "The rooms could not be saved.".to_string())
+}
+
+/// What the rooms become at launch: the table wins when it holds choices; an empty table is filled
+/// once from the member's switches (a room they had off was already not there for them, so it is
+/// removed). Returns the rooms to use and whether the table must be written.
+pub fn settled(stored: &BTreeMap<String, bool>, switches: &BTreeMap<String, bool>) -> (BTreeMap<String, bool>, bool) {
+    if stored.is_empty() {
+        return (switches.clone(), true);
+    }
+    let mut rooms = switches.clone();
+    for (room, installed) in stored {
+        rooms.insert(room.clone(), *installed);
+    }
+    // a room this Castle has that the table never heard of (new in this version) is written too
+    let missing = rooms.keys().any(|r| is_removable(r) && !stored.contains_key(r));
+    (rooms, missing)
+}
+
+/// At launch, once the memory database answers: the table and the settings copy made the same,
+/// and whatever runs for a room the table says is removed is stopped.
+pub fn settle(app: &AppHandle, conn: &mut mysql::Conn) -> Result<(), String> {
+    let store = app.state::<SettingsStore>();
+    let before = store.get();
+    let stored = load(conn)?;
+    let (rooms, write) = settled(&stored, &before.rooms);
+    if write {
+        save(conn, &rooms)?;
+    }
+    if rooms != before.rooms {
+        let mut next = before.clone();
+        next.rooms = rooms;
+        let next = next.normalized();
+        settings::save(&store.path, &next).map_err(|_| "The rooms could not be saved.".to_string())?;
+        *store.current.lock().unwrap() = next.clone();
+        pause_changed(app, &before, &next);
+    }
+    Ok(())
 }
 
 /// Every lean Castle knows now: its own rooms' and the installed packs'.
@@ -313,5 +385,69 @@ mod tests {
         assert_eq!(ids(&e.goes), vec!["diary"]);
         let e = addition("calendar", &leans, &|_| false);
         assert_eq!(ids(&e.goes), vec!["diary", "projects"]);
+    }
+
+    fn map(pairs: &[(&str, bool)]) -> BTreeMap<String, bool> {
+        pairs.iter().map(|(r, on)| (r.to_string(), *on)).collect()
+    }
+
+    #[test]
+    fn the_first_launch_fills_the_table_from_the_switches() {
+        let switches = map(&[("diary", true), ("market", false)]);
+        let (rooms, write) = settled(&BTreeMap::new(), &switches);
+        assert_eq!(rooms, switches, "a room that was off is removed, one that was on stays");
+        assert!(write);
+    }
+
+    #[test]
+    fn the_table_wins_over_the_settings_copy() {
+        let stored = map(&[("diary", false), ("market", true)]);
+        let switches = map(&[("diary", true), ("market", false)]);
+        let (rooms, write) = settled(&stored, &switches);
+        assert_eq!(rooms, stored);
+        assert!(!write, "nothing new to write");
+    }
+
+    #[test]
+    fn a_room_new_in_this_castle_is_written_to_the_table() {
+        let stored = map(&[("diary", false)]);
+        let switches = map(&[("diary", true), ("music", true)]);
+        let (rooms, write) = settled(&stored, &switches);
+        assert_eq!(rooms, map(&[("diary", false), ("music", true)]));
+        assert!(write);
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    /// Opt-in, isolated database (CASTLE_TEST_DB=port:admin:password): the choice is a row that
+    /// reads back the same, and a dump carries it.
+    #[test]
+    #[ignore]
+    fn the_choice_is_a_row_and_travels_in_the_dump() {
+        let spec = std::env::var("CASTLE_TEST_DB").expect("CASTLE_TEST_DB=port:admin:password");
+        let mut bits = spec.splitn(3, ':');
+        let port = bits.next().unwrap().parse().unwrap();
+        let admin = bits.next().unwrap();
+        let pw = bits.next().unwrap_or("");
+        let access = crate::memdb::provision(port, admin, pw, &format!("Rooms Test {}", std::process::id())).unwrap();
+        let mut c = crate::memdb::open(&access).unwrap();
+        crate::memdb::migrate(&mut c).unwrap();
+        assert!(load(&mut c).unwrap().is_empty());
+        let choices: BTreeMap<String, bool> = [("market".to_string(), false), ("dev".to_string(), true), ("home".to_string(), false)].into();
+        save(&mut c, &choices).unwrap();
+        let back = load(&mut c).unwrap();
+        assert_eq!(back.get("market"), Some(&false));
+        assert_eq!(back.get("dev"), Some(&true));
+        assert!(!back.contains_key("home"), "the house is never a row");
+        let dir = std::env::temp_dir().join(format!("castle-rooms-dump-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("memory.sql");
+        crate::door::dump(&mut c, &file).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("INSERT INTO `castle_rooms` VALUES ('market','removed'"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

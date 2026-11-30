@@ -130,13 +130,13 @@ pub fn used_by_newer(settings: &Settings) -> Option<String> {
     settings.last_seen_version.clone().filter(|seen| version_newer(seen, env!("CARGO_PKG_VERSION")))
 }
 
-/// The rooms the member may switch off in Settings (HOME is always on). Off = not available:
-/// the tab is gone and nothing runs for it, but nothing is removed.
+/// Castle's rooms (HOME is always there). Every one but the house (rooms.rs `HOUSE`) can be
+/// removed: the tab is gone and nothing runs for it; the member's things in it stay.
 pub const ROOMS: [&str; 22] = ["widgets", "theme", "apps", "myprofile", "diary", "projects", "library", "appearance", "studio", "story", "world", "chat", "dev", "market", "messaging", "automations", "calendar", "finance", "worldsmith", "scriptorium", "photo", "music"];
 /// Tiles that open the BROWSER window rather than a room (launcher.js windowRoom): pinnable too.
 pub const WINDOW_TILES: [&str; 2] = ["browser", "artifacts"];
-/// Rooms that wait for the member's own switch in Settings > Rooms, for a new Castle and for one
-/// that never stored a choice for them.
+/// Rooms not installed at first: they wait for the member's own Add in Settings > Rooms, for a new
+/// Castle and for one that never stored a choice for them.
 const ROOMS_OFF_AT_FIRST: [&str; 8] = ["library", "market", "messaging", "automations", "calendar", "finance", "worldsmith", "scriptorium"];
 
 pub const DEFAULT_WORLD: &str = "3d/floating-isles";
@@ -676,7 +676,7 @@ pub const STORY_LOOKS: [&str; 5] = ["classic", "cinema", "book", "messenger", "j
 /// Every room on for a new Castle, except LIBRARY and MARKET: each is the member's switch to turn
 /// on (Settings > Rooms). A choice already stored is kept as it is.
 fn all_rooms_on() -> std::collections::BTreeMap<String, bool> {
-    ROOMS.iter().map(|r| (r.to_string(), !ROOMS_OFF_AT_FIRST.contains(r))).collect()
+    ROOMS.iter().chain(WINDOW_TILES.iter()).map(|r| (r.to_string(), !ROOMS_OFF_AT_FIRST.contains(r))).collect()
 }
 
 impl Default for Settings {
@@ -922,9 +922,13 @@ impl Settings {
             })
             .filter(|(_, places)| !places.is_empty())
             .collect();
-        // every known room is listed (a missing one is on, but a room that waits for the member stays
-        // off); unknown names go
-        self.rooms = ROOMS.iter().map(|r| (r.to_string(), self.rooms.get(*r).copied().unwrap_or(!ROOMS_OFF_AT_FIRST.contains(r)))).collect();
+        // every known room is listed, the window tiles too (a missing one is installed, but a room that
+        // waits for the member is not installed at first); unknown names go
+        self.rooms = ROOMS
+            .iter()
+            .chain(WINDOW_TILES.iter())
+            .map(|r| (r.to_string(), self.rooms.get(*r).copied().unwrap_or(!ROOMS_OFF_AT_FIRST.contains(r))))
+            .collect();
         self
     }
 
@@ -1620,7 +1624,7 @@ mod tests {
         assert!(s.room_on("music"), "MUSIC STUDIO is on for a Castle that never chose it");
         assert!(!s.room_on("market"), "the Market stays off for a Castle that never chose it");
         assert!(!s.rooms.contains_key("spaceship") && !s.rooms.contains_key("home"));
-        assert_eq!(s.rooms.len(), ROOMS.len());
+        assert_eq!(s.rooms.len(), ROOMS.len() + WINDOW_TILES.len(), "every room and both window tiles");
     }
 
     #[test]
