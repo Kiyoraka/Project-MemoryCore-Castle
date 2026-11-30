@@ -6,6 +6,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 - Settings > ComfyUI: switching drawing on now starts your ComfyUI when it is not running and a start file is set, and the page checks the connection every time you open it.
 - HOME's widgets sit on a grid and never overlap: Snap to grid (on by default) moves and sizes them by whole cells (1×1, 2×1, 2×2, 3×3 or any size), lists scroll inside their card, a half-screen window shows the same layout in fewer columns, and your old layout moves over with every widget kept. Snap off brings back free places with S, M, L and a corner to resize.
+- DEV tabs in HOME's chat: a line about a DEV tab carries a chip naming it (needs your go, finished or FYI); a click opens that tab, and the DEV button counts the ones you have not seen.
 
 ## 0.9.0 - 2026-11-29
 
