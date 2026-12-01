@@ -4,6 +4,10 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.10.1 - 2026-12-01
+
+- Every HOME widget has a close button in its corner, dressed for your theme (a power button in The Cockpit); it switches the widget off as WIDGETS does, and On in WIDGETS brings it back.
+
 ## 0.10.0 - 2026-12-01
 
 - Your memory lives in its database, all of it: stories, songs and albums, PAINT and PHOTO documents and the words behind every picture join the diary, library and look. An older Castle moves the rest in by itself, nothing is lost, and Export gives every file back.
