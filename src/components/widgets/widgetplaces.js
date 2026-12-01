@@ -65,6 +65,13 @@ export function switchPatch(id, on, settings = {}) {
   return { widgetsOff: [...off].sort() }
 }
 
+// The close button in a widget's corner (it switches the widget off, as WIDGETS' switch does). A
+// theme picks its symbol in theme.json "widgetClose": "power" where a power button fits its world
+// (The Cockpit's powered-down cards), "x" everywhere else; the button's look comes from the skin.
+export function closeButton(theme = null) {
+  return theme?.widgetClose === 'power' ? { icon: 'power', label: 'Power down' } : { icon: 'x', label: 'Close' }
+}
+
 // A widget's size: 's', 'm' or 'l'.
 export function sizeOf(id, settings = {}) {
   const size = settings.widgetSizes?.[id]

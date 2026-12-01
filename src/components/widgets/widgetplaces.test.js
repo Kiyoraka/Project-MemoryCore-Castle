@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { dragBegins, dropPlace, isOn, startsOnControl, memberPlace, originOf, placeFor, placePatch, resetPatch, adoptPatch, unplaced, scaleOf, sizeOf, sizePatch, switchPatch, WIDGETS, hasItsKey, roomIsOn } from './widgetplaces.js'
+import { closeButton, dragBegins, dropPlace, isOn, startsOnControl, memberPlace, originOf, placeFor, placePatch, resetPatch, adoptPatch, unplaced, scaleOf, sizeOf, sizePatch, switchPatch, WIDGETS, hasItsKey, roomIsOn } from './widgetplaces.js'
+
+describe('the close button in a widget corner', () => {
+  it('is a power button only where the theme asks for one', () => {
+    expect(closeButton({ widgetClose: 'power' })).toEqual({ icon: 'power', label: 'Power down' })
+    expect(closeButton({ widgetClose: 'x' })).toEqual({ icon: 'x', label: 'Close' })
+  })
+
+  it('is an X for a theme that names nothing, or something unknown', () => {
+    expect(closeButton({})).toEqual({ icon: 'x', label: 'Close' })
+    expect(closeButton(null)).toEqual({ icon: 'x', label: 'Close' })
+    expect(closeButton({ widgetClose: 'rocket' })).toEqual({ icon: 'x', label: 'Close' })
+  })
+})
 
 describe('HOME widgets as the member arranges them', () => {
   it('lists every widget the themes place', () => {
