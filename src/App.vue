@@ -69,7 +69,7 @@ import { scenePlace } from './themes/scenes.js'
 import WhatsNew from './components/WhatsNew.vue'
 import { sectionFor, unseenSections } from './components/changelog.js'
 import { moveTab, orderTabs } from './components/taborder.js'
-import { WIDGETS, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, hasItsKey, roomIsOn } from './components/widgets/widgetplaces.js'
+import { WIDGETS, closeButton, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, switchPatch, hasItsKey, roomIsOn } from './components/widgets/widgetplaces.js'
 import { boxOf, cellsOf, chosenSize, columnsFor, completeGrid, geometry, gridPatch, layoutFor, moveTo, resizeTo, sizeChoices, snapOf, snapPatch, tidy, COLS } from './components/widgets/widgetgrid.js'
 import { isCreditWidget } from './components/widgets/credits.js'
 import changelog from '../CHANGELOG.md?raw'
@@ -412,6 +412,18 @@ async function saveWidgets(patch) {
   } catch {
     // outside Castle's window: the arrangement holds until the page reloads
   }
+}
+
+// The close button in a widget's corner switches it off right there, with the very patch WIDGETS'
+// switch saves; WIDGETS brings it back. The theme picks the symbol (closeButton), its skin the look.
+const closeLook = computed(() => closeButton(theme.value))
+function widgetName(id) {
+  return WIDGETS.find((w) => w.id === id)?.name ?? id
+}
+function powerDown(id) {
+  // HOME reads Usage from its own switch (it also stops Castle asking the CLIs)
+  if (id === 'usage') usageCard.value = false
+  return saveWidgets(switchPatch(id, false, widgetPrefs.value))
 }
 
 // A widget moves (or, by its corner, resizes) by the pointer - in arrange mode at once, and on HOME
@@ -925,6 +937,19 @@ watch(settingsStamp, () => {
           <UsageWidget v-else-if="id === 'usage'" :stamp="settingsStamp" />
           <CreditWidget v-else-if="isCreditWidget(id)" :widget="id" />
           <HomeCards v-else :kind="id" :data="home" :backup="backup" :database="database" @open="openMemoryFile" @changed="loadHome" @backup="onBackupCard" @database="onDatabaseCard" />
+          <button
+            v-if="!arranging"
+            type="button"
+            class="widget-close"
+            :class="`is-${closeLook.icon}`"
+            :data-tip="closeLook.label"
+            :aria-label="`Switch off ${widgetName(id)}`"
+            @pointerdown.stop
+            @click.stop="powerDown(id)"
+          >
+            <svg v-if="closeLook.icon === 'power'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8" /><path d="M6.6 7.2a7.5 7.5 0 1 0 10.8 0" /></svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>
+          </button>
           <div v-if="arranging && !gridNarrow && cellOf[id]" class="cell-tools" @pointerdown.stop>
             <span class="cell-size">{{ +cellOf[id].w.toFixed(2) }}×{{ +cellOf[id].h.toFixed(2) }}</span>
             <button
@@ -1163,6 +1188,68 @@ body {
 .widget-slot.movable > .cell-tools,
 .widget-slot.movable > .cell-handle {
   pointer-events: auto;
+}
+
+/* The close button in a widget's corner: dim until the card is hovered, the danger colour on its own
+   hover, with its label as a small tip below. The theme's skin dresses it (themes/skins.css). */
+.widget-slot > .widget-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel-background) 85%, transparent);
+  color: var(--accent);
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.widget-close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.widget-slot:hover > .widget-close,
+.widget-slot:focus-within > .widget-close {
+  opacity: 1;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.widget-slot > .widget-close:hover,
+.widget-slot > .widget-close:focus-visible {
+  outline: none;
+  color: var(--danger, #ff6b5a);
+  border-color: var(--danger, #ff6b5a);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--danger, #ff6b5a) 60%, transparent);
+}
+.widget-close::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-background);
+  color: var(--text);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.widget-close:hover::after,
+.widget-close:focus-visible::after {
+  opacity: 1;
 }
 
 .cell-size {
