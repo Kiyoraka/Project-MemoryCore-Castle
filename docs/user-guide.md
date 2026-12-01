@@ -781,6 +781,7 @@ Your companion does not need to be awake on HOME to answer here, and keeps answe
 **WIDGETS** sits in the top bar between HOME and THEME. Every card HOME can show is listed there:
 
 - **On / Off** - a card you switch off leaves HOME. Switching off **Usage** also stops Castle asking Claude Code and Codex for their limits.
+- **Close from HOME** - every card on HOME has its own close button in its top-right corner, dressed for the theme in use (a power button in The Cockpit). It shows faintly and lights up when you point at the card. Pressing it switches that card off exactly as its switch here does, so it comes back with **On** in WIDGETS.
 - **Snap to grid** (at the top, on by default) - HOME's cards sit on a grid of cells beside the chat panel, move and resize by whole cells, and never cover each other. Switched off, they move and resize freely and may overlap; switching it back on puts every card on its nearest cells and moves any that collide down.
 - **Size** - with Snap to grid on: **1×1**, **2×1**, **2×2** or **3×3** cells, or any size with **Wide** and **Tall** (a size too small for a card is greyed). With it off: **S**, **M** or **L**. A bigger card shows more, not bigger text; a long list scrolls inside its card.
 - A card the theme in use has no place for says so. It comes back in a theme that places it.
