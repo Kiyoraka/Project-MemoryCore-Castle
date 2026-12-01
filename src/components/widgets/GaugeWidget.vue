@@ -270,7 +270,7 @@ circle {
 .gear {
   position: absolute;
   top: 6px;
-  right: 6px;
+  right: 34px; /* beside the close button in the widget corner (App.vue) */
   display: grid;
   place-items: center;
   width: 22px;

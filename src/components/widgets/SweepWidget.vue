@@ -132,7 +132,7 @@ onBeforeUnmount(() => {
 .gear {
   position: absolute;
   top: 8px;
-  right: 8px;
+  right: 34px; /* beside the close button in the widget corner (App.vue) */
   display: grid;
   place-items: center;
   width: 22px;
