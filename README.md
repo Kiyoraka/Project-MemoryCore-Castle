@@ -73,6 +73,11 @@ validation, and risks consistently.
 - **Recall by meaning** - downloaded only when a member switches it on, never shipped in Castle: [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT, intfloat) and [bge-m3](https://huggingface.co/BAAI/bge-m3) (MIT, BAAI), in the ONNX form [Xenova](https://huggingface.co/Xenova) publishes, run by Microsoft's [ONNX Runtime](https://onnxruntime.ai) (MIT) through the [ort](https://github.com/pykeio/ort) crate (MIT or Apache-2.0) with Hugging Face's [tokenizers](https://github.com/huggingface/tokenizers) (Apache-2.0).
 - **Deep Space** world - recipe by Ashran Helmi · [ashranhelmi.com](https://ashranhelmi.com) (Space Playbook Ch.1, "Nebula & Starfield"), written for Castle in `src/world3d/space.js`.
 
+## Code signing
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+What is signed, who approves it and what Castle connects to are in [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
 ## License
 
 [MIT](LICENSE)
