@@ -6,6 +6,7 @@
   "wallpaperPosition": "center",
   "scene": true,
   "widgetStyle": "glass",
+  "widgetClose": "power",
   "portrait": "panel",
   "colors": {
     "--background": "#020812",
