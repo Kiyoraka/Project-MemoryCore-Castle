@@ -59,11 +59,28 @@ let connected = false
 let lastProblem = null
 const incoming = []
 
+// WhatsApp turns away a client whose version is too old (status 405, "Connection Failure"), so ask
+// for the live web version at every connect; on any failure fall back to Baileys' built-in one.
+async function latestWaVersion() {
+  try {
+    const res = await fetch('https://web.whatsapp.com/sw.js', { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(5000) })
+    const m = (await res.text()).match(/client_revision\\":\s*(\d+)/)
+    return m ? [2, 3000, Number(m[1])] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// reconnect back-off: 3 s, 6 s, 12 s ... up to 5 min, back to 3 s once a connection opens
+let retryAttempt = 0
+
 async function connect() {
   const auth = await useMultiFileAuthState(AUTH_DIR)
   state = auth.state
   saveCreds = auth.saveCreds
-  sock = makeWASocket({ auth: state, printQRInTerminal: false, syncFullHistory: false })
+  const version = await latestWaVersion()
+  if (version) console.log('whatsapp client version', version.join('.'))
+  sock = makeWASocket({ auth: state, printQRInTerminal: false, syncFullHistory: false, ...(version ? { version } : {}) })
 
   sock.ev.on('creds.update', saveCreds)
 
@@ -73,15 +90,21 @@ async function connect() {
       connected = true
       latestQr = null
       lastProblem = null
+      retryAttempt = 0
     }
     if (update.connection === 'close') {
       connected = false
       const code = update.lastDisconnect?.error?.output?.statusCode
+      console.log('whatsapp closed: statusCode', code, update.lastDisconnect?.error?.message, JSON.stringify(update.lastDisconnect?.error?.data ?? null))
       if (code === DisconnectReason.loggedOut) {
         lastProblem = 'Logged out on the phone. Scan a new QR to pair again.'
+      } else if (code === DisconnectReason.forbidden) {
+        lastProblem = 'WhatsApp refused this linked device (403). Check Linked devices on the phone; Castle will not keep retrying.'
       } else {
-        lastProblem = 'Reconnecting…'
-        setTimeout(connect, 3000)
+        const wait = Math.min(3000 * 2 ** retryAttempt, 300000)
+        retryAttempt += 1
+        lastProblem = `Reconnecting (WhatsApp code ${code ?? 'none'}, retry in ${Math.round(wait / 1000)}s)`
+        setTimeout(connect, wait)
       }
     }
   })
