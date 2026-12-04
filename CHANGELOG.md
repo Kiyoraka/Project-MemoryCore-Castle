@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- Your companion has a heart: under its daily mood, what it feels right now, always with a cause, fading in hours. It shows under the portrait and on PROFILE, colours how it talks, and you choose which feelings it may have (Settings > Companion > Daily life).
+
 ## 0.10.1 - 2026-12-01
 
 - Every HOME widget has a close button in its corner, dressed for your theme (a power button in The Cockpit); it switches the widget off as WIDGETS does, and On in WIDGETS brings it back.
