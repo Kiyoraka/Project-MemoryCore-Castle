@@ -126,23 +126,25 @@ fn openai_draw(key: &str, brief: &str, quality: &str) -> Result<Vec<u8>, String>
     base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "OpenAI's picture could not be read.".to_string())
 }
 
-/// Draws `text` and posts it as the companion's picture line, on its own thread.
-pub fn draw_and_post(app: &AppHandle, text: String) {
+/// Draws `text` and posts it as the companion's picture line in `room` (the room its turn heard),
+/// on its own thread. One drawing at a time and one day's count, whichever room it is posted in.
+pub fn draw_and_post(app: &AppHandle, room: &str, text: String) {
     let folder = crate::roomturn::room_folder(&app.state::<SettingsStore>());
     if DRAWING.swap(true, Ordering::SeqCst) {
         crate::roomturn::log(&folder, "asked to draw while a drawing is still under way - left it");
         return;
     }
     let app = app.clone();
+    let room = room.to_string();
     std::thread::spawn(move || {
-        let said = draw_now(&app, &folder, &text);
+        let said = draw_now(&app, &folder, &room, &text);
         crate::roomturn::log(&folder, &said);
         let _ = app.emit("room-turn", ());
         DRAWING.store(false, Ordering::SeqCst);
     });
 }
 
-fn draw_now(app: &AppHandle, folder: &Path, text: &str) -> String {
+fn draw_now(app: &AppHandle, folder: &Path, room: &str, text: &str) -> String {
     let settings = app.state::<SettingsStore>().get();
     let brief = brief(text);
     let drawn = match current_way() {
@@ -168,7 +170,7 @@ fn draw_now(app: &AppHandle, folder: &Path, text: &str) -> String {
         let _ = keep_in_studio(Path::new(memory), crate::link::now_secs(), kind, &bytes);
     }
     let Some(ai_key) = crate::key::load("room-companion") else { return "drew a picture, but the companion is no longer in the room".into() };
-    match Room::new(&crate::signin::portfolio(), &ai_key).post_picture(None, bytes, kind) {
+    match Room::new(&crate::signin::portfolio(), &ai_key).in_room(Some(room)).post_picture(None, bytes, kind) {
         Ok(line) => {
             count_one(folder);
             if let Some(id) = line.get("id").and_then(Value::as_u64) {

@@ -102,34 +102,37 @@ fn eleven_speak(key: &str, voice: &str, text: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Speaks `words` and posts them as the companion's voice line, on its own thread; the words go
-/// as text when the voice cannot be made or the room refuses it.
-pub fn speak_and_post(app: &AppHandle, words: String) {
+/// Speaks `words` and posts them as the companion's voice line in `room` (the room its turn heard),
+/// on its own thread; the words go as text when the voice cannot be made or the room refuses it.
+/// One voice at a time and one day's count, whichever room it is spoken in.
+pub fn speak_and_post(app: &AppHandle, room: &str, words: String) {
     let folder = crate::roomturn::room_folder(&app.state::<SettingsStore>());
     let app = app.clone();
+    let room = room.to_string();
     if SPEAKING.swap(true, Ordering::SeqCst) {
         // one voice at a time: this one is said as text instead
         std::thread::spawn(move || {
-            let said = post_text(&folder, &words, "a voice is still being made");
+            let said = post_text(&folder, &room, &words, "a voice is still being made");
             crate::roomturn::log(&folder, &said);
             let _ = app.emit("room-turn", ());
         });
         return;
     }
     std::thread::spawn(move || {
-        let said = speak_now(&app, &folder, &words);
+        let said = speak_now(&app, &folder, &room, &words);
         crate::roomturn::log(&folder, &said);
         let _ = app.emit("room-turn", ());
         SPEAKING.store(false, Ordering::SeqCst);
     });
 }
 
-fn ai_room() -> Option<Room> {
-    crate::key::load("room-companion").map(|key| Room::new(&crate::signin::portfolio(), &key))
+/// The companion's room key, speaking in `room` (None: the Banquet, or the card's highest room for `/me`).
+fn ai_room(room: Option<&str>) -> Option<Room> {
+    crate::key::load("room-companion").map(|key| Room::new(&crate::signin::portfolio(), &key).in_room(room))
 }
 
-fn post_text(_folder: &Path, words: &str, why: &str) -> String {
-    let Some(room) = ai_room() else { return format!("could not speak ({why}), and the companion is no longer in the room") };
+fn post_text(_folder: &Path, room: &str, words: &str, why: &str) -> String {
+    let Some(room) = ai_room(Some(room)) else { return format!("could not speak ({why}), and the companion is no longer in the room") };
     match room.post(words) {
         Ok(line) => {
             if let Some(id) = line.get("id").and_then(Value::as_u64) {
@@ -142,14 +145,14 @@ fn post_text(_folder: &Path, words: &str, why: &str) -> String {
     }
 }
 
-fn speak_now(app: &AppHandle, folder: &Path, words: &str) -> String {
+fn speak_now(app: &AppHandle, folder: &Path, room_key: &str, words: &str) -> String {
     let settings = app.state::<SettingsStore>().get();
-    let Some(key) = crate::key::load("elevenlabs") else { return post_text(folder, words, "the ElevenLabs key is gone") };
+    let Some(key) = crate::key::load("elevenlabs") else { return post_text(folder, room_key, words, "the ElevenLabs key is gone") };
     let bytes = match eleven_speak(&key, voice_for(&settings), words) {
         Ok(b) => b,
-        Err(why) => return post_text(folder, words, &why),
+        Err(why) => return post_text(folder, room_key, words, &why),
     };
-    let Some(room) = ai_room() else { return "made a voice, but the companion is no longer in the room".into() };
+    let Some(room) = ai_room(Some(room_key)) else { return "made a voice, but the companion is no longer in the room".into() };
     match room.post_voice(bytes, Some(words), None) {
         Ok(line) => {
             count_one(folder);
@@ -160,7 +163,7 @@ fn speak_now(app: &AppHandle, folder: &Path, words: &str) -> String {
         }
         // the room's brake (E.136) counts text too: saying it as text would only be refused again
         Err(refused) if refused.kind == "aiQuiet" => format!("the room asked companions to let people speak first - stayed quiet ({words})"),
-        Err(refused) => post_text(folder, words, &format!("the room refused the voice: {}", refused.message)),
+        Err(refused) => post_text(folder, room_key, words, &format!("the room refused the voice: {}", refused.message)),
     }
 }
 
@@ -182,7 +185,8 @@ pub async fn room_voices_status(store: tauri::State<'_, SettingsStore>) -> Resul
     let settings = store.get();
     let day = read_day(&crate::roomturn::room_folder(&store));
     let used_today = if day.date == today() { day.count } else { 0 };
-    let room = tauri::async_runtime::spawn_blocking(|| ai_room().and_then(|room| room.voice_day())).await.unwrap_or(None);
+    // the caps are one for all the rooms: `/me` without a room answers them
+    let room = tauri::async_runtime::spawn_blocking(|| ai_room(None).and_then(|room| room.voice_day())).await.unwrap_or(None);
     Ok(VoicesStatus { has_key: has_eleven_key(), used_today, limit: settings.room_voices_per_day, room_cap: room.map(|r| r.0), room_today: room.map(|r| r.1) })
 }
 

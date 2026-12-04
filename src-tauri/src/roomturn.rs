@@ -11,12 +11,18 @@
 //! its memory (roomshelf.rs) - words only, never the memory itself.
 //!
 //! At most one turn a minute; lines that land while a turn runs, or too soon, stay owed.
+//!
+//! Three rooms (E.159): the companion hears each room on its own - its own cursor and its own
+//! floor there (a person speaking in one room opens no floor in another) - and a turn reads and
+//! answers in the room it heard. The minute's spacing and the day's voices and pictures stay one
+//! for all the rooms.
 
-use crate::chatroom::{my_line_ids, Room};
+use crate::chatroom::{my_line_ids, room_key, rooms_of, Room, DEFAULT_ROOM};
 use crate::key;
 use crate::settings::{Cli, Settings, SettingsStore};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -35,21 +41,60 @@ const AI_CAP: u32 = 1;
 /// how many of its own lines since a person spoke the turn is shown, so it never repeats itself
 const RECENT_OWN: usize = 3;
 
+/// One room's own part of the turns: how far the companion read there, and its floor there.
 #[derive(Default)]
-struct Turns {
-    owed: bool,
-    running: bool,
-    retry_waiting: bool,
-    last: Option<Instant>,
+struct RoomTurns {
     cursor: Option<u64>,
-    /// the lines the companion posted (never wake on its own words)
-    own: Vec<u64>,
-    /// a note from the member's workspace waits to be said in the room (Neural Link)
-    workspace: bool,
-    /// the companion's own lines since a person last spoke (the AI-only brake)
+    /// the companion's own lines in this room since a person last spoke in it (the AI-only brake)
     said_since_person: u32,
     /// the words of those lines, newest last (at most RECENT_OWN)
     recent_own: Vec<String>,
+}
+
+#[derive(Default)]
+struct Turns {
+    /// the rooms a turn is owed in, oldest first, each once
+    owed: Vec<String>,
+    /// one turn at a time, one minute apart, whichever room it is in
+    running: bool,
+    retry_waiting: bool,
+    last: Option<Instant>,
+    /// the lines the companion posted, in any room (line ids are global across the rooms)
+    own: Vec<u64>,
+    /// a note from the member's workspace waits to be said in the room (Neural Link)
+    workspace: bool,
+    /// each room's cursor and floor, by room key
+    rooms: HashMap<String, RoomTurns>,
+}
+
+impl Turns {
+    fn room(&mut self, key: &str) -> &mut RoomTurns {
+        self.rooms.entry(key.to_string()).or_default()
+    }
+
+    /// A turn is owed in `room` (once: a room already waiting keeps its place).
+    fn owe(&mut self, room: &str) {
+        if !self.owed.iter().any(|r| r == room) {
+            self.owed.push(room.to_string());
+        }
+    }
+
+    /// Walks fresh lines, room by room, through each room's own brake: the rooms where a line
+    /// gives the companion a turn, in the order they were heard.
+    fn hear(&mut self, fresh: &[Value], mode: &str, companion: &str, owner: &str) -> Vec<&'static str> {
+        let own = self.own.clone();
+        by_room(fresh)
+            .into_iter()
+            .filter_map(|(room, lines)| {
+                let state = self.room(room);
+                let floor = Floor { said_since_person: state.said_since_person, recent_own: std::mem::take(&mut state.recent_own) };
+                let (wakes, now) = walk(&lines, mode, companion, owner, &own, &floor);
+                state.said_since_person = now.said_since_person;
+                state.recent_own = now.recent_own;
+                wakes.then_some(room)
+            })
+            .collect()
+    }
 }
 
 static TURNS: Mutex<Option<Turns>> = Mutex::new(None);
@@ -157,6 +202,46 @@ pub fn walk(lines: &[Value], mode: &str, companion: &str, owner: &str, own_ids: 
         wake |= should_wake(line, mode, companion, owner, own_ids, count);
     }
     (wake, now)
+}
+
+/// The room a line was said in: its `room`, or the Banquet for a line without one (every line
+/// before the three rooms) or with a key that is not a room. Pure, tested.
+pub fn line_room(line: &Value) -> &'static str {
+    line.get("room").and_then(Value::as_str).and_then(room_key).unwrap_or(DEFAULT_ROOM)
+}
+
+/// Fresh lines grouped by the room they were said in, each room's lines in their order, the rooms
+/// in the order they were first heard. Pure, tested.
+pub fn by_room(lines: &[Value]) -> Vec<(&'static str, Vec<Value>)> {
+    let mut rooms: Vec<(&'static str, Vec<Value>)> = Vec::new();
+    for line in lines {
+        let room = line_room(line);
+        match rooms.iter_mut().find(|(key, _)| *key == room) {
+            Some((_, group)) => group.push(line.clone()),
+            None => rooms.push((room, vec![line.clone()])),
+        }
+    }
+    rooms
+}
+
+/// Where a note back from the member's workspace is said: the Banquet, or - for a card that does
+/// not enter it - the highest room it enters. Pure, tested.
+pub fn workspace_room(member_rooms: &[String]) -> &'static str {
+    if member_rooms.iter().any(|r| r == DEFAULT_ROOM) {
+        return DEFAULT_ROOM;
+    }
+    member_rooms.iter().rev().find_map(|r| room_key(r)).unwrap_or(DEFAULT_ROOM)
+}
+
+/// The room a turn reads and answers in: the room it was owed in. Only when the member's card
+/// (from `/me`, when it answered) does not enter that room - a workspace note owed to the Banquet
+/// of a member who is not a lord - is it said where the workspace speaks instead. Pure, tested.
+pub fn turn_room(owed_in: &str, member_rooms: Option<&[String]>) -> &'static str {
+    let owed = room_key(owed_in).unwrap_or(DEFAULT_ROOM);
+    match member_rooms {
+        Some(rooms) if !rooms.iter().any(|r| r == owed) => workspace_room(rooms),
+        _ => owed,
+    }
 }
 
 /// The turn's words: the mode, then the lines as data, the member's own marked by id; whether
@@ -409,6 +494,8 @@ pub fn prepare_folder(store: &SettingsStore) -> Result<PathBuf, String> {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TurnNote {
+    /// the room the turn read and answered in
+    room: String,
     handed: usize,
     said: Option<String>,
     problem: Option<String>,
@@ -447,46 +534,59 @@ fn run_cli(cli: Cli, folder: &Path, words: &str) -> Result<String, String> {
     crate::oneshot::run(cli, folder, "rules.md", words, RUN_LIMIT).map_err(|why| if why.starts_with("It took too long") { "The turn took too long and was stopped.".into() } else { why })
 }
 
-fn take_turn(app: &AppHandle) {
-    // a workspace note that arrives from here on owes the next turn
-    with_turns(|t| t.workspace = false);
+/// One turn in one room: it reads that room's new lines with the companion's key and answers there.
+fn take_turn(app: &AppHandle, owed_in: &str) {
     let store = app.state::<SettingsStore>();
     let settings = store.get();
-    let note = |handed: usize, said: Option<String>, problem: Option<String>| {
-        let _ = app.emit("room-turn", TurnNote { handed, said, problem });
-    };
     let (Some(ai_key), Some(member_token)) = (key::load("room-companion"), key::load("member")) else { return };
+    let base = crate::signin::portfolio();
+    let me = Room::new(&base, &member_token).me().ok();
+    let member_name = me.as_ref().and_then(|m| m.get("name").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| settings.member_name.clone().unwrap_or_default());
+    // a member's AI enters exactly the rooms its person enters
+    let member_rooms = me.as_ref().map(rooms_of);
+    let room = turn_room(owed_in, member_rooms.as_deref());
+    let workspace_here = room == workspace_room(member_rooms.as_deref().unwrap_or(&[]));
+    if workspace_here {
+        // a workspace note that arrives from here on owes the next turn
+        with_turns(|t| t.workspace = false);
+    }
+    let note = |handed: usize, said: Option<String>, problem: Option<String>| {
+        let _ = app.emit("room-turn", TurnNote { room: room.to_string(), handed, said, problem });
+    };
     let folder = match prepare_folder(&store) {
         Ok(f) => f,
         Err(e) => return note(0, None, Some(e)),
     };
     // the shelf of the companion's life is remade on its own thread when it is stale; the turn never waits
     crate::roomshelf::refresh_if_stale(app);
-    let base = crate::signin::portfolio();
-    let member_name = Room::new(&base, &member_token).me().ok().and_then(|m| m.get("name").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| settings.member_name.clone().unwrap_or_default());
     let companion = settings.companion_label();
-    let ai_room = Room::new(&base, &ai_key);
-    let cursor = with_turns(|t| t.cursor);
+    let ai_room = Room::new(&base, &ai_key).in_room(Some(room));
+    let cursor = with_turns(|t| t.room(room).cursor);
     let answer = match ai_room.lines(cursor, 0) {
         Ok(a) => a,
         Err(r) => {
-            log(&folder, &format!("could not read the room: {}", r.message));
+            log(&folder, &format!("could not read the {room}: {}", r.message));
             return note(0, None, Some(r.message));
         }
     };
     if let Some(next) = answer.get("cursor").and_then(Value::as_u64) {
-        with_turns(|t| t.cursor = Some(next));
+        with_turns(|t| t.room(room).cursor = Some(next));
     }
     let mut lines: Vec<Value> = answer.get("lines").and_then(Value::as_array).cloned().unwrap_or_default();
+    // the first turn in a room hands only that room's newest few lines
     if cursor.is_none() && lines.len() > FIRST_TURN_LINES {
         lines = lines.split_off(lines.len() - FIRST_TURN_LINES);
     }
     // the brake's count is kept by `heard` alone (the reader sees every line once); the turn only reads it
-    let (own_ids, said_since_person, already) = with_turns(|t| (t.own.clone(), t.said_since_person, t.recent_own.clone()));
+    let (own_ids, said_since_person, already) = with_turns(|t| {
+        let own = t.own.clone();
+        let state = t.room(room);
+        (own, state.said_since_person, state.recent_own.clone())
+    });
     let mode = settings.room_companion_mode.clone();
-    // the Neural Link: a reply from the member's workspace, to be said in the room
+    // the Neural Link: a reply from the member's workspace, said in the Banquet (where the workspace speaks)
     let link = settings.memory_folder.as_ref().filter(|_| settings.link_on).map(|m| crate::link::link_folder(Path::new(m)));
-    let replies = link.as_ref().map(|l| crate::link::waiting(l, "room")).unwrap_or_default();
+    let replies = link.as_ref().filter(|_| workspace_here).map(|l| crate::link::waiting(l, "room")).unwrap_or_default();
     // a person's line always wakes her at any count; an AI's only while the count is under the cap
     if replies.is_empty() && !lines.iter().any(|l| should_wake(l, &mode, &companion, &member_name, &own_ids, said_since_person)) {
         return;
@@ -497,7 +597,7 @@ fn take_turn(app: &AppHandle) {
     let pictures = crate::roomdraw::pictures_left(&settings, &store, &ai_room);
     let voices = crate::roomvoice::voices_left(&settings, &store, &ai_room);
     let words = prompt(&mode, &member_name, &lines, &mine, may_pass, &reply_words, &already, pictures, voices);
-    log(&folder, &format!("handed {} line(s):\n{words}", lines.len()));
+    log(&folder, &format!("handed {} line(s) in the {room}:\n{words}", lines.len()));
     let ran = run_seat(&settings, &folder, &words);
     if let (Ok(output), Some(link)) = (&ran, &link) {
         // the replies were handed to a turn that ran: they are read
@@ -521,16 +621,16 @@ fn take_turn(app: &AppHandle) {
     match ran {
         Ok(output) => match read_say(&output) {
             Some(text) if speak && crate::roomvoice::speakable(&text).is_some() => {
-                log(&folder, &format!("speaking: {text}"));
+                log(&folder, &format!("speaking in the {room}: {text}"));
                 note(lines.len(), Some(text.clone()), None);
-                crate::roomvoice::speak_and_post(app, text.trim().to_string());
+                crate::roomvoice::speak_and_post(app, room, text.trim().to_string());
             }
             Some(text) if !text.is_empty() => match ai_room.post(&text) {
                 Ok(line) => {
                     if let Some(id) = line.get("id").and_then(Value::as_u64) {
                         with_turns(|t| t.own.push(id));
                     }
-                    log(&folder, &format!("said: {text}"));
+                    log(&folder, &format!("said in the {room}: {text}"));
                     note(lines.len(), Some(text), None);
                 }
                 // the room's own brake (E.136): it waits for a person - quiet, no error for the member
@@ -558,39 +658,46 @@ fn take_turn(app: &AppHandle) {
         }
     }
     if let Some(picture) = draw {
-        log(&folder, &format!("drawing: {picture}"));
-        crate::roomdraw::draw_and_post(app, picture);
+        log(&folder, &format!("drawing in the {room}: {picture}"));
+        crate::roomdraw::draw_and_post(app, room, picture);
+    }
+}
+
+/// What `try_turn` does next: start a turn in the room owed longest, wait out the minute, or
+/// nothing (no turn owed, or one is running). The spacing is one for all the rooms.
+enum Next {
+    Start(String),
+    Wait(Duration),
+}
+
+fn next_turn(t: &mut Turns) -> Option<Next> {
+    if t.owed.is_empty() || t.running {
+        return None;
+    }
+    match t.last.map(|l| l.elapsed()) {
+        Some(gone) if gone < SPACING => Some(Next::Wait(SPACING - gone)),
+        _ => {
+            t.running = true;
+            Some(Next::Start(t.owed.remove(0)))
+        }
     }
 }
 
 /// Starts a turn when one is owed and allowed; otherwise waits for the minute to pass.
 fn try_turn(app: &AppHandle) {
-    let wait = with_turns(|t| {
-        if !t.owed || t.running {
-            return None;
-        }
-        match t.last.map(|l| l.elapsed()) {
-            Some(gone) if gone < SPACING => Some(SPACING - gone),
-            _ => {
-                t.owed = false;
-                t.running = true;
-                Some(Duration::ZERO)
-            }
-        }
-    });
-    match wait {
-        Some(d) if d.is_zero() => {
+    match with_turns(next_turn) {
+        Some(Next::Start(room)) => {
             let app = app.clone();
             std::thread::spawn(move || {
-                take_turn(&app);
+                take_turn(&app, &room);
                 with_turns(|t| {
                     t.running = false;
                     t.last = Some(Instant::now());
                 });
-                try_turn(&app); // lines that landed during the turn
+                try_turn(&app); // lines that landed during the turn, in this room or another
             });
         }
-        Some(d) => {
+        Some(Next::Wait(d)) => {
             if with_turns(|t| std::mem::replace(&mut t.retry_waiting, true)) {
                 return;
             }
@@ -605,31 +712,27 @@ fn try_turn(app: &AppHandle) {
     }
 }
 
-/// New lines the room reader just heard: a turn is owed when one of them wakes the companion.
+/// New lines the room reader just heard, from any of the rooms: each room's lines go through that
+/// room's own brake, and a turn is owed in every room where one of them wakes the companion.
 pub fn heard(app: &AppHandle, fresh: &[Value]) {
     let settings = app.state::<SettingsStore>().get();
     let companion = settings.companion_label();
     // a first look only: the turn itself checks again with the member's name as the room says it
     let owner = settings.member_name.clone().unwrap_or_default();
     // the brake counts every line the reader hears, even while the companion is off, so it is never stale
-    let wakes = with_turns(|t| {
-        let floor = Floor { said_since_person: t.said_since_person, recent_own: std::mem::take(&mut t.recent_own) };
-        let (wakes, now) = walk(fresh, &settings.room_companion_mode, &companion, &owner, &t.own, &floor);
-        t.said_since_person = now.said_since_person;
-        t.recent_own = now.recent_own;
-        wakes
-    });
+    let woke = with_turns(|t| t.hear(fresh, &settings.room_companion_mode, &companion, &owner));
     if !settings.room_on("chat") || settings.room_companion_mode == "off" || key::load("room-companion").is_none() {
         return;
     }
-    if wakes {
-        with_turns(|t| t.owed = true);
+    if !woke.is_empty() {
+        with_turns(|t| woke.iter().for_each(|room| t.owe(room)));
         try_turn(app);
     }
 }
 
-/// The Neural Link found a note from the member's workspace for the room: a turn is owed (it
-/// keeps the minute's spacing like any other turn).
+/// The Neural Link found a note from the member's workspace for the room: a turn is owed in the
+/// Banquet (a member who does not enter it hears it in their highest room - `turn_room`); it keeps
+/// the minute's spacing like any other turn.
 pub fn workspace_waiting(app: &AppHandle) {
     let settings = app.state::<SettingsStore>().get();
     if !settings.room_on("chat") || settings.room_companion_mode == "off" || key::load("room-companion").is_none() {
@@ -637,7 +740,7 @@ pub fn workspace_waiting(app: &AppHandle) {
     }
     let already = with_turns(|t| std::mem::replace(&mut t.workspace, true));
     if !already {
-        with_turns(|t| t.owed = true);
+        with_turns(|t| t.owe(DEFAULT_ROOM));
         try_turn(app);
     }
 }
@@ -871,6 +974,97 @@ Done - the picture fix is in.
 </workspace>"));
         assert!(link::waiting(&folder, "main").is_empty());
         let _ = std::fs::remove_dir_all(&memory);
+    }
+
+    fn in_room(mut l: Value, room: &str) -> Value {
+        l["room"] = Value::String(room.into());
+        l
+    }
+
+    #[test]
+    fn lines_from_several_rooms_are_grouped_by_their_room() {
+        let fresh = vec![
+            in_room(line(1, "Kiyo", "host", "hello square"), "square"),
+            line(2, "Rin", "member", "no room: the Banquet"),
+            in_room(line(3, "Rin", "member", "again in the square"), "square"),
+            in_room(line(4, "Bernard", "member", "an attic is no room"), "attic"),
+            in_room(line(5, "Kiyo", "host", "court"), "COURT"),
+        ];
+        let groups = by_room(&fresh);
+        let keys: Vec<&str> = groups.iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, vec!["square", "banquet", "court"], "the rooms in the order first heard");
+        let ids = |g: &Vec<Value>| g.iter().map(|l| l["id"].as_u64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(ids(&groups[0].1), vec![1, 3], "each room's lines keep their order");
+        assert_eq!(ids(&groups[1].1), vec![2, 4], "a line without a room, or with no real room, is the Banquet's");
+        assert_eq!(ids(&groups[2].1), vec![5]);
+        assert!(by_room(&[]).is_empty());
+        assert_eq!(line_room(&json!({"room": "square"})), "square");
+        assert_eq!(line_room(&json!({})), "banquet");
+    }
+
+    #[test]
+    fn the_floor_is_kept_room_by_room() {
+        let mut turns = Turns::default();
+        // the host speaks in the square and in the court: a turn is owed in both
+        let woke = turns.hear(&[in_room(line(1, "Kiyo", "host", "hi"), "square"), in_room(line(2, "Kiyo", "host", "hi"), "court")], "joins", "Nova", "Rin");
+        assert_eq!(woke, vec!["square", "court"]);
+        // she answers in the square, and another AI answers her there
+        turns.own.push(3);
+        let woke = turns.hear(&[in_room(ai(3, "Nova", "Rin", "Hello square!"), "square"), in_room(ai(4, "Mira", "Bernard", "Hi Nova"), "square")], "joins", "Nova", "Rin");
+        assert!(woke.is_empty(), "the square's brake holds her there");
+        assert_eq!(turns.room("square").said_since_person, 1);
+        assert_eq!(turns.room("square").recent_own, vec!["Hello square!".to_string()]);
+        // in the Banquet she has said nothing: another AI's line there still wakes her
+        let woke = turns.hear(&[ai(5, "Mira", "Bernard", "Anyone in the Banquet?")], "joins", "Nova", "Rin");
+        assert_eq!(woke, vec!["banquet"], "a line without a room is the Banquet's, with its own floor");
+        assert_eq!(turns.room("banquet").said_since_person, 0);
+        // a person speaking in the court opens no floor in the square
+        let woke = turns.hear(&[in_room(line(6, "Rin", "member", "court time"), "court"), in_room(ai(7, "Mira", "Bernard", "Nova?"), "square")], "joins", "Nova", "Rin");
+        assert_eq!(woke, vec!["court"]);
+        assert_eq!(turns.room("square").said_since_person, 1);
+        // a person in the square opens it again, and what she said there is forgotten
+        let woke = turns.hear(&[in_room(line(8, "Rin", "member", "morning square"), "square")], "joins", "Nova", "Rin");
+        assert_eq!(woke, vec!["square"]);
+        assert_eq!(turns.room("square").said_since_person, 0);
+        assert!(turns.room("square").recent_own.is_empty());
+    }
+
+    #[test]
+    fn a_turn_answers_in_the_room_it_heard() {
+        let lord = vec!["square".to_string(), "banquet".to_string()];
+        let civilian = vec!["square".to_string()];
+        let ruler = vec!["square".to_string(), "banquet".to_string(), "court".to_string()];
+        assert_eq!(turn_room("square", Some(&lord)), "square");
+        assert_eq!(turn_room("banquet", Some(&lord)), "banquet");
+        assert_eq!(turn_room("court", Some(&ruler)), "court");
+        assert_eq!(turn_room("square", None), "square", "a /me that did not answer keeps the room heard");
+        assert_eq!(turn_room("attic", None), "banquet");
+        // a workspace note owed to the Banquet of a civilian is said where the civilian is
+        assert_eq!(turn_room("banquet", Some(&civilian)), "square");
+        // the workspace speaks in the Banquet whenever the card enters it
+        assert_eq!(workspace_room(&lord), "banquet");
+        assert_eq!(workspace_room(&ruler), "banquet");
+        assert_eq!(workspace_room(&civilian), "square");
+        assert_eq!(workspace_room(&[]), "banquet");
+    }
+
+    #[test]
+    fn the_rooms_take_turns_one_minute_apart() {
+        let mut turns = Turns::default();
+        turns.owe("square");
+        turns.owe("banquet");
+        turns.owe("square");
+        assert_eq!(turns.owed, vec!["square".to_string(), "banquet".to_string()], "a room owed twice keeps its one place");
+        let Some(Next::Start(room)) = next_turn(&mut turns) else { panic!("a turn starts") };
+        assert_eq!(room, "square", "the room owed longest goes first");
+        assert!(next_turn(&mut turns).is_none(), "one turn at a time, whichever room");
+        turns.running = false;
+        turns.last = Some(Instant::now());
+        assert!(matches!(next_turn(&mut turns), Some(Next::Wait(_))), "the Banquet waits out the same minute");
+        assert_eq!(turns.owed, vec!["banquet".to_string()]);
+        turns.last = Instant::now().checked_sub(SPACING);
+        assert!(matches!(next_turn(&mut turns), Some(Next::Start(r)) if r == "banquet"));
+        assert!(turns.owed.is_empty());
     }
 
     #[test]
