@@ -4,6 +4,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- The top bar says your rank: MEMORYCORE TRAVELLER until you sign in, then CIVILIAN, LORD for a Foundation member, or RULER - and a ruler can give their Castle a name of their own (Settings > About).
 - Your companion has a heart: under its daily mood, what it feels right now, always with a cause, fading in hours. It shows under the portrait and on PROFILE, colours how it talks, and you choose which feelings it may have (Settings > Companion > Daily life).
 
 ## 0.10.1 - 2026-12-01

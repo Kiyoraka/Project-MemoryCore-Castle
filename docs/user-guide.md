@@ -1826,6 +1826,17 @@ An alert is quiet while you are already looking at the room it is about, in a vi
 
 **Your own sounds.** **Open the sounds folder** opens a folder in Castle's data folder; any `.wav` file you put there joins the list for every alert (press **Refresh sounds**). Only `.wav` files are offered.
 
+## Your rank in the top bar
+
+The top bar says **MEMORYCORE** and who you are in the MemoryCore Foundation, read from your Library card when Castle starts, whenever you sign in or out, and every half hour:
+
+- **TRAVELLER** - not signed in (or your card is not active). Signing in with your Library card in CHAT or LIBRARY makes you a Civilian.
+- **CIVILIAN** - signed in with a Library card. The tech pack shelf, the From rulers tab and the rest of the Library open for you.
+- **LORD** - a member of the MemoryCore Foundation: the CHAT room and every priced book are yours.
+- **RULER** - a ruler (the founder, a score of 100, or made one by Kiyo). A ruler can name their Castle in **Settings > About > Your Castle's name**, and the top bar then says MEMORYCORE and that name (letters, digits and spaces, up to 20). It changes the title only.
+
+Without the internet the top bar keeps the last rank it read. A Traveller is someone not signed in; the **Wanderers** in Space tech are something else - the rulers who have not chosen a country. A client's own Castle always shows its own name instead of a rank.
+
 ## A client's own Castle
 
 Some people use a Castle made for their company, with its own name in the top bar (for example **MEMORYCORE IZWAN**), its own icon and its own updates. It installs beside the public Castle and keeps its own settings and data. It opens to a door: press **Sign in with Google**, sign in with your Library card in the browser that opens, and come back. Castle then shows HOME and the rooms your account holds; the rest stay hidden. If the account belongs to another company's Castle, the door says so and offers **Use another account**. Signing out (in CHAT or LIBRARY) brings the door back. Without the internet it stays open for seven days after your last sign-in check. How editions are made: `docs/editions.md`.
