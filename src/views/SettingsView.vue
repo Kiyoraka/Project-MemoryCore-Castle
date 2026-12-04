@@ -17,6 +17,7 @@ import MemoryCarry from '../components/MemoryCarry.vue'
 import HelpersStatus from '../components/HelpersStatus.vue'
 import ContributorsWall from '../components/ContributorsWall.vue'
 import { edition } from '../components/edition.js'
+import { rank, setCastleName } from '../components/rank.js'
 import SettingsPage from '../components/settings/SettingsPage.vue'
 import SettingGroup from '../components/settings/SettingGroup.vue'
 import SettingRow from '../components/settings/SettingRow.vue'
@@ -24,6 +25,7 @@ import SettingSwitch from '../components/settings/SettingSwitch.vue'
 import SettingChoice from '../components/settings/SettingChoice.vue'
 import SettingConfirm from '../components/settings/SettingConfirm.vue'
 import SettingPill from '../components/settings/SettingPill.vue'
+import SettingText from '../components/settings/SettingText.vue'
 import { ROW_STATUS, createRowStatus } from '../components/settings/rowstatus.js'
 import { valueOf } from '../components/settings/settingsDefaults.js'
 import { SETTINGS_SECTIONS, pageOf, parseTarget, sectionOf, stepPage, stepSection, subtitleOf } from '../components/settings/settingsnav.js'
@@ -195,6 +197,12 @@ async function attempt(label, work) {
 
 // One row's instant save: the page takes the new settings only once Castle has kept them, so a
 // failure leaves the control on its old value and the reason under the row.
+// a ruler's own name for their Castle: the top bar says it at once
+async function saveCastleName(value) {
+  const saved = await saveRow('castle-name', { castleName: value })
+  if (saved) setCastleName(saved.settings?.castleName ?? '')
+}
+
 async function saveRow(row, patch) {
   const next = { ...settings.value, ...patch }
   saving.value = true
@@ -450,6 +458,9 @@ onMounted(async () => {
               <SettingRow id="version" :label="`Version ${version}`.trim()" :description="updateLine || 'Castle looks for a new version every few hours.'">
                 <button @click="emit('whatsnew')">What's new</button>
                 <button @click="releasesPage().then(openUrl).catch(() => {})">All releases</button>
+              </SettingRow>
+              <SettingRow v-if="rank === 'RULER' && edition.public" id="castle-name" label="Your Castle's name" description="As a ruler, name your Castle: the top bar says MEMORYCORE and your name. Empty, it says RULER." tip="Only a ruler can name their Castle. It changes the title in the top bar only - never the program, its folders or anything a member sees of you elsewhere. Letters, digits and spaces, up to 20.">
+                <SettingText :model-value="settings.castleName ?? ''" label="Your Castle's name" :maxlength="20" :disabled="locked" @save="saveCastleName" />
               </SettingRow>
               <SettingRow id="update-by-itself" label="Update by itself" :description="`A new version installs on its own only when you have been away from Castle for 10 minutes and nothing is running. A countdown comes first, and Not now stops it. Castle then restarts.`" tip="Off, the top bar offers Update now instead. A copy you built yourself never updates by itself. Your memory, settings and keys stay as they are.">
                 <SettingSwitch :model-value="valueOf(settings, 'updateByItself')" label="Update by itself" :disabled="locked" @update:model-value="(on) => saveRow('update-by-itself', { updateByItself: on })" />

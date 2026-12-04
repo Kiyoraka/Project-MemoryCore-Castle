@@ -297,6 +297,9 @@ pub struct Settings {
     pub automations_paused: bool,
     pub automations_commands: Vec<String>,
     pub companion_name: Option<String>,
+    /// A ruler's own name for their Castle, said in the top bar (MEMORYCORE <name>); only a ruler's
+    /// top bar uses it (rank.js). Letters, digits and spaces, at most 20; None = the rank.
+    pub castle_name: Option<String>,
     pub member_name: Option<String>,
     pub relationship_style: Option<String>,
     pub theme: Option<String>,
@@ -754,6 +757,7 @@ impl Default for Settings {
             automations_commands: Vec::new(),
             cli: Cli::Claude,
             companion_name: None,
+            castle_name: None,
             member_name: None,
             relationship_style: None,
             theme: None,
@@ -904,6 +908,7 @@ impl Settings {
         self.heart_feelings = known.into_iter().filter(|f| chosen.contains(f)).collect();
         self.memory_folder = clean(self.memory_folder);
         self.companion_name = clean(self.companion_name);
+        self.castle_name = self.castle_name.take().map(|n| castle_name_of(&n)).filter(|n| !n.is_empty());
         self.member_name = clean(self.member_name);
         self.relationship_style = clean(self.relationship_style);
         self.theme = clean(self.theme);
@@ -1086,6 +1091,14 @@ pub const WEBVIEW_ARGS_VAR: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
 pub const WINDOW_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 /// The app id that names Castle's settings folder (tauri.conf.json's identifier).
 const APP_ID: &str = crate::edition::CURRENT.identifier;
+
+/// A ruler's Castle name as it is kept: letters, digits and spaces, one space between words, at
+/// most 20 characters. Pure, tested.
+pub fn castle_name_of(name: &str) -> String {
+    let kept: String = name.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
+    let words = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    words.chars().take(20).collect::<String>().trim().to_string()
+}
 
 /// Castle's settings folder found without the app (the door and the hooks run as their own
 /// process): %APPDATA%\<id> on Windows, ~/Library/Application Support/<id> on macOS.
@@ -1484,6 +1497,17 @@ mod tests {
     }
 
     #[test]
+    fn a_rulers_castle_name_is_plain_words_of_at_most_twenty() {
+        assert_eq!(Settings::default().castle_name, None);
+        let named: Settings = serde_json::from_str::<Settings>(r#"{"castleName":"  Castle   Izwan!! "}"#).unwrap().normalized();
+        assert_eq!(named.castle_name.as_deref(), Some("Castle Izwan"));
+        let long: Settings = serde_json::from_str::<Settings>(&format!(r#"{{"castleName":"{}"}}"#, "a".repeat(30))).unwrap().normalized();
+        assert_eq!(long.castle_name.map(|n| n.chars().count()), Some(20));
+        let empty: Settings = serde_json::from_str::<Settings>(r#"{"castleName":" <> "}"#).unwrap().normalized();
+        assert_eq!(empty.castle_name, None);
+    }
+
+    #[test]
     fn the_heart_starts_on_with_every_feeling_and_heavy_ones_kept_quiet() {
         let fresh = Settings::default();
         assert!(fresh.heart_on && !fresh.heart_heavy_aloud);
@@ -1517,6 +1541,7 @@ mod tests {
             automations_paused: false,
             automations_commands: Vec::new(),
             companion_name: Some("Lyra".into()),
+            castle_name: Some("Lyra Hall".into()),
             member_name: Some("Rin".into()),
             relationship_style: Some("Friendly partner".into()),
             theme: Some("constellation".into()),
