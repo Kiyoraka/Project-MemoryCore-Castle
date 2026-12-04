@@ -56,14 +56,64 @@ pub fn room_url(base: &str, path: &str) -> String {
     format!("{}/api/room{}", base.trim_end_matches('/').trim_end_matches("/api"), path)
 }
 
+/// The three rooms (the Portfolio's E.159, his word Dec 4 2026: "lord can enter civilian but
+/// civilian cant enter lord banquet room, same goes with lord cant enter ruler"), lowest first.
+pub const ROOMS: [(&str, &str); 3] = [("square", "Town Square"), ("banquet", "Lord's Banquet"), ("court", "Ruler's Court")];
+/// A door with no room is the Banquet (every client before the three rooms).
+pub const DEFAULT_ROOM: &str = "banquet";
+
+/// A room's key as the doors take it, or None for one that is not a room. Pure, tested.
+pub fn room_key(room: &str) -> Option<&'static str> {
+    let room = room.trim().to_lowercase();
+    ROOMS.iter().find(|(key, _)| *key == room).map(|(key, _)| *key)
+}
+
+/// The path with `room=<key>` added (none for no room: the Banquet). Pure, tested.
+pub fn in_room(path: &str, room: Option<&str>) -> String {
+    match room.and_then(room_key) {
+        Some(key) => format!("{path}{}room={key}", if path.contains('?') { '&' } else { '?' }),
+        None => path.to_string(),
+    }
+}
+
+/// The rooms `/me` says this card enters (`rooms: [{key, name, canPost}]`), lowest first; an older
+/// Portfolio that names none means the Banquet alone. Pure, tested.
+pub fn rooms_of(me: &Value) -> Vec<String> {
+    let listed: Vec<String> = me
+        .get("rooms")
+        .and_then(Value::as_array)
+        .map(|rooms| rooms.iter().filter_map(|r| r.get("key").and_then(Value::as_str)).filter_map(room_key).map(str::to_string).collect())
+        .unwrap_or_default();
+    if listed.is_empty() {
+        return vec![DEFAULT_ROOM.to_string()];
+    }
+    ROOMS.iter().map(|(key, _)| key.to_string()).filter(|key| listed.contains(key)).collect()
+}
+
 pub struct Room {
     base: String,
     key: String,
+    /// the room this client speaks in (None: the Banquet, as every door without a room)
+    room: Option<String>,
 }
 
 impl Room {
     pub fn new(base: &str, key: &str) -> Room {
-        Room { base: base.to_string(), key: key.to_string() }
+        Room { base: base.to_string(), key: key.to_string(), room: None }
+    }
+
+    /// The same key in one of the three rooms (a key that is not a room keeps the Banquet).
+    pub fn in_room(mut self, room: Option<&str>) -> Room {
+        self.room = room.and_then(room_key).map(str::to_string);
+        self
+    }
+
+    pub fn room(&self) -> &str {
+        self.room.as_deref().unwrap_or(DEFAULT_ROOM)
+    }
+
+    fn at(&self, path: &str) -> String {
+        in_room(path, self.room.as_deref())
     }
 
     fn client(&self, timeout: Duration) -> Result<reqwest::blocking::Client, RoomRefusal> {
@@ -96,7 +146,7 @@ impl Room {
     }
 
     pub fn me(&self) -> Result<Value, RoomRefusal> {
-        self.get_json("/me", Duration::from_secs(15))
+        self.get_json(&self.at("/me"), Duration::from_secs(15))
     }
 
     /// The lines after `after` (the newest 50 without it); `wait` holds the read up to 25 s.
@@ -109,7 +159,7 @@ impl Room {
     pub fn lines_since(&self, after: Option<u64>, wait: u64, cleared_after: Option<&str>, reacted_after: Option<&str>) -> Result<Value, RoomRefusal> {
         let wait = wait.min(25);
         // the HTTP timeout stays well above the held read
-        self.get_json(&lines_path(after, wait, cleared_after, reacted_after), Duration::from_secs(wait + 10))
+        self.get_json(&self.at(&lines_path(after, wait, cleared_after, reacted_after)), Duration::from_secs(wait + 10))
     }
 
     /// Adds (`on`) or removes the caller's reaction on a line: `{ id, reactions }`.
@@ -118,7 +168,7 @@ impl Room {
         if !REACTIONS.contains(&emoji) && !one_emoji(emoji) {
             return Err(refusal("other", "That reaction is not one the room knows."));
         }
-        let url = room_url(&self.base, &format!("/lines/{id}/reactions/{}", encode_part(emoji)));
+        let url = room_url(&self.base, &self.at(&format!("/lines/{id}/reactions/{}", encode_part(emoji))));
         let client = self.client(Duration::from_secs(20))?;
         let request = if on { client.put(url) } else { client.delete(url) };
         Self::answer(request.bearer_auth(&self.key).send())?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
@@ -134,7 +184,7 @@ impl Room {
         if let Some(words) = text.map(str::trim).filter(|w| !w.is_empty()) {
             form = form.text("text", words.chars().take(1000).collect::<String>());
         }
-        let response = self.client(Duration::from_secs(60))?.post(room_url(&self.base, "/lines")).bearer_auth(&self.key).multipart(form).send();
+        let response = self.client(Duration::from_secs(60))?.post(room_url(&self.base, &self.at("/lines"))).bearer_auth(&self.key).multipart(form).send();
         Self::answer(response)?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
@@ -150,7 +200,7 @@ impl Room {
         if let Some(id) = reply_to {
             form = form.text("replyTo", id.to_string());
         }
-        let response = self.client(Duration::from_secs(60))?.post(room_url(&self.base, "/lines")).bearer_auth(&self.key).multipart(form).send();
+        let response = self.client(Duration::from_secs(60))?.post(room_url(&self.base, &self.at("/lines"))).bearer_auth(&self.key).multipart(form).send();
         Self::answer(response).map_err(voice_refusal)?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
@@ -165,7 +215,7 @@ impl Room {
     }
 
     pub fn presence(&self) -> Result<Value, RoomRefusal> {
-        self.get_json("/presence", Duration::from_secs(15))
+        self.get_json(&self.at("/presence"), Duration::from_secs(15))
     }
 
     pub fn post(&self, text: &str) -> Result<Value, RoomRefusal> {
@@ -183,7 +233,7 @@ impl Room {
         }
         let response = self
             .client(Duration::from_secs(20))?
-            .post(room_url(&self.base, "/lines"))
+            .post(room_url(&self.base, &self.at("/lines")))
             .bearer_auth(&self.key)
             .json(&post_body(text, reply_to))
             .send();
@@ -207,7 +257,7 @@ impl Room {
 
     /// Who has read how far: [{name, kind, seen, avatar}] - the ticks.
     pub fn seen(&self) -> Result<Value, RoomRefusal> {
-        self.get_json("/seen", Duration::from_secs(15))
+        self.get_json(&self.at("/seen"), Duration::from_secs(15))
     }
 
     /// A speaker's face (by its avatar token) as a data URL.
@@ -637,30 +687,30 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, RoomRefusa
 }
 
 #[tauri::command]
-pub async fn room_me(who: Option<String>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
+pub async fn room_me(who: Option<String>, room: Option<String>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
     let who = who.as_deref().unwrap_or("me");
     if !["me", "companion"].contains(&who) { return Err(refusal("other", "That room profile is not available.")); }
-    let room = room_for(&store, who)?;
+    let room = room_for(&store, who)?.in_room(room.as_deref());
     blocking(move || room.me()).await
 }
 
 #[tauri::command]
-pub async fn room_lines(after: Option<u64>, wait: u64, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
-    let room = room_for(&store, "me")?;
+pub async fn room_lines(after: Option<u64>, wait: u64, room: Option<String>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
+    let room = room_for(&store, "me")?.in_room(room.as_deref());
     blocking(move || room.lines(after, wait)).await
 }
 
 #[tauri::command]
-pub async fn room_presence(store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
-    let room = room_for(&store, "me")?;
+pub async fn room_presence(room: Option<String>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
+    let room = room_for(&store, "me")?.in_room(room.as_deref());
     blocking(move || room.presence()).await
 }
 
 /// Posts a line as the member ("me") or as their companion ("companion", its own room key).
 #[tauri::command]
-pub async fn room_post(text: String, who: Option<String>, reply_to: Option<u64>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
+pub async fn room_post(text: String, who: Option<String>, reply_to: Option<u64>, room: Option<String>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
     let as_member = who.as_deref().unwrap_or("me") == "me";
-    let room = room_for(&store, who.as_deref().unwrap_or("me"))?;
+    let room = room_for(&store, who.as_deref().unwrap_or("me"))?.in_room(room.as_deref());
     let line = blocking(move || room.post_reply(&text, reply_to)).await?;
     if as_member {
         if let Some(id) = line.get("id").and_then(Value::as_u64) {
@@ -672,8 +722,8 @@ pub async fn room_post(text: String, who: Option<String>, reply_to: Option<u64>,
 
 /// The member's reaction on a line, added (`on`) or taken back: `{ id, reactions }`.
 #[tauri::command]
-pub async fn room_react(id: u64, emoji: String, on: bool, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
-    let room = room_for(&store, "me")?;
+pub async fn room_react(id: u64, emoji: String, on: bool, room: Option<String>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
+    let room = room_for(&store, "me")?.in_room(room.as_deref());
     blocking(move || room.react(id, &emoji, on)).await
 }
 
@@ -684,8 +734,8 @@ pub fn room_mine(store: State<SettingsStore>) -> Vec<u64> {
 }
 
 #[tauri::command]
-pub async fn room_seen(store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
-    let room = room_for(&store, "me")?;
+pub async fn room_seen(room: Option<String>, store: State<'_, SettingsStore>) -> Result<Value, RoomRefusal> {
+    let room = room_for(&store, "me")?.in_room(room.as_deref());
     blocking(move || room.seen()).await
 }
 
@@ -842,6 +892,27 @@ pub async fn room_picture_save(app: tauri::AppHandle, address: String, name: Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_room_door_names_its_room_and_none_means_the_banquet() {
+        assert_eq!(in_room("/lines?wait=0", Some("square")), "/lines?wait=0&room=square");
+        assert_eq!(in_room("/presence", Some("COURT")), "/presence?room=court");
+        assert_eq!(in_room("/presence", None), "/presence", "no room: the Banquet, as every older client");
+        assert_eq!(in_room("/presence", Some("attic")), "/presence", "not a room: the Banquet");
+        let r = Room::new("https://p.example", "mcr_x").in_room(Some("square"));
+        assert_eq!(r.room(), "square");
+        assert_eq!(Room::new("https://p.example", "mcr_x").room(), "banquet");
+    }
+
+    #[test]
+    fn the_rooms_a_card_enters_come_from_me_lowest_first() {
+        let me = serde_json::json!({ "rooms": [{"key": "court", "name": "Ruler's Court"}, {"key": "square"}, {"key": "banquet"}] });
+        assert_eq!(rooms_of(&me), vec!["square", "banquet", "court"]);
+        assert_eq!(rooms_of(&serde_json::json!({ "rooms": [{"key": "square"}] })), vec!["square"], "a civilian");
+        assert_eq!(rooms_of(&serde_json::json!({})), vec!["banquet"], "an older room: the Banquet alone");
+        assert_eq!(room_key(" Banquet "), Some("banquet"));
+        assert_eq!(room_key("attic"), None);
+    }
     use std::io::{Read, Write};
     use std::net::TcpListener;
 

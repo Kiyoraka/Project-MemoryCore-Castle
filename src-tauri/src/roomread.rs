@@ -4,12 +4,13 @@
 //! look every 30 s while it is hidden or in the tray. New lines go to the page as `room-lines`; a
 //! read that fails is said plainly (`room-read-failed`), never swallowed.
 
-use crate::chatroom::{Room, RoomRefusal};
+use crate::chatroom::{Room, RoomRefusal, DEFAULT_ROOM};
 use crate::key;
 use crate::settings::SettingsStore;
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -21,34 +22,70 @@ const BACKFILL: u64 = 300;
 /// At most this many extra pages (200 lines each) are read to fill the room back in.
 const BACKFILL_PAGES: usize = 3;
 
+/// One room's reading: its lines, its cursors and what last went wrong.
 #[derive(Default)]
+pub struct RoomState {
+    lines: Vec<Value>,
+    cursor: Option<u64>,
+    /// the room's time cursors for what was cleared / reacted to since (sent back as they came)
+    cleared_at: Option<String>,
+    reacted_at: Option<String>,
+    problem: Option<RoomRefusal>,
+}
+
+/// The three rooms read at once (the Portfolio's E.159): each room keeps its own lines and cursors;
+/// the room on screen is held open (a 20 s read), the others are looked at in turn.
 pub struct RoomReader {
     visible: AtomicBool,
-    lines: Mutex<Vec<Value>>,
-    cursor: Mutex<Option<u64>>,
-    /// the room's time cursors for what was cleared / reacted to since (sent back as they came)
-    cleared_at: Mutex<Option<String>>,
-    reacted_at: Mutex<Option<String>>,
-    problem: Mutex<Option<RoomRefusal>>,
+    /// the room the page shows
+    shown: Mutex<String>,
+    /// the rooms this card enters, lowest first (from the room's /me), and when that was read
+    rooms: Mutex<(Vec<String>, Option<std::time::Instant>)>,
+    states: Mutex<BTreeMap<String, RoomState>>,
     /// Which reader loop is the live one. Every start takes the next number; a loop that sees a
     /// newer number stops at its next turn and drops what it was holding, so a reconnect never
     /// leaves two loops reading - and the companion never hears the same lines twice.
     generation: AtomicU64,
 }
 
+impl Default for RoomReader {
+    fn default() -> Self {
+        RoomReader {
+            visible: AtomicBool::new(false),
+            shown: Mutex::new(DEFAULT_ROOM.to_string()),
+            rooms: Mutex::new((vec![DEFAULT_ROOM.to_string()], None)),
+            states: Mutex::new(BTreeMap::new()),
+            generation: AtomicU64::new(0),
+        }
+    }
+}
+
+/// How often the list of rooms this card enters is read again (a promotion opens a room).
+const ROOMS_EVERY: Duration = Duration::from_secs(300);
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Backlog {
+    pub room: String,
     pub lines: Vec<Value>,
     pub problem: Option<RoomRefusal>,
 }
 
 #[derive(Clone, Serialize)]
 struct Fresh {
+    room: String,
     lines: Vec<Value>,
     cleared: Vec<u64>,
     /// lines already shown whose reactions changed, whole (the page replaces them by id)
     updated: Vec<Value>,
+}
+
+/// A line as one room's: the room's key put on it when the Portfolio left it out (an older room).
+fn stamp(mut line: Value, room: &str) -> Value {
+    if line.get("room").and_then(Value::as_str).is_none() {
+        line["room"] = Value::String(room.to_string());
+    }
+    line
 }
 
 fn id_of(line: &Value) -> Option<u64> {
@@ -61,7 +98,6 @@ pub fn backfill_start(oldest: u64) -> Option<u64> {
     (oldest > 1).then(|| oldest.saturating_sub(BACKFILL))
 }
 
-/// Lines kept so far + one read's answer -> (all lines kept, the ones that are new). Pure, tested.
 /// The reactions that changed since the last read, put on the lines still kept: the changed lines,
 /// whole, before and after (a line not kept is left out). Pure, tested.
 pub fn apply_reacted(lines: &mut [Value], answer: &Value) -> Vec<(Value, Value)> {
@@ -77,6 +113,7 @@ pub fn apply_reacted(lines: &mut [Value], answer: &Value) -> Vec<(Value, Value)>
     changed
 }
 
+/// Lines kept so far + one read's answer -> (all lines kept, the ones that are new). Pure, tested.
 pub fn merge(kept: &[Value], answer: &Value) -> (Vec<Value>, Vec<Value>) {
     let cleared: Vec<u64> = answer.get("cleared").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
     let mut all: Vec<Value> = kept.iter().filter(|l| id_of(l).is_none_or(|id| !cleared.contains(&id))).cloned().collect();
@@ -92,20 +129,30 @@ pub fn merge(kept: &[Value], answer: &Value) -> (Vec<Value>, Vec<Value>) {
     (all[keep..].to_vec(), fresh)
 }
 
-/// After the first read of a start (the newest 50 lines), reads the older lines the server still
-/// has, by asking for the lines after an earlier id a page at a time, and merges them in. The page
-/// gets them as room-lines, which it keeps once each and in order. A failure just leaves the room
-/// as the first read made it.
+/// The room a page or a reader names, as a room's key (the Banquet for none or an unknown one). Pure.
+pub fn room_or_default(room: Option<&str>) -> String {
+    room.and_then(crate::chatroom::room_key).unwrap_or(DEFAULT_ROOM).to_string()
+}
+
+/// After the first read of a room (its newest 50 lines), reads the older lines the server still
+/// has, a page at a time, and merges them in. A failure just leaves the room as the first read made it.
 fn backfill(app: &AppHandle, room: &Room, reader: &RoomReader) {
-    let Some(oldest) = reader.lines.lock().unwrap().first().and_then(id_of) else { return };
+    let key = room.room().to_string();
+    let oldest = reader.states.lock().unwrap().get(&key).and_then(|s| s.lines.first().and_then(id_of));
+    let Some(oldest) = oldest else { return };
     let Some(mut after) = backfill_start(oldest) else { return };
     for _ in 0..BACKFILL_PAGES {
         let Ok(answer) = room.lines(Some(after), 0) else { return };
-        let kept = reader.lines.lock().unwrap().clone();
-        let (all, fresh) = merge(&kept, &answer);
-        *reader.lines.lock().unwrap() = all;
+        let fresh = {
+            let mut states = reader.states.lock().unwrap();
+            let state = states.entry(key.clone()).or_default();
+            let (all, fresh) = merge(&state.lines, &answer);
+            state.lines = all.into_iter().map(|l| stamp(l, &key)).collect();
+            fresh
+        };
         if !fresh.is_empty() {
-            let _ = app.emit("room-lines", Fresh { lines: fresh, cleared: Vec::new(), updated: Vec::new() });
+            let lines = fresh.into_iter().map(|l| stamp(l, &key)).collect();
+            let _ = app.emit("room-lines", Fresh { room: key.clone(), lines, cleared: Vec::new(), updated: Vec::new() });
         }
         let last = answer.get("lines").and_then(Value::as_array).and_then(|l| l.last()).and_then(id_of);
         let more = answer.get("more").and_then(Value::as_bool).unwrap_or(false);
@@ -119,6 +166,89 @@ fn backfill(app: &AppHandle, room: &Room, reader: &RoomReader) {
 /// Whether a loop started as `mine` is still the live one. Pure, tested.
 pub fn still_live(generation: &AtomicU64, mine: u64) -> bool {
     generation.load(Ordering::SeqCst) == mine
+}
+
+/// The rooms to read now: the list from the room's /me, read again every ROOMS_EVERY. A /me that
+/// cannot be read keeps the last list.
+fn rooms_now(reader: &RoomReader, token: &str) -> Vec<String> {
+    let due = reader.rooms.lock().unwrap().1.is_none_or(|at| at.elapsed() >= ROOMS_EVERY);
+    if due {
+        if let Ok(me) = Room::new(&crate::signin::portfolio(), token).me() {
+            *reader.rooms.lock().unwrap() = (crate::chatroom::rooms_of(&me), Some(std::time::Instant::now()));
+        } else {
+            reader.rooms.lock().unwrap().1 = Some(std::time::Instant::now());
+        }
+    }
+    reader.rooms.lock().unwrap().0.clone()
+}
+
+/// One read of one room: its lines merged in, the page and the companion told. Ok(more) says the
+/// room has more lines waiting.
+fn read_room(app: &AppHandle, reader: &RoomReader, token: &str, key: &str, held: bool, mine: u64) -> Option<bool> {
+    let (cursor, cleared_at, reacted_at) = {
+        let states = reader.states.lock().unwrap();
+        let s = states.get(key);
+        (s.and_then(|s| s.cursor), s.and_then(|s| s.cleared_at.clone()), s.and_then(|s| s.reacted_at.clone()))
+    };
+    let room = Room::new(&crate::signin::portfolio(), token).in_room(Some(key));
+    let read = room.lines_since(cursor, if held && cursor.is_some() { 20 } else { 0 }, cleared_at.as_deref(), reacted_at.as_deref());
+    // a reconnect while this read was held: the newer loop owns the rooms now
+    if !still_live(&reader.generation, mine) {
+        return None;
+    }
+    match read {
+        Ok(answer) => {
+            let (fresh, reacted, cleared) = {
+                let mut states = reader.states.lock().unwrap();
+                let state = states.entry(key.to_string()).or_default();
+                let (all, fresh) = merge(&state.lines, &answer);
+                let mut all: Vec<Value> = all.into_iter().map(|l| stamp(l, key)).collect();
+                let reacted = apply_reacted(&mut all, &answer);
+                state.lines = all;
+                if let Some(next) = answer.get("cursor").and_then(Value::as_u64) {
+                    state.cursor = Some(next);
+                }
+                if let Some(at) = answer.get("clearedAt").and_then(Value::as_str).filter(|a| !a.is_empty()) {
+                    state.cleared_at = Some(at.to_string());
+                }
+                if let Some(at) = answer.get("reactedAt").and_then(Value::as_str).filter(|a| !a.is_empty()) {
+                    state.reacted_at = Some(at.to_string());
+                }
+                state.problem = None;
+                let cleared: Vec<u64> = answer.get("cleared").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+                (fresh.into_iter().map(|l| stamp(l, key)).collect::<Vec<_>>(), reacted, cleared)
+            };
+            if cursor.is_none() {
+                backfill(app, &room, reader);
+            }
+            let updated: Vec<Value> = reacted.iter().map(|(_, after)| after.clone()).collect();
+            if !fresh.is_empty() || !cleared.is_empty() || !updated.is_empty() {
+                let _ = app.emit("room-lines", Fresh { room: key.to_string(), lines: fresh.clone(), cleared, updated });
+            }
+            let on_screen = reader.visible.load(Ordering::Relaxed) && *reader.shown.lock().unwrap() == key;
+            if !reacted.is_empty() && cursor.is_some() {
+                crate::roomalert::reactions(app, &reacted, on_screen);
+            }
+            if !fresh.is_empty() && cursor.is_some() {
+                crate::roomturn::heard(app, &fresh);
+                crate::roomalert::new_lines(app, &fresh, on_screen);
+            }
+            Some(answer.get("more").and_then(Value::as_bool).unwrap_or(false))
+        }
+        Err(refused) => {
+            let pause = refused.kind == "locked";
+            if let Some(state) = reader.states.lock().unwrap().get_mut(key) {
+                state.problem = Some(refused.clone());
+            } else {
+                reader.states.lock().unwrap().insert(key.to_string(), RoomState { problem: Some(refused.clone()), ..RoomState::default() });
+            }
+            let mut failed = serde_json::to_value(&refused).unwrap_or_default();
+            failed["room"] = Value::String(key.to_string());
+            let _ = app.emit("room-read-failed", failed);
+            std::thread::sleep(Duration::from_secs(if pause { 60 } else { 10 }));
+            Some(false)
+        }
+    }
 }
 
 /// Starts the reader with Castle, and again on a reconnect: the new loop takes over at once and
@@ -137,72 +267,51 @@ pub fn start(app: &AppHandle) {
             continue;
         };
         let reader = app.state::<RoomReader>();
+        let rooms = rooms_now(&reader, &token);
         let visible = reader.visible.load(Ordering::Relaxed);
-        let cursor = *reader.cursor.lock().unwrap();
-        let cleared_at = reader.cleared_at.lock().unwrap().clone();
-        let reacted_at = reader.reacted_at.lock().unwrap().clone();
-        let room = Room::new(&crate::signin::portfolio(), &token);
-        let read = room.lines_since(cursor, if visible && cursor.is_some() { 20 } else { 0 }, cleared_at.as_deref(), reacted_at.as_deref());
-        // a reconnect while this read was held: the newer loop owns the room now
-        if !still_live(&reader.generation, mine) {
-            return;
+        let shown = reader.shown.lock().unwrap().clone();
+        let mut more = false;
+        // the rooms off screen first (a quick look each), then the one on screen held open
+        for key in rooms.iter().filter(|k| !(visible && **k == shown)) {
+            match read_room(&app, &reader, &token, key, false, mine) {
+                None => return,
+                Some(m) => more |= m,
+            }
         }
-        match read {
-            Ok(answer) => {
-                let kept = reader.lines.lock().unwrap().clone();
-                let (mut all, fresh) = merge(&kept, &answer);
-                let reacted = apply_reacted(&mut all, &answer);
-                *reader.lines.lock().unwrap() = all;
-                if let Some(next) = answer.get("cursor").and_then(Value::as_u64) {
-                    *reader.cursor.lock().unwrap() = Some(next);
-                }
-                for (key, slot) in [("clearedAt", &reader.cleared_at), ("reactedAt", &reader.reacted_at)] {
-                    if let Some(at) = answer.get(key).and_then(Value::as_str).filter(|a| !a.is_empty()) {
-                        *slot.lock().unwrap() = Some(at.to_string());
-                    }
-                }
-                if cursor.is_none() {
-                    backfill(&app, &room, &reader);
-                }
-                *reader.problem.lock().unwrap() = None;
-                let cleared: Vec<u64> = answer.get("cleared").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
-                let updated: Vec<Value> = reacted.iter().map(|(_, after)| after.clone()).collect();
-                if !fresh.is_empty() || !cleared.is_empty() || !updated.is_empty() {
-                    let _ = app.emit("room-lines", Fresh { lines: fresh.clone(), cleared, updated });
-                }
-                if !reacted.is_empty() && cursor.is_some() {
-                    crate::roomalert::reactions(&app, &reacted, reader.visible.load(Ordering::Relaxed));
-                }
-                if !fresh.is_empty() && cursor.is_some() {
-                    crate::roomturn::heard(&app, &fresh);
-                    // read again: a held read can last 20 s, and the member may have left CHAT meanwhile
-                    crate::roomalert::new_lines(&app, &fresh, reader.visible.load(Ordering::Relaxed));
-                }
-                let more = answer.get("more").and_then(Value::as_bool).unwrap_or(false);
-                if !more && !reader.visible.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_secs(30));
-                }
+        if visible && rooms.contains(&shown) {
+            match read_room(&app, &reader, &token, &shown, true, mine) {
+                None => return,
+                Some(m) => more |= m,
             }
-            Err(refused) => {
-                let pause = if refused.kind == "locked" { 60 } else { 10 };
-                *reader.problem.lock().unwrap() = Some(refused.clone());
-                let _ = app.emit("room-read-failed", refused);
-                std::thread::sleep(Duration::from_secs(pause));
-            }
+        }
+        if !more && !reader.visible.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_secs(30));
         }
     });
 }
 
-/// The page says whether CHAT is on screen (held reads only then).
+/// The page says whether CHAT is on screen, and which room it shows (held reads only there).
 #[tauri::command]
-pub fn room_visible(on: bool, reader: State<RoomReader>) {
+pub fn room_visible(on: bool, room: Option<String>, reader: State<RoomReader>) {
+    if let Some(room) = room {
+        *reader.shown.lock().unwrap() = room_or_default(Some(&room));
+    }
     reader.visible.store(on, Ordering::Relaxed);
 }
 
-/// Everything read so far, for a CHAT tab that opens later.
+/// Everything read so far in one room (the Banquet when none is named), for a tab that opens later.
 #[tauri::command]
-pub fn room_backlog(reader: State<RoomReader>) -> Backlog {
-    Backlog { lines: reader.lines.lock().unwrap().clone(), problem: reader.problem.lock().unwrap().clone() }
+pub fn room_backlog(room: Option<String>, reader: State<RoomReader>) -> Backlog {
+    let key = room_or_default(room.as_deref());
+    let states = reader.states.lock().unwrap();
+    let state = states.get(&key);
+    Backlog { lines: state.map(|s| s.lines.clone()).unwrap_or_default(), problem: state.and_then(|s| s.problem.clone()), room: key }
+}
+
+/// The rooms this card enters as the reader last read them, lowest first.
+#[tauri::command]
+pub fn room_rooms(reader: State<RoomReader>) -> Vec<String> {
+    reader.rooms.lock().unwrap().0.clone()
 }
 
 /// The member asked to stop waiting and try the room again right now, rather than wait out
@@ -215,14 +324,11 @@ pub fn room_reconnect(app: AppHandle) {
     start(&app);
 }
 
-/// After a sign-in or sign-out the reader starts over.
+/// After a sign-in or sign-out the reader starts over, in every room, and reads the rooms again.
 #[tauri::command]
 pub fn room_reset(reader: State<RoomReader>) {
-    reader.lines.lock().unwrap().clear();
-    *reader.cursor.lock().unwrap() = None;
-    *reader.cleared_at.lock().unwrap() = None;
-    *reader.reacted_at.lock().unwrap() = None;
-    *reader.problem.lock().unwrap() = None;
+    reader.states.lock().unwrap().clear();
+    *reader.rooms.lock().unwrap() = (vec![DEFAULT_ROOM.to_string()], None);
 }
 
 #[cfg(test)]

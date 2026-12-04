@@ -892,6 +892,7 @@ pub fn run() {
             roomread::room_backlog,
             roomread::room_reset,
             roomread::room_reconnect,
+            roomread::room_rooms,
             roomturn::room_log,
             roomdraw::room_pictures_status,
             roomvoice::room_voices_status,

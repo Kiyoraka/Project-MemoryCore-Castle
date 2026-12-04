@@ -359,7 +359,8 @@ fn status_read() -> MemberStatus {
         }
         Err(_) => MemberStatus { signed_in: true, card: "unknown".into(), foundation: "NONE".into(), problem: Some("The Portfolio could not be reached. Check the internet connection.".into()), ..MemberStatus::default() },
     };
-    if s.foundation == "APPROVED" {
+    // any active card enters the Town Square at least (the three rooms, E.159); the room's own /me says
+    if s.card == "active" {
         s.room_open = http.get(format!("{base}/api/room/me")).bearer_auth(&token).send().map(|a| a.status().is_success()).unwrap_or(false);
     }
     s
