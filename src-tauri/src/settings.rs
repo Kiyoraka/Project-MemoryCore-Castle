@@ -298,7 +298,7 @@ pub struct Settings {
     pub automations_commands: Vec<String>,
     pub companion_name: Option<String>,
     /// A ruler's own name for their Castle, said in the top bar (MEMORYCORE <name>); only a ruler's
-    /// top bar uses it (rank.js). Letters, digits and spaces, at most 20; None = the rank.
+    /// top bar uses it (usertype.js). Letters, digits and spaces, at most 20; None = the rank.
     pub castle_name: Option<String>,
     pub member_name: Option<String>,
     pub relationship_style: Option<String>,
@@ -1032,7 +1032,8 @@ impl Settings {
         if !crate::edition::current().is_public() {
             return crate::entitlement::allowed(room);
         }
-        room == "home" || self.rooms.get(room).copied().unwrap_or(true)
+        // the public Castle: the member's own choice, and the rooms their type opens (E.154)
+        room == "home" || (self.rooms.get(room).copied().unwrap_or(true) && crate::entitlement::allowed(room))
     }
 
     /// The companion's name for the screen, or a gentle default before setup.
