@@ -59,6 +59,8 @@ export function editionOverlay(e, { base, official, feed, icons }) {
   const updater = official?.plugins?.updater ?? {}
   return {
     productName: e.productName,
+    // its own program file, so an installer that closes a running Castle by name never closes another edition's
+    mainBinaryName: `memorycore-castle-${e.slug}`,
     identifier: e.identifier,
     app: { windows },
     bundle: { ...(official?.bundle ?? {}), ...(icons?.length ? { icon: icons } : {}) },

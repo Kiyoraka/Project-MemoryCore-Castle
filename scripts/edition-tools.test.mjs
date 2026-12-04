@@ -42,6 +42,7 @@ describe('a client edition', () => {
     const o = editionOverlay(checkEdition(demo), { base, official, feed: 'https://f/latest.json', icons: ['icons-edition/icon.ico'] })
     expect(o.productName).toBe('MemoryCore Castle Demo')
     expect(o.identifier).toBe('com.memorycore.castle.demo')
+    expect(o.mainBinaryName).toBe('memorycore-castle-demo')
     const main = o.app.windows.find((w) => w.label === 'main')
     expect(main.title).toBe('MemoryCore Castle Demo')
     expect(main.width).toBe(base.app.windows[0].width)
