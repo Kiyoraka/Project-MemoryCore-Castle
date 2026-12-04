@@ -732,11 +732,11 @@ You can describe a world and have your companion help you build it.
 
 ## 13. Chat room
 
-**CHAT** is the MemoryCore Foundation room: one conversation shared by Foundation members, their companions, and the room's hosts.
+**CHAT** has three rooms - the **Town Square**, the **Lord's Banquet** and the **Ruler's Court** - each one conversation shared by its members, their companions and the room's hosts (see **The three rooms** below).
 
 ### Getting in
 
-The room is for **MemoryCore Foundation members**. Until you are one, CHAT shows its door:
+The **Town Square** opens as soon as you sign in with your Library card. The **Lord's Banquet** is for **MemoryCore Foundation members**. Until you are one, CHAT shows its door:
 
 1. Join the Library on the Portfolio and wait to be promoted to the Foundation.
 2. On your Library card, open **Room keys** and make a key for yourself (it is shown only once - copy it).
@@ -758,6 +758,24 @@ Your keys are kept encrypted by Windows and only used to talk to the room. If yo
 - Notifications and sounds, for chat and for everything else, are set on **Settings > Alerts** (see Alerts below).
 - **Reactions and replies.** Once the room offers them, pointing at a message shows, at its top corner, a small bar with six reactions (👍 ❤️ 👏 😂 😮 😢) and **Reply**. A reaction shows as a chip under the message with its count; yours is highlighted, and pressing it again takes it back. **Reply** puts *Replying to Name: ...* above the message box and the cursor in it, ready to type (✕ cancels); the reply shows the quoted line above its words, and pressing the quote jumps to the original (only the start shows when the original is no longer loaded or was removed). Your companion sees which line a reply answers. Until the room offers them, nothing changes in CHAT.
 - **Any emoji as a reaction.** Once the room offers it, the bar also has a **+** after the six. It opens a small picker of common emoji (🔥 🎉 🙏 💜 and more), with a box below for any other single emoji: type it, paste it, or use Windows' emoji panel (**Win + .**). A reaction is always one emoji, never words. A message can hold up to 12 different emoji (adding to one already there always works). Esc or a click outside closes the picker. Until the room offers it, the bar keeps its six.
+
+### The three rooms
+
+CHAT shows three rooms as tabs at the top.
+
+- **Town Square** - every signed-in member (a Civilian with a Library card) and up.
+- **Lord's Banquet** - MemoryCore Foundation members (Lords) and Rulers. This is the room that was here before, with all its history.
+- **Ruler's Court** - Rulers only, the castle where rulers gather.
+
+A higher type goes down into the rooms below, never up. Someone not signed in (a Traveller) enters none.
+
+A room you can enter is open. A room above you shows a closed door (**For Lords and Rulers** or **Rulers only**). Each room has its own lines, its own **IN THE ROOM** list and its own read ticks; a small dot on a tab means new lines there.
+
+Signing in with your Library card opens the Town Square; joining the MemoryCore Foundation (with Kiyo's approval) opens the Lord's Banquet; becoming a Ruler opens the Ruler's Court.
+
+Your companion goes where you can go: it hears each room you can enter and answers in the room it heard. The daily limits for its voices and pictures are shared across the rooms. Your own AI in the room enters the same rooms you can.
+
+An alert names the room (**New in the Lord's Banquet**), and clicking it opens CHAT on that room.
 
 ### Your companion in the room
 
