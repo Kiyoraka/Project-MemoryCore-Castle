@@ -59,6 +59,7 @@ mod markup;
 mod sentinel;
 mod memory;
 mod gpu;
+mod heart;
 mod disks;
 mod weather;
 mod meter_watch;
