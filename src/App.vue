@@ -27,6 +27,8 @@ import { prepareAppearance } from './composables/useAppearance.js'
 import { prepareWorld } from './composables/useWorld.js'
 import { loaderBegin, loaderDone, loaderEnd, loaderExpect, loaderRemember } from './loader/loader.js'
 import ModalSheet from './components/ModalSheet.vue'
+import EditionGate from './components/EditionGate.vue'
+import { edition, loadEdition } from './components/edition.js'
 import BackupPanel from './components/BackupPanel.vue'
 import SentinelSheet from './components/SentinelSheet.vue'
 import AppsView from './views/AppsView.vue'
@@ -77,7 +79,7 @@ import { version as appVersion } from '../package.json'
 import NoticeToasts from './components/NoticeToasts.vue'
 import MeterAlert from './components/MeterAlert.vue'
 import AmbientMusic from './components/AmbientMusic.vue'
-import { avatarGet, backupNow, backupStatus, dbMemory, dbStart, dbStatus, getSettings, onAutomations, onCalendar, hideCastle, telegramBridgeStatus, discordBridgeStatus, whatsappBridgeStatus, keyStatus, memoryHome, saveSettings, onBackupDone, onStoryOutput, versionSeen } from './api/castle.js'
+import { entitlementNow, avatarGet, backupNow, backupStatus, dbMemory, dbStart, dbStatus, getSettings, onAutomations, onCalendar, hideCastle, telegramBridgeStatus, discordBridgeStatus, whatsappBridgeStatus, keyStatus, memoryHome, saveSettings, onBackupDone, onStoryOutput, versionSeen } from './api/castle.js'
 import { DEFAULT_THEME_ID, applyTheme, builtInThemes, chooseTheme, fromUserFolders, placeStyle, skinClass } from './themes/loader.js'
 
 // The rooms across the top. A room whose MemoryCore feature is not installed stays hidden
@@ -223,10 +225,22 @@ async function loadPacks() {
     packTabs.value = []
   }
 }
+// a client edition (edition.rs): its door, and the rooms its signed-in account may open (entitlement.rs)
+const gate = ref({ gate: false, open: true, rooms: null, problem: null })
+async function readGate() {
+  await loadEdition()
+  if (!edition.value.gate) return
+  try { gate.value = await entitlementNow() } catch { gate.value = { gate: true, open: false, rooms: null, problem: null } }
+}
+// in an edition a room shows only when the account holds it (HOME always); elsewhere as the member set it
+function entitled(id) {
+  if (!gate.value.gate) return rooms.value[id] !== false
+  return id === 'home' || (gate.value.rooms ?? []).includes(id)
+}
 const tabs = computed(() =>
   // APPS shows every room the member has: a room they removed in Settings > Rooms is gone from here and
   // from the top bar until they add it back (rooms.rs). A room whose MemoryCore feature is missing stays out too.
-  orderTabs([...allTabs, ...packTabs.value], tabOrder.value).filter((tab) => rooms.value[tab.id] !== false && (!tab.needs || home.value?.features?.[tab.needs])),
+  orderTabs([...allTabs, ...packTabs.value], tabOrder.value).filter((tab) => entitled(tab.id) && (!tab.needs || home.value?.features?.[tab.needs])),
 )
 // the room open now was just removed: back to HOME
 watch(tabs, (list) => {
@@ -775,6 +789,8 @@ let stopProviderEvents
 let stopOpenChat
 let stopOpenRoom
 onMounted(async () => {
+  readGate()
+  window.addEventListener('castle-member-changed', readGate)
   // rooms that came as packs; Settings > Rooms says when they change (install, remove)
   loadPacks()
   window.addEventListener('castle-packs-changed', loadPacks)
@@ -1034,6 +1050,7 @@ watch(settingsStamp, () => {
       <SweepSheetHost :theme-look="theme?.sweep?.look ?? ''" />
       <SetupView v-if="setupOpen" :reopened="setupReopened" @done="setupDone" @close="setupOpen = false" />
     </main>
+    <EditionGate v-if="gate.gate && !gate.open" :problem="gate.problem ?? ''" @opened="readGate" />
   </div>
 </template>
 

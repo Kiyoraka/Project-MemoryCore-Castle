@@ -447,10 +447,12 @@ export const worldDelete = (slug) => invoke('world_delete', { slug })
 export const worldPrepare = (slug) => invoke('world_prepare', { slug })
 
 // Signing in to the MemoryCore Foundation through the browser (the token stays in the core).
-export const memberSignIn = () => invoke('member_sign_in')
+// a sign-in or sign-out anywhere tells the page, so a client edition's door opens or comes back
+const memberChanged = (result) => { globalThis.window?.dispatchEvent?.(new Event('castle-member-changed')); return result }
+export const memberSignIn = () => invoke('member_sign_in').then(memberChanged)
 export const memberSignInCancel = () => invoke('member_sign_in_cancel')
 export const memberStatus = () => invoke('member_status')
-export const memberSignOut = () => invoke('member_sign_out')
+export const memberSignOut = () => invoke('member_sign_out').then(memberChanged)
 // Knowledge as Currency, Stage 1: GitHub's sign-in opens in the browser (the Library reads the card
 // again when the window gets focus); unlink answers with the card. Points already written stay.
 export const memberGithubLink = () => invoke('member_github_link')
@@ -530,6 +532,7 @@ export const moodToday = () => invoke('mood_today')
 export const moodHistory = (days) => invoke('mood_history', { days })
 export const heartNow = () => invoke('heart_now')
 export const editionInfo = () => invoke('edition_info')
+export const entitlementNow = () => invoke('entitlement_now')
 export const roomShelfRefresh = () => invoke('room_shelf_refresh')
 export const roomShelfRemove = (index) => invoke('room_shelf_remove', { index })
 export const roomCard = () => invoke('room_card')
