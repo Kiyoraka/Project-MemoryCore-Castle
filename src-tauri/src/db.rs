@@ -147,7 +147,7 @@ pub fn home() -> PathBuf {
         return PathBuf::from(user).join("Library/Application Support/MemoryCore Castle/mariadb");
     }
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    local.join("MemoryCore Castle").join("mariadb")
+    local.join(crate::edition::current().data_folder()).join("mariadb")
 }
 
 /// One of the engine's programs (`mariadbd`, `mariadb-install-db`, `mariadb-admin`). Windows: the

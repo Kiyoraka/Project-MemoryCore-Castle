@@ -145,7 +145,7 @@ async fn apply(app: &AppHandle, entries: &[WorldScreen]) -> Result<(), String> {
         }
         let init = serde_json::to_string(&payload).map_err(|_| "The world settings could not be read.".to_string())?;
         let window = WebviewWindowBuilder::new(app, label(index), WebviewUrl::App("index.html".into()))
-            .title("MemoryCore Castle - World")
+            .title(crate::edition::current().window_title_of("World"))
             .decorations(false)
             // like Castle's own window: no resize border or shadow, or Windows grows the window past the screen
             .resizable(false)
@@ -248,7 +248,7 @@ pub async fn world_identify(app: AppHandle, index: usize) -> Result<(), String> 
     #[cfg(not(target_os = "macos"))]
     let builder = builder.transparent(true);
     let window = builder
-        .title("MemoryCore Castle - Identify")
+        .title(crate::edition::current().window_title_of("Identify"))
         .decorations(false)
         .resizable(false)
         .shadow(false)

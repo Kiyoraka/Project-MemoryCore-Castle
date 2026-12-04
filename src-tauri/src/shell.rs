@@ -19,7 +19,7 @@ pub fn let_it_come_forward() {
     }
 }
 
-/// A notification click starts a second Castle with Castle's own address (memorycore-castle://...).
+/// A notification click starts a second Castle with Castle's own address (memorycore-castle://..., an edition's own scheme).
 /// Windows lets THAT process, started by the member's click, bring a window to the front - not the
 /// Castle that is already running, which only gets its taskbar button flashed when it tries. So the new
 /// process does it itself, before it hands the request over: it finds the running Castle's window,
@@ -30,7 +30,7 @@ pub fn bring_running_castle_forward() -> bool {
         AllowSetForegroundWindow, FindWindowW, IsIconic, IsWindowVisible, SetForegroundWindow, ShowWindow, ASFW_ANY, SW_RESTORE, SW_SHOW,
     };
     // the main window's title (tauri.conf.json); the WORLD and identify windows have longer ones
-    let title: Vec<u16> = "MemoryCore Castle\0".encode_utf16().collect();
+    let title: Vec<u16> = format!("{}\0", crate::edition::current().window_title()).encode_utf16().collect();
     // SAFETY: plain Win32 calls with a NUL-terminated title and a window handle from FindWindowW.
     unsafe {
         let window = FindWindowW(std::ptr::null(), title.as_ptr());

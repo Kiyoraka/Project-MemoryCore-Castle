@@ -29,7 +29,7 @@ pub fn ensure(app: &AppHandle) -> Result<WebviewWindow, String> {
     #[cfg(not(target_os = "macos"))]
     let builder = builder.transparent(true);
     let window = builder
-        .title("MemoryCore Castle - Translate")
+        .title(crate::edition::current().window_title_of("Translate"))
         .decorations(false)
         .shadow(false)
         .resizable(false)

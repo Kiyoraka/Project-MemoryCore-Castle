@@ -138,7 +138,8 @@ async fn check(app: &AppHandle, version: String) -> UpdateStatus {
         official: true,
         version: version.clone(),
         can_install: available.is_some(),
-        release_url: available.as_ref().map(|v| format!("{RELEASES_PAGE}/tag/v{v}")),
+        // an edition's releases are not the public page's
+        release_url: available.as_ref().filter(|_| crate::edition::current().is_public()).map(|v| format!("{RELEASES_PAGE}/tag/v{v}")),
         available,
         notes,
         message,

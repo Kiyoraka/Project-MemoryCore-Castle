@@ -20,7 +20,10 @@ pub const OLD_SIGNATURES_DAYS: i64 = 3;
 /// How a detection's card opens; the network reads the threat's name back from it.
 pub const DETECTION_TITLE: &str = "The antivirus found ";
 /// The folder of the Sentinel's own scheduled tasks (install.ps1), lowercased.
-pub const SENTINEL_TASKS: &str = "\\memorycore castle sentinel\\";
+/// The Sentinel's own task folder as Windows lists it ("\\memorycore castle sentinel\\"; edition.rs).
+pub fn sentinel_tasks() -> String {
+    crate::edition::current().sentinel_tasks_path()
+}
 
 /// One look at the machine.
 #[derive(Debug, Clone, Default)]
@@ -278,7 +281,7 @@ pub fn things_from(json: &Value, sockets: &[Socket], db_port: Option<u16>, full:
         let path = s(t, "path").to_lowercase();
         // Windows' own tasks and the Sentinel's own (its Tick, Alarm and Hand) are never offered to
         // switch off: the hand refuses both anyway
-        let refused = path.starts_with("\\microsoft\\") || path.starts_with(SENTINEL_TASKS);
+        let refused = path.starts_with("\\microsoft\\") || path.starts_with(&sentinel_tasks());
         let family = super::families::task_family(&full_name);
         // what the member needs to decide: what the task is, when Castle knows, then what it runs
         let what = family.map(|f| format!("What it is: {}. ", f.words)).unwrap_or_default();

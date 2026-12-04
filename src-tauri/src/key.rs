@@ -5,7 +5,8 @@
 use keyring::Entry;
 use serde::Serialize;
 
-pub(crate) const SERVICE: &str = "com.memorycore.castle";
+/// The keyring service, one per edition (edition.rs): "com.memorycore.castle" for the public Castle.
+pub(crate) const SERVICE: &str = crate::edition::CURRENT.identifier;
 
 /// Every key Castle can keep: (account, label shown in Settings).
 pub const KEYS: [(&str, &str); 10] = [

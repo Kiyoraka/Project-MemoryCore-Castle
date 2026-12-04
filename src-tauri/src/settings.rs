@@ -1081,7 +1081,7 @@ pub const WEBVIEW_ARGS_VAR: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
 /// variable win over a window's own list, so these are carried into it when Castle sets it.
 pub const WINDOW_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 /// The app id that names Castle's settings folder (tauri.conf.json's identifier).
-const APP_ID: &str = "com.memorycore.castle";
+const APP_ID: &str = crate::edition::CURRENT.identifier;
 
 /// Castle's settings folder found without the app (the door and the hooks run as their own
 /// process): %APPDATA%\<id> on Windows, ~/Library/Application Support/<id> on macOS.

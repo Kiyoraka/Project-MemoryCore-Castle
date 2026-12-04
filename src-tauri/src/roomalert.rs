@@ -303,7 +303,7 @@ pub fn new_lines(app: &AppHandle, fresh: &[Value], chat_shown: bool) {
 /// Center, even when Castle was closed in between) starts Castle with it, and Castle opens that room.
 #[cfg_attr(not(windows), allow(dead_code))] // the Windows notification's parts
 pub fn room_url(room: &str) -> String {
-    format!("memorycore-castle://open?room={room}")
+    format!("{}open?room={room}", crate::edition::current().address_prefix())
 }
 
 /// A room id as the page names its tabs: lower-case letters only, so an address can't carry more.
@@ -328,9 +328,10 @@ pub fn open_room(app: &AppHandle, room: &str) {
 /// The room a launch asked for (Castle's own address, from a clicked notification), if it did.
 /// `memorycore-castle://chat` from the first version still means CHAT.
 pub fn wanted_room<I: IntoIterator<Item = String>>(args: I) -> Option<String> {
+    let prefix = crate::edition::current().address_prefix().to_ascii_lowercase();
     args.into_iter().find_map(|a| {
         let lower = a.trim().trim_matches('"').trim_end_matches('/').to_ascii_lowercase();
-        let rest = lower.strip_prefix("memorycore-castle://")?.trim_end_matches('/');
+        let rest = lower.strip_prefix(prefix.as_str())?.trim_end_matches('/');
         if rest == "chat" {
             return Some("chat".to_string());
         }
@@ -369,10 +370,11 @@ pub fn register_address() {
         return;
     }
     std::thread::spawn(move || {
-        let key = r"HKCU\Software\Classes\memorycore-castle";
+        let edition = crate::edition::current();
+        let key = format!(r"HKCU\Software\Classes\{}", edition.scheme);
         let command = format!("\"{}\" \"%1\"", exe.display());
         for (path, name, value) in [
-            (key.to_string(), None, "URL:MemoryCore Castle".to_string()),
+            (key.to_string(), None, format!("URL:{}", edition.product_name)),
             (key.to_string(), Some("URL Protocol"), String::new()),
             (format!(r"{key}\shell\open\command"), None, command),
         ] {

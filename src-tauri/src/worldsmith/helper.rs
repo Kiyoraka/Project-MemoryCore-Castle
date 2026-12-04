@@ -39,7 +39,7 @@ pub fn home() -> PathBuf {
     // platform: windows-only - WORLDSMITH runs on Windows only: elsewhere this names a folder in
     // the temp folder that nothing installs to (install and start refuse with WINDOWS_ONLY)
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    local.join("MemoryCore Castle").join("worldsmith").join(VERSION)
+    local.join(crate::edition::current().data_folder()).join("worldsmith").join(VERSION)
 }
 
 /// The local build a developer named, in a debug build only. Pure on its input.

@@ -2,7 +2,7 @@
 //! task's path and name only (never on words Windows shows in its own language). A task Castle
 //! does not know says nothing invented.
 
-use super::look::SENTINEL_TASKS;
+use super::look::sentinel_tasks;
 
 /// A known kind of task.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -19,7 +19,7 @@ pub fn task_family(full_name: &str) -> Option<Family> {
     let family = |words, own| Some(Family { words, own });
     if name.starts_with("\\softlanding\\") {
         family("Windows' own tips and getting-started notifications - Windows makes these for your account by itself and renews them every day; harmless", true)
-    } else if name.starts_with(SENTINEL_TASKS) {
+    } else if name.starts_with(&sentinel_tasks()) {
         family("one of the Sentinel's own tasks (its watch, its alarm or its hand)", true)
     } else if name.starts_with("\\microsoft\\") {
         family("a task that comes with Windows itself", true)

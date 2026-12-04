@@ -113,7 +113,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &wake, &quit_item])?;
 
     let mut tray = TrayIconBuilder::with_id("castle")
-        .tooltip("MemoryCore Castle")
+        .tooltip(crate::edition::current().product_name)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

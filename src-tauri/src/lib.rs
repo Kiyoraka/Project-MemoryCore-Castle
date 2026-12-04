@@ -111,6 +111,7 @@ mod roomshelf;
 mod mood;
 mod door_heart;
 mod door_mood;
+mod edition;
 mod roomread;
 mod rooms;
 mod recall;
@@ -975,6 +976,7 @@ pub fn run() {
             forge::db_forge_switch,
             dev::dev_auto_commit,
             emotion::heart_now,
+            edition::edition_info,
             emotion::db_traits,
             emotion::db_trait_save,
             emotion::db_trait_activate,

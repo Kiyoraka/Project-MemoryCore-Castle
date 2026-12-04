@@ -91,7 +91,7 @@ pub struct Credit {
 
 /// The helpers' spend folder (`castle-common.mjs` writes the same place).
 fn spend_folder() -> Option<PathBuf> {
-    Some(crate::env::app_data()?.join("MemoryCore Castle").join("spend"))
+    Some(crate::env::app_data()?.join(crate::edition::current().data_folder()).join("spend"))
 }
 
 fn spend_log(provider: &str) -> String {

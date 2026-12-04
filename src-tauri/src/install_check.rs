@@ -8,7 +8,8 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 /// The name Windows' start-up entry and the per-user uninstall entry carry.
-pub const APP_NAME: &str = "MemoryCore Castle";
+/// The installer's name for Castle (the edition's product name, edition.rs).
+pub const APP_NAME: &str = crate::edition::CURRENT.product_name;
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 /// A path as Windows compares it: backslashes, no quotes, no trailing slash, any case.

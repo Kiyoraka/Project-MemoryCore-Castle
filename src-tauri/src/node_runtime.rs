@@ -77,7 +77,7 @@ pub fn home() -> PathBuf {
         return PathBuf::from(user).join("Library/Application Support/MemoryCore Castle/node");
     }
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    local.join("MemoryCore Castle").join("node")
+    local.join(crate::edition::current().data_folder()).join("node")
 }
 
 /// Where the pinned release's `node` sits once unpacked.

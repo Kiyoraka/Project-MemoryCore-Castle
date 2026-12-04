@@ -316,7 +316,7 @@ pub fn home() -> std::path::PathBuf {
         return std::path::PathBuf::from(user).join("Library/Application Support/MemoryCore Castle/models");
     }
     let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    local.join("MemoryCore Castle").join("models")
+    local.join(crate::edition::current().data_folder()).join("models")
 }
 
 /// The member's chosen model, from `models/active.json` (`{"model": "e5-small", "runtime": "<path>"}`).

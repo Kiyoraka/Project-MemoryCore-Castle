@@ -14,7 +14,19 @@ use std::time::{Duration, SystemTime};
 pub const HAND_SCRIPT: &str = include_str!("../../resources/sentinel/hand.ps1");
 pub const INSTALL_SCRIPT: &str = include_str!("../../resources/sentinel/install.ps1");
 
-pub const NAME: &str = "MemoryCore Castle Sentinel";
+/// The Sentinel's name: its scheduled-task folder, its program and data folders and its firewall
+/// group ("MemoryCore Castle Sentinel"; an edition's own, edition.rs).
+pub fn name() -> String {
+    crate::edition::current().sentinel_tasks()
+}
+
+/// The public Castle's Sentinel name as the scripts carry it; an edition's scripts are written with its own.
+const SCRIPT_NAME: &str = "MemoryCore Castle Sentinel";
+
+/// A script as this edition writes it. Pure, tested.
+pub fn for_edition(script: &str, name: &str) -> String {
+    script.replace(SCRIPT_NAME, name)
+}
 pub const TASKS: [&str; 3] = ["Tick", "Alarm", "Hand"];
 
 /// The companion may ask for these alone.
@@ -72,21 +84,21 @@ pub fn local_dir() -> PathBuf {
     } else {
         crate::env::app_data()
     };
-    base.unwrap_or_else(std::env::temp_dir).join("MemoryCore Castle").join("sentinel")
+    base.unwrap_or_else(std::env::temp_dir).join(crate::edition::current().data_folder()).join("sentinel")
 }
 
 /// Where the installed hand lives (only an administrator can change it).
 pub fn program_dir() -> PathBuf {
     // platform: windows-only - the hand is installed only on Windows
     let base = std::env::var_os("ProgramFiles").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
-    base.join(NAME)
+    base.join(name())
 }
 
 /// The hand's queue and answers.
 pub fn data_dir() -> PathBuf {
     // platform: windows-only - the hand is installed only on Windows
     let base = std::env::var_os("ProgramData").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-    base.join(NAME)
+    base.join(name())
 }
 
 /// Writes the installer and the hand where the member's line points (only when they changed).
@@ -94,9 +106,11 @@ pub fn prepare_files(dir: &Path) -> Result<(PathBuf, PathBuf), String> {
     std::fs::create_dir_all(dir).map_err(|_| "The Sentinel's folder could not be made.".to_string())?;
     let install = dir.join("install.ps1");
     let hand = dir.join("hand.ps1");
-    crate::oneshot::write_if_changed(&install, INSTALL_SCRIPT);
-    crate::oneshot::write_if_changed(&hand, HAND_SCRIPT);
-    if std::fs::read_to_string(&hand).ok().as_deref() != Some(HAND_SCRIPT) {
+    let name = name();
+    let (install_text, hand_text) = (for_edition(INSTALL_SCRIPT, &name), for_edition(HAND_SCRIPT, &name));
+    crate::oneshot::write_if_changed(&install, &install_text);
+    crate::oneshot::write_if_changed(&hand, &hand_text);
+    if std::fs::read_to_string(&hand).ok().as_deref() != Some(hand_text.as_str()) {
         return Err("The hand could not be written.".into());
     }
     Ok((install, hand))
@@ -179,7 +193,7 @@ fn schtasks(args: &[&str]) -> bool {
 
 #[cfg(windows)]
 fn task_exists(task: &str) -> bool {
-    schtasks(&["/Query", "/TN", &format!("\\{NAME}\\{task}")])
+    schtasks(&["/Query", "/TN", &format!("\\{}\\{task}", name())])
 }
 
 /// The hand's answer to one request.
@@ -238,7 +252,7 @@ pub fn ask(asker: Asker, mv: &str, arg: &str) -> Result<Answer, String> {
     let request = queue.join(format!("{id}.json"));
     std::fs::write(&partial, request_text(&id, mv, arg)).map_err(|_| "The request could not be written.".to_string())?;
     std::fs::rename(&partial, &request).map_err(|_| "The request could not be written.".to_string())?;
-    if !schtasks(&["/Run", "/TN", &format!("\\{NAME}\\Hand")]) {
+    if !schtasks(&["/Run", "/TN", &format!("\\{}\\Hand", name())]) {
         let _ = std::fs::remove_file(&request);
         return Err("The Sentinel's hand could not be started. Run the set-up line again.".into());
     }
@@ -267,6 +281,16 @@ pub fn ask(_asker: Asker, _mv: &str, _arg: &str) -> Result<Answer, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_editions_scripts_carry_its_own_sentinel_name() {
+        assert_eq!(name(), "MemoryCore Castle Sentinel", "the public Castle keeps its name");
+        assert_eq!(for_edition(HAND_SCRIPT, &name()), HAND_SCRIPT, "the public scripts are written as they are");
+        let izwan = for_edition(INSTALL_SCRIPT, "MemoryCore Castle Izwan Sentinel");
+        assert!(izwan.contains("$Name = 'MemoryCore Castle Izwan Sentinel'"));
+        assert!(!izwan.contains("'MemoryCore Castle Sentinel'"));
+        assert!(for_edition(HAND_SCRIPT, "MemoryCore Castle Izwan Sentinel").contains("$Group = 'MemoryCore Castle Izwan Sentinel'"));
+    }
 
     #[test]
     fn the_companion_asks_only_from_its_own_list_and_the_watch_only_its_two() {
