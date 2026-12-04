@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { listen } from '@tauri-apps/api/event'
 import TopBar from './components/TopBar.vue'
 import TerminalPanel from './components/TerminalPanel.vue'
 import LinkMenu from './components/LinkMenu.vue'
@@ -793,6 +794,7 @@ let stopStoryEvents
 let stopProviderEvents
 let stopOpenChat
 let stopOpenRoom
+let stopOpenChatRoom
 onMounted(async () => {
   readGate()
   window.addEventListener('castle-member-changed', readGate)
@@ -829,6 +831,16 @@ onMounted(async () => {
     if (typeof room === 'string' && tabs.value.some((t) => t.id === room)) {
       active.value = room
       marks.value = marks.value.filter((m) => m !== room)
+    }
+  }).catch(() => null)
+  // a CHAT alert clicked names its chat room: CHAT opens (the page itself switches to that room)
+  stopOpenChatRoom = await listen('castle-open-chat-room', (event) => {
+    // remembered first, so a CHAT page that has not opened yet this run lands in that room
+    const room = typeof event?.payload === 'string' ? event.payload : event?.payload?.room
+    if (room) { try { localStorage.setItem('castle.chat.room', room) } catch {} }
+    if (tabs.value.some((t) => t.id === 'chat')) {
+      active.value = 'chat'
+      marks.value = marks.value.filter((m) => m !== 'chat')
     }
   }).catch(() => null)
   alertActiveRoom(active.value).catch(() => {})
@@ -888,6 +900,7 @@ onBeforeUnmount(() => {
   stopProviderEvents?.()
   stopOpenChat?.()
   stopOpenRoom?.()
+  stopOpenChatRoom?.()
   clearInterval(refresh)
   stopBackupEvents?.()
   stopStoryEvents?.()

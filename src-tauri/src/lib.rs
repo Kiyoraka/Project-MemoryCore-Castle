@@ -384,9 +384,8 @@ pub fn run() {
             // a project's terminal asking PHOTO to edit a picture (--photo-edit ... --say ... --ask ...)
             photo_door::from_args(app, &args);
             // a clicked notification starts Castle with its own address: show CHAT
-            if let Some(room) = roomalert::wanted_room(args) {
-                roomalert::open_room(app, &room);
-            }
+            // the tab, and for a CHAT alert the chat room it names (the three rooms)
+            roomalert::open_wanted(app, args);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())

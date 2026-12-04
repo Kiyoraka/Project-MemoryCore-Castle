@@ -50,7 +50,24 @@ pub fn reaction_news(changed: &[(Value, Value)], mine: &[u64]) -> Option<(String
     }
     let first = told.first()?.clone();
     let body = if told.len() > 1 { format!("{} new reactions. Latest: {}", told.len(), told.last().unwrap()) } else { format!("Someone reacted {first}") };
-    Some(("A reaction in the room".to_string(), body))
+    let room = told_room(changed.iter().map(|(_, after)| after));
+    Some((format!("A reaction in the {}", room_title(room)), body))
+}
+
+/// The room a line was said in (its `room` key), the Banquet when it names none or no room. Pure.
+pub fn room_of(line: &Value) -> &'static str {
+    line.get("room").and_then(Value::as_str).and_then(crate::chatroom::room_key).unwrap_or(crate::chatroom::DEFAULT_ROOM)
+}
+
+/// The room of the latest of these lines (a read is one room's, so they all share it). Pure.
+fn told_room<'a, I: IntoIterator<Item = &'a Value>>(lines: I) -> &'static str {
+    lines.into_iter().last().map_or(crate::chatroom::DEFAULT_ROOM, room_of)
+}
+
+/// A room's name as the member reads it ("Lord's Banquet"), from its key. Pure.
+pub fn room_title(key: &str) -> &'static str {
+    let key = crate::chatroom::room_key(key).unwrap_or(crate::chatroom::DEFAULT_ROOM);
+    crate::chatroom::ROOMS.iter().find(|(k, _)| *k == key).map_or("room", |(_, name)| *name)
 }
 
 /// Reactions to the member's own lines, told only when Settings > Chat > Reaction alerts is on.
@@ -65,7 +82,7 @@ pub fn reactions(app: &AppHandle, changed: &[(Value, Value)], chat_shown: bool) 
         beep(app, &settings.alert_sound_name);
     }
     if settings.alert_notify {
-        toast(app, &title, &body, "chat");
+        toast_to(app, &title, &body, "chat", Some(told_room(changed.iter().map(|(_, after)| after))));
     }
 }
 
@@ -76,7 +93,7 @@ pub fn summary(fresh: &[Value], mine: &[u64]) -> Option<(String, String)> {
     let said = last.get("text").and_then(Value::as_str).unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ");
     let said = if said.is_empty() { "sent a picture or a voice line".to_string() } else { preview(&said) };
     let body = if others.len() > 1 { format!("{} new messages. Latest, {who}: {said}", others.len()) } else { format!("{who}: {said}") };
-    Some(("New in the room".to_string(), body))
+    Some((format!("New in the {}", room_title(room_of(last))), body))
 }
 
 fn preview(text: &str) -> String {
@@ -294,16 +311,19 @@ pub fn new_lines(app: &AppHandle, fresh: &[Value], chat_shown: bool) {
     if settings.alert_notify {
         // No `.sound(..)`: with tauri-plugin-notification 2.8 / notify-rust 4.19 a Windows toast built
         // without one is `<audio silent="true"/>`, so the Sound switch is the only sound (checked in
-        // the dependency source, not by ear).
-        toast(app, &title, &body, "chat");
+        // the dependency source, not by ear). The address carries the line's room, so a click opens it.
+        toast_to(app, &title, &body, "chat", Some(told_room(&fresh)));
     }
 }
 
 /// The address a notification carries, one per room: clicking it (live, or later from the Action
 /// Center, even when Castle was closed in between) starts Castle with it, and Castle opens that room.
+/// `room` is always the Castle tab; a CHAT alert adds the chat room it came from as `channel`
+/// (`open?room=chat&channel=banquet`), so the click opens that room too.
 #[cfg_attr(not(windows), allow(dead_code))] // the Windows notification's parts
-pub fn room_url(room: &str) -> String {
-    format!("{}open?room={room}", crate::edition::current().address_prefix())
+pub fn room_url(room: &str, channel: Option<&str>) -> String {
+    let channel = channel.and_then(crate::chatroom::room_key).map(|key| format!("&channel={key}")).unwrap_or_default();
+    format!("{}open?room={room}{channel}", crate::edition::current().address_prefix())
 }
 
 /// A room id as the page names its tabs: lower-case letters only, so an address can't carry more.
@@ -325,21 +345,62 @@ pub fn open_room(app: &AppHandle, room: &str) {
     let _ = app.emit("castle-open-room", room);
 }
 
-/// The room a launch asked for (Castle's own address, from a clicked notification), if it did.
-/// `memorycore-castle://chat` from the first version still means CHAT.
-pub fn wanted_room<I: IntoIterator<Item = String>>(args: I) -> Option<String> {
+/// Tells CHAT which of its rooms to show (`"square"`, `"banquet"`, `"court"`).
+pub fn open_chat_room(app: &AppHandle, key: &str) {
+    use tauri::Emitter;
+    if let Some(key) = crate::chatroom::room_key(key) {
+        let _ = app.emit("castle-open-chat-room", key);
+    }
+}
+
+/// A launch by Castle's own address (a clicked notification): brings Castle forward on the tab it
+/// names and, for a CHAT alert, on the chat room it came from. Nothing for any other launch.
+pub fn open_wanted(app: &AppHandle, args: Vec<String>) {
+    let Some(room) = wanted_room(args.iter().cloned()) else { return };
+    open_room(app, &room);
+    if let Some(key) = wanted_channel(args) {
+        open_chat_room(app, key);
+    }
+}
+
+/// Castle's own address among a launch's arguments, as (path, query): lower-case, without quotes or
+/// the "/" Windows may add after the name or at the end. `memorycore-castle://chat` gives ("chat", "").
+fn address_parts<I: IntoIterator<Item = String>>(args: I) -> Option<(String, String)> {
     let prefix = crate::edition::current().address_prefix().to_ascii_lowercase();
     args.into_iter().find_map(|a| {
         let lower = a.trim().trim_matches('"').trim_end_matches('/').to_ascii_lowercase();
         let rest = lower.strip_prefix(prefix.as_str())?.trim_end_matches('/');
-        if rest == "chat" {
-            return Some("chat".to_string());
+        match rest.split_once('?') {
+            Some((path, query)) => Some((path.trim_end_matches('/').to_string(), query.to_string())),
+            None => Some((rest.to_string(), String::new())),
         }
-        // Windows hands a clicked notification's address over as `memorycore-castle://open/?room=chat`
-        // (it adds a "/" after the name), so a "/" before the "?" is accepted as well
-        let query = rest.strip_prefix("open?").or_else(|| rest.strip_prefix("open/?"))?;
-        query.split('&').find_map(|kv| kv.strip_prefix("room=")).and_then(clean_room)
     })
+}
+
+/// The room a launch asked for (Castle's own address, from a clicked notification), if it did.
+/// `memorycore-castle://chat` from the first version still means CHAT.
+pub fn wanted_room<I: IntoIterator<Item = String>>(args: I) -> Option<String> {
+    let (path, query) = address_parts(args)?;
+    if path == "chat" && query.is_empty() {
+        return Some("chat".to_string());
+    }
+    // Windows hands a clicked notification's address over as `memorycore-castle://open/?room=chat`
+    // (it adds a "/" after the name), so a "/" before the "?" is accepted as well
+    if path != "open" {
+        return None;
+    }
+    query.split('&').find_map(|kv| kv.strip_prefix("room=")).and_then(clean_room)
+}
+
+/// The chat room a CHAT alert's address names (`open?room=chat&channel=court`), checked against the
+/// rooms there are; None for an older address, another tab, or a channel that is not a room. Pure, tested.
+pub fn wanted_channel<I: IntoIterator<Item = String>>(args: I) -> Option<&'static str> {
+    let args: Vec<String> = args.into_iter().collect();
+    if wanted_room(args.iter().cloned()).as_deref() != Some("chat") {
+        return None;
+    }
+    let (_, query) = address_parts(args)?;
+    query.split('&').find_map(|kv| kv.strip_prefix("channel=")).and_then(crate::chatroom::room_key)
 }
 
 #[cfg_attr(not(windows), allow(dead_code))] // the Windows notification's parts
@@ -350,12 +411,12 @@ fn xml_escape(text: &str) -> String {
 /// The toast's XML: silent (the Sound choice is the only sound) and carrying the room's address, so a click
 /// opens Castle through Windows itself and does not depend on this process still listening for it.
 #[cfg_attr(not(windows), allow(dead_code))] // the Windows notification's parts
-fn toast_xml(title: &str, body: &str, room: &str) -> String {
+fn toast_xml(title: &str, body: &str, room: &str, channel: Option<&str>) -> String {
     format!(
         r#"<toast activationType="protocol" launch="{url}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual><audio silent="true"/></toast>"#,
         xml_escape(title),
         xml_escape(body),
-        url = xml_escape(&room_url(room))
+        url = xml_escape(&room_url(room, channel))
     )
 }
 
@@ -396,8 +457,13 @@ pub fn register_address() {}
 /// Castle forward and opens the room: through the room's address, which works for a notification that has sat in
 /// the Action Center too, not only one clicked while it is still on screen. Elsewhere it is the
 /// plugin's plain notification.
-#[cfg(windows)]
 pub(crate) fn toast(app: &AppHandle, title: &str, body: &str, room: &str) {
+    toast_to(app, title, body, room, None);
+}
+
+/// The desktop notification whose click opens `room` and, inside CHAT, the chat room `channel`.
+#[cfg(windows)]
+pub(crate) fn toast_to(app: &AppHandle, title: &str, body: &str, room: &str, channel: Option<&str>) {
     use windows::{core::HSTRING, Data::Xml::Dom::XmlDocument, UI::Notifications::{ToastNotification, ToastNotificationManager}};
     // the id the plugin uses: Castle's own when installed, PowerShell's while running from a build folder
     let app_id = match std::env::current_exe() {
@@ -406,7 +472,7 @@ pub(crate) fn toast(app: &AppHandle, title: &str, body: &str, room: &str) {
         }
         _ => app.config().identifier.clone(),
     };
-    let xml = toast_xml(title, body, room);
+    let xml = toast_xml(title, body, room, channel);
     let shown = (|| -> windows::core::Result<()> {
         let doc = XmlDocument::new()?;
         doc.LoadXml(&HSTRING::from(xml))?;
@@ -420,7 +486,7 @@ pub(crate) fn toast(app: &AppHandle, title: &str, body: &str, room: &str) {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn toast(app: &AppHandle, title: &str, body: &str, _room: &str) {
+pub(crate) fn toast_to(app: &AppHandle, title: &str, body: &str, _room: &str, _channel: Option<&str>) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
@@ -435,10 +501,63 @@ mod tests {
 
     #[test]
     fn a_notification_carries_castles_address_so_a_late_click_still_opens_chat() {
-        let xml = toast_xml("A & B", "<hi> \"there\"", "home");
+        let xml = toast_xml("A & B", "<hi> \"there\"", "home", None);
         assert!(xml.contains(r#"activationType="protocol" launch="memorycore-castle://open?room=home""#));
         assert!(xml.contains("A &amp; B") && xml.contains("&lt;hi&gt; &quot;there&quot;"), "text is escaped");
         assert!(xml.contains(r#"<audio silent="true"/>"#), "the Sound choice is the only sound");
+    }
+
+    #[test]
+    fn a_chat_alert_carries_its_room_in_the_address() {
+        assert_eq!(room_url("chat", Some("court")), "memorycore-castle://open?room=chat&channel=court");
+        assert_eq!(room_url("chat", Some("Square")), "memorycore-castle://open?room=chat&channel=square");
+        assert_eq!(room_url("chat", None), "memorycore-castle://open?room=chat");
+        assert_eq!(room_url("chat", Some("../x")), "memorycore-castle://open?room=chat", "only a real room is carried");
+        let xml = toast_xml("t", "b", "chat", Some("banquet"));
+        assert!(xml.contains(r#"launch="memorycore-castle://open?room=chat&amp;channel=banquet""#), "the & is escaped in the XML");
+    }
+
+    #[test]
+    fn a_launch_by_castles_address_names_the_chat_room() {
+        let args = |a: &str| vec!["castle.exe".to_string(), a.to_string()];
+        assert_eq!(wanted_channel(args("memorycore-castle://open?room=chat&channel=court")), Some("court"));
+        assert_eq!(wanted_room(args("memorycore-castle://open?room=chat&channel=court")), Some("chat".into()), "room= is still the tab");
+        assert_eq!(wanted_channel(args("\"memorycore-castle://open/?room=chat&channel=Square/\"")), Some("square"));
+        assert_eq!(wanted_channel(args("memorycore-castle://open/?channel=banquet&room=chat")), Some("banquet"), "either order");
+        // older addresses open CHAT with no room named (CHAT keeps the room it shows)
+        assert_eq!(wanted_channel(args("memorycore-castle://open?room=chat")), None);
+        assert_eq!(wanted_channel(args("memorycore-castle://chat")), None);
+        assert_eq!(wanted_channel(args("memorycore-castle://chat/")), None);
+        // a channel that is not a room, or on another tab, or no address at all
+        assert_eq!(wanted_channel(args("memorycore-castle://open?room=chat&channel=cellar")), None);
+        assert_eq!(wanted_channel(args("memorycore-castle://open?room=chat&channel=")), None);
+        assert_eq!(wanted_channel(args("memorycore-castle://open?room=chat&channel=../court")), None);
+        assert_eq!(wanted_channel(args("memorycore-castle://open?room=home&channel=court")), None);
+        assert_eq!(wanted_channel(args("memorycore-castle://chat?channel=court")), None);
+        assert_eq!(wanted_channel(args("--sign-in")), None);
+    }
+
+    #[test]
+    fn an_alert_names_the_room_it_came_from() {
+        let in_room = |id: u64, who: &str, text: &str, room: &str| json!({ "id": id, "text": text, "room": room, "author": { "name": who } });
+        let (title, body) = summary(&[in_room(1, "Rin", "hello", "square")], &[]).unwrap();
+        assert_eq!((title.as_str(), body.as_str()), ("New in the Town Square", "Rin: hello"));
+        let (title, _) = summary(&[in_room(1, "Rin", "hi", "court")], &[]).unwrap();
+        assert_eq!(title, "New in the Ruler's Court");
+        // no room on the line (an older Portfolio) or one that is not a room: the Banquet
+        let (title, _) = summary(&[line(1, "Rin", "hi")], &[]).unwrap();
+        assert_eq!(title, "New in the Lord's Banquet");
+        assert_eq!(room_of(&json!({ "room": "cellar" })), "banquet");
+        assert_eq!(room_of(&json!({ "room": "COURT" })), "court");
+        assert_eq!(told_room(&[in_room(1, "a", "b", "square"), in_room(2, "a", "b", "court")]), "court", "the latest line's room");
+        assert_eq!(told_room(&[]), "banquet");
+        assert_eq!(room_title("square"), "Town Square");
+        assert_eq!(room_title("nowhere"), "Lord's Banquet");
+        // a reaction names its room too
+        let before = json!({"id": 4, "text": "my line", "room": "court", "reactions": [{"emoji": "👍", "count": 1, "mine": false}]});
+        let after = json!({"id": 4, "text": "my line", "room": "court", "reactions": [{"emoji": "👍", "count": 2, "mine": false}]});
+        let (title, _) = reaction_news(&[(before, after)], &[4]).unwrap();
+        assert_eq!(title, "A reaction in the Ruler's Court");
     }
 
     #[test]
@@ -549,7 +668,7 @@ mod tests {
         let before = json!({"id": 4, "text": "my line", "reactions": [{"emoji": "👍", "count": 1, "mine": false}]});
         let after = json!({"id": 4, "text": "my line", "reactions": [{"emoji": "👍", "count": 2, "mine": false}]});
         let (title, body) = reaction_news(&[(before.clone(), after)], &[4]).unwrap();
-        assert_eq!(title, "A reaction in the room");
+        assert_eq!(title, "A reaction in the Lord's Banquet", "a line with no room is the Banquet's");
         assert!(body.contains("👍") && body.contains("my line"));
         // the member's own tap is not news
         let mine = json!({"id": 4, "text": "my line", "reactions": [{"emoji": "👍", "count": 2, "mine": true}]});
