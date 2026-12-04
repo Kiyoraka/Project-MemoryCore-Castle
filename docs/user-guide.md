@@ -1825,3 +1825,7 @@ The **credits meter** shows your sunoapi.org balance, read every minute. Without
 An alert is quiet while you are already looking at the room it is about, in a visible, focused Castle. Clicking a notification brings Castle forward on that room - also from the Action Center after the pop-up has gone, once this version of Castle has run. Each kind has a different sound to begin with so they can be told apart by ear; sounds are off to begin with (they play through Windows' quiet hours). Windows' Do Not Disturb applies to notifications.
 
 **Your own sounds.** **Open the sounds folder** opens a folder in Castle's data folder; any `.wav` file you put there joins the list for every alert (press **Refresh sounds**). Only `.wav` files are offered.
+
+## A client's own Castle
+
+Some people use a Castle made for their company, with its own name in the top bar (for example **MEMORYCORE IZWAN**), its own icon and its own updates. It installs beside the public Castle and keeps its own settings and data. It opens to a door: press **Sign in with Google**, sign in with your Library card in the browser that opens, and come back. Castle then shows HOME and the rooms your account holds; the rest stay hidden. If the account belongs to another company's Castle, the door says so and offers **Use another account**. Signing out (in CHAT or LIBRARY) brings the door back. Without the internet it stays open for seven days after your last sign-in check. How editions are made: `docs/editions.md`.
