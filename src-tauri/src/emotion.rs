@@ -97,6 +97,32 @@ fn prepare_folder(store: &SettingsStore) -> Result<PathBuf, String> {
 }
 
 /// Every trait, for PROFILE.
+/// The heart for PROFILE and the header: the feelings live now, and every one felt today.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeartView {
+    pub on: bool,
+    pub live: Vec<crate::heart::Feeling>,
+    pub today: Vec<crate::heart::Feeling>,
+}
+
+/// What the companion feels right now (nothing when the heart is off or there is no database yet).
+#[tauri::command]
+pub async fn heart_now(app: AppHandle) -> Result<HeartView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = app.state::<SettingsStore>();
+        if !store.get().heart_on {
+            return Ok(HeartView { on: false, live: Vec::new(), today: Vec::new() });
+        }
+        let Ok(mut conn) = open(&store) else {
+            return Ok(HeartView { on: true, live: Vec::new(), today: Vec::new() });
+        };
+        Ok(HeartView { on: true, live: crate::heart::live(&mut conn)?, today: crate::heart::today(&mut conn)? })
+    })
+    .await
+    .map_err(|_| "Reading the heart stopped.".to_string())?
+}
+
 #[tauri::command]
 pub async fn db_traits(app: AppHandle) -> Result<Vec<Trait>, String> {
     tauri::async_runtime::spawn_blocking(move || traits::list(&mut open(&app.state::<SettingsStore>())?, None)).await.map_err(|_| "Reading the traits stopped.".to_string())?

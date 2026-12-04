@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { dbTraitActivate, dbTraitRetire, dbTraitSave, dbTraits, emotionPropose, getSettings } from '../../api/castle.js'
 import ModalSheet from '../../components/ModalSheet.vue'
 import HelpTip from '../../components/HelpTip.vue'
+import HeartNow from './HeartNow.vue'
 import ProfileCards from './ProfileCards.vue'
 import ProfileConstellation from './ProfileConstellation.vue'
 import { activeTraits, AUDIENCES, audienceOf, profileLookOf, traitNote, waitingItems } from './profile.js'
@@ -180,6 +181,7 @@ onMounted(() => props.shown && load())
     </div>
 
     <template v-else>
+      <HeartNow :companion="companion" />
       <ProfileCards
         v-if="look === 'cards'"
         :companion="companion"

@@ -3,10 +3,11 @@
 // status dot on its lower right as in the Keep, and the name. Which app they think with is chosen
 // in Settings > Companion > Thinks with; a switch under way is shown here until it is done.
 // Below the name: today's mood (chips and one sentence), as in the Keep - written each morning
-// from a random lean, changed only by the companion itself (mood.rs).
+// from a random lean, changed only by the companion itself (mood.rs). Under the mood, while it feels
+// something: the heart's feeling words, their causes on hover (heart.rs).
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
-import { moodToday, providerSwitchStatus, providerSwitchCancel } from '../api/castle.js'
+import { heartNow, moodToday, providerSwitchStatus, providerSwitchCancel } from '../api/castle.js'
 
 const props = defineProps({
   name: { type: String, default: 'Your companion' },
@@ -29,8 +30,10 @@ onBeforeUnmount(() => clearInterval(timer))
 const mood = ref(null)
 let moodTimer
 let unlisten
+const heart = ref(null)
 async function readMood() {
   try { mood.value = await moodToday() } catch { mood.value = null }
+  try { heart.value = await heartNow() } catch { heart.value = null }
 }
 onMounted(async () => {
   readMood()
@@ -46,6 +49,11 @@ const moodWhy = computed(() => {
   if (m.source === 'companion') return `${props.name} changed its mood at ${m.at}${m.why ? `: ${m.why}` : ''}`
   return `Today's mood, since ${m.at}`
 })
+
+// what it feels right now: the words on the chip, each cause on hover
+const feelings = computed(() => heart.value?.live ?? [])
+const feelingsWhy = computed(() => feelings.value.map((f) => `${f.feeling} (${f.strength}, since ${f.feltAt}): ${f.cause}`).join('
+'))
 
 // No dot while resting; a green glow while here; a green pulse while working.
 const online = computed(() => (!props.running ? null : props.busy ? 'working' : 'awake'))
@@ -75,6 +83,9 @@ const onlineWords = computed(() => (online.value === 'working' ? `${props.name} 
         <p class="tone">{{ current.tone }}</p>
       </div>
       <p v-else-if="mood?.making" class="mood-making">{{ name }} is waking into today's mood…</p>
+      <p v-if="feelings.length" class="heart-now" :title="feelingsWhy" :aria-label="`${name} feels ${feelings.map((f) => f.feeling).join(' and ')} right now`">
+        <span aria-hidden="true">&#x2665;</span> {{ feelings.map((f) => f.feeling).join(' · ') }}
+      </p>
     </div>
   </div>
 </template>
@@ -197,5 +208,16 @@ button { margin-top: 6px; padding: 5px 8px; border: 1px solid var(--line); borde
   font-style: italic;
   line-height: 1.4;
 }
+.heart-now {
+  margin: 4px auto 0;
+  width: fit-content;
+  padding: 1px 10px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: help;
+}
+.heart-now span { color: var(--accent); }
 .mood-making { margin: 4px 0 0; color: var(--text-dim); font-size: 12px; font-style: italic; }
 </style>
