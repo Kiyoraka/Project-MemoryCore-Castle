@@ -17,8 +17,18 @@ describe('the room door steps', () => {
     const m = { signedIn: true, card: 'active', foundation: 'PENDING' }
     const [one, two, three] = roomSteps(m, true)
     expect([one.state, two.state, three.state]).toEqual(['done', 'done', 'wait'])
-    expect(roomSteps({ ...m, foundation: 'APPROVED', roomOpen: true })[2].line).toBe('You are in.')
+    expect(roomSteps({ ...m, foundation: 'APPROVED', roomOpen: true })[2].line).toBe("You are in the Lord's Banquet.")
     expect(roomSteps({ signedIn: true, card: 'inactive' })[1].line).toMatch(/not active yet/)
+  })
+
+  it('the Library card opens the Town Square, the Foundation the Lord\'s Banquet', () => {
+    expect(roomSteps(null)[1].line).toMatch(/Town Square/)
+    expect(roomSteps({ signedIn: true, card: 'active', roomOpen: true })[1].line).toBe('Your card is active - the Town Square is open.')
+    expect(roomSteps({ signedIn: true, card: 'active', roomOpen: false })[1].line).toMatch(/opening the Town Square/)
+    expect(roomSteps({ signedIn: true, card: 'active', foundation: 'NONE' })[2].line).toMatch(/Join the MemoryCore Foundation.*Lord's Banquet/)
+    expect(roomSteps({ signedIn: true, card: 'active', foundation: 'PENDING' })[2].line).toMatch(/Lord's Banquet opens by itself/)
+    expect(roomSteps({ signedIn: true, card: 'active', foundation: 'APPROVED', roomOpen: false })[2].line).toMatch(/opening the Lord's Banquet/)
+    expect(roomSteps(null)[2].line).toMatch(/Lord's Banquet/)
   })
 
   it('remembers the Library press, and survives blocked storage', () => {

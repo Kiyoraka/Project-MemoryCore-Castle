@@ -499,15 +499,17 @@ export const packVerify = (id) => invoke('pack_verify', { id })
 export const roomCompanionIn = (on) => invoke('room_companion_in', { on })
 
 // The MemoryCore Foundation room (keys stay in the core). Refusals come back as { kind, message }.
-export const roomMe = (who) => invoke('room_me', { who })
-export const roomLines = (after, wait) => invoke('room_lines', { after, wait })
-export const roomPresence = () => invoke('room_presence')
-export const roomPost = (text, who, replyTo = null) => invoke('room_post', { text, who, replyTo })
+// room: 'square' | 'banquet' | 'court' (the three rooms, E.159); left out = the Lord's Banquet.
+// roomMe -> /me, which also lists the rooms this card enters: rooms: [{ key, name, canPost }]
+export const roomMe = (who, room) => invoke('room_me', { who, room })
+export const roomLines = (after, wait, room) => invoke('room_lines', { after, wait, room })
+export const roomPresence = (room) => invoke('room_presence', { room })
+export const roomPost = (text, who, replyTo = null, room) => invoke('room_post', { text, who, replyTo, room })
 // the member's reaction on a line, added (on) or taken back: { id, reactions }
-export const roomReact = (id, emoji, on) => invoke('room_react', { id, emoji, on })
+export const roomReact = (id, emoji, on, room) => invoke('room_react', { id, emoji, on, room })
 export const roomFile = (id) => invoke('room_file', { id })
 export const roomPictureSave = (address, name) => invoke('room_picture_save', { address, name })
-export const roomSeen = () => invoke('room_seen')
+export const roomSeen = (room) => invoke('room_seen', { room })
 export const roomAvatar = (token) => invoke('room_avatar', { token })
 export const roomMine = () => invoke('room_mine')
 // path = a picture the member chose, or null for back to their Google picture; companion = its picture
@@ -519,8 +521,12 @@ export const roomCompanionRefresh = () => invoke('room_companion_refresh')
 // the Neural Link, read-only: { on, here: [{ terminal, place, seen }], notes: [{ from, to, at, about, wake }] }
 export const linkView = () => invoke('link_view')
 // Castle's room reader (it reads from the moment Castle starts)
-export const roomBacklog = () => invoke('room_backlog')
-export const roomVisible = (on) => invoke('room_visible', { on })
+// one room's lines so far -> { room, lines, problem } (no room = the Banquet)
+export const roomBacklog = (room) => invoke('room_backlog', { room })
+// which room is on screen (held reads only there); no room = the room shown stays as it was
+export const roomVisible = (on, room) => invoke('room_visible', { on, room })
+// the rooms this card enters, lowest first: ['square', 'banquet', ...]
+export const roomRooms = () => invoke('room_rooms')
 export const roomReset = () => invoke('room_reset')
 export const roomReconnect = () => invoke('room_reconnect')
 // the companion's room turns and its public card
@@ -623,6 +629,8 @@ export const onCastleHidden = on('castle-hidden')
 export const onOpenChat = on('castle-open-chat')
 // a clicked notification: Castle came forward, show this room
 export const onOpenRoom = on('castle-open-room')
+// show this CHAT room (the payload: 'square' | 'banquet' | 'court')
+export const onOpenChatRoom = on('castle-open-chat-room')
 // "Set it up for me": install, start, create, check - then it stops and gives the move's counts
 export const dbSetupAll = () => invoke('db_setup_all')
 // while it runs: { step: install | start | create | check, state: running | done }

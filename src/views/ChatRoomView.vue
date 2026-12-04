@@ -2,6 +2,9 @@
 // CHAT: the MemoryCore Foundation room - the member, the room's hosts, other members and their
 // companions, as a chat: every speaker's lines (read by Castle's room reader from the moment it
 // starts), the member's own on the right with WhatsApp-like ticks, a face beside everyone else's.
+// Three rooms (E.159), as tabs over the talk: the Town Square (any active Library card), the Lord's
+// Banquet (Foundation members) and the Ruler's Court (rulers); a room above the member's reach is a
+// closed door. Each room keeps its own lines, presence, ticks and a dot for news while not shown.
 // Until the member is in, the room shows its guide door. The companion takes its own turns in
 // Castle's core (roomturn.rs: a room-only run with no tools) - nothing from the room ever reaches
 // its private main session; LOG shows those turns.
@@ -14,7 +17,8 @@ import HelpTip from '../components/HelpTip.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import { rememberLibraryOpened, rememberedLibraryOpened, roomSteps } from '../components/roomsteps.js'
 import { listen } from '@tauri-apps/api/event'
-import { choosePicture, getSettings, keyStatus, memberSignIn, memberSignInCancel, memberSignOut, memberStatus, openUrl, roomAvatar, roomBacklog, roomCompanionIn, roomFaceSet, roomFile, roomLog, roomMe, roomMine, roomPost, roomPresence, roomReact, roomReset, roomSeen, roomVisible, saveSettings } from '../api/castle.js'
+import { choosePicture, getSettings, keyStatus, memberSignIn, memberSignInCancel, memberSignOut, memberStatus, onOpenChatRoom, openUrl, roomAvatar, roomBacklog, roomCompanionIn, roomFaceSet, roomFile, roomLog, roomMe, roomMine, roomPost, roomPresence, roomReact, roomReset, roomRooms, roomSeen, roomVisible, saveSettings } from '../api/castle.js'
+import { DEFAULT_ROOM, canPostIn, landingRoom, newerLines, openRooms, rememberRoom, rememberedRoom, roomClosedRefusal, roomInfo, roomKey, roomOf, roomTabs } from '../components/chatrooms.js'
 import { avatarLoader, currentAvatar, fileLoader, datedLines, initial, isMine, replyingLine, roomFeatures, roomMembers, roomPresenceState, speakerPresentation, ticks, toggleReaction } from '../components/roomchat.js'
 import { roomCompanionRefresh, roomNameSet, setupApply } from '../api/castle.js'
 import { avatarGet } from '../api/castle.js'
@@ -33,19 +37,33 @@ const keys = ref([])
 const me = ref(null)
 const companionProfile = ref(null)
 const companionPortrait = ref(null)
-const lines = ref([])
-const seen = ref([]) // who has read how far (the ticks)
+// The room on screen and every room's own lines, ticks, presence and read problem (by room key)
+const current = ref(rememberedRoom() ?? DEFAULT_ROOM)
+const roomLines = ref({})
+const seenBy = ref({}) // who has read how far (the ticks)
+const presenceBy = ref({})
+const readProblems = ref({})
+const unread = ref({}) // a room that got new lines while another was shown: its tab's dot
+const readerRooms = ref([]) // room_rooms(): the rooms the reader enters, lowest first
+// the room on screen's lines; written back into that room
+const lines = computed({
+  get: () => roomLines.value[current.value] ?? [],
+  set: (next) => { roomLines.value = { ...roomLines.value, [current.value]: next } },
+})
+const allLines = computed(() => Object.values(roomLines.value).flat())
+const seen = computed(() => seenBy.value[current.value] ?? [])
+const presence = computed(() => presenceBy.value[current.value] ?? [])
+const readProblem = computed(() => readProblems.value[current.value] ?? '')
+const setReadProblem = (room, text) => { readProblems.value = { ...readProblems.value, [room]: text } }
 const myIds = ref([]) // the lines Castle posted for the member
 const faces = ref({}) // avatar token -> picture
 const logOpen = ref(false) // the companion's turn log, opened from the side panel
-const readProblem = ref('')
 const faceLine = ref('')
 const displayName = ref('')
 const nameEditing = ref(false)
 const nameSaving = ref(false)
 const nameLine = ref('')
 const turnLog = ref('') // the companion's room turns, raw
-const presence = ref([])
 const refused = ref(null)
 const draft = ref('')
 const files = ref({})
@@ -65,6 +83,11 @@ const haveCompanionKey = computed(() => keys.value.some((k) => k.name === 'room-
 const ready = computed(() => !!member.value?.roomOpen)
 const locked = computed(() => !ready.value || refused.value?.kind === 'locked' || refused.value?.kind === 'notSetUp')
 const mode = computed(() => settings.value?.roomCompanionMode ?? 'off')
+// the rooms this card enters (/me's own list first, else the reader's) and the three tabs
+const openRoomList = computed(() => openRooms(me.value, readerRooms.value))
+const tabs = computed(() => roomTabs(openRoomList.value))
+const room = computed(() => roomInfo(current.value))
+const canPost = computed(() => canPostIn(me.value, current.value))
 // what the companion's rule means, kept behind a (?) so the panel does not change height with it
 const participationHelp = computed(() =>
   !haveCompanionKey.value
@@ -118,7 +141,7 @@ function retryFilesLater() {
   fileRetries += 1
   fileRetry = setTimeout(() => {
     fileRetry = null
-    lines.value.forEach((l) => {
+    allLines.value.forEach((l) => {
       loadFile(l.voice?.fileId)
       loadFile(l.picture?.fileId)
     })
@@ -137,38 +160,109 @@ const loadFace = avatarLoader(roomAvatar, (token, face) => {
   faces.value = { ...faces.value, [token]: face }
 })
 
-// Lines from the room reader (or a line just sent): kept once each, in order; cleared ones go.
-function take(fresh, cleared = [], quiet = false) {
+// Lines from the room reader (or a line just sent) for one room: kept once each, in order; cleared
+// ones go. A room not on screen that gets newer lines earns its tab a dot.
+function take(fresh, cleared = [], quiet = false, into = current.value) {
   const gone = new Set(cleared)
-  const added = (fresh ?? []).filter((l) => !lines.value.some((x) => x.id === l.id))
-  const merged = new Map(lines.value.map((l) => [l.id, l]))
+  const kept = roomLines.value[into] ?? []
+  const added = (fresh ?? []).filter((l) => !kept.some((x) => x.id === l.id))
+  const merged = new Map(kept.map((l) => [l.id, l]))
   for (const l of fresh ?? []) merged.set(l.id, l)
-  lines.value = [...merged.values()].filter((l) => !gone.has(l.id)).sort((x, y) => x.id - y.id).slice(-500)
-  lines.value.forEach((l) => {
+  const next = [...merged.values()].filter((l) => !gone.has(l.id)).sort((x, y) => x.id - y.id).slice(-500)
+  roomLines.value = { ...roomLines.value, [into]: next }
+  next.forEach((l) => {
     loadFile(l.voice?.fileId)
     loadFile(l.picture?.fileId)
     loadFace(avatarToken(l.author))
   })
   if (added.length && !quiet) {
-    readProblem.value = ''
+    setReadProblem(into, '')
+    if (into !== current.value && newerLines(kept, added).length) unread.value = { ...unread.value, [into]: true }
     if (!props.visible) emit('fresh')
   }
-  if (added.length && props.visible) scrollDown()
+  if (added.length && props.visible && into === current.value) scrollDown()
 }
+
+// One room's lines read so far (quietly: history, not news).
+async function loadBacklog(key) {
+  try {
+    const backlog = await roomBacklog(key)
+    if (!alive) return
+    take(backlog.lines, [], true, key)
+    const p = backlog.problem
+    if (p && !roomClosedRefusal(p) && !['locked', 'notSetUp', 'off'].includes(p.kind)) setReadProblem(key, `The room could not be read (${p.message}) - trying again.`)
+  } catch {
+    // outside Castle's window
+  }
+}
+
+// Show a room: its tab, its lines, its people; the reader holds its reads open there. remember =
+// the member chose it (a tab or a notification), so CHAT lands there next time.
+function showRoom(key, remember = true) {
+  const next = roomKey(key)
+  if (!next || !openRoomList.value.includes(next)) return
+  if (remember) rememberRoom(next)
+  unread.value = { ...unread.value, [next]: false }
+  if (next === current.value) return
+  current.value = next
+  replying.value = null
+  // a refusal from the room left behind (a closed room, slow down) is not this room's
+  if (refused.value && !['locked', 'notSetUp', 'off'].includes(refused.value.kind)) refused.value = null
+  roomVisible(props.visible, next).catch(() => {})
+  if (!roomLines.value[next]) loadBacklog(next)
+  refreshPresence()
+  scrollDown()
+}
+
+// A room's refusal: one above the member's reach closes only that room (its list is read again),
+// anything else is the room's word as before.
+function refuse(reason) {
+  if (roomClosedRefusal(reason)) {
+    refused.value = { kind: 'closed', message: reason.message }
+    refreshPresence()
+    return
+  }
+  refused.value = reason
+}
+
+// The first /me with its rooms lands CHAT for real (the reader's list may still be the default);
+// later, a room that closes (a demotion) moves CHAT down to the room it lands in.
+let landedOnMe = false
+watch(openRoomList, (open) => {
+  if (!open.length) return
+  open.filter((key) => !roomLines.value[key]).forEach(loadBacklog)
+  if (!landedOnMe && me.value?.rooms?.length) {
+    landedOnMe = true
+    showRoom(landingRoom(open, rememberedRoom()), false)
+  } else if (!open.includes(current.value)) {
+    showRoom(landingRoom(open, rememberedRoom()), false)
+  }
+})
+
+function openFromNotice(payload) {
+  const key = roomKey(typeof payload === 'string' ? payload : payload?.room)
+  if (!key) return
+  rememberRoom(key)
+  showRoom(key)
+}
+const openFromWindow = (event) => openFromNotice(event.detail)
 
 async function refreshPresence() {
   today.value = new Date()
   if (!ready.value || !props.visible) return
   const read = ++presenceRead
+  const at = current.value
   try {
-    const rows = roomMembers(await roomPresence())
-    if (!alive || read !== presenceRead) return
-    presence.value = rows
-    presenceFresh.value = true
-    presence.value.forEach((x) => loadFace(x.avatar))
-    lines.value.forEach((l) => loadFace(avatarToken(l.author)))
+    readerRooms.value = await roomRooms().catch(() => readerRooms.value)
+    // /me without a room answers for every card (a civilian's too) and lists the rooms it enters
     me.value = await roomMe()
     loadFace(avatarToken(me.value))
+    const rows = roomMembers(await roomPresence(at))
+    if (!alive || read !== presenceRead) return
+    presenceBy.value = { ...presenceBy.value, [at]: rows }
+    presenceFresh.value = true
+    rows.forEach((x) => loadFace(x.avatar))
+    lines.value.forEach((l) => loadFace(avatarToken(l.author)))
     if (haveCompanionKey.value) {
       try {
         const profile = await roomMe('companion')
@@ -185,7 +279,7 @@ async function refreshPresence() {
       companionProfile.value = null
       companionVerified.value = false
     }
-    seen.value = await roomSeen()
+    seenBy.value = { ...seenBy.value, [at]: await roomSeen(at) }
   } catch {
     // the read loop reports refusals
     if (read === presenceRead) presenceFresh.value = false
@@ -208,11 +302,12 @@ function reply(line) {
   nextTick(() => composer.value?.focus())
 }
 async function react(line, emoji) {
+  const at = roomKey(line.room) ?? current.value
   try {
-    const answer = await roomReact(line.id, emoji, toggleReaction(line, emoji))
-    if (answer?.reactions) take([{ ...line, reactions: answer.reactions }], [], true)
+    const answer = await roomReact(line.id, emoji, toggleReaction(line, emoji), at)
+    if (answer?.reactions) take([{ ...line, reactions: answer.reactions }], [], true, at)
   } catch (reason) {
-    refused.value = reason
+    refuse(reason)
   }
 }
 function jumpTo(id) {
@@ -222,15 +317,16 @@ function jumpTo(id) {
 async function send() {
   const text = draft.value.trim()
   if (!text) return
+  const at = current.value
   try {
-    const line = await roomPost(text, null, replying.value?.id ?? null)
+    const line = await roomPost(text, null, replying.value?.id ?? null, at)
     draft.value = ''
     replying.value = null
     if (line?.id) myIds.value = [...myIds.value, line.id]
-    take([line], [], true)
+    take([line], [], true, at)
     scrollDown()
   } catch (reason) {
-    refused.value = reason
+    refuse(reason)
   }
 }
 
@@ -276,11 +372,21 @@ async function checkDoor() {
       emit('fresh') // the door just opened: the tab glows
       refused.value = null
       await roomReset().catch(() => {})
-      lines.value = []
+      forgetRooms()
     }
   } catch {
     // outside Castle's window
   }
+}
+
+// a sign-in, a sign-out or a door that just opened: every room starts over and CHAT lands again
+function forgetRooms() {
+  roomLines.value = {}
+  seenBy.value = {}
+  presenceBy.value = {}
+  readProblems.value = {}
+  unread.value = {}
+  landedOnMe = false
 }
 
 async function signIn() {
@@ -312,7 +418,7 @@ async function signOut() {
     await memberSignOut()
   } finally {
     member.value = null
-    lines.value = []
+    forgetRooms()
     await roomReset().catch(() => {})
     await checkDoor()
     keys.value = await keyStatus().catch(() => keys.value)
@@ -346,7 +452,7 @@ async function saveDisplayName() {
   if (nameSaving.value) return
   nameSaving.value = true
   nameLine.value = ''
-  const ownIds = lines.value.filter(mine).map((l) => l.id)
+  const ownIds = allLines.value.filter(mine).map((l) => l.id)
   let saved = false
   try {
     await roomNameSet(displayName.value.trim())
@@ -356,7 +462,7 @@ async function saveDisplayName() {
     nameLine.value = 'Display name saved. Refreshing the room…'
     const updated = await roomMe()
     me.value = updated
-    lines.value = lines.value.map((l) => ownIds.includes(l.id) ? { ...l, author: { ...l.author, name: updated.name } } : l)
+    roomLines.value = Object.fromEntries(Object.entries(roomLines.value).map(([key, kept]) => [key, kept.map((l) => ownIds.includes(l.id) ? { ...l, author: { ...l.author, name: updated.name } } : l)]))
     nameEditing.value = false
     nameLine.value = 'Your public display name is saved.'
     await checkDoor()
@@ -449,23 +555,30 @@ onMounted(async () => {
   }
   try {
     stops.push(await listen('room-lines', (e) => {
-      take(e.payload.lines, e.payload.cleared)
-      if (e.payload.updated?.length) take(e.payload.updated, [], true)
+      const at = roomOf(e.payload)
+      take(e.payload.lines, e.payload.cleared, false, at)
+      if (e.payload.updated?.length) take(e.payload.updated, [], true, at)
     }))
     stops.push(await listen('room-turn', () => loadLog()))
     stops.push(
       await listen('room-read-failed', (e) => {
         const r = e.payload
-        if (['locked', 'notSetUp', 'off'].includes(r.kind)) refused.value = r
-        else readProblem.value = `The room could not be read (${r.message}) - trying again.`
+        // a room above the member's reach (a demotion): its list is read again and its tab closes
+        if (roomClosedRefusal(r)) refreshPresence()
+        else if (['locked', 'notSetUp', 'off'].includes(r.kind)) refused.value = r
+        else setReadProblem(roomOf(r), `The room could not be read (${r.message}) - trying again.`)
       }),
     )
-    const backlog = await roomBacklog()
-    take(backlog.lines, [], true)
-    if (backlog.problem && !['locked', 'notSetUp', 'off'].includes(backlog.problem.kind)) readProblem.value = `The room could not be read (${backlog.problem.message}) - trying again.`
+    stops.push(await onOpenChatRoom(openFromNotice))
+    window.addEventListener('castle-open-chat-room', openFromWindow)
+    stops.push(() => window.removeEventListener('castle-open-chat-room', openFromWindow))
+    // land: the room last shown when this card enters it, else the Banquet, else its highest room
+    readerRooms.value = await roomRooms().catch(() => [])
+    current.value = landingRoom(openRoomList.value, current.value)
+    await Promise.all(openRoomList.value.map(loadBacklog))
     myIds.value = await roomMine()
     loadLog()
-    await roomVisible(props.visible)
+    await roomVisible(props.visible, current.value)
   } catch {
     // outside Castle's window
   }
@@ -484,7 +597,8 @@ onBeforeUnmount(() => {
   roomVisible(false).catch(() => {})
 })
 watch(() => props.visible, (on) => {
-  roomVisible(on).catch(() => {})
+  // shown: the reader holds its reads open in the room on screen; hidden: quick looks only
+  roomVisible(on, on ? current.value : undefined).catch(() => {})
   if (on) {
     refreshPresence()
     scrollDown()
@@ -498,7 +612,7 @@ watch(() => props.visible, (on) => {
   <div class="chat-room">
     <section v-if="locked" class="door widget">
       <p class="eyebrow">MEMORYCORE FOUNDATION</p>
-      <h2 class="with-tip">The room for MemoryCore Foundation members<HelpTip text="Three steps, and the door opens by itself - nothing to paste." /></h2>
+      <h2 class="with-tip">The rooms of the MemoryCore Foundation<HelpTip text="Your active Library card opens the Town Square; joining the Foundation opens the Lord's Banquet. The doors open by themselves - nothing to paste." /></h2>
       <ol class="steps">
         <li v-for="st in steps" :key="st.n" :class="st.state">
           <span class="mark">{{ STEP[st.state] || st.n }}</span>
@@ -533,12 +647,34 @@ watch(() => props.visible, (on) => {
 
     <template v-else>
       <section class="talk widget">
+        <nav class="room-tabs" role="tablist" aria-label="Rooms">
+          <button
+            v-for="t in tabs"
+            :key="t.key"
+            type="button"
+            role="tab"
+            class="room-tab"
+            :class="{ active: t.key === current, closed: !t.open }"
+            :aria-selected="t.key === current"
+            :disabled="!t.open"
+            :title="t.open ? t.name : `${t.name}: ${t.closed}`"
+            @click="showRoom(t.key)"
+          >
+            <span class="room-tab-name">
+              <svg v-if="!t.open" class="room-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+              {{ t.name }}
+              <span v-if="unread[t.key] && t.key !== current" class="room-dot" role="img" aria-label="new lines"></span>
+            </span>
+            <small v-if="!t.open" class="room-closed">{{ t.closed }}</small>
+          </button>
+        </nav>
         <div v-if="me?.needsName" class="banner">Set your Foundation display name on the Portfolio to speak here. You can read already.</div>
         <div v-else-if="me?.muted || refused?.kind === 'muted'" class="banner">You are muted in this room for now. You can still read.</div>
+        <div v-else-if="!canPost" class="banner">You can read the {{ room.name }}, but not speak here.</div>
         <div v-else-if="refused && !['locked', 'notSetUp'].includes(refused.kind)" class="banner">{{ refused.message }}</div>
         <p v-if="readProblem" class="problem">{{ readProblem }}</p>
         <div ref="scroller" class="lines">
-          <p v-if="!shown.length" class="hint">The room is quiet. Say hello.</p>
+          <p v-if="!shown.length" class="hint">The {{ room.name }} is quiet. Say hello.</p>
           <template v-for="item in shown" :key="item.key">
             <div v-if="item.kind === 'day'" class="day-divider"><time :datetime="item.key" :title="item.date">{{ item.label }}</time></div>
             <template v-else v-for="l in [item.line]" :key="l.id">
@@ -566,7 +702,7 @@ watch(() => props.visible, (on) => {
           ref="composer"
           v-model="draft"
           :replying="replying ? `Replying to ${replyingLine(replying, mine(replying) ? 'yourself' : speaker(replying.author).name)}` : ''"
-          :disabled="me?.needsName || me?.muted"
+          :disabled="me?.needsName || me?.muted || !canPost"
           @send="send"
           @cancel="replying = null"
         />
@@ -624,7 +760,7 @@ watch(() => props.visible, (on) => {
         <p v-if="doorProblem" class="problem">{{ doorProblem }}</p>
         <button class="chat-settings-open" @click="emit('settings', 'chat')">Chat settings</button>
         <div class="roster-area">
-          <h3>IN THE ROOM<span v-if="presence.length" class="count"> ({{ presence.length }})</span></h3>
+          <h3>{{ room.roster }}<span v-if="presence.length" class="count"> ({{ presence.length }})</span></h3>
           <ul class="roster">
             <li v-for="(p, index) in presence" :key="`${p.kind}:${p.name}:${index}`" :class="presenceState(p)">
               <span class="face small"><img v-if="faces[p.avatar]" :src="faces[p.avatar]" alt="" /><template v-else>{{ initial(p) }}</template></span>
@@ -831,6 +967,16 @@ input:not([type='radio']) {
   min-width: 0;
   padding: 14px 18px;
 }
+/* the three rooms over the talk; a room above the member's reach is a closed door */
+.room-tabs { display: flex; gap: 6px; flex: none; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.room-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 7px 14px; border-radius: 10px; }
+.room-tab.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.room-tab.closed:disabled { opacity: .45; border-style: dashed; }
+.room-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.room-tab-name { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.room-lock { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.room-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.room-closed { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
 .banner {
   margin-bottom: 8px;
   padding: 8px 12px;
