@@ -3,6 +3,7 @@
 import ModalSheet from './ModalSheet.vue'
 import MarkdownText from './MarkdownText.vue'
 import { openUrl, releasesPage } from '../api/castle.js'
+import { edition } from './edition.js'
 
 defineProps({
   version: { type: String, default: '' },
@@ -15,7 +16,7 @@ const allReleases = () => releasesPage().catch(() => RELEASES).then(openUrl).cat
 </script>
 
 <template>
-  <ModalSheet tag="WHAT'S NEW" :title="`MemoryCore Castle ${version}`" @close="emit('close')">
+  <ModalSheet tag="WHAT'S NEW" :title="`${edition.name} ${version}`" @close="emit('close')">
     <div class="whats-new">
       <section v-for="s in sections" :key="s.version">
         <h3 v-if="sections.length > 1 || s.version !== version">{{ s.version }}<span v-if="s.date" class="date"> · {{ s.date }}</span></h3>

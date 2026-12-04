@@ -1,0 +1,35 @@
+// Which Castle this is (edition.rs): the public Castle, or a client's edition built with its own
+// name. Read once from the core; until then (and in tests) it is the public Castle.
+import { ref } from 'vue'
+import { editionInfo } from '../api/castle.js'
+
+export const PUBLIC_EDITION = Object.freeze({ slug: '', name: 'MemoryCore Castle', public: true, gate: false, colours: null })
+
+export const edition = ref(PUBLIC_EDITION)
+
+let asked = null
+/** Reads the edition once; every caller shares the answer. */
+export function loadEdition() {
+  if (!asked) {
+    // a test's mocked api may have no editionInfo: still the public Castle
+    asked = Promise.resolve()
+      .then(() => editionInfo())
+      .then((info) => { if (info?.name) edition.value = { ...PUBLIC_EDITION, ...info } })
+      .catch(() => {})
+  }
+  return asked
+}
+
+/** The words after MEMORYCORE in the top bar: "" for the public Castle, "IZWAN" for "MemoryCore Castle Izwan". */
+export function titleSuffix(info) {
+  if (!info || info.public) return ''
+  const rest = info.name.replace(/^MemoryCore Castle\s*/i, '').trim()
+  return rest.toUpperCase()
+}
+
+/** The edition's colours ("#1d2433,#c9a24b") as { ground, accent }, or null. */
+export function editionColours(info) {
+  const [ground, accent] = String(info?.colours ?? '').split(',').map((c) => c.trim())
+  const ok = (c) => /^#[0-9a-f]{3,8}$/i.test(c ?? '')
+  return ok(ground) ? { ground, accent: ok(accent) ? accent : null } : null
+}

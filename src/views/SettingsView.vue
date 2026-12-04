@@ -16,6 +16,7 @@ import RecallMeaning from '../components/RecallMeaning.vue'
 import MemoryCarry from '../components/MemoryCarry.vue'
 import HelpersStatus from '../components/HelpersStatus.vue'
 import ContributorsWall from '../components/ContributorsWall.vue'
+import { edition } from '../components/edition.js'
 import SettingsPage from '../components/settings/SettingsPage.vue'
 import SettingGroup from '../components/settings/SettingGroup.vue'
 import SettingRow from '../components/settings/SettingRow.vue'
@@ -445,7 +446,7 @@ onMounted(async () => {
 
           <!-- ============ About ============ -->
           <template v-else>
-            <SettingGroup id="castle" title="MemoryCore Castle">
+            <SettingGroup id="castle" :title="edition.name">
               <SettingRow id="version" :label="`Version ${version}`.trim()" :description="updateLine || 'Castle looks for a new version every few hours.'">
                 <button @click="emit('whatsnew')">What's new</button>
                 <button @click="releasesPage().then(openUrl).catch(() => {})">All releases</button>
