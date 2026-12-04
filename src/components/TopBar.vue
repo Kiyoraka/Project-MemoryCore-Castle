@@ -8,7 +8,7 @@ import { layoutForKey, layoutHint } from './windowkeys.js'
 import { castleWindowLayout, getSettings, onWindowLayoutChanged } from '../api/castle.js'
 import { isMac } from '../platform.js'
 import { edition, loadEdition } from './edition.js'
-import { castleName, rank, titleWord, watchRank } from './rank.js'
+import { castleName, titleWord, userType, watchUserType } from './usertype.js'
 
 const moveHint = isMac ? 'Drag to move this tab, or ⌥← / ⌥→' : 'Drag to move this tab, or Alt+← / Alt+→'
 const hideLabel = isMac ? 'Hide to menu bar' : 'Hide to tray'
@@ -74,7 +74,7 @@ async function readLayout() {
 let stopLayoutEvents = null
 onMounted(async () => {
   loadEdition()
-  watchRank()
+  watchUserType()
   // bubble phase: a dialog or the mic that takes Esc first keeps it
   window.addEventListener('keydown', onLayoutKey)
   readLayout()
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
 <template>
   <!-- the bar's empty space moves the window (the free layout); tabs and buttons keep their clicks -->
   <header class="top-bar" data-tauri-drag-region>
-    <span class="title" data-tauri-drag-region><span class="gem">◆</span> MEMORYCORE {{ titleWord({ edition, rank, castleName }) }}<span v-if="version" class="version" :title="`${edition.name} ${version}`">v{{ version }}</span></span>
+    <span class="title" data-tauri-drag-region><span class="gem">◆</span> MEMORYCORE {{ titleWord({ edition, userType, castleName }) }}<span v-if="version" class="version" :title="`${edition.name} ${version}`">v{{ version }}</span></span>
     <nav class="tabs" :class="{ sorting: dragging }">
       <button
         v-for="tab in tabs"

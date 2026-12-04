@@ -1833,7 +1833,7 @@ An alert is quiet while you are already looking at the room it is about, in a vi
 
 **Your own sounds.** **Open the sounds folder** opens a folder in Castle's data folder; any `.wav` file you put there joins the list for every alert (press **Refresh sounds**). Only `.wav` files are offered.
 
-## Your rank in the top bar
+## Who you are in the top bar
 
 The top bar says **MEMORYCORE** and who you are in the MemoryCore Foundation, read from your Library card when Castle starts, whenever you sign in or out, and every half hour:
 
@@ -1842,7 +1842,9 @@ The top bar says **MEMORYCORE** and who you are in the MemoryCore Foundation, re
 - **LORD** - a member of the MemoryCore Foundation: the CHAT room and every priced book are yours.
 - **RULER** - a ruler (the founder, a score of 100, or made one by Kiyo). A ruler can name their Castle in **Settings > About > Your Castle's name**, and the top bar then says MEMORYCORE and that name (letters, digits and spaces, up to 20). It changes the title only.
 
-Without the internet the top bar keeps the last rank it read. A Traveller is someone not signed in; the **Wanderers** in Space tech are something else - the rulers who have not chosen a country. A client's own Castle always shows its own name instead of a rank.
+Without the internet the top bar keeps the last one it read. A Traveller is someone not signed in; the **Wanderers** in Space tech are something else - the rulers who have not chosen a country. A client's own Castle always shows its own name instead.
+
+**Your rooms.** Each of the four opens the rooms Kiyo chooses for it on his desk, and everything is open to begin with. A room your type does not open leaves the tabs and APPS, and **Settings › Rooms** says *Not open for Lords* (or Civilians, Rulers, Travellers) with its Add greyed. Its background work stops with it too: a closed MESSAGING stops its bridges, a closed MARKET stops your companion's trading. Signed out, you see the Travellers' rooms. Rooms that came as packs are not on these lists and stay as you set them. Castle reads the lists when it starts, whenever you sign in or out, and every half hour, and keeps the last one when offline.
 
 ## A client's own Castle
 

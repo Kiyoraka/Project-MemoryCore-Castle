@@ -7,7 +7,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import RoomRemoveModal from '../../components/RoomRemoveModal.vue'
 import { entitlementNow, packDependents, roomAddition, roomRemoval, roomsSet } from '../../api/castle.js'
-import { rank } from '../../components/rank.js'
+import { userType } from '../../components/usertype.js'
 import { NEVER } from '../../packs/permissions.js'
 import { STAYS_LINE, additionWords, badgeOf, closedWords, canRemove, confirmedIds, downAction, entriesFor, focusRooms, isRemovedRoom, libraryEntries, needWords, removalWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
@@ -183,7 +183,7 @@ function get(entry) {
           <template v-if="chosen.kind === 'builtin'">
             <button v-if="canRemove(chosen)" class="lib-remove" :disabled="locked" @click="openPopup([chosen.id], false)">Remove</button>
             <button v-else class="lib-get" :disabled="locked || isClosed(chosen.id)" @click="openPopup([chosen.id], true)">Add back</button>
-            <span v-if="isClosed(chosen.id)" class="lib-line">{{ closedWords(rank, gate.list === 'traveller') }}</span>
+            <span v-if="isClosed(chosen.id)" class="lib-line">{{ closedWords(userType, gate.list === 'traveller') }}</span>
             <span class="lib-line">{{ STAYS_LINE }}</span>
           </template>
           <template v-if="chosen.kind === 'carried'">

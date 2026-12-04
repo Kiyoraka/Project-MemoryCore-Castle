@@ -17,7 +17,7 @@ import MemoryCarry from '../components/MemoryCarry.vue'
 import HelpersStatus from '../components/HelpersStatus.vue'
 import ContributorsWall from '../components/ContributorsWall.vue'
 import { edition } from '../components/edition.js'
-import { rank, setCastleName } from '../components/rank.js'
+import { setCastleName, userType } from '../components/usertype.js'
 import SettingsPage from '../components/settings/SettingsPage.vue'
 import SettingGroup from '../components/settings/SettingGroup.vue'
 import SettingRow from '../components/settings/SettingRow.vue'
@@ -459,7 +459,7 @@ onMounted(async () => {
                 <button @click="emit('whatsnew')">What's new</button>
                 <button @click="releasesPage().then(openUrl).catch(() => {})">All releases</button>
               </SettingRow>
-              <SettingRow v-if="rank === 'RULER' && edition.public" id="castle-name" label="Your Castle's name" description="As a ruler, name your Castle: the top bar says MEMORYCORE and your name. Empty, it says RULER." tip="Only a ruler can name their Castle. It changes the title in the top bar only - never the program, its folders or anything a member sees of you elsewhere. Letters, digits and spaces, up to 20.">
+              <SettingRow v-if="userType === 'RULER' && edition.public" id="castle-name" label="Your Castle's name" description="As a ruler, name your Castle: the top bar says MEMORYCORE and your name. Empty, it says RULER." tip="Only a ruler can name their Castle. It changes the title in the top bar only - never the program, its folders or anything a member sees of you elsewhere. Letters, digits and spaces, up to 20.">
                 <SettingText :model-value="settings.castleName ?? ''" label="Your Castle's name" :maxlength="20" :disabled="locked" @save="saveCastleName" />
               </SettingRow>
               <SettingRow id="update-by-itself" label="Update by itself" :description="`A new version installs on its own only when you have been away from Castle for 10 minutes and nothing is running. A countdown comes first, and Not now stops it. Castle then restarts.`" tip="Off, the top bar offers Update now instead. A copy you built yourself never updates by itself. Your memory, settings and keys stay as they are.">

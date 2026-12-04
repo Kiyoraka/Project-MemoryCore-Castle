@@ -4,10 +4,11 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- Each of Traveller, Civilian, Lord and Ruler opens the rooms Kiyo chooses for it (all of them to begin with); a room not open for you leaves the tabs, and Settings > Rooms says why.
 ## 0.11.0 - 2026-12-04
 
 - Every room pack carries a seal: Kiyo's, or a ruler's on a key Kiyo approved (a ruler makes theirs in My tech). A pack with no seal opens only for its maker, from its own folder.
-- The top bar says your rank: MEMORYCORE TRAVELLER until you sign in, then CIVILIAN, LORD for a Foundation member, or RULER - and a ruler can give their Castle a name of their own (Settings > About).
+- The top bar says who you are: MEMORYCORE TRAVELLER until you sign in, then CIVILIAN, LORD for a Foundation member, or RULER - and a ruler can give their Castle a name of their own (Settings > About).
 - A client's own Castle: the same Castle can be built under a company's own name, icon and updates, opening with Sign in with Google and only the rooms that company's accounts hold. It installs beside the public Castle and shares nothing with it.
 - Your companion has a heart: under its daily mood, what it feels right now, always with a cause, fading in hours. It shows under the portrait and on PROFILE, colours how it talks, and you choose which feelings it may have (Settings > Companion > Daily life).
 
