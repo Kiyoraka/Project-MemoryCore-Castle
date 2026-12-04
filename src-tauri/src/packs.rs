@@ -35,6 +35,8 @@ const MANIFEST: &str = "pack.json";
 const RECORD: &str = "installed.json";
 /// His seal on a pack: the base64 Ed25519 signature over the pack's fingerprint (its text, lowercase hex).
 const SEAL: &str = "pack.sig";
+/// A ruler's seal names its key here (one line, the key's id, seal_keys.rs); his seal has none.
+pub const KEY_FILE: &str = "pack.key";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +103,9 @@ pub const SERVICE_KEYS: [(&str, &str); 5] = [("openai", "ChatGPT (OpenAI)"), ("s
 struct InstallRecord {
     version: String,
     fingerprint: String,
+    /// installed from a folder on this computer (the maker's own test): only such a pack may carry no seal
+    #[serde(default)]
+    local: bool,
 }
 
 /// Why a pack will not start, with what puts it right without changing the pack.
@@ -114,6 +119,12 @@ pub enum PackProblem {
     NeedsSeal(String),
     /// carries a seal that is not his, or not for this pack
     BadSeal,
+    /// carries no seal, and did not come from its maker's own folder
+    NoSeal,
+    /// sealed with a ruler's key Kiyo has not approved, or took back
+    SealNotApproved,
+    /// sealed with an approved key that belongs to another ruler than the pack's maker
+    WrongMaker,
     /// needs the member's own key for a service (its label)
     NeedsKey(String),
     /// needs another technology installed first (its id)
@@ -131,6 +142,9 @@ impl PackProblem {
             PackProblem::UnknownPermission(p) => format!("This pack asks for \"{p}\", which Castle does not give to packs. Ask its maker for a new version."),
             PackProblem::NeedsSeal(p) => format!("This pack asks for \"{p}\", which only Kiyo's own sealed packs may have, and it carries no seal of his. It will not open."),
             PackProblem::BadSeal => "This pack's seal does not match, so it will not open. Download it again.".into(),
+            PackProblem::NoSeal => "This pack carries no seal. Only its maker can try it, from its folder.".into(),
+            PackProblem::SealNotApproved => "Kiyo took back this maker's seal, or has not approved it yet. It waits for a new version or for the seal to be approved again.".into(),
+            PackProblem::WrongMaker => "This pack is sealed with another ruler's key than its maker's, so it will not open.".into(),
             PackProblem::NeedsKey(label) => format!("This room needs your own {label} key. Add it in Settings \u{203a} Keys."),
             PackProblem::NeedsTechnology(id) => format!("This needs the technology \"{id}\" first. Research it first."),
             PackProblem::Broken(why) => format!("This pack could not be read ({why}). Download it again."),
@@ -143,7 +157,7 @@ impl PackProblem {
             PackProblem::NeedsNewerCastle(_) => Some("update-castle"),
             PackProblem::NeedsKey(_) => Some("open-keys"),
             PackProblem::NeedsTechnology(_) => Some("research-first"),
-            PackProblem::UnknownPermission(_) | PackProblem::NeedsSeal(_) => None,
+            PackProblem::UnknownPermission(_) | PackProblem::NeedsSeal(_) | PackProblem::NoSeal | PackProblem::SealNotApproved | PackProblem::WrongMaker => None,
         }
     }
 }
@@ -156,6 +170,8 @@ pub struct VerifiedPack {
     pub fingerprint: String,
     /// sealed by him: the first tier
     pub sealed: bool,
+    /// whose seal it carries: "kiyo", a ruler's login, or None (unsealed, its maker's own test)
+    pub sealed_by: Option<String>,
     #[serde(skip)]
     pub dir: PathBuf,
 }
@@ -172,6 +188,8 @@ pub struct PackInfo {
     pub permissions: Vec<String>,
     /// sealed by him (the first tier)
     pub sealed: bool,
+    /// whose seal it carries: "kiyo", a ruler's login, or None
+    pub sealed_by: Option<String>,
     pub ok: bool,
     pub problem: Option<String>,
     pub fix: Option<String>,
@@ -361,23 +379,71 @@ pub fn seal_matches(fingerprint: &str, seal: &str, public_key: &str) -> bool {
     key.verify(fingerprint.as_bytes(), &Signature::from_bytes(&sig)).is_ok()
 }
 
-/// The tier of a checked pack: sealed by him (first) or not (second). A seal that does not match is
-/// refused whole; a pack asking for a first-tier permission without his seal is refused whole. Told
-/// apart only by the seal, never by a name or a field the pack writes about itself.
-pub fn tier_of(dir: &Path, manifest: &PackManifest, fingerprint: &str, public_key: Option<&str>) -> Result<bool, PackProblem> {
-    let sealed = match std::fs::read_to_string(dir.join(SEAL)) {
-        Ok(seal) => match public_key {
-            Some(key) if seal_matches(fingerprint, &seal, key) => true,
+/// Whose seal a checked pack carries.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Tier {
+    /// his seal: the first tier
+    His,
+    /// a ruler's seal on a key he approved (the ruler's login): the strict tier
+    Ruler(String),
+    /// no seal: only its maker's own test, installed from its folder
+    Unsealed,
+}
+
+impl Tier {
+    pub fn is_his(&self) -> bool {
+        matches!(self, Tier::His)
+    }
+    /// "kiyo", the ruler's login, or None.
+    pub fn sealed_by(&self) -> Option<String> {
+        match self {
+            Tier::His => Some("kiyo".into()),
+            Tier::Ruler(login) => Some(login.clone()),
+            Tier::Unsealed => None,
+        }
+    }
+}
+
+/// The tier of a checked pack, told apart only by the seal and the approved keys, never by a name or
+/// a field the pack writes about itself (his rule, Nov 28; a ruler's seal, Dec 4):
+/// - `pack.sig` alone: his seal, checked with `public_key`; anything else is refused whole.
+/// - `pack.sig` and `pack.key`: a ruler's seal - the key must be one he approved (`keys`), the seal
+///   must match it, and the pack's maker must be that key's ruler.
+/// - neither: allowed only for a pack installed from its own folder (`local`), its maker's test.
+/// Only his seal may ask for the first-tier permissions. Pure but for reading the two files.
+pub fn tier_with(dir: &Path, manifest: &PackManifest, fingerprint: &str, public_key: Option<&str>, keys: &[crate::seal_keys::SealKey], local: bool) -> Result<Tier, PackProblem> {
+    let seal = std::fs::read_to_string(dir.join(SEAL)).ok();
+    let key_id = std::fs::read_to_string(dir.join(KEY_FILE)).ok().map(|k| k.trim().to_string());
+    let tier = match (seal, key_id) {
+        (Some(seal), None) => match public_key {
+            Some(key) if seal_matches(fingerprint, &seal, key) => Tier::His,
             _ => return Err(PackProblem::BadSeal),
         },
-        Err(_) => false,
+        (Some(seal), Some(id)) => {
+            let key = crate::seal_keys::find(keys, &id).ok_or(PackProblem::SealNotApproved)?;
+            if !seal_matches(fingerprint, &seal, &key.public_key) {
+                return Err(PackProblem::BadSeal);
+            }
+            if !key.login.eq_ignore_ascii_case(manifest.maker.trim()) {
+                return Err(PackProblem::WrongMaker);
+            }
+            Tier::Ruler(key.login.clone())
+        }
+        (None, Some(_)) => return Err(PackProblem::BadSeal),
+        (None, None) if local => Tier::Unsealed,
+        (None, None) => return Err(PackProblem::NoSeal),
     };
-    if !sealed {
+    if !tier.is_his() {
         if let Some(p) = manifest.permissions.iter().find(|p| SEALED_PERMISSIONS.contains(&p.as_str())) {
             return Err(PackProblem::NeedsSeal(p.clone()));
         }
     }
-    Ok(sealed)
+    Ok(tier)
+}
+
+/// The tier against the approved keys kept now (seal_keys.rs).
+pub fn tier_of(dir: &Path, manifest: &PackManifest, fingerprint: &str, public_key: Option<&str>, local: bool) -> Result<Tier, PackProblem> {
+    tier_with(dir, manifest, fingerprint, public_key, &crate::seal_keys::approved(), local)
 }
 
 /// Checks a pack folder whole: its manifest, every listed file's sha256, nothing unlisted, the
@@ -399,7 +465,7 @@ pub fn check_folder(dir: &Path, castle_version: &str) -> Result<(PackManifest, S
     }
     let mut present = Vec::new();
     every_file(dir, dir, &mut present).map_err(|_| PackProblem::Broken("its folder could not be read".into()))?;
-    if present.iter().any(|p| p != MANIFEST && p != RECORD && p != SEAL && !manifest.files.contains_key(p)) {
+    if present.iter().any(|p| p != MANIFEST && p != RECORD && p != SEAL && p != KEY_FILE && !manifest.files.contains_key(p)) {
         return Err(PackProblem::Changed);
     }
     Ok((manifest, sha256_hex(&bytes)))
@@ -451,6 +517,11 @@ pub fn install(source: &Path, base: &Path, castle_version: &str) -> Result<PackM
 }
 
 pub fn install_with(source: &Path, base: &Path, castle_version: &str, public_key: Option<&str>) -> Result<PackManifest, PackProblem> {
+    // a folder on this computer is its maker's own test; a .castlepack file is something shared
+    install_from(source, base, castle_version, public_key, source.is_dir())
+}
+
+fn install_from(source: &Path, base: &Path, castle_version: &str, public_key: Option<&str>, local: bool) -> Result<PackManifest, PackProblem> {
     let staging = packs_dir(base).join(".staging");
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|_| PackProblem::Broken("Castle's packs folder could not be made".into()))?;
@@ -462,13 +533,13 @@ pub fn install_with(source: &Path, base: &Path, castle_version: &str, public_key
             unzip_pack(&bytes, &staging)?;
         }
         let (manifest, fingerprint) = check_folder(&staging, castle_version)?;
-        tier_of(&staging, &manifest, &fingerprint, public_key)?;
+        tier_of(&staging, &manifest, &fingerprint, public_key, local)?;
         let home = packs_dir(base).join(&manifest.id);
         let target = home.join(&manifest.version);
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).map_err(|_| PackProblem::Broken("the pack's folder could not be made".into()))?;
         std::fs::rename(&staging, &target).or_else(|_| copy_tree(&staging, &target)).map_err(|_| PackProblem::Broken("the pack could not be put in place".into()))?;
-        let record = InstallRecord { version: manifest.version.clone(), fingerprint };
+        let record = InstallRecord { version: manifest.version.clone(), fingerprint, local };
         std::fs::write(home.join(RECORD), serde_json::to_vec_pretty(&record).unwrap_or_default()).map_err(|_| PackProblem::Broken("the install could not be recorded".into()))?;
         Ok(manifest)
     })();
@@ -495,10 +566,10 @@ pub fn verify_with(base: &Path, id: &str, castle_version: &str, public_key: Opti
     if fingerprint != record.fingerprint || manifest.id != id || manifest.version != record.version {
         return Err(PackProblem::Changed);
     }
-    let sealed = tier_of(&dir, &manifest, &fingerprint, public_key)?;
+    let tier = tier_of(&dir, &manifest, &fingerprint, public_key, record.local)?;
     let packs = packs_dir(base);
     check_needs(&manifest, castle_version, member_has_key, |t| safe_name(t) && packs.join(t).join(RECORD).exists())?;
-    Ok(VerifiedPack { manifest, fingerprint, sealed, dir })
+    Ok(VerifiedPack { manifest, fingerprint, sealed: tier.is_his(), sealed_by: tier.sealed_by(), dir })
 }
 
 /// Every installed pack, each checked as it would be before a start.
@@ -519,6 +590,7 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
                 room: Some(v.manifest.room),
                 permissions: v.manifest.permissions,
                 sealed: v.sealed,
+                sealed_by: v.sealed_by,
                 ok: true,
                 problem: None,
                 fix: None,
@@ -541,6 +613,7 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
                     uses: m.as_ref().map(|m| m.uses.clone()).unwrap_or_default(),
                     id,
                     sealed: false,
+                    sealed_by: None,
                     ok: false,
                     problem: Some(p.words()),
                     fix: p.fix().map(str::to_string),
@@ -672,6 +745,8 @@ pub struct Carried {
     pub room: PackRoom,
     pub permissions: Vec<String>,
     pub sealed: bool,
+    /// whose seal it carries: "kiyo", a ruler's login, or None
+    pub sealed_by: Option<String>,
     pub needs: Vec<PackNeed>,
     pub uses: Vec<String>,
     pub size: u64,
@@ -692,7 +767,7 @@ pub fn carried(places: &[PathBuf], base: &Path, castle_version: &str, public_key
     let mut out: Vec<Carried> = Vec::new();
     for dir in places {
         let Ok((manifest, fingerprint)) = check_folder(dir, castle_version) else { continue };
-        let Ok(sealed) = tier_of(dir, &manifest, &fingerprint, public_key) else { continue };
+        let Ok(tier) = tier_of(dir, &manifest, &fingerprint, public_key, true) else { continue };
         if out.iter().any(|c| c.id == manifest.id) {
             continue;
         }
@@ -704,7 +779,8 @@ pub fn carried(places: &[PathBuf], base: &Path, castle_version: &str, public_key
             maker: manifest.maker,
             room: manifest.room,
             permissions: manifest.permissions,
-            sealed,
+            sealed: tier.is_his(),
+            sealed_by: tier.sealed_by(),
             needs: manifest.needs,
             uses: manifest.uses,
             size: size_of(dir),
@@ -878,7 +954,8 @@ pub fn install_download(bytes: &[u8], said_fingerprint: &str, base: &Path, castl
         if said_fingerprint.is_empty() || fingerprint != said_fingerprint {
             return Err(PackProblem::Changed);
         }
-        install_with(&staging, base, castle_version, public_key)
+        // a download is never its maker's own test: it must carry a seal
+        install_from(&staging, base, castle_version, public_key, false)
     })();
     let _ = std::fs::remove_dir_all(&staging);
     result
@@ -1134,18 +1211,24 @@ mod tests {
         let (src, base) = (temp("zip-src"), temp("zip-base"));
         make_pack(&src, &["finance"], None);
         let zip_path = src.join("..").join(format!("finance-{}.castlepack", std::process::id()));
-        {
+        let write_zip = |names: &[&str]| {
             let file = std::fs::File::create(&zip_path).unwrap();
             let mut zip = zip::ZipWriter::new(file);
             let options = zip::write::SimpleFileOptions::default();
-            for name in ["pack.json", "index.html", "assets/app.js"] {
-                zip.start_file(name, options).unwrap();
+            for name in names {
+                zip.start_file(*name, options).unwrap();
                 zip.write_all(&std::fs::read(src.join(name)).unwrap()).unwrap();
             }
             zip.finish().unwrap();
-        }
-        install(&zip_path, &base, "0.8.3").unwrap();
-        assert!(verify(&base, "finance", "0.8.3").is_ok());
+        };
+        // a shared file with no seal is refused (only a maker's own folder may be unsealed)
+        write_zip(&["pack.json", "index.html", "assets/app.js"]);
+        assert_eq!(install(&zip_path, &base, "0.8.3").unwrap_err(), PackProblem::NoSeal);
+        let (key, public) = test_seal();
+        seal_pack(&src, &key);
+        write_zip(&["pack.json", "pack.sig", "index.html", "assets/app.js"]);
+        install_with(&zip_path, &base, "0.8.3", Some(&public)).unwrap();
+        assert!(verify_with(&base, "finance", "0.8.3", Some(&public)).is_ok());
         std::fs::create_dir_all(base.join("pack-data/finance")).unwrap();
         std::fs::write(base.join("pack-data/finance/settings.json"), b"{}").unwrap();
         remove(&base, "finance", true).unwrap();
@@ -1187,6 +1270,76 @@ mod tests {
         let fingerprint = sha256_hex(&std::fs::read(dir.join("pack.json")).unwrap());
         let sig = key.sign(fingerprint.as_bytes());
         std::fs::write(dir.join("pack.sig"), base64::engine::general_purpose::STANDARD.encode(sig.to_bytes())).unwrap();
+    }
+
+    /// A ruler's test key on an approved list, and a pack folder made by that ruler and sealed with it.
+    fn ruler_pack(name: &str, maker: &str, permissions: &[&str]) -> (PathBuf, Vec<crate::seal_keys::SealKey>) {
+        use base64::Engine;
+        let dir = temp(name);
+        make_pack(&dir, permissions, None);
+        let mut manifest: PackManifest = serde_json::from_slice(&std::fs::read(dir.join("pack.json")).unwrap()).unwrap();
+        manifest.maker = maker.into();
+        std::fs::write(dir.join("pack.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+        let key = ed25519_dalek::SigningKey::from_bytes(&[11u8; 32]);
+        let public = base64::engine::general_purpose::STANDARD.encode(key.verifying_key().to_bytes());
+        let id = crate::seal_keys::key_id_of(&public).unwrap();
+        seal_pack(&dir, &key);
+        std::fs::write(dir.join(KEY_FILE), &id).unwrap();
+        (dir, vec![crate::seal_keys::SealKey { key_id: id, login: "ashranhelmi".into(), public_key: public }])
+    }
+
+    fn tier_here(dir: &Path, keys: &[crate::seal_keys::SealKey], local: bool) -> Result<Tier, PackProblem> {
+        let (manifest, fingerprint) = check_folder(dir, "0.9.0")?;
+        let (_, his) = test_seal();
+        tier_with(dir, &manifest, &fingerprint, Some(&his), keys, local)
+    }
+
+    #[test]
+    fn a_rulers_seal_counts_only_on_a_key_he_approved_and_for_its_own_maker() {
+        let (dir, keys) = ruler_pack("ruler-ok", "AshranHelmi", &["finance"]);
+        assert_eq!(tier_here(&dir, &keys, false).unwrap(), Tier::Ruler("ashranhelmi".into()), "the login, whatever its case in pack.json");
+        assert_eq!(Tier::Ruler("ashranhelmi".into()).sealed_by().as_deref(), Some("ashranhelmi"));
+        // the key taken back (no longer on the list): it waits, with the plain words
+        assert_eq!(tier_here(&dir, &[], false).unwrap_err(), PackProblem::SealNotApproved);
+        assert!(PackProblem::SealNotApproved.words().contains("took back"));
+        // another ruler's pack sealed with this key
+        let (other, keys2) = ruler_pack("ruler-wrong", "mallory", &["finance"]);
+        assert_eq!(tier_here(&other, &keys2, false).unwrap_err(), PackProblem::WrongMaker);
+        // a ruler's seal never reaches his first tier
+        let (asks, keys3) = ruler_pack("ruler-calendar", "ashranhelmi", &["calendar"]);
+        assert_eq!(tier_here(&asks, &keys3, false).unwrap_err(), PackProblem::NeedsSeal("calendar".into()));
+        // a changed pack.key, or a key file with no seal
+        std::fs::write(dir.join(KEY_FILE), "0000000000000000").unwrap();
+        assert_eq!(tier_here(&dir, &keys, false).unwrap_err(), PackProblem::SealNotApproved);
+        std::fs::remove_file(dir.join(SEAL)).unwrap();
+        assert_eq!(tier_here(&dir, &keys, false).unwrap_err(), PackProblem::BadSeal);
+    }
+
+    #[test]
+    fn an_unsealed_pack_opens_only_as_its_makers_own_test_from_a_folder() {
+        let (src, base) = (temp("unsealed-src"), temp("unsealed-base"));
+        make_pack(&src, &["finance"], None);
+        assert_eq!(tier_here(&src, &[], true).unwrap(), Tier::Unsealed);
+        assert_eq!(tier_here(&src, &[], false).unwrap_err(), PackProblem::NoSeal);
+        // installed from its folder: it opens, marked as nobody's seal
+        install(&src, &base, "0.8.3").unwrap();
+        let v = verify(&base, "finance", "0.8.3").unwrap();
+        assert!(!v.sealed && v.sealed_by.is_none());
+        assert_eq!(list(&base, "0.8.3")[0].sealed_by, None);
+        // an older record (before the local mark) reads as not local, so an unsealed pack stays shut
+        let record = base.join("packs").join("finance").join("installed.json");
+        let mut old: serde_json::Value = serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
+        old.as_object_mut().unwrap().remove("local");
+        std::fs::write(&record, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(verify(&base, "finance", "0.8.3").unwrap_err(), PackProblem::NoSeal);
+    }
+
+    #[test]
+    fn a_rulers_key_file_is_allowed_beside_the_seal_and_nothing_else_is() {
+        let (dir, _) = ruler_pack("ruler-files", "ashranhelmi", &["finance"]);
+        assert!(check_folder(&dir, "0.9.0").is_ok(), "pack.key is not an unlisted file");
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        assert_eq!(check_folder(&dir, "0.9.0").unwrap_err(), PackProblem::Changed);
     }
 
     #[test]
@@ -1270,6 +1423,7 @@ mod tests {
             room: None,
             permissions: Vec::new(),
             sealed: true,
+            sealed_by: Some("kiyo".into()),
             ok: true,
             problem: None,
             fix: None,
@@ -1402,9 +1556,10 @@ mod tests {
         {
             let mut zip = zip::ZipWriter::new(&mut out);
             let options = zip::write::SimpleFileOptions::default();
-            for name in ["pack.json", "index.html", "assets/app.js"] {
+            for name in ["pack.json", "pack.sig", "pack.key", "index.html", "assets/app.js"] {
+                let Ok(bytes) = std::fs::read(src.join(name)) else { continue };
                 zip.start_file(name, options).unwrap();
-                zip.write_all(&std::fs::read(src.join(name)).unwrap()).unwrap();
+                zip.write_all(&bytes).unwrap();
             }
             zip.finish().unwrap();
         }
@@ -1432,6 +1587,12 @@ mod tests {
     fn a_download_installs_only_when_its_fingerprint_and_files_match() {
         let src = temp("shelf-src");
         make_pack(&src, &["finance"], None);
+        // a download with no seal is refused, whatever the shelf says
+        let unsealed = zipped(&src);
+        let unsealed_fp = sha256_hex(&std::fs::read(src.join("pack.json")).unwrap());
+        assert_eq!(install_download(&unsealed, &unsealed_fp, &temp("shelf-unsealed"), "0.9.0", None).unwrap_err(), PackProblem::NoSeal);
+        let (key, public) = test_seal();
+        seal_pack(&src, &key);
         let bytes = zipped(&src);
         let fingerprint = sha256_hex(&std::fs::read(src.join("pack.json")).unwrap());
         let (base_url, seen) = shelf(200, Box::leak(format!("Content-Type: application/zip\r\nX-Pack-Fingerprint: {fingerprint}\r\n").into_boxed_str()), bytes.clone());
@@ -1439,7 +1600,7 @@ mod tests {
         assert!(seen.join().unwrap().starts_with("GET /api/member/tech/packs/finance/download "));
         assert_eq!((got.len(), said.as_str()), (bytes.len(), fingerprint.as_str()));
         let base = temp("shelf-base");
-        assert_eq!(install_download(&got, &said, &base, "0.9.0", None).unwrap().id, "finance");
+        assert_eq!(install_download(&got, &said, &base, "0.9.0", Some(&public)).unwrap().id, "finance");
         // a fingerprint that does not match what came down is refused, and nothing is installed
         let base2 = temp("shelf-base2");
         assert_eq!(install_download(&got, "00", &base2, "0.9.0", None).unwrap_err(), PackProblem::Changed);

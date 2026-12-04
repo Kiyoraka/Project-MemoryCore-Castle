@@ -59,6 +59,7 @@ mod markup;
 mod sentinel;
 mod memory;
 mod gpu;
+mod seal_keys;
 mod heart;
 mod disks;
 mod weather;
@@ -1103,6 +1104,8 @@ pub fn run() {
             std::thread::spawn(providers::codex_chatgpt_cached);
             providers::start_images(app.handle());
             messages::start(app.handle());
+            // the rulers' seal keys Kiyo approved, read now and daily (seal_keys.rs)
+            seal_keys::start();
             world::restore(app.handle());
             world::watch_covered(app.handle());
             roomread::start(app.handle());
