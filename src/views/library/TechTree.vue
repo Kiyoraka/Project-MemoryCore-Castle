@@ -13,6 +13,7 @@ import { getSettings, myTech, openUrl, packInstallShelf, packResearchShelf, pack
 import GlassSelect from '../../components/GlassSelect.vue'
 import { countries, regionOf, starArrangement } from '../../components/star.js'
 import OfferSheet from './OfferSheet.vue'
+import SealCard from './SealCard.vue'
 
 const props = defineProps({
   query: { type: String, default: '' },
@@ -250,6 +251,7 @@ async function research(item) {
 
     <section v-if="onMyTech" class="my-tech" aria-label="My tech">
       <p v-if="rulerLine" class="tt-empty">{{ rulerLine }}</p>
+      <SealCard />
       <div class="my-country">
         <span class="tt-size">Your country in the sky</span>
         <GlassSelect :model-value="country" :options="countryOptions" aria-label="Your country" @update:model-value="saveCountry" />
