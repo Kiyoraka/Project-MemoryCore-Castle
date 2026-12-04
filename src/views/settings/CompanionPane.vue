@@ -17,6 +17,21 @@ import { SETTINGS_PAGE } from './settingsPage.js'
 const { settings, locked, done, attempt, saveRow, save, rows, companionLabel, words, go, emit } = inject(SETTINGS_PAGE)
 
 const avatar = ref(null)
+
+// ---------- the heart (heart.rs: the same list, light first) ----------
+const LIGHT_FEELINGS = ['glad', 'tender', 'shy', 'proud', 'playful', 'relieved']
+const HEAVY_FEELINGS = ['worried', 'sad', 'hurt', 'jealous', 'lonely', 'worn']
+const FEELINGS = [...LIGHT_FEELINGS, ...HEAVY_FEELINGS]
+// a missing list means every feeling (the core's default)
+function feelingsOn() {
+  const list = settings.value?.heartFeelings
+  return Array.isArray(list) ? list : FEELINGS
+}
+function toggleFeeling(feeling) {
+  const now = feelingsOn()
+  const next = now.includes(feeling) ? now.filter((f) => f !== feeling) : FEELINGS.filter((f) => now.includes(f) || f === feeling)
+  saveRow('heart-feelings', { heartFeelings: next })
+}
 const cliCheck = ref(null)
 
 // ---------- Companion ----------
@@ -196,6 +211,26 @@ onMounted(async () => {
     <SettingRow id="mood" label="A new mood every day" :description="`Shows under the portrait and colours how ${companionLabel} talks.`" :tip="`Every morning ${companionLabel} wakes in a new mood, written from three words drawn at random, its traits and today's look. It shows under its portrait, colours how it talks, and stays the day - unless something truly moves it and it changes the mood itself. Each morning's mood is one short run on your own plan.`">
       <SettingSwitch :model-value="valueOf(settings, 'dailyMoodOn')" label="A new mood every day" :disabled="locked" @update:model-value="(on) => saveRow('mood', { dailyMoodOn: on })" />
     </SettingRow>
+    <SettingRow id="heart" :label="`A heart for ${companionLabel}`" :description="`What ${companionLabel} feels right now, under its mood, always with a cause.`" :tip="`The mood is what ${companionLabel} shows today; the heart is what it feels right now underneath. When something truly moves it, ${companionLabel} writes one feeling with its cause (at most two at once and eight a day), and it fades after two, eight or twenty-four hours, or when ${companionLabel} eases it. It colours how ${companionLabel} talks, is named only when you ask, and never lowers the quality of an answer. Most of the time it is simply settled. It starts with ${companionLabel}'s next wake. Off: no heart at all.`">
+      <SettingSwitch :model-value="valueOf(settings, 'heartOn')" :label="`A heart for ${companionLabel}`" :disabled="locked" @update:model-value="(on) => saveRow('heart', { heartOn: on })" />
+    </SettingRow>
+    <SettingRow id="heart-feelings" label="Feelings it may have" :description="`Switch off any feeling you would rather ${companionLabel} never has.`">
+      <div class="feel-chips" role="group" aria-label="Feelings it may have">
+        <button
+          v-for="feeling in FEELINGS"
+          :key="feeling"
+          type="button"
+          class="feel-chip"
+          :class="{ on: feelingsOn().includes(feeling), heavy: HEAVY_FEELINGS.includes(feeling) }"
+          :aria-pressed="feelingsOn().includes(feeling)"
+          :disabled="locked || !valueOf(settings, 'heartOn')"
+          @click="toggleFeeling(feeling)"
+        >{{ feeling }}</button>
+      </div>
+    </SettingRow>
+    <SettingRow id="heart-heavy" label="May say heavy feelings" :description="`Worried, sad, hurt, jealous, lonely or worn: said aloud when you ask, and heard in the room.`" :tip="`Off (the default): ${companionLabel} may still feel a heavy feeling, but it stays in the undertone - it is not said aloud and never reaches the chat room. On: it may be said once, lightly, when you ask, and the room may hear the word (never its cause).`">
+      <SettingSwitch :model-value="valueOf(settings, 'heartHeavyAloud')" label="May say heavy feelings" :disabled="locked || !valueOf(settings, 'heartOn')" @update:model-value="(on) => saveRow('heart-heavy', { heartHeavyAloud: on })" />
+    </SettingRow>
     <SettingRow id="keeper" label="Shopkeepers speak" :description="`In STUDIO's Marketplace, ${companionLabel} explains items as the keeper.`" :tip="`In STUDIO's Marketplace, a shop's keeper explains each item and answers your questions. ${companionLabel} speaks as the keeper, from the shop's public card and the item's public facts only, never more than the listing shows. Each explanation or answer is one short run on your own plan. Off, the item's own description shows instead.`">
       <SettingSwitch :model-value="valueOf(settings, 'keeperSpeaks')" label="Shopkeepers speak" :disabled="locked" @update:model-value="(on) => saveRow('keeper', { keeperSpeaks: on })" />
     </SettingRow>
@@ -219,3 +254,33 @@ onMounted(async () => {
 </template>
 
 <style scoped src="./settings-page.css"></style>
+<style scoped>
+.feel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 420px;
+}
+.feel-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.feel-chip.on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--text);
+}
+.feel-chip.heavy.on {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+.feel-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+</style>

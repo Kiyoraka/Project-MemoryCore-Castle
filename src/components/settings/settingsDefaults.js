@@ -24,6 +24,8 @@ export const SETTINGS_DEFAULTS = {
   roomVoicesPerDay: 2,
   roomShelfOn: false,
   dailyMoodOn: true,
+  heartOn: true,
+  heartHeavyAloud: false,
   keeperSpeaks: true,
   tellTime: true,
   wakeBrief: true,
