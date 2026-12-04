@@ -376,6 +376,13 @@ function get(entry) {
   border-color: #c9a227;
   color: #f2c14e;
 }
+.lib-badge.ruler {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  color: var(--text);
+}
+.lib-badge.unsealed {
+  border-style: dashed;
+}
 .lib-badge.problem {
   border-color: #e0605f;
   color: #ff8a8a;

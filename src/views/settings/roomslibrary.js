@@ -32,15 +32,21 @@ export function libraryEntries(builtIn = [], packs = [], rooms = {}) {
 }
 
 /** What a room is, on its row and its panel: { text, tone }. */
+/** Whose seal a pack carries (packs.rs Tier): Kiyo's, a ruler's he approved, or none (its maker's own test). */
+export function sealOf(p) {
+  if (p?.sealed || p?.sealedBy === 'kiyo') return { text: 'Sealed by Kiyo', tone: 'sealed' }
+  if (p?.sealedBy) return { text: `Sealed by ${p.sealedBy}`, tone: 'ruler' }
+  return { text: 'Unsealed - yours only', tone: 'unsealed' }
+}
+
 export function badgeOf(entry) {
   if (!entry) return { text: '', tone: '' }
-  if (entry.kind === 'carried') return entry.pack.sealed ? { text: 'Sealed by Kiyo', tone: 'sealed' } : { text: '', tone: '' }
+  if (entry.kind === 'carried') return sealOf(entry.pack)
   if (entry.kind !== 'pack') return { text: 'Part of Castle', tone: 'core' }
   const p = entry.pack
   if (p.holdsData) return { text: 'Locked - holds your data', tone: 'locked' }
   if (!p.ok) return { text: 'Needs attention', tone: 'problem' }
-  if (p.sealed) return { text: 'Sealed by Kiyo', tone: 'sealed' }
-  return { text: '', tone: '' }
+  return sealOf(p)
 }
 
 /** A room that may come off: any built-in room still installed, or a pack that holds no records. */
