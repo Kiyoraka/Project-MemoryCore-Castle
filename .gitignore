@@ -39,3 +39,9 @@ src-tauri/tests/fixtures/memory-existing/worlds/
 
 # release files made by scripts/release.ps1 or the release workflow
 release-out/
+
+# client editions (docs/editions.md): never in this public repo - the edition file, its icons and
+# the overlay scripts/edition-build.mjs writes from it
+editions.local/
+src-tauri/tauri.edition.conf.json
+src-tauri/icons-edition/

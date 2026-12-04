@@ -1,0 +1,73 @@
+// A client edition's pure parts (docs/editions.md), shared by edition-build.mjs and its tests: the
+// edition as the Portfolio's private door gives it, checked; the Tauri overlay it builds with; the
+// CASTLE_EDITION_* values edition.rs reads; and its update feed. No client is named in this repo.
+
+export const PORTFOLIO = 'https://www.afifmaahi-portfolio.com'
+export const PUBLIC_ID = 'com.memorycore.castle'
+export const PUBLIC_SCHEME = 'memorycore-castle'
+
+const SLUG = /^[a-z0-9-]{2,32}$/
+const COLOUR = /^#[0-9a-f]{6}$/i
+
+// The edition as the Portfolio's door returns it ({ slug, productName, identifier, urlScheme,
+// colors: { primary, accent } }), checked: its values, or throws with every problem named.
+export function checkEdition(e) {
+  const problems = []
+  if (!SLUG.test(e?.slug ?? '')) problems.push('slug: 2 to 32 of a-z, 0-9 and -')
+  if (!String(e?.productName ?? '').trim()) problems.push('productName is missing')
+  if (!/^[a-z][a-z0-9]*(\.[a-z0-9-]+){2,}$/.test(e?.identifier ?? '')) problems.push('identifier: like com.memorycore.castle.<slug>')
+  if (e?.identifier === PUBLIC_ID) problems.push('identifier: an edition never takes the public Castle\'s')
+  if (!/^[a-z][a-z0-9+.-]*$/.test(e?.urlScheme ?? '')) problems.push('urlScheme: like memorycore-castle-<slug>')
+  if (e?.urlScheme === PUBLIC_SCHEME) problems.push('urlScheme: an edition never takes the public Castle\'s')
+  for (const key of ['primary', 'accent']) {
+    const c = e?.colors?.[key]
+    if (c != null && !COLOUR.test(c)) problems.push(`colors.${key}: #rrggbb`)
+  }
+  if (problems.length) throw new Error(`The edition cannot be built:\n- ${problems.join('\n- ')}`)
+  return {
+    slug: e.slug,
+    productName: e.productName.trim(),
+    identifier: e.identifier,
+    urlScheme: e.urlScheme,
+    colors: { primary: e.colors?.primary ?? null, accent: e.colors?.accent ?? null },
+  }
+}
+
+// The edition's own update feed, through the Portfolio (it redirects to the edition's latest.json).
+export function feedUrl(slug, portfolio = PORTFOLIO) {
+  return `${portfolio}/api/public/castle/editions/${slug}/latest.json`
+}
+
+// What edition.rs reads at build time.
+export function editionEnv(e, feed) {
+  const colours = [e.colors.primary, e.colors.accent].filter(Boolean).join(',')
+  return {
+    CASTLE_EDITION_SLUG: e.slug,
+    CASTLE_EDITION_NAME: e.productName,
+    CASTLE_EDITION_ID: e.identifier,
+    CASTLE_EDITION_SCHEME: e.urlScheme,
+    CASTLE_EDITION_FEED: feed,
+    CASTLE_EDITION_COLOURS: colours,
+  }
+}
+
+// The overlay merged onto tauri.conf.json. Tauri merges a list whole, so the main window is copied
+// from the base with the edition's title. The official overlay's updater settings come along, with
+// the edition's own feed. `icons` are the edition's icon files, relative to src-tauri.
+export function editionOverlay(e, { base, official, feed, icons }) {
+  const windows = (base?.app?.windows ?? []).map((w) => (w.label === 'main' ? { ...w, title: e.productName } : w))
+  const updater = official?.plugins?.updater ?? {}
+  return {
+    productName: e.productName,
+    identifier: e.identifier,
+    app: { windows },
+    bundle: { ...(official?.bundle ?? {}), ...(icons?.length ? { icon: icons } : {}) },
+    plugins: { updater: { ...updater, endpoints: [feed] } },
+  }
+}
+
+// Where an installer is downloaded from: the edition's folder in the Portfolio's file storage.
+export function editionDownloadUrl(base, asset) {
+  if (!/^https:\/\//.test(base ?? '')) throw new Error('The download base must be an https address (the edition\'s folder).')
+  return `${base.replace(/\/+$/, '')}/${encodeURIComponent(asset)}`
+}

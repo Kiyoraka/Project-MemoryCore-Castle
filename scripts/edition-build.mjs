@@ -1,0 +1,97 @@
+// node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--base <https folder>] [--dry]
+//
+// Builds one client edition of Castle (docs/editions.md). The edition file has the shape the
+// Portfolio's private door returns ({ slug, productName, identifier, urlScheme, colors }); it is
+// never kept in this repo (editions.local/ is ignored). The private build repo fetches it with the
+// Release key and calls this script; a local test edition is a file in editions.local/.
+//
+//  1. checks the edition                      (edition-tools.mjs)
+//  2. makes its icons from --icon             (src-tauri/icons-edition/, ignored)
+//  3. writes the overlay                      (src-tauri/tauri.edition.conf.json, ignored)
+//  4. builds the official way with its values (CASTLE_OFFICIAL + CASTLE_EDITION_*)
+//  5. puts the installer, its .sig and latest.json in release-out/editions/<slug>/
+//
+// --base is the https folder the installers are downloaded from (the edition's folder in the
+// Portfolio's storage); without it latest.json is not written. --dry stops after step 3.
+// The signing key comes from TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD), as for the public release.
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { assetName, changelogSection, latestJson, versionOf } from './release-tools.mjs'
+import { checkEdition, editionDownloadUrl, editionEnv, editionOverlay, feedUrl } from './edition-tools.mjs'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const tauri = join(root, 'src-tauri')
+const args = process.argv.slice(2)
+const flag = (name) => {
+  const i = args.indexOf(name)
+  return i >= 0 ? args[i + 1] : undefined
+}
+const file = args.find((a, i) => !a.startsWith('--') && !['--icon', '--base'].includes(args[i - 1]))
+if (!file) {
+  console.error('Usage: node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--base <https folder>] [--dry]')
+  process.exit(2)
+}
+
+const run = (command, list, env) => {
+  const r = spawnSync(command, list, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, ...env } })
+  if (r.status !== 0) process.exit(r.status ?? 1)
+}
+
+// 1. the edition
+const edition = checkEdition(JSON.parse(readFileSync(resolve(file), 'utf8')))
+const feed = feedUrl(edition.slug)
+console.log(`Edition ${edition.productName} (${edition.slug}) - feed ${feed}`)
+
+// 2. its icons
+let icons = []
+const icon = flag('--icon')
+if (icon) {
+  const out = join(tauri, 'icons-edition')
+  rmSync(out, { recursive: true, force: true })
+  run('npx', ['tauri', 'icon', `"${resolve(icon)}"`, '--output', `"${out}"`])
+  icons = ['32x32.png', '128x128.png', '128x128@2x.png', 'icon.ico', 'icon.icns'].filter((f) => existsSync(join(out, f))).map((f) => `icons-edition/${f}`)
+} else {
+  console.warn('No --icon: the edition keeps Castle\'s own icon.')
+}
+
+// 3. the overlay
+const base = JSON.parse(readFileSync(join(tauri, 'tauri.conf.json'), 'utf8'))
+const official = JSON.parse(readFileSync(join(tauri, 'tauri.official.conf.json'), 'utf8'))
+const overlay = editionOverlay(edition, { base, official, feed, icons })
+const overlayFile = join(tauri, 'tauri.edition.conf.json')
+writeFileSync(overlayFile, JSON.stringify(overlay, null, 2) + '\n')
+const env = { ...editionEnv(edition, feed), CASTLE_OFFICIAL: '1' }
+console.log(`Overlay written: ${overlayFile}`)
+if (args.includes('--dry')) {
+  for (const [k, v] of Object.entries(env)) console.log(`${k}=${v}`)
+  process.exit(0)
+}
+if (!process.env.TAURI_SIGNING_PRIVATE_KEY) console.warn('TAURI_SIGNING_PRIVATE_KEY is not set: the installer will not be signed, so it cannot update itself.')
+
+// 4. the build
+run('npx', ['tauri', 'build', '--features', 'official', '--config', '"src-tauri/tauri.edition.conf.json"'], env)
+
+// 5. the files
+const version = versionOf(readFileSync(join(root, 'package.json'), 'utf8'))
+const nsis = join(tauri, 'target', 'release', 'bundle', 'nsis')
+const made = existsSync(nsis) ? readdirSync(nsis) : []
+const installer = made.find((f) => f.startsWith(edition.productName) && f.includes(`_${version}_`) && f.endsWith('-setup.exe'))
+if (!installer) {
+  console.error(`No ${edition.productName} ${version} installer in ${nsis}.`)
+  process.exit(1)
+}
+const out = join(root, 'release-out', 'editions', edition.slug)
+mkdirSync(out, { recursive: true })
+const asset = assetName(installer)
+copyFileSync(join(nsis, installer), join(out, asset))
+const signed = made.includes(`${installer}.sig`)
+if (signed) copyFileSync(join(nsis, `${installer}.sig`), join(out, `${asset}.sig`))
+const download = flag('--base')
+if (signed && download) {
+  const notes = changelogSection(readFileSync(join(root, 'CHANGELOG.md'), 'utf8'), version)
+  const latest = latestJson({ version, notes, date: Date.now(), signature: readFileSync(join(nsis, `${installer}.sig`), 'utf8'), url: editionDownloadUrl(download, asset) })
+  writeFileSync(join(out, 'latest.json'), JSON.stringify(latest, null, 2) + '\n')
+}
+console.log(`${edition.productName} ${version} in ${out}: ${asset}${signed ? `, ${asset}.sig` : ' (unsigned)'}${signed && download ? ', latest.json' : ''}`)

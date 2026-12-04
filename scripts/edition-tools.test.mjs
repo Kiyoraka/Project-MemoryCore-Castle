@@ -1,0 +1,60 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { checkEdition, editionDownloadUrl, editionEnv, editionOverlay, feedUrl } from './edition-tools.mjs'
+
+const demo = {
+  slug: 'demo',
+  productName: 'MemoryCore Castle Demo',
+  identifier: 'com.memorycore.castle.demo',
+  urlScheme: 'memorycore-castle-demo',
+  colors: { primary: '#1d2433', accent: '#c9a24b' },
+}
+
+describe('a client edition', () => {
+  it('is checked before anything is built, every problem named', () => {
+    expect(checkEdition(demo).slug).toBe('demo')
+    expect(() => checkEdition({ ...demo, slug: 'A' })).toThrow(/slug/)
+    expect(() => checkEdition({ ...demo, identifier: 'com.memorycore.castle' })).toThrow(/public Castle/)
+    expect(() => checkEdition({ ...demo, urlScheme: 'memorycore-castle' })).toThrow(/public Castle/)
+    expect(() => checkEdition({ ...demo, colors: { primary: 'red' } })).toThrow(/colors.primary/)
+    const both = (() => { try { checkEdition({ slug: 'x', productName: ' ' }) } catch (e) { return e.message } })()
+    expect(both).toMatch(/slug/)
+    expect(both).toMatch(/productName/)
+    expect(checkEdition({ ...demo, colors: undefined }).colors).toEqual({ primary: null, accent: null })
+  })
+
+  it('carries its values to edition.rs and reads its own feed', () => {
+    const feed = feedUrl('demo')
+    expect(feed).toBe('https://www.afifmaahi-portfolio.com/api/public/castle/editions/demo/latest.json')
+    expect(editionEnv(checkEdition(demo), feed)).toEqual({
+      CASTLE_EDITION_SLUG: 'demo',
+      CASTLE_EDITION_NAME: 'MemoryCore Castle Demo',
+      CASTLE_EDITION_ID: 'com.memorycore.castle.demo',
+      CASTLE_EDITION_SCHEME: 'memorycore-castle-demo',
+      CASTLE_EDITION_FEED: feed,
+      CASTLE_EDITION_COLOURS: '#1d2433,#c9a24b',
+    })
+  })
+
+  it('builds over the real config with its own name, window, icons and feed', () => {
+    const base = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+    const official = JSON.parse(readFileSync(new URL('../src-tauri/tauri.official.conf.json', import.meta.url), 'utf8'))
+    const o = editionOverlay(checkEdition(demo), { base, official, feed: 'https://f/latest.json', icons: ['icons-edition/icon.ico'] })
+    expect(o.productName).toBe('MemoryCore Castle Demo')
+    expect(o.identifier).toBe('com.memorycore.castle.demo')
+    const main = o.app.windows.find((w) => w.label === 'main')
+    expect(main.title).toBe('MemoryCore Castle Demo')
+    expect(main.width).toBe(base.app.windows[0].width)
+    expect(main.additionalBrowserArgs).toBe(base.app.windows[0].additionalBrowserArgs)
+    expect(o.bundle.createUpdaterArtifacts).toBe(true)
+    expect(o.bundle.icon).toEqual(['icons-edition/icon.ico'])
+    expect(o.plugins.updater.pubkey).toBe(official.plugins.updater.pubkey)
+    expect(o.plugins.updater.endpoints).toEqual(['https://f/latest.json'])
+    expect(o.plugins.updater.windows.installMode).toBe('passive')
+  })
+
+  it('downloads from its own folder over https only', () => {
+    expect(editionDownloadUrl('https://space.example/castle-editions/demo/', 'MemoryCore-Castle-Demo_0.11.0_x64-setup.exe')).toBe('https://space.example/castle-editions/demo/MemoryCore-Castle-Demo_0.11.0_x64-setup.exe')
+    expect(() => editionDownloadUrl('http://x', 'a.exe')).toThrow()
+  })
+})
