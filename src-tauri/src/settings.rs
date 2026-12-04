@@ -347,6 +347,14 @@ pub struct Settings {
     pub room_shelf_on: bool,
     /// The companion wakes in a new mood every day, written by the member's own CLI (mood.rs).
     pub daily_mood_on: bool,
+    /// The companion's heart (heart.rs): a feeling of the moment with a cause, under the day's mood.
+    /// On by default; off, no heart block at wake, no per-message line, nothing in the room.
+    pub heart_on: bool,
+    /// The feelings it may feel (heart::all_feelings by default); the member may switch any off.
+    pub heart_feelings: Vec<String>,
+    /// It may say a heavy feeling (worried, sad, hurt, jealous, lonely, worn) aloud, and the room
+    /// may hear one. Off by default: heavy feelings stay in the undertone.
+    pub heart_heavy_aloud: bool,
     /// In the Marketplace town, the shopkeeper explains items and answers questions through one short
     /// run of the member's own CLI (keeper.rs). Off: the item's own description shows instead.
     pub keeper_speaks: bool,
@@ -768,6 +776,9 @@ impl Default for Settings {
             room_voice_id: None,
             room_shelf_on: false,
             daily_mood_on: true,
+            heart_on: true,
+            heart_feelings: crate::heart::all_feelings(),
+            heart_heavy_aloud: false,
             keeper_speaks: true,
             tell_time: true,
             wake_brief: true,
@@ -887,6 +898,10 @@ impl Settings {
         fn clean(value: Option<String>) -> Option<String> {
             value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
         }
+        // only words on the heart's list, each once, in the list's order
+        let known = crate::heart::all_feelings();
+        let chosen: Vec<String> = self.heart_feelings.iter().map(|f| f.trim().to_lowercase()).collect();
+        self.heart_feelings = known.into_iter().filter(|f| chosen.contains(f)).collect();
         self.memory_folder = clean(self.memory_folder);
         self.companion_name = clean(self.companion_name);
         self.member_name = clean(self.member_name);
@@ -1068,6 +1083,23 @@ pub const WINDOW_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,ms
 /// The app id that names Castle's settings folder (tauri.conf.json's identifier).
 const APP_ID: &str = "com.memorycore.castle";
 
+/// Castle's settings folder found without the app (the door and the hooks run as their own
+/// process): %APPDATA%\<id> on Windows, ~/Library/Application Support/<id> on macOS.
+pub fn disk_folder() -> Option<PathBuf> {
+    test_override(TEST_CONFIG_VAR).or_else(|| {
+        if cfg!(windows) {
+            std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(APP_ID))
+        } else {
+            std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support").join(APP_ID))
+        }
+    })
+}
+
+/// The settings read straight from disk, normalized; None when the folder cannot be named.
+pub fn from_disk() -> Option<Settings> {
+    disk_folder().map(|folder| load(&folder.join(FILE_NAME)).0)
+}
+
 /// The value WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS should take, or None to leave it as it is: with
 /// compositing on nothing changes; off, the compositing switch is added once to what is already
 /// there (or to the window's own switches when nothing is).
@@ -1088,9 +1120,7 @@ pub fn apply_gpu_choice() {
     if !cfg!(windows) {
         return;
     }
-    let folder = test_override(TEST_CONFIG_VAR).or_else(|| std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(APP_ID)));
-    let Some(folder) = folder else { return };
-    let (settings, _) = load(&folder.join(FILE_NAME));
+    let Some(settings) = from_disk() else { return };
     let existing = std::env::var(WEBVIEW_ARGS_VAR).ok();
     if let Some(args) = webview_args(existing.as_deref(), settings.gpu_compositing) {
         std::env::set_var(WEBVIEW_ARGS_VAR, args);
@@ -1450,6 +1480,18 @@ mod tests {
     }
 
     #[test]
+    fn the_heart_starts_on_with_every_feeling_and_heavy_ones_kept_quiet() {
+        let fresh = Settings::default();
+        assert!(fresh.heart_on && !fresh.heart_heavy_aloud);
+        assert_eq!(fresh.heart_feelings, crate::heart::all_feelings());
+        let old: Settings = serde_json::from_str::<Settings>(r#"{"setupDone":true}"#).unwrap().normalized();
+        assert!(old.heart_on && old.heart_feelings.len() == 12, "an older file reads on, every feeling");
+        let calm: Settings = serde_json::from_str::<Settings>(r#"{"heartFeelings":[" Sad ","glad","angry","glad"],"heartOn":false}"#).unwrap().normalized();
+        assert_eq!(calm.heart_feelings, vec!["glad".to_string(), "sad".to_string()], "list words only, once, in order");
+        assert!(!calm.heart_on);
+    }
+
+    #[test]
     fn a_missing_file_gives_the_defaults_with_start_up_off() {
         let folder = temp_folder("missing");
         let (settings, warning) = load(&folder.join(FILE_NAME));
@@ -1493,6 +1535,9 @@ mod tests {
             room_voice_id: Some("21m00Tcm4TlvDq8ikWAM".into()),
             room_shelf_on: true,
             daily_mood_on: false,
+            heart_on: false,
+            heart_feelings: vec!["glad".into(), "proud".into()],
+            heart_heavy_aloud: true,
             keeper_speaks: false,
             tell_time: false,
             wake_brief: false,

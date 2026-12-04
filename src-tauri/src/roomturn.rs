@@ -353,6 +353,13 @@ fn room_manner(settings: &Settings, member: &str) -> crate::traits::Manner {
     if let Some(mood) = crate::mood::today(&mut conn).ok().flatten() {
         manner.everyone.push(mood_line(&mood));
     }
+    // and the heart under it: the feeling words only, never their causes; heavy ones as the member allows
+    if settings.heart_on {
+        let live = crate::heart::live(&mut conn).unwrap_or_default();
+        if let Some(line) = crate::heart::room_line(&live, settings.heart_heavy_aloud) {
+            manner.everyone.push(line);
+        }
+    }
     manner
 }
 

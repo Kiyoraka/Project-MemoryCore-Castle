@@ -40,6 +40,7 @@
 //!  castle-memory trait list [--status active] | trait show --number 3   her emotion engine
 //!  castle-memory trait propose --name ".." --line ".." [--audience everyone|owner|never] [--why ".."] [--file ..]
 //!  castle-memory trait set --number 3 [--name ..] [--line ..] [--audience ..] [--file ..] | trait retire --number 3
+//!  castle-memory heart show | heart feel --feeling worried --strength little|clearly|deeply --cause ".." | heart ease --id 4 --why ".."
 //!  castle-memory finance propose --shop ".." --total 12.50 --currency MYR --date 2026-11-24 --category food --picture <file> [--last4 1234] [--note ".."] [--source drop|whatsapp|telegram|chat]
 //!  castle-memory finance list [--month 2026-11] [--state proposed|kept|dismissed] | finance show --id 4
 //!  castle-memory scriptorium describe | read [--file q.json] | do --file change.json [--label ..] | shot [--page N]
@@ -66,6 +67,7 @@ use crate::door_plan::{next_line, plan_copy, plan_mark, plan_show, plan_status, 
 use crate::door_trait::{trait_list, trait_propose, trait_retire, trait_set, trait_show};
 use crate::door_look::{look_item_add, look_item_set, look_json, look_set, look_show};
 use crate::door_library::{library_add, library_list, library_set, library_show};
+use crate::door_heart::{heart_ease, heart_feel, heart_show};
 use crate::door_mood::{mood_set, mood_show};
 use mysql::prelude::Queryable;
 use mysql::{Conn, Row, Value};
@@ -275,6 +277,9 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["trait", "retire"] => trait_retire(conn, ask),
         ["mood", "show"] => mood_show(conn),
         ["mood", "set"] => mood_set(conn, ask),
+        ["heart", "show"] => heart_show(conn, memory),
+        ["heart", "feel"] => heart_feel(conn, ask, memory),
+        ["heart", "ease"] => heart_ease(conn, ask, memory),
         ["look", "show"] => look_show(conn, memory),
         ["look", "json"] => look_json(conn, ask, memory),
         ["look", "set"] => look_set(conn, ask, memory),
@@ -287,7 +292,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["export"] => export(conn, Path::new(ask.need("to")?)),
         ["dump"] => dump(conn, Path::new(ask.need("to")?)),
         ["restore"] => restore(conn, Path::new(ask.need("from")?)),
-        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, diary, reminder, project, link, plan, trait, look, library, worldsmith, scriptorium, music, export, dump, restore.", words.join(" "))),
+        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, diary, reminder, project, link, plan, trait, mood, heart, look, library, worldsmith, scriptorium, music, export, dump, restore.", words.join(" "))),
     }
 }
 

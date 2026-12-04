@@ -335,19 +335,21 @@ pub fn status_line_command(tools: &Path) -> String {
 /// The hook Claude Code runs on each message: Castle's own program asks whether the member just
 /// pushed (pushed.rs), and its one line, when there is one, reaches the companion. With `time` (the
 /// member lets the companion be told the time) it prints the time line first, keeping each session's
-/// last period in that folder (clock.rs).
-pub fn pushed_hook_command(time: Option<&Path>) -> Option<String> {
+/// last period in that folder (clock.rs). With `heart` (the companion's memory folder, its heart on)
+/// it prints the heart's live feelings after it (heart.rs).
+pub fn pushed_hook_command(time: Option<&Path>, heart: Option<&Path>) -> Option<String> {
     let castle = std::env::current_exe().ok()?;
     let time = time.map(|folder| format!(" {} \"{}\"", crate::clock::FLAG, folder.display())).unwrap_or_default();
-    Some(format!("\"{}\" {}{time}", castle.display(), crate::pushed::FLAG))
+    let heart = heart.map(|folder| format!(" {} \"{}\"", crate::heart::FLAG, folder.display())).unwrap_or_default();
+    Some(format!("\"{}\" {}{time}{heart}", castle.display(), crate::pushed::FLAG))
 }
 
 /// The settings file's text: the status line, the message hook (the push line, and the time line
 /// when `time` names where its periods are kept), and the member's own voice setting when they have one.
-pub fn session_settings_text(tools: &Path, voice: &serde_json::Map<String, serde_json::Value>, time: Option<&Path>) -> String {
+pub fn session_settings_text(tools: &Path, voice: &serde_json::Map<String, serde_json::Value>, time: Option<&Path>, heart: Option<&Path>) -> String {
     let mut settings = voice.clone();
     settings.insert("statusLine".to_string(), serde_json::json!({ "type": "command", "command": status_line_command(tools) }));
-    if let Some(command) = pushed_hook_command(time) {
+    if let Some(command) = pushed_hook_command(time, heart) {
         settings.insert("hooks".to_string(), serde_json::json!({ "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": command }] }] }));
     }
     serde_json::Value::Object(settings).to_string()
@@ -410,7 +412,10 @@ pub fn claude_voice() -> VoiceView {
 pub fn ensure_session_settings(store: &SettingsStore, tools: &Path, home: &serde_json::Map<String, serde_json::Value>) -> Option<PathBuf> {
     // Settings > You > Companion > Tell the time: the hook prints the time line (clock.rs)
     let time = store.get().tell_time.then(|| store.folder());
-    let status = tools.join(STATUS_LINE_SCRIPT).is_file().then(|| session_settings_text(tools, &personal_voice(), time.as_deref()));
+    // Settings > Companion > Heart: the hook prints the live feelings from the memory folder (heart.rs)
+    let settings = store.get();
+    let heart = settings.memory_folder.as_deref().filter(|_| settings.heart_on).map(PathBuf::from);
+    let status = tools.join(STATUS_LINE_SCRIPT).is_file().then(|| session_settings_text(tools, &personal_voice(), time.as_deref(), heart.as_deref()));
     if status.is_none() && home.is_empty() {
         return None;
     }
@@ -1108,7 +1113,7 @@ mod tests {
         assert!(voice_of("{}").is_empty() && voice_of("not json").is_empty() && voice_of("").is_empty());
 
         let tools = Path::new("C:/castle/tools");
-        let written: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice, None)).unwrap();
+        let written: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice, None, None)).unwrap();
         assert_eq!(written["voice"]["mode"], "hold");
         assert_eq!(written["voiceEnabled"], true);
         // Castle's status line, never the member's own
@@ -1118,9 +1123,12 @@ mod tests {
         assert_eq!(hooks.keys().collect::<Vec<_>>(), vec!["UserPromptSubmit"]);
         assert!(written["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap().ends_with(" --pushed"));
         // a folder for the periods adds the time line (Tell the time on); None above asks only about the push
-        let timed: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice, Some(Path::new("C:/castle/settings")))).unwrap();
+        let timed: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice, Some(Path::new("C:/castle/settings")), None)).unwrap();
         assert!(timed["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap().ends_with(" --pushed --time \"C:/castle/settings\""));
-        let plain: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice_of(""), None)).unwrap();
+        // the heart's memory folder adds the heart line after it (Heart on)
+        let felt: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice, Some(Path::new("C:/castle/settings")), Some(Path::new("D:/MemoryCore")))).unwrap();
+        assert!(felt["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap().ends_with(" --pushed --time \"C:/castle/settings\" --heart \"D:/MemoryCore\""));
+        let plain: serde_json::Value = serde_json::from_str(&session_settings_text(tools, &voice_of(""), None, None)).unwrap();
         assert_eq!(plain.as_object().unwrap().len(), 2, "the status line and the push hook");
     }
 

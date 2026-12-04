@@ -109,6 +109,7 @@ mod roomdraw;
 mod roomvoice;
 mod roomshelf;
 mod mood;
+mod door_heart;
 mod door_mood;
 mod roomread;
 mod rooms;

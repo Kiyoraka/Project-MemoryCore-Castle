@@ -517,6 +517,13 @@ fn memory_body(conn: &mut impl Queryable) -> Result<Option<String>, String> {
     if let Some(mood) = crate::mood::today(conn).ok().flatten() {
         body.push_str(&mood_block(&mood));
     }
+    // what it feels right now, under the mood (heart.rs); the member may keep it without a heart
+    let settings = crate::settings::from_disk().unwrap_or_default();
+    if settings.heart_on {
+        if let Ok(live) = crate::heart::live(conn) {
+            body.push_str(&crate::heart::heart_block(&live, settings.heart_heavy_aloud));
+        }
+    }
     // how much woke with her, in one line (memory_weight.rs); a failed weighing costs nothing
     body.push_str(&crate::memory_weight::sleeping_block(&sleeping));
     if let Ok(weights) = crate::memory_weight::weights(conn) {

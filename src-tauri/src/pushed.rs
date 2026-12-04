@@ -172,7 +172,8 @@ pub fn run(folder: &Path) -> Option<String> {
     Some(format!("PUSHED: {count} commit{} to {remote}/{remote_branch} ({}..{})", if count == 1 { "" } else { "s" }, &old[..7], &now[..7]))
 }
 
-/// `memorycore-castle --pushed [--time <folder>]`: prints the time line first when asked (clock.rs),
+/// `memorycore-castle --pushed [--time <folder>] [--heart <memory folder>]`: prints the time line
+/// first when asked (clock.rs), then the heart's line (heart.rs),
 /// then the push line for the current folder when there is one. Always ends well, so the hook never
 /// stands in the member's way.
 pub fn main(args: &[String]) -> i32 {
@@ -184,6 +185,12 @@ pub fn main(args: &[String]) -> i32 {
             let _ = std::io::stdin().take(64 * 1024).read_to_string(&mut input);
         }
         for line in crate::clock::lines(Path::new(folder), &input) {
+            println!("{line}");
+        }
+    }
+    // the heart's live feelings, from the memory folder's hook file (heart.rs)
+    if let Some(memory) = args.iter().position(|a| a == crate::heart::FLAG).and_then(|i| args.get(i + 1)) {
+        if let Some(line) = crate::heart::hook_line_for(Path::new(memory)) {
             println!("{line}");
         }
     }
