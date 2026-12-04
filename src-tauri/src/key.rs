@@ -128,6 +128,18 @@ pub fn hook_secret_forget(job: u64) -> Result<(), String> {
     forget_as(&hook_account(job))
 }
 
+/// A ruler's own seal (the private half of their Ed25519 key, base64; ruler_seal.rs): kept by
+/// Windows like the keys, never listed in Settings, never shown, never sent anywhere.
+const SEAL_SECRET: &str = "ruler-seal";
+
+pub fn seal_secret_load() -> Option<String> {
+    load_as(SEAL_SECRET)
+}
+
+pub fn seal_secret_save(secret: &str) -> Result<(), String> {
+    save_as(SEAL_SECRET, secret)
+}
+
 /// The password of Castle's own database engine: kept by Windows like the keys, but never
 /// listed in Settings and never shown.
 const DB_ROOT: &str = "db-root";

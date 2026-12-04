@@ -60,6 +60,7 @@ mod sentinel;
 mod memory;
 mod gpu;
 mod seal_keys;
+mod ruler_seal;
 mod heart;
 mod disks;
 mod weather;
@@ -980,6 +981,9 @@ pub fn run() {
             emotion::heart_now,
             edition::edition_info,
             entitlement::entitlement_now,
+            ruler_seal::seal_state,
+            ruler_seal::seal_make,
+            ruler_seal::seal_pack_folder,
             emotion::db_traits,
             emotion::db_trait_save,
             emotion::db_trait_activate,
