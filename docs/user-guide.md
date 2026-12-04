@@ -335,6 +335,13 @@ Settings keeps everything in five places down its left side - **You** (Companion
 
 **Available** lists the packs the Portfolio's shelf offers your Library card (sign in first): a free one says **Install**, one priced in points says **Research (N points)** - the points are spent on the Portfolio, then it comes down - and one that needs another technology first says which. **Updates** shows a newer version on the shelf than the one you have. Every download is checked before it installs: its fingerprint, every file and Kiyo's seal; anything that does not match is refused and says why. A room you removed comes back under Available as yours and installs again without paying twice.
 
+**Seals.** Every room pack carries a seal, and each pack in the list says whose:
+- **Sealed by Kiyo** - his own seal. Only his packs may use CALENDAR's, LIBRARY's and APPEARANCE's doors.
+- **Sealed by <a ruler>** - a ruler's own seal, on a key Kiyo approved. Castle checks it against the list of approved seals, read from the Portfolio at start and once a day (without the internet it uses the last list). If Kiyo takes a ruler's seal back, that ruler's packs stop opening and say so; you keep what you own, and it opens again with a new version or when the seal is approved again.
+- **Unsealed - yours only** - a pack with no seal opens only for its maker, installed from its own folder, to try it before sealing. A pack file or a download with no seal is refused.
+
+**A ruler's own seal.** A ruler's Tech tree opens on **My tech** with **Your seal**: **Make my seal** keeps its private half on your computer (it is never shown and never sent) and asks Kiyo to approve it. Once approved, **Room pack** seals a pack's folder with it and makes the `.castlepack` beside it. Offering a room pack on the Portfolio opens when the Portfolio takes them.
+
 ### Your own groups
 
 **Settings › Rooms › Groups** is how APPS orders your rooms - your Castle, your rule. Rename a group, add one, remove one, and move any room (a pack's room too) into the group you want; a pack may suggest a group, but your choice wins. **Back to Castle's groups** puts Companion, Work, Create, Connect and System back. When you are a ruler, these same groups are what your star shows in SPACE TECH; **Hide from my sky** on a group or a room shows it there dark and unnamed.
