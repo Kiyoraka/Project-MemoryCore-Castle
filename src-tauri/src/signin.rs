@@ -217,6 +217,10 @@ pub struct MemberStatus {
     pub github: GithubLink,
     /// whether the card is a ruler (Stage 4): only a ruler offers paid technology
     pub ruler: Ruler,
+    /// the client edition the account belongs to (None: a normal member; entitlement.rs)
+    pub edition: Option<String>,
+    /// the room ids the account may open in its edition (None: a normal member)
+    pub features: Option<Vec<String>>,
 }
 
 /// What /me says of ruling (Stage 4, E.150): `how` is founder | score | hand; a ruler by his hand is
@@ -319,6 +323,10 @@ pub fn status_from_me(status: u16, body: &str) -> MemberStatus {
             s.earned = earned_of(&v);
             s.github = github_of(&v);
             s.ruler = ruler_of(&v);
+            // a client edition's account (the Portfolio's editions contract): at the top, or under card
+            let at = |name: &str| v.get(name).filter(|x| !x.is_null()).or_else(|| v.pointer(&format!("/card/{name}")).filter(|x| !x.is_null()));
+            s.edition = at("edition").and_then(Value::as_str).map(str::trim).filter(|e| !e.is_empty()).map(str::to_string);
+            s.features = at("features").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_str).map(|f| f.trim().to_lowercase()).filter(|f| !f.is_empty()).collect());
         }
         401 => {
             s.signed_in = false;
@@ -344,6 +352,8 @@ pub fn member_status_now() -> MemberStatus {
     if s.foundation == "APPROVED" {
         s.room_open = http.get(format!("{base}/api/room/me")).bearer_auth(&token).send().map(|a| a.status().is_success()).unwrap_or(false);
     }
+    // a client edition keeps the account's rooms (or forgets them); the public Castle does nothing
+    crate::entitlement::take(&s);
     s
 }
 
@@ -372,6 +382,7 @@ pub async fn member_status() -> MemberStatus {
 #[tauri::command]
 pub fn member_sign_out() -> Result<(), String> {
     crate::roomalert::forget_name();
+    crate::entitlement::forget();
     key::forget("member")
 }
 
@@ -604,6 +615,13 @@ mod tests {
         // the email never comes through
         assert!(!format!("{:?}", status_from_me(200, r#"{"name":"Rin","email":"secret@mail"}"#)).contains("secret@mail"));
         assert_eq!(status_from_me(200, r#"{"name":"Rin"}"#).marketplace, Marketplace::default(), "no Marketplace until the Portfolio says so");
+        // a client edition's account: edition and features at the top (or under card); a normal member has neither
+        let plain = status_from_me(200, r#"{"name":"Rin","edition":null,"features":null}"#);
+        assert_eq!((plain.edition, plain.features), (None, None));
+        let izwan = status_from_me(200, r#"{"name":"Rin","edition":"izwan","features":["chat"," Library ",""]}"#);
+        assert_eq!(izwan.edition.as_deref(), Some("izwan"));
+        assert_eq!(izwan.features, Some(vec!["chat".to_string(), "library".to_string()]));
+        assert_eq!(status_from_me(200, r#"{"card":{"edition":"cassia","features":[]}}"#).edition.as_deref(), Some("cassia"));
         let open = status_from_me(200, r#"{"name":"Rin","marketplace":{"live":true,"selling":false,"connected":true}}"#).marketplace;
         assert_eq!((open.live, open.selling, open.connected), (true, false, true));
         let closed = status_from_me(200, r#"{"name":"Rin","marketplace":{"live":false,"selling":true}}"#).marketplace;

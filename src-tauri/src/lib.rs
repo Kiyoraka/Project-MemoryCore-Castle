@@ -112,6 +112,7 @@ mod mood;
 mod door_heart;
 mod door_mood;
 mod edition;
+mod entitlement;
 mod roomread;
 mod rooms;
 mod recall;
@@ -977,6 +978,7 @@ pub fn run() {
             dev::dev_auto_commit,
             emotion::heart_now,
             edition::edition_info,
+            entitlement::entitlement_now,
             emotion::db_traits,
             emotion::db_trait_save,
             emotion::db_trait_activate,

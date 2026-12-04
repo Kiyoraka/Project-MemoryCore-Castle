@@ -1023,6 +1023,10 @@ impl Settings {
 
     /// HOME is always on; any other room as the member set it.
     pub fn room_on(&self, room: &str) -> bool {
+        // a client edition opens the rooms its account lists, whatever was stored (entitlement.rs)
+        if !crate::edition::current().is_public() {
+            return crate::entitlement::allowed(room);
+        }
         room == "home" || self.rooms.get(room).copied().unwrap_or(true)
     }
 
