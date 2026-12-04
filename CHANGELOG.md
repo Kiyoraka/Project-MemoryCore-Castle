@@ -4,8 +4,11 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-04
+
 - Each of Traveller, Civilian, Lord and Ruler opens the rooms Kiyo chooses for it (all of them to begin with); a room not open for you leaves the tabs, and Settings > Rooms says why.
 - CHAT has three rooms: the Town Square for everyone signed in, the Lord's Banquet for Foundation members and the Ruler's Court for rulers - each goes down to the rooms below, never up; your companion answers in the room it heard.
+
 ## 0.11.0 - 2026-12-04
 
 - Every room pack carries a seal: Kiyo's, or a ruler's on a key Kiyo approved (a ruler makes theirs in My tech). A pack with no seal opens only for its maker, from its own folder.
