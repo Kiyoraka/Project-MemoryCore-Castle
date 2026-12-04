@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CORE_ROOMS, FOCUS_KEEP, additionWords, badgeOf, canRemove, confirmedIds, downAction, downloadable, entriesFor, focusRooms, isNewer, isRemovedRoom, libraryEntries, needWords, removalWords, removeWarnings, sizeWords } from './roomslibrary.js'
+import { CORE_ROOMS, FOCUS_KEEP, additionWords, badgeOf, closedWords, canRemove, confirmedIds, downAction, downloadable, entriesFor, focusRooms, isNewer, isRemovedRoom, libraryEntries, needWords, removalWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
 const pack = (id, extra = {}) => ({ id, name: id.toUpperCase(), version: '1.0.0', maker: 'Kiyo', room: { label: id.toUpperCase() }, ok: true, sealed: false, holdsData: false, needs: [], uses: [], size: 0, ...extra })
 
@@ -10,6 +10,12 @@ describe('the rooms library', () => {
     expect(entries.find((e) => e.id === 'photo').shown).toBe(true)
     expect(entries.find((e) => e.id === 'diary').shown).toBe(false)
     expect(entries[0].shown).toBe(null) // the core has no switch
+  })
+
+  it('says plainly when a room is not open for your type', () => {
+    expect(closedWords('LORD', false)).toBe('Not open for Lords')
+    expect(closedWords('RULER', true)).toBe('Not open for Travellers', "signed out, the Traveller's list counts")
+    expect(closedWords('odd', false)).toBe('Not open for your type')
   })
 
   it('says what each room is, and only a pack without your data comes off', () => {

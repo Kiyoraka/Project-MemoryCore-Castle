@@ -32,6 +32,12 @@ export function libraryEntries(builtIn = [], packs = [], rooms = {}) {
 }
 
 /** What a room is, on its row and its panel: { text, tone }. */
+/** The words on a room this member's type does not open (the Portfolio's E.154): "Not open for Lords". */
+export function closedWords(type, traveller) {
+  const who = traveller ? 'Travellers' : { CIVILIAN: 'Civilians', LORD: 'Lords', RULER: 'Rulers' }[type] ?? 'your type'
+  return `Not open for ${who}`
+}
+
 /** Whose seal a pack carries (packs.rs Tier): Kiyo's, a ruler's he approved, or none (its maker's own test). */
 export function sealOf(p) {
   if (p?.sealed || p?.sealedBy === 'kiyo') return { text: 'Sealed by Kiyo', tone: 'sealed' }

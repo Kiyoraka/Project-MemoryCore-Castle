@@ -226,15 +226,20 @@ async function loadPacks() {
   }
 }
 // a client edition (edition.rs): its door, and the rooms its signed-in account may open (entitlement.rs)
-const gate = ref({ gate: false, open: true, rooms: null, problem: null })
+// the public Castle too: the rooms this member's type opens (the Portfolio's E.154; `closed` lists the rest)
+const gate = ref({ gate: false, open: true, rooms: null, problem: null, closed: [] })
 async function readGate() {
   await loadEdition()
-  if (!edition.value.gate) return
-  try { gate.value = await entitlementNow() } catch { gate.value = { gate: true, open: false, rooms: null, problem: null } }
+  try {
+    gate.value = await entitlementNow()
+  } catch {
+    if (edition.value.gate) gate.value = { gate: true, open: false, rooms: null, problem: null, closed: [] }
+  }
 }
-// in an edition a room shows only when the account holds it (HOME always); elsewhere as the member set it
+// in an edition a room shows only when the account holds it (HOME always); in the public Castle as the
+// member set it, less the rooms their type does not open
 function entitled(id) {
-  if (!gate.value.gate) return rooms.value[id] !== false
+  if (!gate.value.gate) return rooms.value[id] !== false && !(gate.value.closed ?? []).includes(id)
   return id === 'home' || (gate.value.rooms ?? []).includes(id)
 }
 const tabs = computed(() =>
@@ -791,6 +796,8 @@ let stopOpenRoom
 onMounted(async () => {
   readGate()
   window.addEventListener('castle-member-changed', readGate)
+  // the rooms Kiyo opens for each type can change on his desk: read again every half hour
+  setInterval(readGate, 30 * 60 * 1000)
   // rooms that came as packs; Settings > Rooms says when they change (install, remove)
   loadPacks()
   window.addEventListener('castle-packs-changed', loadPacks)

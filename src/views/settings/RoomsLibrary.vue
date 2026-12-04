@@ -4,11 +4,12 @@
 // can be removed (his word, Nov 30 2026): the popup lists first what needs it and goes too, what keeps
 // working with less and the downloads deleted; a removed room waits under Available with Add back, and
 // the member's things in it stay. A pack that holds the member's records stays locked.
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import RoomRemoveModal from '../../components/RoomRemoveModal.vue'
-import { packDependents, roomAddition, roomRemoval, roomsSet } from '../../api/castle.js'
+import { entitlementNow, packDependents, roomAddition, roomRemoval, roomsSet } from '../../api/castle.js'
+import { rank } from '../../components/rank.js'
 import { NEVER } from '../../packs/permissions.js'
-import { STAYS_LINE, additionWords, badgeOf, canRemove, confirmedIds, downAction, entriesFor, focusRooms, isRemovedRoom, libraryEntries, needWords, removalWords, removeWarnings, sizeWords } from './roomslibrary.js'
+import { STAYS_LINE, additionWords, badgeOf, closedWords, canRemove, confirmedIds, downAction, entriesFor, focusRooms, isRemovedRoom, libraryEntries, needWords, removalWords, removeWarnings, sizeWords } from './roomslibrary.js'
 
 const props = defineProps({
   builtIn: { type: Array, default: () => [] }, // Castle's rooms with a switch: [{ id, label, line, tip }]
@@ -32,6 +33,12 @@ const tab = ref('installed')
 const entries = computed(() => libraryEntries(props.builtIn, props.packs, props.rooms))
 const shown = computed(() => entriesFor(tab.value, entries.value, props.carried))
 const updates = computed(() => entriesFor('updates', entries.value, props.carried).length)
+// the rooms this member's type does not open (entitlement.rs): said on the room, its Add greyed
+const gate = ref({ closed: [], list: null })
+onMounted(async () => {
+  try { gate.value = await entitlementNow() } catch {}
+})
+const isClosed = (id) => (gate.value.closed ?? []).includes(id)
 const chosenKey = ref('')
 const chosen = computed(() => shown.value.find((e) => e.key === chosenKey.value) ?? shown.value[0] ?? null)
 const badge = computed(() => badgeOf(chosen.value))
@@ -175,7 +182,8 @@ function get(entry) {
         <div class="lib-actions">
           <template v-if="chosen.kind === 'builtin'">
             <button v-if="canRemove(chosen)" class="lib-remove" :disabled="locked" @click="openPopup([chosen.id], false)">Remove</button>
-            <button v-else class="lib-get" :disabled="locked" @click="openPopup([chosen.id], true)">Add back</button>
+            <button v-else class="lib-get" :disabled="locked || isClosed(chosen.id)" @click="openPopup([chosen.id], true)">Add back</button>
+            <span v-if="isClosed(chosen.id)" class="lib-line">{{ closedWords(rank, gate.list === 'traveller') }}</span>
             <span class="lib-line">{{ STAYS_LINE }}</span>
           </template>
           <template v-if="chosen.kind === 'carried'">
