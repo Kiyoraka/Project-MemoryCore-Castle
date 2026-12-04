@@ -51,8 +51,9 @@ async function another() {
       <button class="primary" :disabled="waiting" @click="signIn">{{ waiting ? 'Waiting for the browser…' : 'Sign in with Google' }}</button>
       <button v-if="waiting" class="link" @click="cancel">Cancel</button>
       <p class="hint">Castle opens the Library in your browser; sign in there with Google, then come back here.</p>
-      <p v-if="props.problem" class="problem" role="alert">{{ props.problem }}</p>
-      <button v-if="props.problem" class="link" @click="another">Use another account</button>
+      <!-- the earlier reason waits while a new sign-in is under way -->
+      <p v-if="props.problem && !waiting" class="problem" role="alert">{{ props.problem }}</p>
+      <button v-if="props.problem && !waiting" class="link" @click="another">Use another account</button>
       <p v-if="failed" class="problem" role="alert">{{ failed }}</p>
     </div>
   </div>
