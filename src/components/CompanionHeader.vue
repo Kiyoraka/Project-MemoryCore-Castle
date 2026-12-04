@@ -52,8 +52,7 @@ const moodWhy = computed(() => {
 
 // what it feels right now: the words on the chip, each cause on hover
 const feelings = computed(() => heart.value?.live ?? [])
-const feelingsWhy = computed(() => feelings.value.map((f) => `${f.feeling} (${f.strength}, since ${f.feltAt}): ${f.cause}`).join('
-'))
+const feelingsWhy = computed(() => feelings.value.map((f) => `${f.feeling} (${f.strength}, since ${f.feltAt}): ${f.cause}`).join('\n'))
 
 // No dot while resting; a green glow while here; a green pulse while working.
 const online = computed(() => (!props.running ? null : props.busy ? 'working' : 'awake'))
