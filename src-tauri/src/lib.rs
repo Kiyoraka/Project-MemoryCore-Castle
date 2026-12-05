@@ -798,6 +798,8 @@ pub fn run() {
             packs::pack_verify,
             pack_doors::pack_library_topics,
             pack_doors::pack_companion_search,
+            pack_doors::pack_store_get,
+            pack_doors::pack_store_set,
             story::story_prepare,
             story::story_worlds,
             story::story_beat,

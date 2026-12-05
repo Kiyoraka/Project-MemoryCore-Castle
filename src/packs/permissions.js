@@ -84,6 +84,9 @@ export const CATALOGUE = {
     args: (a, ctx) => ({ pack: ctx.pack, words: String(a?.words ?? '').slice(0, 8000), search: a?.search !== false }),
     check: (a, ctx) => typeof ctx?.pack === 'string' && !!ctx.pack && typeof a?.words === 'string' && a.words.trim().length > 0,
   },
+  // every open pack's own small store (pack-data/<pack>/store.json; Settings' Clear its settings empties it)
+  'store.get': { permission: '*', command: 'pack_store_get', args: (a, ctx) => ({ pack: ctx.pack, key: String(a?.key ?? '') }), check: (a, ctx) => !!ctx?.pack },
+  'store.set': { permission: '*', command: 'pack_store_set', args: (a, ctx) => ({ pack: ctx.pack, key: String(a?.key ?? ''), value: a?.value ?? null }), check: (a, ctx) => !!ctx?.pack },
   // a pack's HOME orb says how many new things wait (only a pack with orbs, so only one sealed by Kiyo)
   'home.badge': { permission: '*', local: 'badge', args: (a) => ({ orb: String(a?.orb ?? ''), count: Math.max(0, Math.min(999, Math.round(Number(a?.count) || 0))) }), check: (a, ctx) => !!ctx?.orbs?.has(String(a?.orb ?? '')) },
   // only pictures Castle itself handed this pack in an answer

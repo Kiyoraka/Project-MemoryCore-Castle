@@ -16,7 +16,7 @@ describe('what a pack may ask for', () => {
       expect(resolveAsk(['finance', 'media.open', 'files.drop'], op, {}).error).toMatch(/cannot ask/)
     }
     const doors = Object.values(CATALOGUE).map((e) => e.command).filter(Boolean)
-    expect(doors.every((d) => /^(finance_|media_open$|calendar_|pack_library_topics$|pack_companion_search$)/.test(d))).toBe(true)
+    expect(doors.every((d) => /^(finance_|media_open$|calendar_|pack_library_topics$|pack_companion_search$|pack_store_get$|pack_store_set$)/.test(d))).toBe(true)
     // the two doors of RIDER and CASTER open only for their own permissions, both his seal alone (packs.rs SEALED_PERMISSIONS)
     expect(CATALOGUE['library.topics'].permission).toBe('library.topics')
     expect(CATALOGUE['companion.search'].permission).toBe('companion.search')
@@ -85,6 +85,12 @@ describe('RIDER and CASTER (first tier, his seal alone)', () => {
     expect(resolveAsk(['companion.search'], 'companion.search', { words: 'cast on these', search: false }, c).args.search).toBe(false)
     expect(resolveAsk(['companion.search'], 'companion.search', { words: '   ' }, c).error).toBe('That ask is not allowed.')
     expect(resolveAsk(['library.topics'], 'companion.search', { words: 'x' }, c).error).toMatch(/did not ask/)
+  })
+
+  it('keeps a small store of its own, always in its own name', () => {
+    expect(resolveAsk([], 'store.set', { key: 'findings', value: [1], pack: 'other' }, c)).toEqual({ command: 'pack_store_set', args: { pack: 'rider-caster', key: 'findings', value: [1] } })
+    expect(resolveAsk([], 'store.get', { key: 'findings' }, c)).toEqual({ command: 'pack_store_get', args: { pack: 'rider-caster', key: 'findings' } })
+    expect(resolveAsk([], 'store.get', { key: 'x' }, { pictures: new Set(), dropped: new Set() }).error).toBe('That ask is not allowed.')
   })
 
   it("sets only its own orbs' badges", () => {

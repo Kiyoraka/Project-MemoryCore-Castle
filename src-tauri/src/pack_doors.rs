@@ -6,6 +6,10 @@
 //!   search as its only tool, or with no tool at all; the pack's words go in as data, never as orders,
 //!   and only text comes back. A pack may run it a fixed number of times a day.
 //!
+//! And one door every open pack has: its own small store (`store.get` / `store.set`), a JSON file in
+//! `pack-data/<pack>/store.json` that Settings' Clear its settings empties - a sealed frame keeps nothing
+//! between visits by itself.
+//!
 //! The page asks only for a pack it has checked (packs.rs `verified`); each door checks again that the
 //! pack holds the permission and carries his seal.
 
@@ -72,6 +76,71 @@ pub fn may_run(kept: Option<(&str, u32)>, today: &str) -> bool {
         Some((day, n)) if day == today => n < RUNS_A_DAY,
         _ => true,
     }
+}
+
+/// The biggest a pack's own store may grow, and the longest name of one of its keys.
+pub const STORE_BYTES: usize = 1_000_000;
+
+/// A store key a pack may use: 1 to 40 of a-z, 0-9, `-`, `_` and `.`. Pure.
+pub fn store_key(key: &str) -> bool {
+    !key.is_empty() && key.len() <= 40 && key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(c))
+}
+
+/// The store with `key` set to `value` (null removes it), or why not. Pure.
+pub fn store_with(mut store: serde_json::Map<String, serde_json::Value>, key: &str, value: serde_json::Value) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    if !store_key(key) {
+        return Err("That is not a name the pack's store keeps.".into());
+    }
+    if value.is_null() {
+        store.remove(key);
+    } else {
+        store.insert(key.to_string(), value);
+    }
+    if serde_json::to_vec(&store).map(|b| b.len()).unwrap_or(usize::MAX) > STORE_BYTES {
+        return Err("The pack's store is full.".into());
+    }
+    Ok(store)
+}
+
+fn store_file(base: &Path, pack: &str) -> PathBuf {
+    base.join("pack-data").join(pack).join("store.json")
+}
+
+fn read_store(file: &Path) -> serde_json::Map<String, serde_json::Value> {
+    std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Checks the pack is the checked one the page serves.
+fn open(pack: &str) -> Result<(), String> {
+    crate::packs::verified_pack(pack).map(|_| ()).ok_or_else(|| "That pack is not open.".to_string())
+}
+
+/// `store.get`: one value of the pack's own store, or null.
+#[tauri::command]
+pub async fn pack_store_get(app: tauri::AppHandle, pack: String, key: String) -> Result<serde_json::Value, String> {
+    open(&pack)?;
+    if !store_key(&key) {
+        return Err("That is not a name the pack's store keeps.".into());
+    }
+    let base = crate::packs::base_of(&app)?;
+    Ok(read_store(&store_file(&base, &pack)).remove(&key).unwrap_or(serde_json::Value::Null))
+}
+
+/// `store.set`: keeps one value in the pack's own store (null removes it).
+#[tauri::command]
+pub async fn pack_store_set(app: tauri::AppHandle, pack: String, key: String, value: serde_json::Value) -> Result<(), String> {
+    open(&pack)?;
+    let base = crate::packs::base_of(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = store_file(&base, &pack);
+        let next = store_with(read_store(&file), &key, value)?;
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|_| "The pack's store could not be made.".to_string())?;
+        }
+        std::fs::write(&file, serde_json::to_vec(&next).unwrap_or_default()).map_err(|_| "The pack's store could not be written.".to_string())
+    })
+    .await
+    .map_err(|_| "The pack's store could not finish.".to_string())?
 }
 
 /// Checks the pack is the checked one the page serves, holds `permission` and carries his seal.
@@ -190,5 +259,18 @@ mod tests {
     #[test]
     fn a_pack_that_is_not_open_is_refused() {
         assert!(holds("nobody-here", "companion.search").is_err());
+        assert!(open("nobody-here").is_err());
+    }
+
+    #[test]
+    fn a_pack_keeps_a_small_store_of_its_own() {
+        assert!(store_key("findings") && store_key("rider.seen-2") && !store_key("") && !store_key("../x") && !store_key("Findings"));
+        let s = store_with(serde_json::Map::new(), "findings", serde_json::json!([{ "title": "x" }])).unwrap();
+        assert_eq!(s["findings"][0]["title"], "x");
+        let s = store_with(s, "findings", serde_json::Value::Null).unwrap();
+        assert!(s.is_empty(), "null removes it");
+        assert!(store_with(serde_json::Map::new(), "bad key", serde_json::json!(1)).is_err());
+        let big = "x".repeat(STORE_BYTES);
+        assert_eq!(store_with(serde_json::Map::new(), "big", serde_json::json!(big)).unwrap_err(), "The pack's store is full.");
     }
 }
