@@ -76,7 +76,7 @@ const server = await createServer({ root })
 await server.listen()
 server.printUrls()
 const base = JSON.parse(readFileSync(join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'))
-const configFile = join(tmpdir(), `castle-try-${edition.slug}.json`)
+const configFile = join(tmpdir(), `castle-try-${edition.slug}-${process.pid}.json`)
 writeFileSync(configFile, JSON.stringify(tryConfig(edition, base, server.resolvedUrls.local[0])))
 // tauri as a child: when it ends (the window closed, Ctrl+C, a failed build) this script is still here
 const child = spawn('npx', ['tauri', 'dev', '--config', process.platform === 'win32' ? `"${configFile}"` : configFile], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', env: process.env })
