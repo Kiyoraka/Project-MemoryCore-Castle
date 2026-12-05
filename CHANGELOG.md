@@ -4,6 +4,17 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.13.0 - 2026-12-05
+
+- A client's own Castle may only look at technology (prices, no buying), and every account of it is a star in Space tech.
+- A theme chooses how HOME's meters look: round gauges, speedometers with a needle, glowing rings or a digital dash; big dials may stand alone down HOME's side, and they close like a card.
+- A client's own Castle may bring its own themes, pins its own rooms to the top bar and rests the cards it doesn't need.
+- A pack sealed by Kiyo may place orbs on HOME, see your book titles, read one book you say yes to, ask your companion to search the web, keep its own schedule and a small store; a client's own Castle fetches the packs its account holds when you sign in.
+- Problem reports: Castle keeps the problems it meets on this PC (Settings > About); a client's own Castle sends them to Kiyo, with folder names, emails and keys taken out first.
+- LIBRARY > Import from ChatGPT: your exported ChatGPT chats become your books, sorted by subject on shelves of spines, read on this PC only.
+- A new theme, The Carbon Garage: a red sport bike in a carbon showroom, with a digital dash for its meters.
+- For builders: scripts/edition-try.mjs tries a client's own Castle in a developer build, beside your own Castle.
+
 ## 0.12.0 - 2026-12-04
 
 - Each of Traveller, Civilian, Lord and Ruler opens the rooms Kiyo chooses for it (all of them to begin with); a room not open for you leaves the tabs, and Settings > Rooms says why.
