@@ -318,6 +318,21 @@ mod tests {
     }
 
     #[test]
+    fn a_feature_that_is_not_a_room_is_never_governed_and_travels_to_the_page() {
+        // `research` (Tech tree buying) and a pack's id are features the page reads, never rooms
+        for id in ["research", "rider-caster"] {
+            assert!(!governed(id), "{id} is not one of Castle's rooms");
+        }
+        let a = answer("izwan", &["theme", "library", "scriptorium", "rider-caster"], 1_000);
+        let v = view(&IZWAN, Some(&a), None, 1_000);
+        assert!(v.gate && v.open);
+        let rooms = v.rooms.unwrap();
+        assert!(rooms.contains(&"rider-caster".to_string()) && !rooms.contains(&"research".to_string()), "the page reads the list as it came");
+        // the public Castle never hides a feature id behind its list
+        assert!(open_for(Some(&list(&["home"], false)), &PUBLIC, "research", 0));
+    }
+
+    #[test]
     fn an_edition_opens_home_and_only_the_rooms_its_account_lists() {
         let a = answer("izwan", &["chat", "library"], 1_000);
         assert!(open_for(None, &IZWAN, "home", 1_000), "HOME always");

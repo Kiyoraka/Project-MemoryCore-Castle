@@ -22,6 +22,9 @@ const props = defineProps({
   signedIn: { type: Boolean, default: false },
   ruler: { type: Object, default: null }, // the card's ruler block { is, how, score, needed } (Stage 4)
   sky: { type: Object, default: null }, // { ruler, group, room?, at } a planet of the Space tech sky opened here
+  // false in an edition whose account does not hold `research` (edition.js canResearch): look, never buy or sell
+  research: { type: Boolean, default: true },
+  editionName: { type: String, default: '' },
 })
 const emit = defineEmits(['sign-in', 'to-sky'])
 
@@ -72,12 +75,14 @@ async function act(item, b) {
 // My tech: for a ruler the card names (founder, score 100, or his hand)
 const isRuler = computed(() => !!props.ruler?.is)
 const tabs = computed(() => [
-  ...(isRuler.value ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []),
+  ...(isRuler.value && props.research ? [{ key: MY_TECH, label: 'My tech', count: madeByMe.value.length }] : []),
   ...(props.signedIn ? [{ key: FROM_RULERS, label: 'From rulers', count: rulerItems.value.length }] : []),
   ...treeTabs(mine.value, props.sky),
 ])
 const onFromRulers = computed(() => tab.value === FROM_RULERS && props.signedIn)
-const onMyTech = computed(() => tab.value === MY_TECH && isRuler.value)
+const onMyTech = computed(() => tab.value === MY_TECH && isRuler.value && props.research)
+// the one line an edition that only looks shows where the buttons would be
+const lookOnly = computed(() => `Browsing only in ${props.editionName || 'this Castle'}.`)
 const rulerLine = computed(() => (props.ruler?.how === 'hand' ? 'Made a ruler by Kiyo.' : props.ruler?.how === 'founder' ? 'The founder.' : props.ruler?.is ? 'A ruler by score.' : ''))
 const offers = ref({})
 const offerNote = ref('')
@@ -285,12 +290,13 @@ async function research(item) {
           <span class="my-title">{{ t.title }}</span>
           <span class="tt-size">{{ techKindWords(t) }} · by {{ t.seller?.name ?? 'a ruler' }}{{ t.audience === 'rulers' ? ' · rulers only' : '' }}</span>
           <span class="my-state" :class="{ sale: t.owned }">{{ t.owned ? 'Yours' : t.locked ? 'Locked' : t.gift ? 'Free' : 'For research' }}</span>
-          <span class="tt-buttons">
+          <span v-if="research" class="tt-buttons">
             <button v-for="b in researchButtons(t)" :key="b.act" class="research small" :disabled="working === t.id" @click="act(t, b)">{{ working === t.id ? '…' : b.label }}</button>
           </span>
           <span v-if="t.words" class="tt-size my-note">{{ t.words }}</span>
         </li>
       </ul>
+      <p v-if="!research && rulerItems.length" class="tt-empty">{{ lookOnly }}</p>
       <p v-if="treeNote" class="tt-empty" role="status">{{ treeNote }}</p>
     </section>
     <div v-else class="tt-room">
@@ -348,10 +354,11 @@ async function research(item) {
             <span class="tt-tech-name">{{ t.title }}</span>
             <span class="tt-size">{{ techKindWords(t) }}</span>
             <span class="price">◈ {{ priceWords(t.price) || 'No price yet' }}</span>
-            <button class="research small" :disabled="asked === t.id || !signedIn" :title="t.audience === 'rulers' ? 'For rulers only' : ''" @click="research(t)">{{ asked === t.id ? '…' : skyResearch(t).label }}{{ t.audience === 'rulers' ? ' · rulers' : '' }}</button>
+            <button v-if="research" class="research small" :disabled="asked === t.id || !signedIn" :title="t.audience === 'rulers' ? 'For rulers only' : ''" @click="research(t)">{{ asked === t.id ? '…' : skyResearch(t).label }}{{ t.audience === 'rulers' ? ' · rulers' : '' }}</button>
           </li>
         </ul>
         <span v-else class="why">Nothing made for this room yet.</span>
+        <span v-if="!research && picked.room.items.length" class="why">{{ lookOnly }}</span>
         <span v-if="researchNote" class="why" role="status">{{ researchNote }}</span>
       </template>
       <p v-else class="tt-empty">Choose a room to see its technology, what it costs and what it needs.</p>

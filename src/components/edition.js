@@ -27,6 +27,19 @@ export function titleSuffix(info) {
   return rest.toUpperCase()
 }
 
+/**
+ * Whether this Castle's account holds a feature that is not a room (`research`, a pack's id): only an
+ * edition's account can, read from the gate entitlement.rs answers ({ gate, rooms }).
+ */
+export function hasFeature(gate, id) {
+  return !!gate?.gate && Array.isArray(gate.rooms) && gate.rooms.includes(id)
+}
+
+/** Research, buy and install on the Tech tree: always in the public Castle; in an edition only when its account holds `research`. */
+export function canResearch(gate) {
+  return !gate?.gate || hasFeature(gate, 'research')
+}
+
 /** The edition's colours ("#1d2433,#c9a24b") as { ground, accent }, or null. */
 export function editionColours(info) {
   const [ground, accent] = String(info?.colours ?? '').split(',').map((c) => c.trim())

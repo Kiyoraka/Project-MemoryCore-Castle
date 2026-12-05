@@ -17,6 +17,9 @@ const SpaceTech = defineAsyncComponent(() => import('../spacetech/SpaceTech.vue'
 const props = defineProps({
   companion: { type: String, default: 'Your companion' },
   stamp: { type: Number, default: 0 },
+  // false in an edition that only looks at technology (edition.js canResearch)
+  research: { type: Boolean, default: true },
+  editionName: { type: String, default: '' },
 })
 
 const SIDE_KEY = 'castle.library.side'
@@ -366,7 +369,7 @@ onBeforeUnmount(() => {
     </div>
 
     <SpaceTech v-if="side === 'space'" :query="query" :return-to="skyPlace" @open-tree="openTree" />
-    <TechTree v-else-if="side === 'tree'" :query="query" :login="member?.github?.linked ? member.github.login : ''" :name="member?.name ?? ''" :signed-in="!!member?.signedIn" :ruler="member?.ruler ?? null" :sky="treeSky" @sign-in="signIn" @to-sky="side = 'space'" />
+    <TechTree v-else-if="side === 'tree'" :query="query" :login="member?.github?.linked ? member.github.login : ''" :name="member?.name ?? ''" :signed-in="!!member?.signedIn" :ruler="member?.ruler ?? null" :sky="treeSky" :research="research" :edition-name="editionName" @sign-in="signIn" @to-sky="side = 'space'" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
         <button v-for="s in shelves" :key="s.key" :class="{ on: shelf === s.key }" @click="shelf = s.key">

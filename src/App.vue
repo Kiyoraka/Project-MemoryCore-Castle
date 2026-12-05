@@ -29,7 +29,7 @@ import { prepareWorld } from './composables/useWorld.js'
 import { loaderBegin, loaderDone, loaderEnd, loaderExpect, loaderRemember } from './loader/loader.js'
 import ModalSheet from './components/ModalSheet.vue'
 import EditionGate from './components/EditionGate.vue'
-import { edition, loadEdition } from './components/edition.js'
+import { canResearch, edition, loadEdition } from './components/edition.js'
 import BackupPanel from './components/BackupPanel.vue'
 import SentinelSheet from './components/SentinelSheet.vue'
 import AppsView from './views/AppsView.vue'
@@ -1027,7 +1027,7 @@ watch(settingsStamp, () => {
       <MusicStudioView :key="`music-${roomKeys.music ?? 0}`" v-show="active === 'music'" v-if="musicOpened" :companion="companion" :cli="cli" :visible="active === 'music'" @keys="openKeys" />
       <ThemeView v-if="active === 'theme'" :companion="companion" @changed="themeChanged" @show-chat="active = 'home'" />
       <MemoryRoom v-if="['diary', 'projects'].includes(active)" :room="active" :stamp="memoryStamp" :open-file="roomFile" />
-      <LibraryView v-if="active === 'library'" :companion="companion" :stamp="memoryStamp" />
+      <LibraryView v-if="active === 'library'" :companion="companion" :stamp="memoryStamp" :research="canResearch(gate)" :edition-name="edition.name" />
       <MarketView v-if="active === 'market'" :companion="companion" />
       <AutomationsView v-if="active === 'automations'" @settings="openSettings" />
       <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" :arrangement="roomGroups" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />
