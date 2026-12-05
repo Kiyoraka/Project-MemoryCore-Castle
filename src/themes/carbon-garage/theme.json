@@ -1,0 +1,105 @@
+{
+  "id": "carbon-garage",
+  "name": "Carbon Garage",
+  "description": "A red sport bike on its stand in a dark carbon-walled showroom, red strip lights on a polished floor, with a digital dash for its meters.",
+  "wallpaper": "wallpaper.jpg",
+  "usageReveal": {
+    "low": "wallpaper-low.jpg",
+    "mode": "fade"
+  },
+  "wallpaperPosition": "center",
+  "widgetStyle": "glass",
+  "portrait": "panel",
+  "gaugeLook": "digital",
+  "standDials": {
+    "right": "2.5%",
+    "top": "7%"
+  },
+  "colors": {
+    "--background": "#060607",
+    "--bar-background": "rgba(8, 8, 10, 0.84)",
+    "--panel-background": "rgba(16, 16, 19, 0.62)",
+    "--widget-background": "rgba(18, 18, 22, 0.56)",
+    "--line": "rgba(255, 255, 255, 0.18)",
+    "--text": "#f4f4f5",
+    "--text-dim": "#b0b0b6",
+    "--accent": "#e2382f",
+    "--accent-2": "#ff5a50",
+    "--accent-3": "#2aa8ff",
+    "--hover": "rgba(226, 56, 47, 0.16)",
+    "--glass-blur": "10px",
+    "--gauge-redline": "#e2382f"
+  },
+  "panel": {
+    "left": "1.6%",
+    "top": "3%",
+    "bottom": "3%",
+    "width": "30%"
+  },
+  "widgets": {
+    "sweep": {
+      "right": "31%",
+      "top": "4%"
+    },
+    "clock": {
+      "right": "7%",
+      "top": "4%",
+      "size": "l"
+    },
+    "usage": {
+      "right": "31%",
+      "bottom": "calc(4% + 150px)",
+      "width": "33%"
+    },
+    "today": {
+      "right": "2%",
+      "top": "38%",
+      "width": "28%"
+    },
+    "projects": {
+      "right": "2%",
+      "top": "calc(38% + 175px)",
+      "width": "28%"
+    },
+    "diary": {
+      "right": "2%",
+      "top": "calc(38% + 380px)",
+      "width": "28%"
+    },
+    "growth": {
+      "right": "2%",
+      "bottom": "4%",
+      "width": "28%"
+    },
+    "backup": {
+      "right": "31%",
+      "bottom": "4%",
+      "width": "16%"
+    },
+    "database": {
+      "right": "48%",
+      "bottom": "4%",
+      "width": "16%"
+    },
+    "credit-openai": {
+      "right": "56.2%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    },
+    "credit-seedance": {
+      "right": "47.8%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    },
+    "credit-suno": {
+      "right": "39.4%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    },
+    "credit-elevenlabs": {
+      "right": "31%",
+      "bottom": "calc(4% + 330px)",
+      "width": "8%"
+    }
+  }
+}
