@@ -44,6 +44,7 @@ import CalendarView from './views/CalendarView.vue'
 import FinanceView from './views/FinanceView.vue'
 import LauncherView from './views/LauncherView.vue'
 import PackRoom from './packs/PackRoom.vue'
+import HomeOrbs from './packs/HomeOrbs.vue'
 import { isPackRoom, packIdOf, packTabsOf } from './packs/packrooms.js'
 import { DEFAULT_PINS, badgesFor, cleanPins, headerTabs, opensLauncher, setPinned, windowRoom } from './launcher.js'
 import { calendarCard, prepareCalendar, refreshCalendarCard } from './composables/useCalendar.js'
@@ -220,10 +221,14 @@ const homeEl = ref(null)
 const tabOrder = ref([])
 // rooms that came as packs (the loader): installed packs, each a room of its own after the built-in ones
 const packTabs = ref([])
+// the installed packs as listed: a pack sealed by Kiyo may place orbs on HOME (HomeOrbs)
+const packList = ref([])
 async function loadPacks() {
   try {
-    packTabs.value = packTabsOf(await packsList())
+    packList.value = await packsList()
+    packTabs.value = packTabsOf(packList.value)
   } catch {
+    packList.value = []
     packTabs.value = []
   }
 }
@@ -940,6 +945,7 @@ watch(settingsStamp, () => {
         <ThemeSound v-if="theme?.motionSoundUrl" :theme="theme" :visible="active === 'home'" :enabled="wallpaperSound" />
         <ThemeScene v-if="theme?.scene" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" :sound="wallpaperSound" @failed="themeNotice = $event" />
         <QuotaGlow v-if="theme?.quotaGlow" :theme="theme" :visible="active === 'home'" />
+        <HomeOrbs :packs="packList" :theme="theme" :visible="active === 'home'" />
         <TerminalPanel
           ref="homePanel"
           :settings-stamp="settingsStamp"

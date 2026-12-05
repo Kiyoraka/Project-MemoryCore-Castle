@@ -16,7 +16,10 @@ describe('what a pack may ask for', () => {
       expect(resolveAsk(['finance', 'media.open', 'files.drop'], op, {}).error).toMatch(/cannot ask/)
     }
     const doors = Object.values(CATALOGUE).map((e) => e.command).filter(Boolean)
-    expect(doors.every((d) => /^(finance_|media_open$|calendar_)/.test(d))).toBe(true)
+    expect(doors.every((d) => /^(finance_|media_open$|calendar_|pack_library_topics$|pack_companion_search$)/.test(d))).toBe(true)
+    // the two doors of RIDER and CASTER open only for their own permissions, both his seal alone (packs.rs SEALED_PERMISSIONS)
+    expect(CATALOGUE['library.topics'].permission).toBe('library.topics')
+    expect(CATALOGUE['companion.search'].permission).toBe('companion.search')
     // the calendar's doors open only for the calendar permission, which installs only with his seal (packs.rs SEALED_PERMISSIONS)
     expect(Object.values(CATALOGUE).filter((e) => /^calendar_/.test(e.command ?? '')).every((e) => e.permission === 'calendar')).toBe(true)
   })
@@ -47,7 +50,7 @@ describe('what a pack may ask for', () => {
 
   it('says what never happens and what each permission means', () => {
     expect(NEVER.some((n) => /internet/.test(n)) && NEVER.some((n) => /terminal/.test(n))).toBe(true)
-    expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['calendar', 'files.drop', 'finance', 'media.open'])
+    expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['calendar', 'companion.search', 'files.drop', 'finance', 'library.topics', 'media.open'])
   })
 
   it('writes a plain report for a pack\'s maker, facts only', () => {
@@ -70,5 +73,23 @@ describe('the CALENDAR pack (first tier)', () => {
     expect(resolveAsk(['calendar'], 'room.open', { room: 'projects' })).toEqual({ local: 'open-room', args: { room: 'projects' } })
     expect(resolveAsk(['calendar'], 'room.open', { room: 'settings' }).error).toBeTruthy()
     expect(resolveAsk(['calendar'], 'room.open', { room: 'dev' }).error).toBeTruthy()
+  })
+})
+
+describe('RIDER and CASTER (first tier, his seal alone)', () => {
+  const c = { pictures: new Set(), dropped: new Set(), pack: 'rider-caster', orbs: new Set(['rider', 'caster']) }
+
+  it("asks for the books by title and a search in its own name, never another pack's", () => {
+    expect(resolveAsk(['library.topics'], 'library.topics', { pack: 'someone-else' }, c)).toEqual({ command: 'pack_library_topics', args: { pack: 'rider-caster' } })
+    expect(resolveAsk(['companion.search'], 'companion.search', { words: 'data sovereignty news', pack: 'x' }, c)).toEqual({ command: 'pack_companion_search', args: { pack: 'rider-caster', words: 'data sovereignty news', search: true } })
+    expect(resolveAsk(['companion.search'], 'companion.search', { words: 'cast on these', search: false }, c).args.search).toBe(false)
+    expect(resolveAsk(['companion.search'], 'companion.search', { words: '   ' }, c).error).toBe('That ask is not allowed.')
+    expect(resolveAsk(['library.topics'], 'companion.search', { words: 'x' }, c).error).toMatch(/did not ask/)
+  })
+
+  it("sets only its own orbs' badges", () => {
+    expect(resolveAsk([], 'home.badge', { orb: 'rider', count: 3.4 }, c)).toEqual({ local: 'badge', args: { orb: 'rider', count: 3 } })
+    expect(resolveAsk([], 'home.badge', { orb: 'someone', count: 1 }, c).error).toBe('That ask is not allowed.')
+    expect(resolveAsk([], 'home.badge', { orb: 'rider', count: 5 }, { ...c, orbs: new Set() }).error).toBe('That ask is not allowed.')
   })
 })

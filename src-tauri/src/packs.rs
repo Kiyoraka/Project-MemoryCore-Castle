@@ -24,7 +24,10 @@ pub const KNOWN_PERMISSIONS: [&str; 3] = ["finance", "media.open", "files.drop"]
 /// The permissions only HIS sealed packs may ask for (the first tier, his rule of Nov 28): each opens
 /// exactly the doors its room uses in Castle today, named one by one in the catalogue. A pack that asks
 /// for one of these without his seal is refused whole.
-pub const SEALED_PERMISSIONS: [&str; 3] = ["calendar", "library", "appearance"];
+/// `library.topics` and `companion.search` (his word, Dec 5 2026: a sealed private pack): the titles and
+/// shelves of the member's books, and one run of the member's own CLI with web search alone
+/// (pack_doors.rs) - never the internet or the companion for any other pack.
+pub const SEALED_PERMISSIONS: [&str; 5] = ["calendar", "library", "appearance", "library.topics", "companion.search"];
 
 /// The public half of his seal (Ed25519, base64). Harmless to publish; it only CHECKS a seal. Made by
 /// him on Nov 28 2026 (`node "Castle Packs/seal.mjs" make-key`). The private half never leaves his PC:
@@ -75,7 +78,30 @@ pub struct PackManifest {
     /// to the text without art"): removing one only warns
     #[serde(default)]
     pub uses: Vec<String>,
+    /// round buttons the pack places along the bottom of HOME (his word, Dec 5 2026: "just like me
+    /// button below bottom"), each opening the pack's room over HOME; only a pack with his seal shows them
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<PackHome>,
 }
+
+/// What a pack places on HOME.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PackHome {
+    pub orbs: Vec<PackOrb>,
+}
+
+/// One HOME orb: its id (the pack's room hears it when the orb opens the room) and its label.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PackOrb {
+    pub id: String,
+    pub label: String,
+}
+
+/// The most orbs one pack may place on HOME, and the longest label.
+pub const MOST_ORBS: usize = 4;
+pub const ORB_LABEL: usize = 16;
 
 /// The permissions that reach the member's own records: a pack holding any of them, with records kept,
 /// is locked - it has no Remove (his word, Nov 28: "locked", while it holds your data).
@@ -199,6 +225,9 @@ pub struct PackInfo {
     pub uses: Vec<String>,
     /// its records are kept (asked of Castle's own stores by the command; false in the pure list)
     pub holds_data: bool,
+    /// the orbs it places on HOME - only a pack that starts and carries his seal
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<PackHome>,
 }
 
 impl PackInfo {
@@ -297,6 +326,14 @@ pub fn check_manifest(m: &PackManifest) -> Result<(), PackProblem> {
     }
     if let Some(p) = m.permissions.iter().find(|p| !KNOWN_PERMISSIONS.contains(&p.as_str()) && !SEALED_PERMISSIONS.contains(&p.as_str())) {
         return Err(PackProblem::UnknownPermission(p.clone()));
+    }
+    if let Some(home) = &m.home {
+        if home.orbs.len() > MOST_ORBS {
+            return Err(PackProblem::Broken(format!("it places more than {MOST_ORBS} orbs on HOME")));
+        }
+        if home.orbs.iter().any(|o| !safe_name(&o.id) || o.label.trim().is_empty() || o.label.chars().count() > ORB_LABEL || o.label.contains(['<', '>'])) {
+            return Err(PackProblem::Broken("one of its HOME orbs has a name or label a pack may not use".into()));
+        }
     }
     if m.files.is_empty() || !m.files.contains_key(&m.entry) {
         return Err(PackProblem::Broken("its first page is not among its files".into()));
@@ -597,6 +634,7 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
                 needs: v.manifest.needs,
                 uses: v.manifest.uses,
                 holds_data: false,
+                home: if v.sealed { v.manifest.home } else { None },
             },
             Err(p) => {
                 // what it is and what it needs, as far as its own words can be read
@@ -619,6 +657,7 @@ pub fn list(base: &Path, castle_version: &str) -> Vec<PackInfo> {
                     fix: p.fix().map(str::to_string),
                     size,
                     holds_data: false,
+                    home: None,
                 }
             }
         })
@@ -663,6 +702,11 @@ pub(crate) const CASTLE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The packs that passed their check at this start: only these are served at the sealed address.
 static VERIFIED: std::sync::OnceLock<std::sync::Mutex<BTreeMap<String, VerifiedPack>>> = std::sync::OnceLock::new();
+
+/// The checked pack the page is serving now, if it is one (pack_doors.rs asks before each door).
+pub fn verified_pack(id: &str) -> Option<VerifiedPack> {
+    verified().get(id).cloned()
+}
 
 fn verified() -> std::sync::MutexGuard<'static, BTreeMap<String, VerifiedPack>> {
     VERIFIED.get_or_init(|| std::sync::Mutex::new(BTreeMap::new())).lock().unwrap_or_else(|e| e.into_inner())
@@ -1132,8 +1176,31 @@ mod tests {
             min_castle: min_castle.map(str::to_string),
             needs: Vec::new(),
             uses: Vec::new(),
+            home: None,
         };
         std::fs::write(dir.join("pack.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn rider_and_caster_permissions_are_his_seal_alone_and_orbs_are_checked() {
+        for p in ["library.topics", "companion.search"] {
+            assert!(SEALED_PERMISSIONS.contains(&p) && !KNOWN_PERMISSIONS.contains(&p), "{p} is first tier");
+        }
+        let dir = temp("orbs");
+        make_pack(&dir, &["companion.search"], None);
+        let mut m: PackManifest = serde_json::from_slice(&std::fs::read(dir.join("pack.json")).unwrap()).unwrap();
+        assert!(check_manifest(&m).is_ok());
+        // unsealed, from its own folder: refused, it asks for what only his seal opens
+        assert_eq!(tier_with(&dir, &m, "x", None, &[], true).unwrap_err(), PackProblem::NeedsSeal("companion.search".into()));
+        let orb = |id: &str, label: &str| PackOrb { id: id.into(), label: label.into() };
+        m.home = Some(PackHome { orbs: vec![orb("rider", "RIDER"), orb("caster", "CASTER")] });
+        assert!(check_manifest(&m).is_ok());
+        m.home = Some(PackHome { orbs: vec![orb("rider", "<b>RIDER</b>")] });
+        assert!(check_manifest(&m).is_err(), "no markup in a label");
+        m.home = Some(PackHome { orbs: vec![orb("../x", "X")] });
+        assert!(check_manifest(&m).is_err(), "a plain id");
+        m.home = Some(PackHome { orbs: (0..5).map(|i| orb(&format!("o{i}"), "O")).collect() });
+        assert!(check_manifest(&m).is_err(), "at most four");
     }
 
     #[test]
@@ -1431,6 +1498,7 @@ mod tests {
             needs: needs.iter().map(|t| PackNeed { technology: Some(t.to_string()), ..Default::default() }).collect(),
             uses: uses.iter().map(|u| u.to_string()).collect(),
             holds_data: false,
+            home: None,
         }
     }
 

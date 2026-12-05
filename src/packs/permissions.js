@@ -5,12 +5,14 @@
 // list of permissions (packs.rs, KNOWN_PERMISSIONS) and refuses to install a pack that asks for more.
 //
 // A pack's words are data: nothing it sends is ever handed to the companion as an instruction, and
-// no operation here can start the companion, a terminal or any CLI.
+// no operation here can start a terminal. One exception, for a pack sealed by Kiyo alone (packs.rs
+// SEALED_PERMISSIONS, his word Dec 5 2026): `companion.search` hands the pack's words to one run of the
+// member's own CLI as data, with web search as its only tool or none (pack_doors.rs).
 
 /** What no pack may ever do - said plainly in Settings beside each pack. */
 export const NEVER = [
-  'reach the internet',
-  'run a terminal, a program or your companion',
+  'reach the internet, except asking your companion to search the web when it is sealed by Kiyo',
+  'run a terminal or a program, or your companion for anything but that search',
   'read your keys or passwords',
   'change Settings',
   "read other rooms' data",
@@ -23,6 +25,8 @@ export const PERMISSION_WORDS = {
   calendar: 'read and keep your calendar: your events, reminders, holidays, and what has a date in your other rooms',
   'media.open': 'show and open the pictures FINANCE gives it',
   'files.drop': 'receive files you drop on its room',
+  'library.topics': 'see the titles and shelves of your books in LIBRARY, never their pages',
+  'companion.search': 'ask your companion to search the web for it, a few dozen times a day at most',
 }
 
 /** The rooms a calendar item may open (calendar.js ownerRoom). */
@@ -72,6 +76,16 @@ export const CATALOGUE = {
   'calendar.proposal.decide': { permission: 'calendar', command: 'calendar_proposal_decide', args: (a) => ({ id: a?.id, approve: a?.approve === true, event: a?.event ?? null }) },
   // a date's own room opens beside it (only the rooms a calendar item belongs to)
   'room.open': { permission: 'calendar', local: 'open-room', args: (a) => ({ room: a?.room }), check: (a) => CALENDAR_ROOMS.includes(a?.room) },
+  // RIDER and CASTER (sealed by Kiyo alone): the books' titles, and one search run of the member's own CLI
+  'library.topics': { permission: 'library.topics', command: 'pack_library_topics', args: (a, ctx) => ({ pack: ctx.pack }) },
+  'companion.search': {
+    permission: 'companion.search',
+    command: 'pack_companion_search',
+    args: (a, ctx) => ({ pack: ctx.pack, words: String(a?.words ?? '').slice(0, 8000), search: a?.search !== false }),
+    check: (a, ctx) => typeof ctx?.pack === 'string' && !!ctx.pack && typeof a?.words === 'string' && a.words.trim().length > 0,
+  },
+  // a pack's HOME orb says how many new things wait (only a pack with orbs, so only one sealed by Kiyo)
+  'home.badge': { permission: '*', local: 'badge', args: (a) => ({ orb: String(a?.orb ?? ''), count: Math.max(0, Math.min(999, Math.round(Number(a?.count) || 0))) }), check: (a, ctx) => !!ctx?.orbs?.has(String(a?.orb ?? '')) },
   // only pictures Castle itself handed this pack in an answer
   'media.open': { permission: 'media.open', command: 'media_open', args: (a) => ({ path: a.path, folder: false }), check: (a, ctx) => ctx.pictures.has(a?.path) },
   'media.url': { permission: 'media.open', local: 'url', args: (a) => ({ path: a.path }), check: (a, ctx) => ctx.pictures.has(a?.path) },
@@ -79,14 +93,14 @@ export const CATALOGUE = {
 
 /**
  * Resolves one ask from a pack holding `permissions`. `ctx` = { pictures: Set, dropped: Set } (what
- * Castle handed this pack in this visit). Answers { command | local, args } or { error } in plain words.
+ * Castle handed this pack in this visit), `pack` (its id) and `orbs` (a Set of its HOME orbs' ids). Answers { command | local, args } or { error } in plain words.
  */
 export function resolveAsk(permissions = [], op, args, ctx = { pictures: new Set(), dropped: new Set() }) {
   const entry = Object.prototype.hasOwnProperty.call(CATALOGUE, op) ? CATALOGUE[op] : null
   if (!entry) return { error: `A pack cannot ask for "${String(op).slice(0, 60)}".` }
-  if (!permissions.includes(entry.permission)) return { error: `This pack did not ask for "${entry.permission}" when it was installed.` }
+  if (entry.permission !== '*' && !permissions.includes(entry.permission)) return { error: `This pack did not ask for "${entry.permission}" when it was installed.` }
   if (entry.check && !entry.check(args, ctx)) return { error: 'That ask is not allowed.' }
-  return entry.local ? { local: entry.local, args: entry.args(args) } : { command: entry.command, args: entry.args(args) }
+  return entry.local ? { local: entry.local, args: entry.args(args, ctx) } : { command: entry.command, args: entry.args(args, ctx) }
 }
 
 /** Every picture path inside an answer (rows' `pictureFile`), so the pack may show or open those. */

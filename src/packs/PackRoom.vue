@@ -10,10 +10,11 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { packVerify } from '../api/castle.js'
 import { isAsk, makerReport, packAddress, picturesIn, resolveAsk } from './permissions.js'
 
-const emit = defineEmits(['open'])
+const emit = defineEmits(['open', 'badge'])
 const props = defineProps({
   id: { type: String, required: true },
   active: { type: Boolean, default: true }, // the room is shown: drops go to it only then
+  orb: { type: String, default: '' }, // the HOME orb that opened this room: the pack hears it as an `orb` event
 })
 
 const frame = ref(null)
@@ -21,7 +22,7 @@ const manifest = ref(null)
 const problem = ref('')
 const address = ref('')
 // what Castle handed this pack in this visit: the only pictures it may show or open, the only files it may pass on
-const ctx = { pictures: new Set(), dropped: new Set() }
+const ctx = { pictures: new Set(), dropped: new Set(), pack: props.id, orbs: new Set() }
 let stopDrop = null
 
 function answer(id, ok, value) {
@@ -43,6 +44,10 @@ async function onMessage(e) {
   }
   try {
     if (plan.local === 'url') return answer(id, true, convertFileSrc(plan.args.path))
+    if (plan.local === 'badge') {
+      emit('badge', plan.args)
+      return answer(id, true, null)
+    }
     if (plan.local === 'open-room') {
       emit('open', plan.args.room)
       return answer(id, true, null)
@@ -61,6 +66,8 @@ async function start() {
   address.value = ''
   try {
     manifest.value = await packVerify(props.id)
+    ctx.pack = props.id
+    ctx.orbs = new Set((manifest.value?.home?.orbs ?? []).map((o) => o.id))
     address.value = packAddress(props.id)
   } catch (e) {
     problem.value = String(e?.message ?? e)
@@ -89,6 +96,11 @@ function onDragDrop(event) {
 }
 
 watch(() => props.id, start)
+// the pack hears which HOME orb opened it, when its page is ready and whenever another orb opens it
+function tellOrb() {
+  if (props.orb) tell('orb', { id: props.orb })
+}
+watch(() => props.orb, tellOrb)
 onMounted(async () => {
   window.addEventListener('message', onMessage)
   await start()
@@ -102,7 +114,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="pack-room">
-    <iframe v-if="address" ref="frame" :src="address" :title="manifest?.name ?? 'Pack'" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+    <iframe v-if="address" ref="frame" :src="address" @load="tellOrb" :title="manifest?.name ?? 'Pack'" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
     <div v-else-if="problem" class="pack-problem" role="alert">
       <strong>{{ manifest?.name ?? id }} will not open</strong>
       <p>{{ problem }}</p>

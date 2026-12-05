@@ -1,0 +1,177 @@
+<script setup>
+// The orbs a pack sealed by Kiyo places along the bottom of HOME (homeorbs.js). A click opens that
+// pack's room over HOME in the theme's glass; the room stays alive once opened, so a pack's work goes
+// on while the sheet is closed, and the pack may set its orb's badge (permissions.js home.badge).
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import PackRoom from './PackRoom.vue'
+import { badgeWords, keepBadges, keptBadges, orbPicture, orbStyle, orbsOf } from './homeorbs.js'
+
+const props = defineProps({
+  packs: { type: Array, default: () => [] }, // packsList()
+  theme: { type: Object, default: null },
+  visible: { type: Boolean, default: true },
+})
+
+const orbs = computed(() => orbsOf(props.packs))
+const badges = ref(keptBadges())
+// the pack rooms opened in this visit (kept alive) and the orb whose sheet is open now
+const opened = ref([])
+const open = ref(null)
+
+function press(orb) {
+  if (!opened.value.includes(orb.pack)) opened.value = [...opened.value, orb.pack]
+  open.value = orb
+}
+function close() {
+  open.value = null
+}
+function onBadge(pack, { orb, count }) {
+  badges.value = { ...badges.value, [`${pack}.${orb}`]: count }
+  keepBadges(badges.value)
+}
+function onKey(event) {
+  if (event.key === 'Escape' && open.value) close()
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+</script>
+
+<template>
+  <div v-if="orbs.length" class="home-orbs" :style="orbStyle(theme)">
+    <div v-show="visible" class="row" role="toolbar" aria-label="Pack orbs">
+      <button v-for="orb in orbs" :key="orb.key" class="orb" :class="{ on: open?.key === orb.key }" type="button" :aria-label="orb.label" @click="press(orb)">
+        <span class="face">
+          <img v-if="orbPicture(theme, orb.key)" :src="orbPicture(theme, orb.key)" alt="" />
+          <span v-else class="initial">{{ orb.label.charAt(0) }}</span>
+        </span>
+        <span v-if="badgeWords(badges[orb.key])" class="badge">{{ badgeWords(badges[orb.key]) }}</span>
+        <span class="label">{{ orb.label }}</span>
+      </button>
+    </div>
+    <div v-show="open" class="veil" @click.self="close">
+      <section class="sheet" role="dialog" :aria-label="open?.label ?? 'Pack'">
+        <header>
+          <strong>{{ open?.label }}</strong>
+          <button class="close" type="button" aria-label="Close" @click="close">×</button>
+        </header>
+        <div class="body">
+          <div v-for="pack in opened" v-show="open?.pack === pack" :key="pack" class="room">
+            <PackRoom :id="pack" :active="open?.pack === pack" :orb="open?.pack === pack ? open.id : ''" @badge="onBadge(pack, $event)" />
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.row {
+  position: absolute;
+  left: 50%;
+  bottom: 4%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 34px;
+  z-index: 6;
+}
+.orb {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.face {
+  display: grid;
+  place-items: center;
+  width: 108px;
+  height: 108px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 2px solid var(--orb-ring, var(--accent));
+  background: var(--widget-background, rgba(0, 0, 0, 0.4));
+  box-shadow: 0 0 18px var(--orb-glow, var(--accent)), inset 0 0 14px rgba(0, 0, 0, 0.45);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.initial {
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--orb-ring, var(--accent));
+}
+.orb:hover .face,
+.orb.on .face,
+.orb:focus-visible .face {
+  transform: translateY(-4px) scale(1.04);
+  box-shadow: 0 0 30px var(--orb-glow, var(--accent)), inset 0 0 14px rgba(0, 0, 0, 0.45);
+}
+.label {
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 24px;
+  padding: 2px 7px;
+  border-radius: 12px;
+  background: var(--orb-ring, var(--accent));
+  color: var(--background, #000);
+  font-size: 12px;
+  font-weight: 700;
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 86vw);
+  height: 82vh;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-background);
+  backdrop-filter: blur(var(--glass-blur, 12px));
+  overflow: hidden;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  letter-spacing: 0.18em;
+}
+.close {
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 22px;
+  cursor: pointer;
+}
+.body {
+  position: relative;
+  flex: 1;
+}
+.room {
+  position: absolute;
+  inset: 0;
+}
+</style>

@@ -7,6 +7,7 @@ mod library_db;
 mod my_tech;
 mod spiral;
 mod packs;
+mod pack_doors;
 mod mobile;
 mod emulator_grpc;
 mod emulator;
@@ -795,6 +796,8 @@ pub fn run() {
             packs::pack_install_shelf,
             packs::pack_clear_settings,
             packs::pack_verify,
+            pack_doors::pack_library_topics,
+            pack_doors::pack_companion_search,
             story::story_prepare,
             story::story_worlds,
             story::story_beat,
