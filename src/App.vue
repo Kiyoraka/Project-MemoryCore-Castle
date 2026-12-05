@@ -974,7 +974,7 @@ watch(settingsStamp, () => {
         <ThemeScene v-if="theme?.scene" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" :sound="wallpaperSound" @failed="themeNotice = $event" />
         <QuotaGlow v-if="theme?.quotaGlow" :theme="theme" :visible="active === 'home'" />
         <HomeOrbs :packs="packList" :theme="theme" :visible="active === 'home'" />
-        <StandDials v-if="theme?.standDials" :theme="theme" :visible="active === 'home'" />
+        <StandDials v-if="theme?.standDials && isOn('gauges', widgetPrefs)" :theme="theme" :visible="active === 'home'" :close-look="closeLook" @close="powerDown('gauges')" />
         <TerminalPanel
           ref="homePanel"
           :settings-stamp="settingsStamp"

@@ -108,7 +108,8 @@ onMounted(load)
           </label>
         </div>
         <p class="dim">{{ w.about }}</p>
-        <p v-if="restsIn(theme, w.id)" class="dim">Rests in this theme.</p>
+        <p v-if="theme?.standDials && w.id === 'gauges'" class="dim">In this theme the gauges stand alone beside HOME as big dials; this switch shows or hides them.</p>
+        <p v-else-if="restsIn(theme, w.id)" class="dim">Rests in this theme.</p>
         <p v-if="w.id === 'usage'" class="dim small">Off also stops Castle asking Claude Code and Codex for their limits.</p>
         <p v-if="!hasItsKey(w.id, savedKeys)" class="dim small">Shown once its key is saved in Settings &gt; Keys.</p>
         <p v-if="!roomIsOn(w.id, settings.rooms)" class="dim small">Shown while its room is on, in Settings &gt; Rooms.</p>

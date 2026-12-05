@@ -12,7 +12,10 @@ import { placeStyle } from '../../themes/loader.js'
 const props = defineProps({
   theme: { type: Object, default: null },
   visible: { type: Boolean, default: true },
+  // the theme's close button (widgetplaces.js closeButton): it switches GAUGES off, as every card's does
+  closeLook: { type: Object, default: () => ({ icon: 'x', label: 'Close' }) },
 })
+const emit = defineEmits(['close'])
 
 const meters = ref({ cpu: 0, memory: 0 })
 const drives = ref([])
@@ -53,6 +56,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-show="visible" class="stand-dials" :style="placeStyle(theme?.standDials ?? {})">
+    <button type="button" class="dials-close" :data-tip="closeLook.label" aria-label="Switch off Gauges" @click.stop="emit('close')">
+      <svg v-if="closeLook.icon === 'power'" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8" /><path d="M6.6 7.2a7.5 7.5 0 1 0 10.8 0" /></svg>
+      <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg>
+    </button>
     <BigDial :value="meters.cpu" label="CPU" kind="cpu" :look="look" :hot="meters.cpu >= 90" />
     <BigDial :value="meters.memory" label="RAM" kind="memory" :look="look" :hot="meters.memory >= 90" />
     <BigDial :value="fullest?.percent ?? 0" label="DISK" kind="disk" :look="look" :hot="(fullest?.percent ?? 0) >= 95" :title="diskTitle" />
@@ -67,5 +74,36 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 14px;
   pointer-events: auto;
+}
+.dials-close {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel-background) 85%, transparent);
+  color: var(--text);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+.dials-close svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.stand-dials:hover .dials-close,
+.stand-dials:focus-within .dials-close {
+  opacity: 1;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 </style>
