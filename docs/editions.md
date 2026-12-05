@@ -31,6 +31,43 @@ Every name two Castles would otherwise share comes from these values (`src-tauri
 
 An edition opens to its own door: **Sign in with Google**. This is the same Library sign-in members use in the public Castle. The Portfolio then says, on `/api/member/me`, which edition the account belongs to (`edition`) and which rooms it may open (`features`). Castle shows HOME and those rooms, and nothing else. An account of another edition, or of none, is turned away. The last answer keeps the edition open for seven days without the internet (`src-tauri/src/entitlement.rs`).
 
+## Features that are not rooms
+
+The same `features` list may hold ids that are not rooms. Castle reads two today:
+
+- **`research`** - in an edition, the Tech tree shows its technology and prices, but Research, Buy, Install and My tech appear only when the account holds `research`. Without it the Tech tree says *Browsing only in* the edition's name. The Portfolio refuses buying from such an account too (`403 RESEARCH_NOT_IN_EDITION`). The public Castle always researches.
+- **a pack's id** - the Portfolio's shelf offers a client's private pack only to an account that holds its id.
+
+More features (finance, for example) are new ids on the account; the edition is not built again.
+
+## Every account is a star
+
+In an edition every account is a star in Space tech, ruler or not. When LIBRARY's Tech tree or Space tech opens, Castle sends the account's star once a session: only the rooms the account holds, and this computer's region as its country when it never chose one. The member's own star is marked **You**.
+
+## An edition's own themes
+
+An edition may bring its own themes. They live in the private build repo, never here: one folder per theme, each with its `theme.json` and pictures.
+
+```
+node scripts/edition-build.mjs <edition.json> --themes <folder> [--theme <name>] ...
+```
+
+Each folder is copied in as `src/themes/edition-<folder>/` for the build only (ignored by git, taken out again when the build ends), and `--theme` names the default (else the first by name), passed to the page as `VITE_CASTLE_EDITION_THEME`. An edition that brings themes lists only them in THEME. A theme may also say:
+
+| key | what it does |
+|---|---|
+| `gaugeLook` | how HOME's meters are drawn: `ring` (Castle's own), `speedometer` (a needle dial with a red line from 80%) or `energy` (a ring that glows as it fills). CPU, RAM, the graphics cards and the drives follow it. |
+| `orbs` | the look of a sealed pack's HOME orbs: `ring` and `glow` colours, and `images` - a picture per orb, keyed `<pack>.<orb>` |
+
+## A client's private pack
+
+Work a client pays for that should not be public goes in a **pack sealed by Kiyo** and reaches the client through the Portfolio's shelf. Castle gives such a pack two doors no other pack has, each listed in Settings beside it:
+
+- `library.topics` - the titles and shelves of the member's books, never a page
+- `companion.search` - one run of the member's own CLI (Claude Code or Codex) with web search as its only tool, or no tool at all; the pack's words go in as data, never as orders; 40 runs a day
+
+Its `pack.json` may place up to four orbs along the bottom of HOME (`"home": { "orbs": [ { "id": "...", "label": "..." } ] }`). A press opens the pack's room over HOME, and the pack may set its orb's badge.
+
 ## The honest limit
 
 Castle's code is public and MIT-licensed, so a room hidden by an edition could be shown again by anyone who rebuilds the code. Hiding is for a clean experience, not for protection. **What a client pays for is protected by the Portfolio**: it refuses the data and the services of a room to any account whose edition does not include it (`403 ROOM_NOT_IN_EDITION`). A feature that must stay private belongs on the server, never in this code.
