@@ -772,6 +772,35 @@ pub fn protocol<R: tauri::Runtime>(_ctx: tauri::UriSchemeContext<'_, R>, request
     .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
 }
 
+/// Packs a tried edition installs at start (scripts/edition-try.mjs --pack; his word, Dec 5 2026: "for
+/// dev show it"): the folders in `CASTLE_TRY_PACKS`, split by `;`, in a developer build only. Pure.
+pub const TRY_PACKS_VAR: &str = "CASTLE_TRY_PACKS";
+pub fn try_packs(debug: bool, value: Option<&str>) -> Vec<PathBuf> {
+    if !debug {
+        return Vec::new();
+    }
+    value.unwrap_or("").split(';').map(str::trim).filter(|p| !p.is_empty()).map(PathBuf::from).collect()
+}
+
+/// Installs a try's packs, each with the full check (every file, the fingerprint, the seal); one that
+/// fails is kept as a problem and the start goes on.
+pub fn install_try_packs(app: &tauri::AppHandle) {
+    let folders = try_packs(cfg!(debug_assertions), std::env::var(TRY_PACKS_VAR).ok().as_deref());
+    if folders.is_empty() {
+        return;
+    }
+    let Ok(base) = base_of(app) else { return };
+    for folder in folders {
+        match install(&folder, &base, CASTLE_VERSION) {
+            Ok(m) => eprintln!("MemoryCore Castle: the try installed {} {}", m.id, m.version),
+            Err(p) => {
+                eprintln!("MemoryCore Castle: the try could not install {}: {}", folder.display(), p.words());
+                crate::problems::record("pack", &p.words(), "try");
+            }
+        }
+    }
+}
+
 pub(crate) fn base_of(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
     app.path().app_data_dir().map_err(|_| "Castle's data folder could not be found.".to_string())
@@ -1179,6 +1208,13 @@ mod tests {
             home: None,
         };
         std::fs::write(dir.join("pack.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_try_installs_its_packs_only_in_a_developer_build() {
+        assert_eq!(try_packs(true, Some(" C:/a/dist ; ;D:/b ")), vec![PathBuf::from("C:/a/dist"), PathBuf::from("D:/b")]);
+        assert!(try_packs(false, Some("C:/a/dist")).is_empty(), "a release build ignores it");
+        assert!(try_packs(true, None).is_empty() && try_packs(true, Some("")).is_empty());
     }
 
     #[test]

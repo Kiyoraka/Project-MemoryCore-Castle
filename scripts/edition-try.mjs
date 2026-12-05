@@ -1,4 +1,4 @@
-// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c] [--dev]
+// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c] [--dev] [--pack <folder>]...
 //
 // Tries a client edition in a developer build before it is built for real (his word, Dec 5 2026: "I
 // need to test the izwan so when i gate to him, it has no problem"). It runs the dev Castle as that
@@ -24,7 +24,9 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const file = args.find((a, i) => !a.startsWith('--') && !['--themes', '--theme', '--features'].includes(args[i - 1]))
+const file = args.find((a, i) => !a.startsWith('--') && !['--themes', '--theme', '--features', '--pack'].includes(args[i - 1]))
+// --pack <folder>, as many as wanted: the debug build installs each at start (packs.rs CASTLE_TRY_PACKS)
+const packs = args.flatMap((a, i) => (a === '--pack' && args[i + 1] ? [resolve(args[i + 1])] : []))
 if (!file) {
   console.error('Usage: node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c] [--dev]')
   process.exit(2)
@@ -67,7 +69,7 @@ if (args.includes('--dev')) {
 }
 
 // the values both halves read: Vite takes the VITE_ one, the Rust build the CASTLE_ ones
-Object.assign(process.env, tryEnv(edition, feedUrl(edition.slug), theme, features))
+Object.assign(process.env, tryEnv(edition, feedUrl(edition.slug), theme, features, packs))
 console.log(`Trying ${edition.productName} (${edition.slug}) with ${features.join(', ')}${theme ? `; themes ${folders.map(editionThemeId).join(', ')}, default ${theme}` : ''}`)
 
 const server = await createServer({ root })

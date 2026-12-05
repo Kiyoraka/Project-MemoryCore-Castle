@@ -79,6 +79,8 @@ describe('a client edition', () => {
     expect(env.CASTLE_EDITION_ID).toBe('com.memorycore.castle.demo')
     expect(env.VITE_CASTLE_EDITION_THEME).toBe('edition-observatory')
     expect(env.CARGO_TARGET_DIR).toBe('target-try')
+    expect(env.CASTLE_TRY_PACKS).toBe('')
+    expect(tryEnv(e, feedUrl('demo'), '', ['theme'], ['C:/p/dist', 'D:/q']).CASTLE_TRY_PACKS).toBe('C:/p/dist;D:/q')
     const base = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
     const c = tryConfig(e, base, 'http://localhost:5174/')
     expect(c.identifier).toBe('com.memorycore.castle.demo')

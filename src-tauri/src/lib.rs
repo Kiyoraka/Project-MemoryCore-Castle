@@ -1052,6 +1052,8 @@ pub fn run() {
             let current = store.get();
             // the problems this Castle meets are kept here; a client edition sends them (problems.rs)
             problems::start(&store.folder(), problems::sends(edition::current(), current.problem_reports));
+            // a tried edition's packs (scripts/edition-try.mjs --pack), in a developer build only
+            packs::install_try_packs(app.handle());
             *store.startup_note.lock().unwrap() = startup::sync(app.handle(), current.start_with_windows);
             // an installed Castle keeps the Start menu's shortcut pointing at itself (a leftover copy
             // in another app's private folder never does), on its own thread

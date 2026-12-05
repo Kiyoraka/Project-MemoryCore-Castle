@@ -108,8 +108,8 @@ export function tryFeatures(list) {
 }
 
 /** The values a try runs with: the build's, the try's features, and its own Rust folder. */
-export function tryEnv(e, feed, theme, features) {
-  return { ...editionEnv(e, feed, theme), CASTLE_EDITION_PREVIEW: features.join(','), CARGO_TARGET_DIR: 'target-try' }
+export function tryEnv(e, feed, theme, features, packs = []) {
+  return { ...editionEnv(e, feed, theme), CASTLE_EDITION_PREVIEW: features.join(','), CARGO_TARGET_DIR: 'target-try', CASTLE_TRY_PACKS: packs.join(';') }
 }
 
 /** The config a try's `tauri dev` merges: the dev page's address and the edition's own names and window. */
