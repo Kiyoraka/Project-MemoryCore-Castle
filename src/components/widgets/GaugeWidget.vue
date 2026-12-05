@@ -4,6 +4,8 @@ import { gpuGaugesSave, gpuMeters, meterTrimNow, meterTrips, meterWatchGet, mete
 import { gpuTitle } from '../gpuGauges.js'
 import { DEFAULT_LIMIT, boundLimit, freedLine, isHot, sizeLabel, timeLabel } from '../meterWatch.js'
 import HelpTip from '../HelpTip.vue'
+import DialGauge from './DialGauge.vue'
+import { gaugeLook } from './gaugelook.js'
 
 defineProps({ size: { type: String, default: 'm' } })
 // Widgets are handed the whole data bundle; only declared props are used.
@@ -120,6 +122,9 @@ const gauges = computed(() => [
   ...gpu.value.gauges.map((g) => ({ key: 'gpu', id: `gpu${g.index}`, label: g.label, value: g.util, limit: null, title: gpuTitle(g) })),
 ])
 
+// the theme's look (gaugelook.js): the ring keeps this widget's own markup, a dial or an energy ring is DialGauge
+const ringGauges = computed(() => (gaugeLook.value === 'ring' ? gauges.value : []))
+const dialGauges = computed(() => (gaugeLook.value === 'ring' ? [] : gauges.value))
 const dash = (value) => `${(value / 100) * CIRCUMFERENCE} ${CIRCUMFERENCE}`
 
 onMounted(async () => {
@@ -142,7 +147,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="card" class="widget gauges">
-    <div v-for="gauge in gauges" :key="gauge.id ?? gauge.key" class="gauge" :style="{ '--load': gauge.value }" :title="gauge.title || undefined" role="meter" :aria-label="gauge.label" :aria-valuenow="gauge.value" aria-valuemin="0" aria-valuemax="100">
+    <DialGauge v-for="gauge in dialGauges" :key="`dial-${gauge.id ?? gauge.key}`" :value="gauge.value" :label="gauge.label" :look="gaugeLook" :kind="gauge.key" :hot="gauge.limit !== null && isHot(gauge.value, gauge.limit, watch.on)" :title="gauge.title || undefined" />
+    <div v-for="gauge in ringGauges" :key="gauge.id ?? gauge.key" class="gauge" :style="{ '--load': gauge.value }" :title="gauge.title || undefined" role="meter" :aria-label="gauge.label" :aria-valuenow="gauge.value" aria-valuemin="0" aria-valuemax="100">
       <svg viewBox="0 0 80 80" aria-hidden="true">
         <circle cx="40" cy="40" :r="RADIUS" class="track" />
         <circle cx="40" cy="40" :r="RADIUS" class="fill" :class="[gauge.key, { hot: gauge.limit !== null && isHot(gauge.value, gauge.limit, watch.on) }]" :stroke-dasharray="dash(gauge.value)" />

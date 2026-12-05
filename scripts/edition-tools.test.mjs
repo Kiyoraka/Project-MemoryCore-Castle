@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { checkEdition, editionDownloadUrl, editionEnv, editionOverlay, feedUrl } from './edition-tools.mjs'
+import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
 
 const demo = {
   slug: 'demo',
@@ -57,5 +57,16 @@ describe('a client edition', () => {
   it('downloads from its own folder over https only', () => {
     expect(editionDownloadUrl('https://space.example/castle-editions/demo/', 'MemoryCore-Castle-Demo_0.11.0_x64-setup.exe')).toBe('https://space.example/castle-editions/demo/MemoryCore-Castle-Demo_0.11.0_x64-setup.exe')
     expect(() => editionDownloadUrl('http://x', 'a.exe')).toThrow()
+  })
+
+  it('brings its own themes as edition- folders, with the default the build names', () => {
+    expect(editionThemeId('observatory')).toBe('edition-observatory')
+    expect(editionThemeId('Bad Name')).toBeNull()
+    expect(defaultEditionTheme(['superbike', 'observatory', 'sky-islands'])).toBe('edition-observatory')
+    expect(defaultEditionTheme(['superbike', 'observatory'], 'superbike')).toBe('edition-superbike')
+    expect(() => defaultEditionTheme(['observatory'], 'nowhere')).toThrow(/not among/)
+    expect(defaultEditionTheme([])).toBeNull()
+    expect(editionEnv(checkEdition(demo), feedUrl('demo'), 'edition-observatory').VITE_CASTLE_EDITION_THEME).toBe('edition-observatory')
+    expect('VITE_CASTLE_EDITION_THEME' in editionEnv(checkEdition(demo), feedUrl('demo'))).toBe(false)
   })
 })

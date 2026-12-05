@@ -45,3 +45,6 @@ release-out/
 editions.local/
 src-tauri/tauri.edition.conf.json
 src-tauri/icons-edition/
+
+# a client edition's themes, copied in only while scripts/edition-build.mjs builds it
+src/themes/edition-*/

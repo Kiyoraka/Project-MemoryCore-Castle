@@ -8,7 +8,18 @@ const videos = import.meta.glob('./*/*.{mp4,webm}', { eager: true, query: '?url'
 // a theme's looping sound ("motionSound"), the same way
 const sounds = import.meta.glob('./*/*.{mp3,ogg}', { eager: true, query: '?url', import: 'default' })
 
-export const DEFAULT_THEME_ID = 'constellation'
+// A client edition built with its own themes (scripts/edition-build.mjs --themes) names its default one;
+// the public Castle opens on the constellation.
+export const EDITION_THEME = import.meta.env?.VITE_CASTLE_EDITION_THEME || ''
+export const DEFAULT_THEME_ID = EDITION_THEME || 'constellation'
+
+// An edition brings its own themes as `edition-<id>` folders: when it does, THEME lists only those (his
+// word, Dec 5 2026). Without its themes, or in the public Castle, every built-in theme is listed. Pure.
+export function keepForEdition(list, editionTheme = EDITION_THEME) {
+  if (!editionTheme) return list
+  const own = list.filter((t) => String(t.id).startsWith('edition-'))
+  return own.length ? own : list
+}
 
 // The widget skins Castle knows (themes/skins.css); a theme names one with "widgetSkin".
 export const SKINS = ['prism-lines', 'carved-wood', 'sunset-glass', 'bioluminescent', 'ripple-glass', 'windmill-cloud', 'lighthouse-beam', 'still-water']
@@ -32,6 +43,10 @@ const PANEL_VARS = {
 }
 
 export function builtInThemes() {
+  return keepForEdition(allBuiltInThemes())
+}
+
+function allBuiltInThemes() {
   return Object.entries(manifests).map(([path, theme]) => {
     const folder = path.split('/')[1]
     // A built-in theme may borrow another built-in's picture, so the art ships once.
@@ -42,8 +57,21 @@ export function builtInThemes() {
     const loaderUrl = theme.loader?.image ? pictures[`./${pictureFolder}/${theme.loader.image}`] ?? null : null
     const motionVideoUrl = theme.motionVideo ? videos[`./${pictureFolder}/${theme.motionVideo}`] ?? null : null
     const motionSoundUrl = theme.motionSound ? sounds[`./${pictureFolder}/${theme.motionSound}`] ?? null : null
-    return { ...theme, id: theme.id ?? folder, source: 'built-in', wallpaperUrl, usageReveal, loaderUrl, motionVideoUrl, motionSoundUrl }
+    // a pack's HOME orbs in this theme's style: { ring, glow, images: { "<pack>.<orb>": "file.png" } }
+    const orbs = orbsOf(theme.orbs, (file) => pictures[`./${pictureFolder}/${file}`] ?? null)
+    return { ...theme, id: theme.id ?? folder, source: 'built-in', wallpaperUrl, usageReveal, loaderUrl, motionVideoUrl, motionSoundUrl, orbs }
   })
+}
+
+const COLOUR = /^#[0-9a-f]{3,8}$/i
+// A theme's orbs block, checked: colours that are colours, each picture's address or null. Pure.
+export function orbsOf(orbs, urlOf) {
+  if (!orbs || typeof orbs !== 'object') return null
+  const images = {}
+  for (const [key, file] of Object.entries(orbs.images ?? {})) {
+    if (/^[a-z0-9-]+\.[a-z0-9-]+$/.test(key) && typeof file === 'string') images[key] = urlOf(file)
+  }
+  return { ring: COLOUR.test(orbs.ring ?? '') ? orbs.ring : null, glow: COLOUR.test(orbs.glow ?? '') ? orbs.glow : null, images }
 }
 
 // Turns the core's list of dropped-in folders into themes and the reasons some could not be read.

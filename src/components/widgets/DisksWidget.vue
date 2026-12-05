@@ -5,6 +5,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { diskDrives } from '../../api/castle.js'
 import { driveName, freeLine, tone, totalsLine, usedPercent } from './disks.js'
+import DialGauge from './DialGauge.vue'
+import { gaugeLook } from './gaugelook.js'
 
 // Widgets are handed the whole data bundle; only declared props are used.
 defineOptions({ inheritAttrs: false })
@@ -46,6 +48,10 @@ onBeforeUnmount(() => clearInterval(timer))
       <span v-if="summary" class="summary">{{ summary }}</span>
     </div>
     <p v-if="loaded && !rows.length" class="none">No drives found.</p>
+    <!-- a theme with dials (gaugelook.js): each drive is a meter like CPU and RAM -->
+    <div v-else-if="gaugeLook !== 'ring'" class="dials">
+      <DialGauge v-for="row in rows" :key="row.key" :value="row.percent" :label="row.name" :look="gaugeLook" kind="disk" :hot="row.tone !== 'ok'" :title="`${row.title} - ${row.line}`" />
+    </div>
     <ul v-else class="drives">
       <li v-for="row in rows" :key="row.key" :title="row.title" :style="{ '--used': row.percent }">
         <div class="top">
@@ -70,6 +76,12 @@ onBeforeUnmount(() => clearInterval(timer))
 </template>
 
 <style scoped>
+.dials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
 .disks {
   display: flex;
   flex-direction: column;

@@ -38,10 +38,12 @@ export function feedUrl(slug, portfolio = PORTFOLIO) {
   return `${portfolio}/api/public/castle/editions/${slug}/latest.json`
 }
 
-// What edition.rs reads at build time.
-export function editionEnv(e, feed) {
+// What edition.rs reads at build time; `theme` (an edition theme's id, edition-<folder>) is the page's
+// default theme, read by src/themes/loader.js from the Vite value.
+export function editionEnv(e, feed, theme = '') {
   const colours = [e.colors.primary, e.colors.accent].filter(Boolean).join(',')
   return {
+    ...(theme ? { VITE_CASTLE_EDITION_THEME: theme } : {}),
     CASTLE_EDITION_SLUG: e.slug,
     CASTLE_EDITION_NAME: e.productName,
     CASTLE_EDITION_ID: e.identifier,
@@ -72,4 +74,24 @@ export function editionOverlay(e, { base, official, feed, icons }) {
 export function editionDownloadUrl(base, asset) {
   if (!/^https:\/\//.test(base ?? '')) throw new Error('The download base must be an https address (the edition\'s folder).')
   return `${base.replace(/\/+$/, '')}/${encodeURIComponent(asset)}`
+}
+
+// An edition's themes (edition-build.mjs --themes <folder>): each sub-folder holding a theme.json is one
+// theme, copied in as src/themes/edition-<folder> so THEME lists only them (loader.js keepForEdition).
+const THEME_FOLDER = /^[a-z0-9-]{2,40}$/
+
+/** The id an edition theme takes from its folder's name, or null for a name that is not plain. */
+export function editionThemeId(folder) {
+  return THEME_FOLDER.test(folder ?? '') ? `edition-${folder}` : null
+}
+
+/** The default among the edition's theme folders: the one named, else the first by name; null for none. */
+export function defaultEditionTheme(folders, named = '') {
+  const ids = folders.map(editionThemeId).filter(Boolean).sort()
+  if (named) {
+    const wanted = editionThemeId(named)
+    if (!ids.includes(wanted)) throw new Error(`The theme ${named} is not among the edition's themes.`)
+    return wanted
+  }
+  return ids[0] ?? null
 }

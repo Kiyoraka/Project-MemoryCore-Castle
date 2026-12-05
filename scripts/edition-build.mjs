@@ -1,4 +1,4 @@
-// node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--base <https folder>] [--dry]
+// node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--base <https folder>] [--dry]
 //
 // Builds one client edition of Castle (docs/editions.md). The edition file has the shape the
 // Portfolio's private door returns ({ slug, productName, identifier, urlScheme, colors }); it is
@@ -8,18 +8,21 @@
 //  1. checks the edition                      (edition-tools.mjs)
 //  2. makes its icons from --icon             (src-tauri/icons-edition/, ignored)
 //  3. writes the overlay                      (src-tauri/tauri.edition.conf.json, ignored)
+//  3b. copies its own themes in, from --themes (src/themes/edition-<folder>/, ignored, removed after)
 //  4. builds the official way with its values (CASTLE_OFFICIAL + CASTLE_EDITION_*)
 //  5. puts the installer, its .sig and latest.json in release-out/editions/<slug>/
 //
 // --base is the https folder the installers are downloaded from (the edition's folder in the
 // Portfolio's storage); without it latest.json is not written. --dry stops after step 3.
+// --themes is the edition's folder of themes (one sub-folder per theme, each with its theme.json), kept in
+// the private build repo; --theme names the default one (else the first by name). THEME then lists only them.
 // The signing key comes from TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD), as for the public release.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assetName, changelogSection, latestJson, versionOf } from './release-tools.mjs'
-import { checkEdition, editionDownloadUrl, editionEnv, editionOverlay, feedUrl } from './edition-tools.mjs'
+import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tauri = join(root, 'src-tauri')
@@ -28,9 +31,9 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const file = args.find((a, i) => !a.startsWith('--') && !['--icon', '--base'].includes(args[i - 1]))
+const file = args.find((a, i) => !a.startsWith('--') && !['--icon', '--base', '--themes', '--theme'].includes(args[i - 1]))
 if (!file) {
-  console.error('Usage: node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--base <https folder>] [--dry]')
+  console.error('Usage: node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--base <https folder>] [--dry]')
   process.exit(2)
 }
 
@@ -62,13 +65,44 @@ const official = JSON.parse(readFileSync(join(tauri, 'tauri.official.conf.json')
 const overlay = editionOverlay(edition, { base, official, feed, icons })
 const overlayFile = join(tauri, 'tauri.edition.conf.json')
 writeFileSync(overlayFile, JSON.stringify(overlay, null, 2) + '\n')
-const env = { ...editionEnv(edition, feed), CASTLE_OFFICIAL: '1' }
+// 3b. its own themes: their folders now, copied in only for a real build (below)
+const themesFrom = flag('--themes')
+const themeFolders = themesFrom ? readdirSync(resolve(themesFrom), { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(resolve(themesFrom), d.name, 'theme.json'))).map((d) => d.name) : []
+if (themesFrom && !themeFolders.length) {
+  console.error(`No theme folder with a theme.json in ${themesFrom}.`)
+  process.exit(2)
+}
+const badTheme = themeFolders.find((f) => !editionThemeId(f))
+if (badTheme) {
+  console.error(`The theme folder "${badTheme}" needs a plain name: 2 to 40 of a-z, 0-9 and -.`)
+  process.exit(2)
+}
+const defaultTheme = themeFolders.length ? defaultEditionTheme(themeFolders, flag('--theme') ?? '') : ''
+const env = { ...editionEnv(edition, feed, defaultTheme), CASTLE_OFFICIAL: '1' }
+if (themeFolders.length) console.log(`Themes: ${themeFolders.map(editionThemeId).join(', ')} (default ${defaultTheme})`)
 console.log(`Overlay written: ${overlayFile}`)
 if (args.includes('--dry')) {
   for (const [k, v] of Object.entries(env)) console.log(`${k}=${v}`)
   process.exit(0)
 }
 if (!process.env.TAURI_SIGNING_PRIVATE_KEY) console.warn('TAURI_SIGNING_PRIVATE_KEY is not set: the installer will not be signed, so it cannot update itself.')
+
+// 3b. the themes go in for this build only, and leave again whatever happens next
+const themesRoot = join(root, 'src', 'themes')
+const copied = []
+const takeThemesOut = () => {
+  for (const dir of copied.splice(0)) rmSync(dir, { recursive: true, force: true })
+}
+process.on('exit', takeThemesOut)
+for (const folder of themeFolders) {
+  const id = editionThemeId(folder)
+  const to = join(themesRoot, id)
+  rmSync(to, { recursive: true, force: true })
+  cpSync(join(resolve(themesFrom), folder), to, { recursive: true })
+  copied.push(to)
+  const manifest = JSON.parse(readFileSync(join(to, 'theme.json'), 'utf8'))
+  writeFileSync(join(to, 'theme.json'), JSON.stringify({ ...manifest, id }, null, 2) + '\n')
+}
 
 // 4. the build
 run('npx', ['tauri', 'build', '--features', 'official', '--config', '"src-tauri/tauri.edition.conf.json"'], env)

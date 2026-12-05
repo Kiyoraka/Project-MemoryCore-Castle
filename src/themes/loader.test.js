@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SKINS, builtInThemes, skinClass } from './loader.js'
+import { DEFAULT_THEME_ID, SKINS, builtInThemes, keepForEdition, orbsOf, skinClass } from './loader.js'
 
 describe('a theme\'s widget skin', () => {
   it('gives HOME the class of a skin Castle knows, and nothing for any other name', () => {
@@ -81,5 +81,26 @@ describe('living wallpapers', () => {
     expect(byId('constellation').motionSoundUrl).toBeNull()
     expect(byId('constellation').motion?.kind).toBe('twinkle')
     expect(byId('constellation').motionVideoUrl).toBeNull()
+  })
+})
+
+describe("a client edition's themes", () => {
+  const list = [{ id: 'constellation' }, { id: 'edition-observatory' }, { id: 'edition-superbike' }]
+
+  it("lists only the edition's own themes when it brings them, else every theme", () => {
+    expect(keepForEdition(list, 'edition-observatory').map((t) => t.id)).toEqual(['edition-observatory', 'edition-superbike'])
+    expect(keepForEdition([{ id: 'constellation' }], 'edition-observatory').map((t) => t.id)).toEqual(['constellation'])
+    expect(keepForEdition(list, '')).toBe(list)
+  })
+
+  it('is the public Castle in tests: the constellation and every built-in theme', () => {
+    expect(DEFAULT_THEME_ID).toBe('constellation')
+    expect(builtInThemes().some((t) => t.id === 'constellation')).toBe(true)
+  })
+
+  it("reads a theme's orbs: colours that are colours, pictures by pack and orb", () => {
+    const o = orbsOf({ ring: '#c9a24b', glow: 'gold', images: { 'rider-caster.rider': 'rider.png', 'bad key': 'x.png', 'rider-caster.caster': 'missing.png' } }, (f) => (f === 'rider.png' ? '/u/rider.png' : null))
+    expect(o).toEqual({ ring: '#c9a24b', glow: null, images: { 'rider-caster.rider': '/u/rider.png', 'rider-caster.caster': null } })
+    expect(orbsOf(undefined, () => null)).toBeNull()
   })
 })

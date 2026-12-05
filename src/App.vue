@@ -30,6 +30,7 @@ import { loaderBegin, loaderDone, loaderEnd, loaderExpect, loaderRemember } from
 import ModalSheet from './components/ModalSheet.vue'
 import EditionGate from './components/EditionGate.vue'
 import { canResearch, edition, loadEdition } from './components/edition.js'
+import { setGaugeLook } from './components/widgets/gaugelook.js'
 import BackupPanel from './components/BackupPanel.vue'
 import SentinelSheet from './components/SentinelSheet.vue'
 import AppsView from './views/AppsView.vue'
@@ -330,6 +331,8 @@ const settingsStamp = ref(0)
 const setupOpen = ref(false)
 const setupReopened = ref(false)
 const theme = ref(null)
+// the theme's meters: ring, speedometer or energy (gaugelook.js), read by every HOME meter
+watch(theme, (t) => setGaugeLook(t), { immediate: true })
 // Settings > Rooms > Moving wallpapers (livingWallpaper): a theme's looping video (ThemeVideo) or drawn
 // motion (ThemeMotion), on unless the member turned it off; off, HOME shows the still picture
 const wallpaperMotion = ref(false)

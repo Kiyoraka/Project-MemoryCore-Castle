@@ -1,0 +1,60 @@
+// How HOME's meters are drawn (CPU, RAM, the graphics cards and the drives): the theme says it with
+// "gaugeLook" in its theme.json - "ring" (Castle's own round meter, the default), "speedometer" (a
+// needle dial with a redline arc, like a motorcycle's) or "energy" (a ring that fills with a glow).
+// The look is set once from the theme (App.vue) and read by every meter. Pure parts are tested.
+import { ref } from 'vue'
+
+export const LOOKS = ['ring', 'speedometer', 'energy']
+
+/** The look a theme asks for, or the ring. */
+export function lookOf(theme) {
+  return LOOKS.includes(theme?.gaugeLook) ? theme.gaugeLook : 'ring'
+}
+
+/** The look in use now (App.vue sets it when the theme changes). */
+export const gaugeLook = ref('ring')
+export function setGaugeLook(theme) {
+  gaugeLook.value = lookOf(theme)
+}
+
+// The dial sweeps 240 degrees, from 8 o'clock round to 4 o'clock; 0 degrees points straight up.
+export const SWEEP = 240
+export const START = -SWEEP / 2
+/** Where the redline begins, in percent. */
+export const REDLINE = 80
+
+const clamp = (v) => Math.max(0, Math.min(100, Number.isFinite(Number(v)) ? Number(v) : 0))
+
+/** The needle's angle for a value 0-100, in degrees (0 = straight up). */
+export function needleAngle(value) {
+  return START + (clamp(value) / 100) * SWEEP
+}
+
+/** A point on a circle of radius r around (cx, cy) at an angle in degrees (0 = up, clockwise). */
+export function pointAt(cx, cy, r, angle) {
+  const rad = (angle * Math.PI) / 180
+  return { x: +(cx + r * Math.sin(rad)).toFixed(2), y: +(cy - r * Math.cos(rad)).toFixed(2) }
+}
+
+/** The SVG path of the dial's arc between two values (0-100). */
+export function arcPath(cx, cy, r, from, to) {
+  const a = needleAngle(from)
+  const b = needleAngle(to)
+  const p = pointAt(cx, cy, r, a)
+  const q = pointAt(cx, cy, r, b)
+  const large = b - a > 180 ? 1 : 0
+  return `M ${p.x} ${p.y} A ${r} ${r} 0 ${large} 1 ${q.x} ${q.y}`
+}
+
+/** The dial's tick marks: `count` + 1 short lines, every fifth one long. [{ x1, y1, x2, y2, major }] */
+export function ticks(cx, cy, r, count = 10) {
+  const out = []
+  for (let i = 0; i <= count; i++) {
+    const angle = needleAngle((i / count) * 100)
+    const major = i % 5 === 0
+    const inner = pointAt(cx, cy, r - (major ? 9 : 5), angle)
+    const outer = pointAt(cx, cy, r, angle)
+    out.push({ x1: inner.x, y1: inner.y, x2: outer.x, y2: outer.y, major })
+  }
+  return out
+}
