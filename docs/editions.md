@@ -66,7 +66,7 @@ Work a client pays for that should not be public goes in a **pack sealed by Kiyo
 - `library.topics` - the titles and shelves of the member's books, never a page
 - `companion.search` - one run of the member's own CLI (Claude Code or Codex) with web search as its only tool, or no tool at all; the pack's words go in as data, never as orders; 40 runs a day
 
-Its `pack.json` may place up to four orbs along the bottom of HOME (`"home": { "orbs": [ { "id": "...", "label": "..." } ] }`). A press opens the pack's room over HOME, and the pack may set its orb's badge.
+Like every pack, it keeps a small store of its own (`store.get` / `store.set`, at most 1 MB, emptied by Settings' **Clear its settings**). Its `pack.json` may place up to four orbs along the bottom of HOME (`"home": { "orbs": [ { "id": "...", "label": "..." } ] }`). A press opens the pack's room over HOME, and the pack may set its orb's badge.
 
 ## The honest limit
 
