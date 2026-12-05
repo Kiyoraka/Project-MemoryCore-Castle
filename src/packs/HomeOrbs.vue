@@ -89,8 +89,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .face {
   display: grid;
   place-items: center;
-  width: 108px;
-  height: 108px;
+  width: var(--orb-size, 108px);
+  height: var(--orb-size, 108px);
   overflow: hidden;
   border-radius: 50%;
   border: 2px solid var(--orb-ring, var(--accent));
@@ -104,7 +104,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   object-fit: cover;
 }
 .initial {
-  font-size: 40px;
+  font-size: calc(var(--orb-size, 108px) * 0.37);
   font-weight: 600;
   color: var(--orb-ring, var(--accent));
 }
@@ -115,7 +115,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   box-shadow: 0 0 30px var(--orb-glow, var(--accent)), inset 0 0 14px rgba(0, 0, 0, 0.45);
 }
 .label {
-  font-size: 13px;
+  font-size: clamp(13px, calc(var(--orb-size, 108px) * 0.1), 18px);
   letter-spacing: 0.22em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
 }
@@ -123,12 +123,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   position: absolute;
   top: 2px;
   right: 2px;
-  min-width: 24px;
+  min-width: calc(var(--orb-size, 108px) * 0.22);
   padding: 2px 7px;
   border-radius: 12px;
+  font-size: clamp(12px, calc(var(--orb-size, 108px) * 0.1), 16px);
   background: var(--orb-ring, var(--accent));
   color: var(--background, #000);
-  font-size: 12px;
   font-weight: 700;
 }
 .veil {

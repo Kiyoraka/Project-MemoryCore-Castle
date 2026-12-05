@@ -71,7 +71,9 @@ export function orbsOf(orbs, urlOf) {
   for (const [key, file] of Object.entries(orbs.images ?? {})) {
     if (/^[a-z0-9-]+\.[a-z0-9-]+$/.test(key) && typeof file === 'string') images[key] = urlOf(file)
   }
-  return { ring: COLOUR.test(orbs.ring ?? '') ? orbs.ring : null, glow: COLOUR.test(orbs.glow ?? '') ? orbs.glow : null, images }
+  // the orbs' size in px (his word, Dec 5 2026: "big like ram speedometer"), 64 to 240, else Castle's own
+  const size = Number.isFinite(orbs.size) && orbs.size >= 64 && orbs.size <= 240 ? Math.round(orbs.size) : null
+  return { ring: COLOUR.test(orbs.ring ?? '') ? orbs.ring : null, glow: COLOUR.test(orbs.glow ?? '') ? orbs.glow : null, size, images }
 }
 
 // Turns the core's list of dropped-in folders into themes and the reasons some could not be read.

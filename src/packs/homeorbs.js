@@ -27,6 +27,7 @@ export function orbStyle(theme) {
   const style = {}
   if (theme?.orbs?.ring) style['--orb-ring'] = theme.orbs.ring
   if (theme?.orbs?.glow) style['--orb-glow'] = theme.orbs.glow
+  if (theme?.orbs?.size) style['--orb-size'] = `${theme.orbs.size}px`
   return style
 }
 

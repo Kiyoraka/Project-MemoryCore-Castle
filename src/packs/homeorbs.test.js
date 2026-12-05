@@ -18,6 +18,7 @@ describe('HOME orbs from a sealed pack', () => {
     expect(orbPicture(theme, 'rider-caster.caster')).toBeNull()
     expect(orbStyle(theme)).toEqual({ '--orb-ring': '#c9a24b', '--orb-glow': '#ffcf7a' })
     expect(orbStyle(null)).toEqual({})
+    expect(orbStyle({ orbs: { size: 176 } })).toEqual({ '--orb-size': '176px' })
   })
 
   it('say how many new things wait, and keep it for the next visit', () => {

@@ -100,7 +100,10 @@ describe("a client edition's themes", () => {
 
   it("reads a theme's orbs: colours that are colours, pictures by pack and orb", () => {
     const o = orbsOf({ ring: '#c9a24b', glow: 'gold', images: { 'rider-caster.rider': 'rider.png', 'bad key': 'x.png', 'rider-caster.caster': 'missing.png' } }, (f) => (f === 'rider.png' ? '/u/rider.png' : null))
-    expect(o).toEqual({ ring: '#c9a24b', glow: null, images: { 'rider-caster.rider': '/u/rider.png', 'rider-caster.caster': null } })
+    expect(o).toEqual({ ring: '#c9a24b', glow: null, size: null, images: { 'rider-caster.rider': '/u/rider.png', 'rider-caster.caster': null } })
+    expect(orbsOf({ size: 176 }, () => null).size).toBe(176)
+    expect(orbsOf({ size: 900 }, () => null).size).toBeNull()
+    expect(orbsOf({ size: '176' }, () => null).size).toBeNull()
     expect(orbsOf(undefined, () => null)).toBeNull()
   })
 })
