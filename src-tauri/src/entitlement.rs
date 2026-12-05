@@ -17,6 +17,20 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::RwLock;
 
+/// Trying an edition before it is built (his word, Dec 5 2026: "I need to test the izwan so when i gate
+/// to him, it has no problem"): `CASTLE_EDITION_PREVIEW=theme,library,...` in a developer build.
+pub const PREVIEW_VAR: &str = "CASTLE_EDITION_PREVIEW";
+
+/// The answer a try stands in for: the listed features, as if the edition's own account had just
+/// signed in - only in a developer build of an edition; a release build or the public Castle never. Pure.
+pub fn preview(debug: bool, value: Option<&str>, edition: &Edition, now: u64) -> Option<Entitlement> {
+    if !debug || edition.is_public() {
+        return None;
+    }
+    let features: Vec<String> = value?.split(',').map(|f| f.trim().to_lowercase()).filter(|f| !f.is_empty()).collect();
+    Some(Entitlement { edition: Some(edition.slug.to_string()), features, checked: now, traveller: false })
+}
+
 /// Rooms an edition always opens, whatever the account's list says.
 pub const ALWAYS: [&str; 1] = ["home"];
 /// How long the last good answer opens the edition without a new check: seven days.
@@ -86,6 +100,10 @@ pub fn kept() -> Option<Entitlement> {
     // the test build never reads the member's own list from their settings folder
     if cfg!(test) {
         return None;
+    }
+    // trying an edition (scripts/edition-try.mjs): a developer build opens it with the listed features
+    if let Some(tried) = preview(cfg!(debug_assertions), std::env::var(PREVIEW_VAR).ok().as_deref(), crate::edition::current(), now()) {
+        return Some(tried);
     }
     if let Some(known) = KEPT.read().ok().and_then(|k| k.clone()) {
         return known;
@@ -330,6 +348,18 @@ mod tests {
         assert!(rooms.contains(&"rider-caster".to_string()) && !rooms.contains(&"research".to_string()), "the page reads the list as it came");
         // the public Castle never hides a feature id behind its list
         assert!(open_for(Some(&list(&["home"], false)), &PUBLIC, "research", 0));
+    }
+
+    #[test]
+    fn a_try_opens_an_edition_only_in_a_developer_build() {
+        let tried = preview(true, Some(" theme, Library,,scriptorium,rider-caster "), &IZWAN, 1_000).unwrap();
+        assert_eq!(tried.features, vec!["theme", "library", "scriptorium", "rider-caster"]);
+        assert!(open_for(Some(&tried), &IZWAN, "library", 1_000) && !open_for(Some(&tried), &IZWAN, "market", 1_000));
+        let v = view(&IZWAN, Some(&tried), None, 1_000);
+        assert!(v.gate && v.open, "no sign-in door while trying");
+        assert_eq!(preview(false, Some("theme"), &IZWAN, 1_000), None, "a release build ignores it");
+        assert_eq!(preview(true, Some("theme"), &PUBLIC, 1_000), None, "the public Castle ignores it");
+        assert_eq!(preview(true, None, &IZWAN, 1_000), None, "no value, no try");
     }
 
     #[test]

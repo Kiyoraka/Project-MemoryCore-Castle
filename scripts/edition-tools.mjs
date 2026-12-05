@@ -95,3 +95,25 @@ export function defaultEditionTheme(folders, named = '') {
   }
   return ids[0] ?? null
 }
+
+// Trying an edition in a developer build (scripts/edition-try.mjs): its features stand in for the account's
+// answer (entitlement.rs CASTLE_EDITION_PREVIEW), so it opens without the Portfolio.
+export const TRY_FEATURES = ['theme', 'library', 'scriptorium']
+
+/** The features a try opens, plain and each once; the edition's basic rooms when none are named. */
+export function tryFeatures(list) {
+  const words = String(list ?? '').split(',').map((f) => f.trim().toLowerCase()).filter(Boolean)
+  const plain = words.filter((f) => /^[a-z0-9-]{2,40}$/.test(f))
+  return [...new Set(plain.length ? plain : TRY_FEATURES)]
+}
+
+/** The values a try runs with: the build's, the try's features, and its own Rust folder. */
+export function tryEnv(e, feed, theme, features) {
+  return { ...editionEnv(e, feed, theme), CASTLE_EDITION_PREVIEW: features.join(','), CARGO_TARGET_DIR: 'target-try' }
+}
+
+/** The config a try's `tauri dev` merges: the dev page's address and the edition's own names and window. */
+export function tryConfig(e, base, devUrl) {
+  const windows = (base?.app?.windows ?? []).map((w) => (w.label === 'main' ? { ...w, title: e.productName } : w))
+  return { build: { devUrl }, productName: e.productName, identifier: e.identifier, app: { windows } }
+}

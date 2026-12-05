@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
+import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const demo = {
   slug: 'demo',
@@ -68,5 +68,21 @@ describe('a client edition', () => {
     expect(defaultEditionTheme([])).toBeNull()
     expect(editionEnv(checkEdition(demo), feedUrl('demo'), 'edition-observatory').VITE_CASTLE_EDITION_THEME).toBe('edition-observatory')
     expect('VITE_CASTLE_EDITION_THEME' in editionEnv(checkEdition(demo), feedUrl('demo'))).toBe(false)
+  })
+
+  it('is tried in a developer build with its features, its own names and its own Rust folder', () => {
+    expect(tryFeatures(' Theme, library,,rider-caster, bad name!, library')).toEqual(['theme', 'library', 'rider-caster'])
+    expect(tryFeatures('')).toEqual(['theme', 'library', 'scriptorium'])
+    const e = checkEdition(demo)
+    const env = tryEnv(e, feedUrl('demo'), 'edition-observatory', ['theme', 'library'])
+    expect(env.CASTLE_EDITION_PREVIEW).toBe('theme,library')
+    expect(env.CASTLE_EDITION_ID).toBe('com.memorycore.castle.demo')
+    expect(env.VITE_CASTLE_EDITION_THEME).toBe('edition-observatory')
+    expect(env.CARGO_TARGET_DIR).toBe('target-try')
+    const base = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+    const c = tryConfig(e, base, 'http://localhost:5174/')
+    expect(c.identifier).toBe('com.memorycore.castle.demo')
+    expect(c.build.devUrl).toBe('http://localhost:5174/')
+    expect(c.app.windows.find((w) => w.label === 'main').title).toBe('MemoryCore Castle Demo')
   })
 })
