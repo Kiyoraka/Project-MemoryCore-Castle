@@ -1027,7 +1027,7 @@ watch(settingsStamp, () => {
       <MusicStudioView :key="`music-${roomKeys.music ?? 0}`" v-show="active === 'music'" v-if="musicOpened" :companion="companion" :cli="cli" :visible="active === 'music'" @keys="openKeys" />
       <ThemeView v-if="active === 'theme'" :companion="companion" @changed="themeChanged" @show-chat="active = 'home'" />
       <MemoryRoom v-if="['diary', 'projects'].includes(active)" :room="active" :stamp="memoryStamp" :open-file="roomFile" />
-      <LibraryView v-if="active === 'library'" :companion="companion" :stamp="memoryStamp" :research="canResearch(gate)" :edition-name="edition.name" />
+      <LibraryView v-if="active === 'library'" :companion="companion" :stamp="memoryStamp" :research="canResearch(gate)" :edition-name="edition.name" :star-rooms="gate.gate && gate.open ? ['home', ...(gate.rooms ?? [])] : null" />
       <MarketView v-if="active === 'market'" :companion="companion" />
       <AutomationsView v-if="active === 'automations'" @settings="openSettings" />
       <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" :arrangement="roomGroups" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />

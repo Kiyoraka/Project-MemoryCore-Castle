@@ -18,8 +18,17 @@ const props = defineProps({
   active: { type: Boolean, default: true }, // false while the Library is covered: the GPU rests
   query: { type: String, default: '' }, // the Library's search box: light what holds it
   returnTo: { type: Object, default: null }, // { galaxy, ruler } the star to come back to from the tree
+  me: { type: Array, default: () => [] }, // the card's GitHub login and name: the member's own star is marked You
 })
 const emit = defineEmits(['open-tree'])
+// the member's own star, by its id or its name (a ruler, or an edition's account - his word, Dec 5 2026)
+const mine = computed(() => new Set(props.me.map((w) => String(w ?? '').trim().toLowerCase()).filter(Boolean)))
+function isMine(ruler) {
+  return !!ruler && (mine.value.has(String(ruler.id ?? '').toLowerCase()) || mine.value.has(String(ruler.name ?? '').toLowerCase()))
+}
+function isMineLabel(l) {
+  return l.kind === 'ruler' && mine.value.has(String(l.id ?? '').toLowerCase())
+}
 
 const QUALITY_KEY = 'castle.spacetech.quality'
 const QUALITY_OPTIONS = [
@@ -193,7 +202,7 @@ defineExpose({ enterGalaxy })
     <div class="labels" aria-hidden="true">
       <span v-for="l in labels" :key="`${l.kind}:${l.id}`" class="st-label" :class="[l.kind, { selected: l.selected, dim: l.dim }]" :style="{ transform: `translate(${l.x}px, ${l.y}px)` }">
         <span class="tick"></span>
-        <span class="st-text">{{ l.text }}</span>
+        <span class="st-text">{{ l.text }}<template v-if="isMineLabel(l)"> · You</template></span>
       </span>
     </div>
 
@@ -233,7 +242,7 @@ defineExpose({ enterGalaxy })
       <template v-else-if="picked.kind === 'ruler'">
         <span class="swatch" :class="picked.ruler.state === 'dwarf' ? 'dwarf' : picked.ruler.forming ? 'forming' : 'star'"></span>
         <div class="facts">
-          <strong>{{ picked.ruler.forming ? '' : '♛ ' }}{{ picked.ruler.name }}</strong>
+          <strong>{{ picked.ruler.forming ? '' : '♛ ' }}{{ picked.ruler.name }}<span v-if="isMine(picked.ruler)" class="you"> · You</span></strong>
           <template v-if="picked.ruler.state === 'dwarf'">
             <span>White dwarf · the technology left</span>
             <span class="list">{{ leftBehind(picked.ruler) || 'No technology' }}</span>
@@ -295,6 +304,11 @@ canvas:active {
   inset: 0;
   pointer-events: none;
 }
+.you {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .st-label {
   position: absolute;
   left: 0;

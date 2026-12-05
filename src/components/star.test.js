@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { countries, regionOf, skyLabel, starArrangement } from './star.js'
+import { describe, expect, it, vi } from 'vitest'
+import { countries, regionOf, resetEditionStar, sendEditionStar, skyLabel, starArrangement } from './star.js'
 
 describe('a star in the sky', () => {
   it('lists every country by name, and none of the codes that are not one', () => {
@@ -33,5 +33,39 @@ describe('a star in the sky', () => {
     expect(mine.groups).toHaveLength(1)
     expect(mine.groups[0]).toMatchObject({ key: 'art', label: 'My Art', private: false })
     expect(mine.groups[0].rooms.map((r) => [r.key, r.private])).toEqual([['photo', true], ['pack-calendar', false]])
+  })
+
+  it('carries only the rooms an edition holds, and no empty group', () => {
+    const built = starArrangement({}, [], ['home', 'theme', 'library', 'scriptorium', 'rider-caster'])
+    expect(built.groups.map((g) => [g.key, g.rooms.map((r) => r.key)])).toEqual([
+      ['companion', ['home']],
+      ['work', ['scriptorium']],
+      ['create', ['library']],
+      ['system', ['theme']],
+    ])
+  })
+
+  it('sends an edition star once a session, with the region when no country was declared', async () => {
+    resetEditionStar()
+    const api = {
+      techStar: vi.fn(async () => ({ country: '', savedAt: null })),
+      techStarCountry: vi.fn(async () => ({})),
+      techStarArrangement: vi.fn(async () => ({})),
+      getSettings: vi.fn(async () => ({})),
+    }
+    expect(await sendEditionStar(['home', 'library'], api, ['en-MY'])).toBe(true)
+    expect(api.techStarCountry).toHaveBeenCalledWith('MY')
+    expect(api.techStarArrangement.mock.calls[0][0].groups.flatMap((g) => g.rooms.map((r) => r.key))).toEqual(['home', 'library'])
+    expect(await sendEditionStar(['home', 'library'], api, ['en-MY'])).toBe(false)
+    expect(api.techStarArrangement).toHaveBeenCalledTimes(1)
+    resetEditionStar()
+    expect(await sendEditionStar(null, api)).toBe(false)
+  })
+
+  it('keeps a country the member already declared', async () => {
+    resetEditionStar()
+    const api = { techStar: vi.fn(async () => ({ country: 'JP', savedAt: 'x' })), techStarCountry: vi.fn(), techStarArrangement: vi.fn(async () => ({})), getSettings: vi.fn(async () => null) }
+    await sendEditionStar(['home'], api, ['en-MY'])
+    expect(api.techStarCountry).not.toHaveBeenCalled()
   })
 })

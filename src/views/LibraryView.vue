@@ -7,7 +7,8 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from '../components/MarkdownText.vue'
 import TechTree from './library/TechTree.vue'
-import { libraryBooks, libraryDelete, libraryRead, memberEarnings, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom } from '../api/castle.js'
+import { libraryBooks, libraryDelete, libraryRead, memberEarnings, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom, getSettings, techStar, techStarArrangement, techStarCountry } from '../api/castle.js'
+import { sendEditionStar } from '../components/star.js'
 import { libraryKept, libraryMine, librarySpiral, librarySpiralLoaded } from '../composables/useLibrary.js'
 import { earnedLines, filterBooks, githubStep, hasEarnings, keepState, moneyWords, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
 
@@ -20,6 +21,8 @@ const props = defineProps({
   // false in an edition that only looks at technology (edition.js canResearch)
   research: { type: Boolean, default: true },
   editionName: { type: String, default: '' },
+  // an edition account's rooms (HOME and its list): its star goes to the sky once a session; null in the public Castle
+  starRooms: { type: Array, default: null },
 })
 
 const SIDE_KEY = 'castle.library.side'
@@ -289,6 +292,13 @@ function openTree(p) {
   side.value = 'tree'
 }
 watch(side, load)
+// an edition account is a star whether or not it is a ruler: sent when the tree or the sky opens
+function sendStar() {
+  if (props.starRooms && member.value?.signedIn && (side.value === 'tree' || side.value === 'space')) {
+    sendEditionStar(props.starRooms, { techStar, techStarCountry, techStarArrangement, getSettings }, [Intl.DateTimeFormat().resolvedOptions().locale, ...(navigator.languages ?? [])])
+  }
+}
+watch([side, member], sendStar)
 watch(() => props.stamp, load)
 onMounted(() => {
   load()
@@ -368,7 +378,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <SpaceTech v-if="side === 'space'" :query="query" :return-to="skyPlace" @open-tree="openTree" />
+    <SpaceTech v-if="side === 'space'" :query="query" :return-to="skyPlace" :me="[member?.github?.linked ? member.github.login : '', member?.name ?? '']" @open-tree="openTree" />
     <TechTree v-else-if="side === 'tree'" :query="query" :login="member?.github?.linked ? member.github.login : ''" :name="member?.name ?? ''" :signed-in="!!member?.signedIn" :ruler="member?.ruler ?? null" :sky="treeSky" :research="research" :edition-name="editionName" @sign-in="signIn" @to-sky="side = 'space'" />
     <div v-else class="library-room">
       <nav class="shelves widget" aria-label="Shelves">
