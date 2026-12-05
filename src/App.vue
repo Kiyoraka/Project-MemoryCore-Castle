@@ -48,7 +48,7 @@ import PackRoom from './packs/PackRoom.vue'
 import HomeOrbs from './packs/HomeOrbs.vue'
 import StandDials from './components/widgets/StandDials.vue'
 import { isPackRoom, packIdOf, packTabsOf } from './packs/packrooms.js'
-import { DEFAULT_PINS, badgesFor, cleanPins, headerTabs, opensLauncher, setPinned, windowRoom } from './launcher.js'
+import { DEFAULT_PINS, badgesFor, barPins, cleanPins, headerTabs, opensLauncher, setPinned, windowRoom } from './launcher.js'
 import { calendarCard, prepareCalendar, refreshCalendarCard } from './composables/useCalendar.js'
 import { automations, prepareAutomations } from './composables/useAutomations.js'
 import ThemeView from './views/ThemeView.vue'
@@ -313,7 +313,8 @@ const pins = ref([...DEFAULT_PINS])
 // the member's own groups for APPS (Settings roomGroups); null: Castle's five
 const roomGroups = ref(null)
 // What the top bar holds: HOME, APPS, the pinned rooms, and the open room if it is not pinned.
-const barTabs = computed(() => headerTabs(tabs.value, pins.value, active.value))
+// a client edition pins its own rooms until the member pins one of them (launcher.js barPins)
+const barTabs = computed(() => headerTabs(tabs.value, barPins(pins.value, tabs.value, gate.value.gate), active.value))
 // A room that is not in the bar can still have something new (the story speaking): APPS says so.
 const barMarks = computed(() => {
   const shown = new Set(barTabs.value.map((t) => t.id))

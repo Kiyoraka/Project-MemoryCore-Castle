@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { windowRoom as windowRoomOf } from './launcher.js'
-import { DEFAULT_PINS, FIXED, GROUPS, HINTS, LAUNCHER_TAB, cleanPins, pinRows, groupRooms, groupOfRoom, groupsOf, headerTabs, initialOf, setPinned, tipDelay, TIP_FIRST_MS, windowRoom } from './launcher.js'
+import { DEFAULT_PINS, FIXED, barPins, GROUPS, HINTS, LAUNCHER_TAB, cleanPins, pinRows, groupRooms, groupOfRoom, groupsOf, headerTabs, initialOf, setPinned, tipDelay, TIP_FIRST_MS, windowRoom } from './launcher.js'
 
 const room = (id, label = id.toUpperCase()) => ({ id, label })
 const all = ['home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'appearance', 'studio', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'browser', 'artifacts', 'worldsmith', 'scriptorium', 'photo', 'music'].map((id) => room(id))
@@ -361,3 +361,15 @@ describe('the browser inside Castle', () => {
   })
 })
 
+describe("an edition's bar", () => {
+  const tabs = [{ id: 'home' }, { id: 'theme' }, { id: 'library' }, { id: 'scriptorium' }, { id: 'diary' }]
+  it('pins the rooms it opens when none of the stored pins is one of them', () => {
+    expect(barPins(DEFAULT_PINS, tabs, true)).toEqual(['theme', 'library', 'scriptorium', 'diary'])
+  })
+  it("keeps the member's own pins once one of them is a room it opens", () => {
+    expect(barPins(['library'], tabs, true)).toEqual(['library'])
+  })
+  it('leaves the public Castle as it is', () => {
+    expect(barPins(DEFAULT_PINS, tabs, false)).toEqual(DEFAULT_PINS)
+  })
+})

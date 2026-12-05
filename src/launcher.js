@@ -144,6 +144,17 @@ export function setPinned(pins, id, on, known = []) {
 
 /** What the top bar holds: HOME, the launcher, the pinned rooms in the member's tab order, and the room that
  * is open if it is not pinned (so the bar always shows where you are). `tabs` are the visible rooms in tab order. */
+/**
+ * The pins the bar uses. A client edition whose stored pins name none of the rooms it opens (a fresh one
+ * keeps the public Castle's DEFAULT_PINS) pins every room it opens instead; otherwise the member's own
+ * pins, as they set them. `tabs` are the rooms open now. Pure.
+ */
+export function barPins(pins, tabs, isEdition) {
+  const open = (tabs ?? []).map((t) => t.id).filter((id) => id !== 'home' && !FIXED.includes(id))
+  if (!isEdition || (pins ?? []).some((id) => open.includes(id))) return pins ?? []
+  return open
+}
+
 export function headerTabs(tabs, pins, active) {
   const home = (tabs ?? []).find((t) => t.id === 'home') ?? { id: 'home', label: 'HOME' }
   const rest = (tabs ?? []).filter((t) => t.id !== 'home' && (pins.includes(t.id) || t.id === active))
