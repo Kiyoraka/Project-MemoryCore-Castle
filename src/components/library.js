@@ -99,3 +99,44 @@ export function hasEarnings(e) {
   if (!e) return false
   return (e.rows?.length ?? 0) > 0 || [e.inCents, e.outCents, e.leftCents].some((n) => n) || (e.other ?? []).some((o) => o.inCents || o.outCents || o.leftCents)
 }
+
+// LIBRARY's shelves from ChatGPT (chatgpt_import.rs; his pick, Dec 5 2026: design chatgpt-import-1, glass
+// shelves of book spines by subject). Their keys are the shelf names slugged: "from-chatgpt-research".
+const CHATGPT = 'from-chatgpt'
+
+/** Is this a shelf of chats brought from ChatGPT? Pure. */
+export function isChatgptShelf(key) {
+  return typeof key === 'string' && (key === CHATGPT || key.startsWith(`${CHATGPT}-`))
+}
+
+/** A ChatGPT shelf's name in words: "From ChatGPT - Research", or "From ChatGPT". Pure. */
+export function chatgptLabel(key) {
+  const rest = String(key ?? '').slice(CHATGPT.length + 1).replace(/[-_]+/g, ' ').trim()
+  return rest ? `From ChatGPT - ${rest.replace(/\b\w/g, (c) => c.toUpperCase())}` : 'From ChatGPT'
+}
+
+/** The words for every ChatGPT shelf among the books, for shelvesOf's labels. Pure. */
+export function chatgptLabels(books = []) {
+  const out = {}
+  for (const b of books) if (isChatgptShelf(b.shelf)) out[b.shelf] = chatgptLabel(b.shelf)
+  return out
+}
+
+/** The ChatGPT shelves among `books`, each with its books, in name order: [{ key, label, books }]. Pure. */
+export function chatgptShelves(books = []) {
+  const by = new Map()
+  for (const b of books) {
+    if (!isChatgptShelf(b.shelf)) continue
+    if (!by.has(b.shelf)) by.set(b.shelf, [])
+    by.get(b.shelf).push(b)
+  }
+  return [...by].sort((a, b) => a[0].localeCompare(b[0])).map(([key, list]) => ({ key, label: chatgptLabel(key), books: list }))
+}
+
+const SPINES = ['#1d3a6b', '#1f4d3a', '#6b2a1f', '#5a3a1a', '#16464f', '#3d2a63', '#6b1f3a', '#2f3b52']
+/** A spine's colour, the same for the same title every time. Pure. */
+export function spineColour(title) {
+  let h = 0
+  for (const c of String(title ?? '')) h = (h * 31 + c.codePointAt(0)) >>> 0
+  return SPINES[h % SPINES.length]
+}

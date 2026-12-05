@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { earnedLines, filterBooks, githubStep, hasEarnings, keepState, moneyWords, pointsText, previewLine, priceOf, shelvesOf } from './library.js'
+import { earnedLines, filterBooks, githubStep, hasEarnings, keepState, moneyWords, pointsText, previewLine, priceOf, shelvesOf, chatgptLabel, chatgptLabels, chatgptShelves, isChatgptShelf, spineColour } from './library.js'
 
 const books = [
   { shelf: 'pattern', title: 'Keys cannot destroy', excerpt: 'an agent key' },
@@ -89,3 +89,27 @@ describe('the library', () => {
   })
 })
 
+describe('the shelves brought from ChatGPT', () => {
+  const books = [
+    { id: 1, shelf: 'from-chatgpt-code', title: 'Fatal error mysqli fix' },
+    { id: 2, shelf: 'from-chatgpt-research', title: 'Turun Akses Ilmu' },
+    { id: 3, shelf: 'general', title: 'My own notes' },
+    { id: 4, shelf: 'from-chatgpt-code', title: 'Flutter App Cost Estimate' },
+    { id: 5, shelf: 'from-chatgpt', title: 'Unsorted chat' },
+  ]
+  it('knows a ChatGPT shelf and names it in words', () => {
+    expect(isChatgptShelf('from-chatgpt-code') && isChatgptShelf('from-chatgpt')).toBe(true)
+    expect(isChatgptShelf('from-chatgptish') || isChatgptShelf('general') || isChatgptShelf(undefined)).toBe(false)
+    expect(chatgptLabel('from-chatgpt-health-food')).toBe('From ChatGPT - Health Food')
+    expect(chatgptLabel('from-chatgpt')).toBe('From ChatGPT')
+    expect(chatgptLabels(books)).toEqual({ 'from-chatgpt-code': 'From ChatGPT - Code', 'from-chatgpt-research': 'From ChatGPT - Research', 'from-chatgpt': 'From ChatGPT' })
+  })
+  it("groups its books by shelf, and leaves the member's own shelves alone", () => {
+    const s = chatgptShelves(books)
+    expect(s.map((x) => [x.key, x.books.map((b) => b.id)])).toEqual([['from-chatgpt', [5]], ['from-chatgpt-code', [1, 4]], ['from-chatgpt-research', [2]]])
+  })
+  it('gives each spine a steady colour', () => {
+    expect(spineColour('Turun Akses Ilmu')).toBe(spineColour('Turun Akses Ilmu'))
+    expect(spineColour('')).toMatch(/^#[0-9a-f]{6}$/)
+  })
+})

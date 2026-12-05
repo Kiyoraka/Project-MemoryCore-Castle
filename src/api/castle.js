@@ -241,6 +241,8 @@ export const homeReminderDone = (id, done) => invoke('home_reminder_done', { id,
 export const memoryShelves = (room) => invoke('memory_shelves', { room })
 // LIBRARY: the member's own books (memory database) and the Spiral Library (the Portfolio, read-only)
 export const libraryBooks = () => invoke('library_books')
+// LIBRARY > My books > Import from ChatGPT (chatgpt_import.rs): Castle's own dialog, read on this PC
+export const libraryImportChatgpt = () => invoke('library_import_chatgpt')
 export const libraryRead = (id) => invoke('library_read', { id })
 export const libraryDelete = (id) => invoke('library_delete', { id })
 export const spiralRoom = () => invoke('spiral_room')

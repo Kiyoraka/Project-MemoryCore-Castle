@@ -7,10 +7,11 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from '../components/MarkdownText.vue'
 import TechTree from './library/TechTree.vue'
-import { libraryBooks, libraryDelete, libraryRead, memberEarnings, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom, getSettings, techStar, techStarArrangement, techStarCountry } from '../api/castle.js'
+import { libraryBooks, libraryDelete, libraryRead, memberEarnings, memberGithubLink, memberGithubUnlink, memberSignIn, memberSignOut, memberStatus, spiralKeep, spiralKept, spiralRead, spiralRoom, libraryImportChatgpt, getSettings, techStar, techStarArrangement, techStarCountry } from '../api/castle.js'
 import { sendEditionStar } from '../components/star.js'
 import { libraryKept, libraryMine, librarySpiral, librarySpiralLoaded } from '../composables/useLibrary.js'
-import { earnedLines, filterBooks, githubStep, hasEarnings, keepState, moneyWords, pointsText, previewLine, priceOf, shelvesOf } from '../components/library.js'
+import { chatgptLabels, chatgptShelves, earnedLines, filterBooks, githubStep, hasEarnings, isChatgptShelf, keepState, moneyWords, pointsText, previewLine, priceOf, shelvesOf, spineColour } from '../components/library.js'
+import { listen } from '@tauri-apps/api/event'
 
 // the sky carries three.js: loaded only when Space tech is opened
 const SpaceTech = defineAsyncComponent(() => import('../spacetech/SpaceTech.vue'))
@@ -67,7 +68,34 @@ function coverFailed(b) {
 
 const books = computed(() => (side.value === 'mine' ? mine.value : spiral.value.books))
 const shelfLabels = computed(() => Object.fromEntries(spiral.value.shelves.map((s) => [s.key, s.label])))
-const shelves = computed(() => shelvesOf(books.value, side.value === 'spiral' ? shelfLabels.value : {}))
+const shelves = computed(() => shelvesOf(books.value, side.value === 'spiral' ? shelfLabels.value : chatgptLabels(books.value)))
+// My books: the chats brought from ChatGPT stand as shelves of spines (design chatgpt-import-1); the rest stay cards
+const chatgptShown = computed(() => (side.value === 'mine' ? chatgptShelves(shown.value) : []))
+const cardsShown = computed(() => (side.value === 'mine' ? shown.value.filter((b) => !isChatgptShelf(b.shelf)) : shown.value))
+// Import from ChatGPT: the export chosen in Castle's own dialog, read and sorted on this PC
+const importing = ref(false)
+const importNote = ref('')
+let stopImportProgress = null
+async function importChatgpt() {
+  if (importing.value) return
+  importing.value = true
+  importNote.value = ''
+  stopImportProgress = await listen('chatgpt-import-progress', (e) => {
+    const { done, total, step } = e.payload ?? {}
+    importNote.value = total ? `${step} - ${done} of ${total}` : String(step ?? '')
+  }).catch(() => null)
+  try {
+    const r = await libraryImportChatgpt()
+    importNote.value = r ? `${r.read} chats read: ${r.added} new, ${r.updated} updated, on ${Object.keys(r.shelves).length} ${Object.keys(r.shelves).length === 1 ? 'shelf' : 'shelves'}.` : ''
+    if (r) await load()
+  } catch (e) {
+    importNote.value = String(e?.message ?? e)
+  } finally {
+    stopImportProgress?.()
+    stopImportProgress = null
+    importing.value = false
+  }
+}
 const shown = computed(() => filterBooks(books.value, shelf.value, query.value))
 const preview = computed(() => (open.value?.spiral ? previewLine(open.value.spiral, spiral.value.signedIn) : ''))
 const keep = computed(() => (open.value?.spiral ? keepState(open.value.spiral, kept.value) : 'none'))
@@ -307,6 +335,7 @@ onMounted(() => {
   window.addEventListener('keydown', closeEarnings)
 })
 onBeforeUnmount(() => {
+  stopImportProgress?.()
   window.removeEventListener('focus', onFocus)
   window.removeEventListener('keydown', closeEarnings)
   clearTimeout(linkingTimer)
@@ -324,6 +353,10 @@ onBeforeUnmount(() => {
         <button role="tab" :aria-selected="side === 'space'" :class="{ on: side === 'space' }" @click="side = 'space'">Space tech</button>
       </div>
       <input v-model="query" class="search" type="search" placeholder="Search…" aria-label="Search the library" />
+      <span v-if="side === 'mine'" class="import-chatgpt">
+        <button class="primary" :disabled="importing" title="Export your chats in ChatGPT (Settings > Data controls > Export data), then choose the zip here" @click="importChatgpt">{{ importing ? 'Importing…' : 'Import from ChatGPT' }}</button>
+        <span class="dim">{{ importNote || 'Stays on this computer' }}</span>
+      </span>
       <span class="spacer"></span>
       <span v-if="loading" class="busy">Reading…</span>
       <span v-if="member?.signedIn" class="card-strip">
@@ -392,8 +425,18 @@ onBeforeUnmount(() => {
           {{ side === 'mine' ? `Your library is empty. Ask ${companion} to save something worth keeping.` : 'The Spiral Library has no books to show right now.' }}
         </p>
         <p v-else-if="!shown.length && books.length" class="empty">No book matches.</p>
+        <div v-if="chatgptShown.length" class="glass-shelves">
+          <section v-for="s in chatgptShown" :key="s.key" class="glass-shelf" :aria-label="s.label">
+            <h4>{{ s.label }}</h4>
+            <div class="spines">
+              <button v-for="b in s.books" :key="b.id" class="spine" :class="{ active: open && open.id === b.id }" :style="{ '--spine': spineColour(b.title) }" :title="b.title" @click="readBook(b)">
+                <span>{{ b.title }}</span>
+              </button>
+            </div>
+          </section>
+        </div>
         <div class="grid">
-          <article v-for="b in shown" :key="b.id ?? b.ref" class="card" :class="{ active: open && (open.id === b.id && b.id !== undefined || open.spiral?.ref === b.ref) }">
+          <article v-for="b in cardsShown" :key="b.id ?? b.ref" class="card" :class="{ active: open && (open.id === b.id && b.id !== undefined || open.spiral?.ref === b.ref) }">
             <button class="open" @click="readBook(b)">
               <img v-if="coverShown(b)" class="cover" :src="b.coverUrl" :alt="b.title" loading="lazy" @error="coverFailed(b)" />
               <span v-else-if="b.coverUrl" class="cover stand-in" aria-hidden="true">{{ (b.title ?? '?').trim().charAt(0) }}</span>
@@ -527,6 +570,73 @@ h2 {
 }
 .cards {
   padding: 14px;
+}
+.import-chatgpt {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.import-chatgpt .dim {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.glass-shelves {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.glass-shelf {
+  padding: 12px 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-background) 70%, transparent);
+  box-shadow: inset 0 -10px 0 color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.glass-shelf h4 {
+  margin: 0 0 10px;
+  text-align: center;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 400;
+  color: var(--text);
+}
+.spines {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  overflow-x: auto;
+  padding-bottom: 12px;
+}
+.spine {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 170px;
+  padding: 10px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.35)), var(--spine);
+  box-shadow: inset 0 6px 0 color-mix(in srgb, var(--accent) 60%, transparent), inset 0 -6px 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  color: #f6ecd2;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.spine span {
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+}
+.spine:hover,
+.spine.active {
+  transform: translateY(-6px);
 }
 .grid {
   display: grid;
