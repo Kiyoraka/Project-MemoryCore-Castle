@@ -9,6 +9,7 @@ mod spiral;
 mod packs;
 mod pack_doors;
 mod problems;
+mod chatgpt_import;
 mod mobile;
 mod emulator_grpc;
 mod emulator;
@@ -803,6 +804,7 @@ pub fn run() {
             pack_doors::pack_store_set,
             problems::problem_report,
             problems::problems_recent,
+            chatgpt_import::library_import_chatgpt,
             story::story_prepare,
             story::story_worlds,
             story::story_beat,

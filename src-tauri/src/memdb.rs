@@ -19,7 +19,7 @@ pub const HOST: &str = "127.0.0.1";
 pub const ENV_KEYS: [&str; 5] = ["MEMORY_DB_HOST", "MEMORY_DB_PORT", "MEMORY_DB_NAME", "MEMORY_DB_USER", "MEMORY_DB_PASSWORD"];
 
 /// The migrations, in order. A released file is never edited; a change is a new entry.
-pub const MIGRATIONS: [(&str, &str); 43] = [
+pub const MIGRATIONS: [(&str, &str); 44] = [
     ("001_core", include_str!("../resources/schema/001_core.sql")),
     ("002_imported_files", include_str!("../resources/schema/002_imported_files.sql")),
     ("003_memory_skills", include_str!("../resources/schema/003_memory_skills.sql")),
@@ -63,6 +63,7 @@ pub const MIGRATIONS: [(&str, &str); 43] = [
     ("041_books", include_str!("../resources/schema/041_books.sql")),
     ("042_skill_proposals", include_str!("../resources/schema/042_skill_proposals.sql")),
     ("043_companion_heart", include_str!("../resources/schema/043_companion_heart.sql")),
+    ("044_library_import_ref", include_str!("../resources/schema/044_library_import_ref.sql")),
 ];
 
 /// How to reach one database.

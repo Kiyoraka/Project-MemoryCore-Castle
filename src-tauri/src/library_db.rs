@@ -154,6 +154,26 @@ pub fn keep_from(conn: &mut impl Queryable, shelf: &str, title: &str, body: &str
     Ok(id)
 }
 
+/// A book imported from another service (a ChatGPT conversation, chatgpt_import.rs): its words replaced
+/// when that import ref is already kept (never a second copy), else a new book on `shelf`. The ref lives
+/// in import_ref (044), never origin_ref, which means the Spiral Library alone. True when it was new.
+pub fn keep_imported(conn: &mut impl Queryable, shelf: &str, title: &str, body: &str, import_ref: &str) -> Result<bool, String> {
+    let have: Option<u64> = conn.exec_first("SELECT id FROM library_books WHERE import_ref = ? LIMIT 1", (import_ref,)).map_err(sql("Reading the library"))?;
+    let body: String = body.chars().take(BODY_MAX).collect();
+    match have {
+        Some(id) => {
+            let title = one_line(title, TITLE_MAX);
+            conn.exec_drop("UPDATE library_books SET title = ?, body = ? WHERE id = ?", (&title, &body, id)).map_err(sql("Updating the book"))?;
+            Ok(false)
+        }
+        None => {
+            let id = add(conn, shelf, title, &body)?;
+            conn.exec_drop("UPDATE library_books SET import_ref = ? WHERE id = ?", (import_ref, id)).map_err(sql("Marking where the book came from"))?;
+            Ok(true)
+        }
+    }
+}
+
 /// Every Spiral book kept, as (ref, edition kept).
 pub fn kept_origins(conn: &mut impl Queryable) -> Result<Vec<(String, String)>, String> {
     let rows: Vec<(String, Option<String>)> = conn.query("SELECT origin_ref, origin_edition FROM library_books WHERE origin_ref IS NOT NULL").map_err(sql("Reading the library"))?;
