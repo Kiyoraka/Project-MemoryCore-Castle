@@ -70,9 +70,10 @@ Each folder is copied in as `src/themes/edition-<folder>/` for the build only (i
 Work a client pays for that should not be public goes in a **pack sealed by Kiyo** and reaches the client through the Portfolio's shelf. Castle gives such a pack two doors no other pack has, each listed in Settings beside it:
 
 - `library.topics` - the titles and shelves of the member's books, never a page
+- `library.book` - one book the member picks, read only after Castle asks in its own window (*Let the pack read "<title>"?*), at most 150,000 characters
 - `companion.search` - one run of the member's own CLI (Claude Code or Codex) with web search as its only tool, or no tool at all; the pack's words go in as data, never as orders; 40 runs a day
 
-Like every pack, it keeps a small store of its own (`store.get` / `store.set`, at most 1 MB, emptied by Settings' **Clear its settings**). An edition installs, at sign-in and at each half-hourly re-read, the packs on the shelf that its account holds (free or owned): its HOME orbs appear by themselves, and a newer version on the shelf replaces the one installed. Its `pack.json` may place up to four orbs along the bottom of HOME (`"home": { "orbs": [ { "id": "...", "label": "..." } ] }`). A press opens the pack's room over HOME, and the pack may set its orb's badge.
+Every pack with HOME orbs starts hidden as HOME starts and stays awake while Castle is open, so a pack may keep its own schedule; it hears `wake` when Castle opens, `orb` when an orb opens it, and `theme` with the theme's orb colours. Like every pack, it keeps a small store of its own (`store.get` / `store.set`, at most 1 MB, emptied by Settings' **Clear its settings**). An edition installs, at sign-in and at each half-hourly re-read, the packs on the shelf that its account holds (free or owned): its HOME orbs appear by themselves, and a newer version on the shelf replaces the one installed. Its `pack.json` may place up to four orbs along the bottom of HOME (`"home": { "orbs": [ { "id": "...", "label": "..." } ] }`). A press opens the pack's room over HOME, and the pack may set its orb's badge.
 
 ## Trying an edition before it is built
 
