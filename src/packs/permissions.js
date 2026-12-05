@@ -27,6 +27,7 @@ export const PERMISSION_WORDS = {
   'files.drop': 'receive files you drop on its room',
   'library.topics': 'see the titles and shelves of your books in LIBRARY, never their pages',
   'companion.search': 'ask your companion to search the web for it, a few dozen times a day at most',
+  'library.book': 'read a book you pick in LIBRARY, one at a time, after you say yes',
 }
 
 /** The rooms a calendar item may open (calendar.js ownerRoom). */
@@ -84,6 +85,8 @@ export const CATALOGUE = {
     args: (a, ctx) => ({ pack: ctx.pack, words: String(a?.words ?? '').slice(0, 8000), search: a?.search !== false }),
     check: (a, ctx) => typeof ctx?.pack === 'string' && !!ctx.pack && typeof a?.words === 'string' && a.words.trim().length > 0,
   },
+  // one book the member picks: Castle asks first in its own window (PackRoom.vue), then reads it
+  'library.read': { permission: 'library.book', local: 'confirm-read', args: (a, ctx) => ({ pack: ctx.pack, title: String(a?.title ?? '').slice(0, 200) }), check: (a, ctx) => !!ctx?.pack && typeof a?.title === 'string' && a.title.trim().length > 0 },
   // every open pack's own small store (pack-data/<pack>/store.json; Settings' Clear its settings empties it)
   'store.get': { permission: '*', command: 'pack_store_get', args: (a, ctx) => ({ pack: ctx.pack, key: String(a?.key ?? '') }), check: (a, ctx) => !!ctx?.pack },
   'store.set': { permission: '*', command: 'pack_store_set', args: (a, ctx) => ({ pack: ctx.pack, key: String(a?.key ?? ''), value: a?.value ?? null }), check: (a, ctx) => !!ctx?.pack },

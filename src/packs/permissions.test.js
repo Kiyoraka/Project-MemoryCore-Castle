@@ -50,7 +50,7 @@ describe('what a pack may ask for', () => {
 
   it('says what never happens and what each permission means', () => {
     expect(NEVER.some((n) => /internet/.test(n)) && NEVER.some((n) => /terminal/.test(n))).toBe(true)
-    expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['calendar', 'companion.search', 'files.drop', 'finance', 'library.topics', 'media.open'])
+    expect(Object.keys(PERMISSION_WORDS).sort()).toEqual(['calendar', 'companion.search', 'files.drop', 'finance', 'library.book', 'library.topics', 'media.open'])
   })
 
   it('writes a plain report for a pack\'s maker, facts only', () => {
@@ -91,6 +91,12 @@ describe('RIDER and CASTER (first tier, his seal alone)', () => {
     expect(resolveAsk([], 'store.set', { key: 'findings', value: [1], pack: 'other' }, c)).toEqual({ command: 'pack_store_set', args: { pack: 'rider-caster', key: 'findings', value: [1] } })
     expect(resolveAsk([], 'store.get', { key: 'findings' }, c)).toEqual({ command: 'pack_store_get', args: { pack: 'rider-caster', key: 'findings' } })
     expect(resolveAsk([], 'store.get', { key: 'x' }, { pictures: new Set(), dropped: new Set() }).error).toBe('That ask is not allowed.')
+  })
+
+  it('reads a book only through Castle asking first', () => {
+    expect(resolveAsk(['library.book'], 'library.read', { title: 'Data Sovereignty' }, c)).toEqual({ local: 'confirm-read', args: { pack: 'rider-caster', title: 'Data Sovereignty' } })
+    expect(resolveAsk(['library.topics'], 'library.read', { title: 'x' }, c).error).toMatch(/did not ask/)
+    expect(resolveAsk(['library.book'], 'library.read', { title: '  ' }, c).error).toBe('That ask is not allowed.')
   })
 
   it("sets only its own orbs' badges", () => {

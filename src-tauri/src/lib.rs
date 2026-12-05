@@ -802,6 +802,7 @@ pub fn run() {
             pack_doors::pack_companion_search,
             pack_doors::pack_store_get,
             pack_doors::pack_store_set,
+            pack_doors::pack_library_read,
             problems::problem_report,
             problems::problems_recent,
             chatgpt_import::library_import_chatgpt,

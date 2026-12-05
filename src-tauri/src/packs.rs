@@ -27,7 +27,9 @@ pub const KNOWN_PERMISSIONS: [&str; 3] = ["finance", "media.open", "files.drop"]
 /// `library.topics` and `companion.search` (his word, Dec 5 2026: a sealed private pack): the titles and
 /// shelves of the member's books, and one run of the member's own CLI with web search alone
 /// (pack_doors.rs) - never the internet or the companion for any other pack.
-pub const SEALED_PERMISSIONS: [&str; 5] = ["calendar", "library", "appearance", "library.topics", "companion.search"];
+/// `library.book` (his word, Dec 5 2026: "analysis should have book analysis also"): one book the member
+/// picks, read only after Castle's own confirm each time (PackRoom.vue).
+pub const SEALED_PERMISSIONS: [&str; 6] = ["calendar", "library", "appearance", "library.topics", "companion.search", "library.book"];
 
 /// The public half of his seal (Ed25519, base64). Harmless to publish; it only CHECKS a seal. Made by
 /// him on Nov 28 2026 (`node "Castle Packs/seal.mjs" make-key`). The private half never leaves his PC:
@@ -1219,7 +1221,7 @@ mod tests {
 
     #[test]
     fn rider_and_caster_permissions_are_his_seal_alone_and_orbs_are_checked() {
-        for p in ["library.topics", "companion.search"] {
+        for p in ["library.topics", "companion.search", "library.book"] {
             assert!(SEALED_PERMISSIONS.contains(&p) && !KNOWN_PERMISSIONS.contains(&p), "{p} is first tier");
         }
         let dir = temp("orbs");

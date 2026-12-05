@@ -187,6 +187,36 @@ pub async fn pack_library_topics(pack: String, store: tauri::State<'_, crate::se
     .map_err(|_| "The books could not be read.".to_string())?
 }
 
+/// The most of one book a pack is given (about 40,000 words): enough for an analysis, said when cut.
+pub const BOOK_CHARS: usize = 150_000;
+
+/// A book's words for a pack, at most BOOK_CHARS, with a closing line when the rest was left out. Pure.
+pub fn book_for_pack(body: &str) -> String {
+    let total = body.chars().count();
+    if total <= BOOK_CHARS {
+        return body.to_string();
+    }
+    let cut: String = body.chars().take(BOOK_CHARS).collect();
+    format!("{cut}\n\n[The book goes on: only its first {BOOK_CHARS} of {total} characters are here.]")
+}
+
+/// `library.book`: one book the member picked, by its exact title, after Castle's own confirm (the page
+/// asks before it calls this; PackRoom.vue).
+#[tauri::command]
+pub async fn pack_library_read(pack: String, title: String, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<String, String> {
+    holds(&pack, "library.book")?;
+    let memory = crate::library_db::memory_of(&store)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = crate::library_db::open_at(&memory)?;
+        let books = crate::library_db::books(&mut conn)?;
+        let book = books.iter().find(|b| b.title == title).ok_or_else(|| format!("There is no book called \"{title}\" in LIBRARY."))?;
+        let (_, body) = crate::library_db::read(&mut conn, book.id)?.ok_or("That book is gone.")?;
+        Ok(book_for_pack(&body))
+    })
+    .await
+    .map_err(|_| "The book could not be read.".to_string())?
+}
+
 /// `companion.search`: one run of the member's own CLI, web search alone (`search`) or no tool at all.
 #[tauri::command]
 pub async fn pack_companion_search(pack: String, words: String, search: bool, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<String, String> {
@@ -260,6 +290,15 @@ mod tests {
     fn a_pack_that_is_not_open_is_refused() {
         assert!(holds("nobody-here", "companion.search").is_err());
         assert!(open("nobody-here").is_err());
+    }
+
+    #[test]
+    fn a_book_is_given_whole_up_to_its_cap_and_says_when_cut() {
+        assert_eq!(book_for_pack("short"), "short");
+        let long = "x".repeat(BOOK_CHARS + 10);
+        let given = book_for_pack(&long);
+        assert!(given.starts_with(&"x".repeat(100)) && given.contains("only its first") && given.chars().count() < BOOK_CHARS + 200);
+        assert!(holds("nobody-here", "library.book").is_err());
     }
 
     #[test]

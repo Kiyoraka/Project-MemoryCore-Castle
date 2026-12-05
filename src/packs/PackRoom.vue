@@ -46,6 +46,12 @@ async function onMessage(e) {
   }
   try {
     if (plan.local === 'url') return answer(id, true, convertFileSrc(plan.args.path))
+    if (plan.local === 'confirm-read') {
+      // Castle asks the member in its own window; only a yes reads the book
+      const yes = await askRead(plan.args.title)
+      if (!yes) return answer(id, false, 'Not allowed.')
+      return answer(id, true, await invoke('pack_library_read', { pack: plan.args.pack, title: plan.args.title }))
+    }
     if (plan.local === 'badge') {
       emit('badge', plan.args)
       return answer(id, true, null)
@@ -101,6 +107,17 @@ function onDragDrop(event) {
 
 watch(() => props.id, start)
 // the pack hears which HOME orb opened it, when its page is ready and whenever another orb opens it
+// the confirm before a pack reads a book (library.book): Castle's own words, his answer
+const asking = ref(null) // { title, resolve }
+function askRead(title) {
+  return new Promise((resolve) => {
+    asking.value = { title, resolve }
+  })
+}
+function answerRead(yes) {
+  asking.value?.resolve(yes)
+  asking.value = null
+}
 let woke = false
 function tellOrb() {
   // the first load in this visit: the pack hears Castle just opened (a schedule may catch up)
@@ -136,10 +153,35 @@ onBeforeUnmount(() => {
       </p>
     </div>
     <p v-else class="pack-wait">Checking the pack…</p>
+    <div v-if="asking" class="pack-ask" role="alertdialog" aria-label="A pack asks to read a book">
+      <div class="pack-ask-card">
+        <strong>Let {{ manifest?.name ?? id }} read "{{ asking.title }}"?</strong>
+        <p>Its words go only to your own companion, for this one analysis.</p>
+        <p class="pack-actions">
+          <button class="primary" @click="answerRead(true)">Read it</button>
+          <button @click="answerRead(false)">No</button>
+        </p>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.pack-ask {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.pack-ask-card {
+  max-width: 420px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-background);
+}
 .pack-room {
   position: absolute;
   inset: 0;
