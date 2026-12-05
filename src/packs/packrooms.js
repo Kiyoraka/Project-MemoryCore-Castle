@@ -19,3 +19,15 @@ export function isPackRoom(id) {
 export function packIdOf(room) {
   return isPackRoom(room) ? room.slice(PREFIX.length) : ''
 }
+
+/**
+ * The shelf packs a client edition fetches by itself at sign-in (his word, Dec 5 2026: "when izwan sign
+ * in, also show it"): held by the account (its id in the account's list), owned or free, and not
+ * installed here at the shelf's version. A priced or locked pack stays a choice in Settings. Pure.
+ */
+export function packsToFetch(shelf = [], rooms = []) {
+  const held = new Set(rooms ?? [])
+  return (shelf ?? [])
+    .filter((p) => p && typeof p.id === 'string' && held.has(p.id) && ['owned', 'free'].includes(p.state) && p.installed !== p.version)
+    .map((p) => p.id)
+}

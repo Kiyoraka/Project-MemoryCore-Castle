@@ -20,7 +20,7 @@ import CreditWidget from './components/widgets/CreditWidget.vue'
 import DatabaseOffer from './components/DatabaseOffer.vue'
 import { shouldOffer } from './components/database.js'
 import CompanionHeader from './components/CompanionHeader.vue'
-import { packsList, alertActiveRoom, browserOpen, nodePrepare, onBrowserPutInChat, onBrowserShowRoom, onBrowserUnread, onNodeInstall, onOpenChat, onOpenRoom, onProviderChanged } from './api/castle.js'
+import { packsList, packsShelf, packInstallShelf, alertActiveRoom, browserOpen, nodePrepare, onBrowserPutInChat, onBrowserShowRoom, onBrowserUnread, onNodeInstall, onOpenChat, onOpenRoom, onProviderChanged } from './api/castle.js'
 import { prepareStudio } from './composables/useStudio.js'
 import { prepareLibrary } from './composables/useLibrary.js'
 import { loadUserThemes } from './composables/useThemes.js'
@@ -31,7 +31,7 @@ import ModalSheet from './components/ModalSheet.vue'
 import EditionGate from './components/EditionGate.vue'
 import { canResearch, edition, loadEdition } from './components/edition.js'
 import { setGaugeLook } from './components/widgets/gaugelook.js'
-import { setPlace } from './components/problems.js'
+import { report as reportProblem, setPlace } from './components/problems.js'
 import BackupPanel from './components/BackupPanel.vue'
 import SentinelSheet from './components/SentinelSheet.vue'
 import AppsView from './views/AppsView.vue'
@@ -47,7 +47,7 @@ import LauncherView from './views/LauncherView.vue'
 import PackRoom from './packs/PackRoom.vue'
 import HomeOrbs from './packs/HomeOrbs.vue'
 import StandDials from './components/widgets/StandDials.vue'
-import { isPackRoom, packIdOf, packTabsOf } from './packs/packrooms.js'
+import { isPackRoom, packIdOf, packTabsOf, packsToFetch } from './packs/packrooms.js'
 import { DEFAULT_PINS, badgesFor, barPins, cleanPins, headerTabs, opensLauncher, setPinned, windowRoom } from './launcher.js'
 import { calendarCard, prepareCalendar, refreshCalendarCard } from './composables/useCalendar.js'
 import { automations, prepareAutomations } from './composables/useAutomations.js'
@@ -245,6 +245,29 @@ async function readGate() {
     gate.value = await entitlementNow()
   } catch {
     if (edition.value.gate) gate.value = { gate: true, open: false, rooms: null, problem: null, closed: [] }
+  }
+  fetchEditionPacks()
+}
+// an open edition fetches the packs its account holds from the shelf by itself, so their orbs are on HOME
+// at sign-in (packrooms.js packsToFetch); a failure is kept as a problem and tried at the next read
+let fetchingPacks = false
+async function fetchEditionPacks() {
+  if (fetchingPacks || !gate.value.gate || !gate.value.open) return
+  fetchingPacks = true
+  try {
+    const wanted = packsToFetch(await packsShelf(), gate.value.rooms ?? [])
+    for (const id of wanted) {
+      try {
+        await packInstallShelf(id)
+      } catch (e) {
+        reportProblem('pack', e, id)
+      }
+    }
+    if (wanted.length) await loadPacks()
+  } catch {
+    // the shelf could not be read: the next read tries again
+  } finally {
+    fetchingPacks = false
   }
 }
 // in an edition a room shows only when the account holds it (HOME always); in the public Castle as the
