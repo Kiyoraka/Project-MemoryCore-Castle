@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeButton, dragBegins, dropPlace, isOn, startsOnControl, memberPlace, originOf, placeFor, placePatch, resetPatch, adoptPatch, unplaced, scaleOf, sizeOf, sizePatch, switchPatch, WIDGETS, hasItsKey, roomIsOn } from './widgetplaces.js'
+import { closeButton, dragBegins, dropPlace, isOn, startsOnControl, memberPlace, originOf, placeFor, placePatch, resetPatch, adoptPatch, unplaced, scaleOf, sizeOf, sizePatch, switchPatch, WIDGETS, hasItsKey, roomIsOn, restsIn } from './widgetplaces.js'
 
 describe('the close button in a widget corner', () => {
   it('is a power button only where the theme asks for one', () => {
@@ -138,5 +138,16 @@ describe('a theme that draws its widgets larger', () => {
     expect(originOf({ right: '2%', bottom: '8%' })).toBe('right bottom')
     expect(originOf({ left: '10%', top: '20%' })).toBe('left top')
     expect(originOf({})).toBe('left top')
+  })
+})
+
+describe('widgets a theme rests', () => {
+  it('rests what the theme lists, and the cards its stand-alone dials replace', () => {
+    expect(restsIn({ restWidgets: ['sentinel', 'sweep'] }, 'sweep')).toBe(true)
+    expect(restsIn({ restWidgets: ['sentinel'] }, 'clock')).toBe(false)
+    expect(restsIn({ standDials: { right: '3%' } }, 'gauges')).toBe(true)
+    expect(restsIn({ standDials: { right: '3%' } }, 'disks')).toBe(true)
+    expect(restsIn({}, 'gauges')).toBe(false)
+    expect(restsIn(null, 'sweep')).toBe(false)
   })
 })

@@ -72,7 +72,7 @@ describe('a client edition', () => {
 
   it('is tried in a developer build with its features, its own names and its own Rust folder', () => {
     expect(tryFeatures(' Theme, library,,rider-caster, bad name!, library')).toEqual(['theme', 'library', 'rider-caster'])
-    expect(tryFeatures('')).toEqual(['theme', 'library', 'scriptorium'])
+    expect(tryFeatures('')).toEqual(['theme', 'library', 'scriptorium', 'diary'])
     const e = checkEdition(demo)
     const env = tryEnv(e, feedUrl('demo'), 'edition-observatory', ['theme', 'library'])
     expect(env.CASTLE_EDITION_PREVIEW).toBe('theme,library')

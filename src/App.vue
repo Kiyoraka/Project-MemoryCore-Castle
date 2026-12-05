@@ -76,7 +76,7 @@ import { scenePlace } from './themes/scenes.js'
 import WhatsNew from './components/WhatsNew.vue'
 import { sectionFor, unseenSections } from './components/changelog.js'
 import { moveTab, orderTabs } from './components/taborder.js'
-import { WIDGETS, closeButton, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, switchPatch, hasItsKey, roomIsOn } from './components/widgets/widgetplaces.js'
+import { WIDGETS, closeButton, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, switchPatch, hasItsKey, roomIsOn, restsIn } from './components/widgets/widgetplaces.js'
 import { boxOf, cellsOf, chosenSize, columnsFor, completeGrid, geometry, gridPatch, layoutFor, moveTo, resizeTo, sizeChoices, snapOf, snapPatch, tidy, COLS } from './components/widgets/widgetgrid.js'
 import { isCreditWidget } from './components/widgets/credits.js'
 import changelog from '../CHANGELOG.md?raw'
@@ -360,7 +360,7 @@ const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'disks', 'sentinel',
 const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' } }
 const shownWidgets = computed(() =>
   WIDGETS.map((w) => w.id).filter(
-    (id) => !(theme.value?.standDials && ['gauges', 'disks'].includes(id)) && isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value),
+    (id) => !restsIn(theme.value, id) && isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value),
   ),
 )
 

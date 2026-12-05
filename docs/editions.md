@@ -44,6 +44,10 @@ More features (finance, for example) are new ids on the account; the edition is 
 
 In an edition every account is a star in Space tech, ruler or not. When LIBRARY's Tech tree or Space tech opens, Castle sends the account's star once a session: only the rooms the account holds, and this computer's region as its country when it never chose one. The member's own star is marked **You**.
 
+## An edition's bar
+
+An edition pins its own rooms to the top bar until the member pins one of them themselves.
+
 ## An edition's own themes
 
 An edition may bring its own themes. They live in the private build repo, never here: one folder per theme, each with its `theme.json` and pictures.
@@ -57,6 +61,8 @@ Each folder is copied in as `src/themes/edition-<folder>/` for the build only (i
 | key | what it does |
 |---|---|
 | `gaugeLook` | how HOME's meters are drawn: `ring` (Castle's own), `speedometer` (a needle dial with a red line from 80%) or `energy` (a ring that glows as it fills). CPU, RAM, the graphics cards and the drives follow it. |
+| `standDials` | `{ right, top }`: CPU, RAM and DISK stand alone down HOME's side as big dials, no card: a speedometer, a tachometer and a fuel gauge (with `gaugeLook: speedometer`), or big glowing rings (`energy`). The GAUGES and DISKS cards rest in that theme. |
+| `restWidgets` | widgets that rest on HOME in this theme (`["sentinel", "sweep"]`); Manage widgets says so beside each |
 | `orbs` | the look of a sealed pack's HOME orbs: `ring` and `glow` colours, and `images` - a picture per orb, keyed `<pack>.<orb>` |
 
 ## A client's private pack
@@ -74,7 +80,7 @@ Like every pack, it keeps a small store of its own (`store.get` / `store.set`, a
 node scripts/edition-try.mjs editions.local/<slug>.json [--themes <folder> [--theme <name>]] [--features theme,library,...]
 ```
 
-This runs the developer Castle as the edition: its own name, settings folder, data folder and keyring, so it sits beside your own Castle and never touches its memory or settings. Its rooms come from `--features` (the edition's basic rooms when none are named), standing in for the account's answer, so no Portfolio account is needed. That stand-in (`CASTLE_EDITION_PREVIEW`) works only in a developer build: an installed edition ignores it. The edition's themes are copied in while it runs and taken out when it ends, and its Rust is built in `src-tauri/target-try`. A pack that needs Kiyo's seal opens in a try only once it is sealed. `--dev` walks straight in: the try's own settings borrow your Castle's memory folder, companion app and names where they are missing, and its setup is skipped. Your own Castle's settings are only read, and keys are never copied.
+This runs the developer Castle as the edition: its own name, settings folder, data folder and keyring, so it sits beside your own Castle and never touches its memory or settings. Its rooms come from `--features` (the edition's basic rooms when none are named), standing in for the account's answer, so no Portfolio account is needed. That stand-in (`CASTLE_EDITION_PREVIEW`) works only in a developer build: an installed edition ignores it. The edition's themes are copied in while it runs and taken out when it ends, and its Rust is built in `src-tauri/target-try`. A pack that needs Kiyo's seal opens in a try only once it is sealed. `--dev` walks straight in: the try's own settings borrow your Castle's memory folder, companion app and names where they are missing, and its setup is skipped. Your own Castle's settings are only read, and keys are never copied. `--dev` skips the setup, which is where the edition's own database is made: press **Set up** on its DATABASE card to give LIBRARY its database.
 
 ## Problem reports
 

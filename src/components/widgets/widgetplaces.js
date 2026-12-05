@@ -37,6 +37,16 @@ export function roomIsOn(id, rooms = {}) {
   return !room || rooms[room] !== false
 }
 
+/**
+ * Whether a widget rests on HOME in this theme (his word, Dec 5 2026: a calmer desk for an edition): the
+ * theme lists it in restWidgets, or the theme stands its meters alone (standDials) and it is the GAUGES
+ * or DISKS card those dials replace. Pure.
+ */
+export function restsIn(theme, id) {
+  if (Array.isArray(theme?.restWidgets) && theme.restWidgets.includes(id)) return true
+  return !!theme?.standDials && (id === 'gauges' || id === 'disks')
+}
+
 export const SIZES = { s: 0.85, m: 1, l: 1.15 }
 
 // Widgets that stay hidden until the member switches them on (listed in `widgetsOn`).

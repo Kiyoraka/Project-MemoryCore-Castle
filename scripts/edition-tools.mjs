@@ -98,7 +98,7 @@ export function defaultEditionTheme(folders, named = '') {
 
 // Trying an edition in a developer build (scripts/edition-try.mjs): its features stand in for the account's
 // answer (entitlement.rs CASTLE_EDITION_PREVIEW), so it opens without the Portfolio.
-export const TRY_FEATURES = ['theme', 'library', 'scriptorium']
+export const TRY_FEATURES = ['theme', 'library', 'scriptorium', 'diary']
 
 /** The features a try opens, plain and each once; the edition's basic rooms when none are named. */
 export function tryFeatures(list) {

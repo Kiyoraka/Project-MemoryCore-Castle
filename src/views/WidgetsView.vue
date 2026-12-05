@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { getSettings, keyStatus, saveSettings } from '../api/castle.js'
 import { builtInThemes } from '../themes/loader.js'
 import { placesWidgets } from '../themes/scenes.js'
-import { hasItsKey, isOn, resetPatch, roomIsOn, switchPatch, WIDGETS } from '../components/widgets/widgetplaces.js'
+import { hasItsKey, isOn, resetPatch, restsIn, roomIsOn, switchPatch, WIDGETS } from '../components/widgets/widgetplaces.js'
 import { cellsOf, chosenSize, clampCell, gridPatch, MAX_H, resizeTo, sizeChoices, snapOf, snapPatch, spanOf, COLS } from '../components/widgets/widgetgrid.js'
 
 // WIDGETS: HOME's widgets, each switched on or off and given a size; Arrange takes the member to
@@ -17,7 +17,8 @@ const props = defineProps({
 })
 const emit = defineEmits(['arrange', 'changed'])
 // a theme with its own scene (The Cockpit) places the widgets itself: sizes and Arrange wait for other themes
-const placedByTheme = computed(() => placesWidgets(builtInThemes().find((t) => t.id === props.themeId)))
+const theme = computed(() => builtInThemes().find((t) => t.id === props.themeId) ?? null)
+const placedByTheme = computed(() => placesWidgets(theme.value))
 
 const settings = ref({})
 const savedKeys = ref([])
@@ -107,6 +108,7 @@ onMounted(load)
           </label>
         </div>
         <p class="dim">{{ w.about }}</p>
+        <p v-if="restsIn(theme, w.id)" class="dim">Rests in this theme.</p>
         <p v-if="w.id === 'usage'" class="dim small">Off also stops Castle asking Claude Code and Codex for their limits.</p>
         <p v-if="!hasItsKey(w.id, savedKeys)" class="dim small">Shown once its key is saved in Settings &gt; Keys.</p>
         <p v-if="!roomIsOn(w.id, settings.rooms)" class="dim small">Shown while its room is on, in Settings &gt; Rooms.</p>
