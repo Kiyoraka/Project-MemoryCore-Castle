@@ -24,6 +24,8 @@ import {
   setupInspect,
 } from '../api/castle.js'
 import { builtInThemes } from '../themes/loader.js'
+// a client edition's own name (MemoryCore Castle Izwan) over its setup; the public Castle's otherwise
+import { edition } from '../components/edition.js'
 import { isMac } from '../platform.js'
 import { listen } from '@tauri-apps/api/event'
 import { cardWords, drawsItself, offeredProviders, providerLabel } from '../components/providers.js'
@@ -311,9 +313,9 @@ onMounted(async () => {
 
 <template>
   <div class="setup-backdrop">
-    <section class="setup" aria-label="Set up MemoryCore Castle">
+    <section class="setup" :aria-label="`Set up ${edition.name}`">
       <header>
-        <p class="eyebrow">MEMORYCORE CASTLE</p>
+        <p class="eyebrow">{{ edition.name.toUpperCase() }}</p>
         <h1>{{ reopened ? 'Setup' : 'Welcome to your Castle' }}</h1>
         <ol class="steps">
           <li v-for="(name, i) in STEPS" :key="name" :class="{ now: i === step, done: i < step }">{{ name }}</li>
