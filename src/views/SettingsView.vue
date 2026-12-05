@@ -31,7 +31,7 @@ import { valueOf } from '../components/settings/settingsDefaults.js'
 import { SETTINGS_SECTIONS, pageOf, parseTarget, sectionOf, stepPage, stepSection, subtitleOf } from '../components/settings/settingsnav.js'
 import { buildIndex, searchSettings } from '../components/settings/settingsearch.js'
 import { isMac } from '../platform.js'
-import { automationProgramPick, automationProgramsSave, getSettings, keyStatus, openUrl, releasesPage, saveSettings, installCopies } from '../api/castle.js'
+import { automationProgramPick, automationProgramsSave, getSettings, keyStatus, openUrl, releasesPage, saveSettings, installCopies, problemsRecent } from '../api/castle.js'
 import { copiesLine } from '../components/copies.js'
 import CompanionPane from './settings/CompanionPane.vue'
 import ChatPane from './settings/ChatPane.vue'
@@ -275,9 +275,20 @@ async function removeAction(i) {
 
 // another copy of Castle on this PC (install_check.rs), said in About
 const copies = ref(null)
+// the problems this Castle met (problems.rs): kept on this PC; a client edition sends them to Kiyo
+const problems = ref(null)
+const problemsLine = computed(() =>
+  edition.value.public
+    ? 'The problems Castle meets are kept on this PC only, to show here. Nothing is sent.'
+    : 'When something goes wrong, Castle tells Kiyo: the error, the room, the Castle version, the edition and the Windows version. Never your books, chats, files, findings, keys or names.',
+)
+function problemWhen(at) {
+  return new Date(at * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
 
 onMounted(async () => {
   installCopies().then((c) => (copies.value = c)).catch(() => {})
+  problemsRecent().then((p) => (problems.value = p)).catch(() => {})
   try {
     view.value = await getSettings()
     settings.value = view.value.settings
@@ -467,6 +478,17 @@ onMounted(async () => {
               </SettingRow>
               <SettingRow v-if="copiesLine(copies)" id="copies" :label="copies?.leftover || copies?.two ? 'Two copies of Castle' : 'An older Castle'" :description="copiesLine(copies)" tip="An installer run from inside another app can leave a copy of Castle in that app's private folder, and Windows may start that copy. Castle keeps Start with Windows and the Start menu pointing at the real one; the leftover folder can be deleted once Castle opens from the right place." />
               <SettingRow id="licence" label="Licence" description="Free and open source under the MIT license." tip="Change anything - see MAKE-IT-YOURS.md in the source." />
+              <SettingRow id="problem-reports" label="Problem reports" :description="problemsLine" tip="A report is the error alone, with folder names, emails, keys and long numbers taken out first. At most 20 go in a day, and the same problem once a day. The last 200 stay on this PC either way.">
+                <SettingSwitch v-if="!edition.public" :model-value="valueOf(settings, 'problemReports')" label="Send problem reports to Kiyo" :disabled="locked" @update:model-value="(on) => saveRow('problem-reports', { problemReports: on })" />
+              </SettingRow>
+              <SettingRow v-if="problems?.recent?.length" id="problems-recent" label="Problems on this PC" :description="`The newest ${Math.min(5, problems.recent.length)} of what Castle met.`">
+                <ul class="problem-list">
+                  <li v-for="p in problems.recent.slice(0, 5)" :key="`${p.at}-${p.fingerprint}`">
+                    <span class="problem-when">{{ problemWhen(p.at) }} · {{ p.place || p.kind }}</span>
+                    <span class="problem-words">{{ p.message }}</span>
+                  </li>
+                </ul>
+              </SettingRow>
               <SettingRow id="privacy" label="Your data" description="Your memory, keys and settings stay on this computer." tip="Castle checks GitHub for new versions, and talks to the MemoryCore Foundation only when you sign in or use CHAT. Your memory, keys and settings stay on this computer (and in your private backup, if you choose)." />
             </SettingGroup>
             <SettingGroup id="credits" title="Credits" free>
@@ -488,4 +510,4 @@ onMounted(async () => {
 
 <style scoped src="./settings/settings-page.css"></style>
 
-<style scoped>.approved-programs{list-style:none;padding:0;display:grid;gap:10px}.approved-programs li{display:flex;align-items:center;gap:16px;justify-content:space-between}.approved-programs code{overflow-wrap:anywhere;min-width:0;font-size:12px}</style>
+<style scoped>.approved-programs{list-style:none;padding:0;display:grid;gap:10px}.approved-programs li{display:flex;align-items:center;gap:16px;justify-content:space-between}.approved-programs code{overflow-wrap:anywhere;min-width:0;font-size:12px}.problem-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-width:460px}.problem-list li{display:grid;gap:2px}.problem-when{font-size:11px;color:var(--text-dim)}.problem-words{font-size:12px;overflow-wrap:anywhere}</style>

@@ -8,6 +8,7 @@ mod my_tech;
 mod spiral;
 mod packs;
 mod pack_doors;
+mod problems;
 mod mobile;
 mod emulator_grpc;
 mod emulator;
@@ -800,6 +801,8 @@ pub fn run() {
             pack_doors::pack_companion_search,
             pack_doors::pack_store_get,
             pack_doors::pack_store_set,
+            problems::problem_report,
+            problems::problems_recent,
             story::story_prepare,
             story::story_worlds,
             story::story_beat,
@@ -1047,6 +1050,8 @@ pub fn run() {
             let store = SettingsStore::open(&config);
             session::forget_boot_file(&store);
             let current = store.get();
+            // the problems this Castle meets are kept here; a client edition sends them (problems.rs)
+            problems::start(&store.folder(), problems::sends(edition::current(), current.problem_reports));
             *store.startup_note.lock().unwrap() = startup::sync(app.handle(), current.start_with_windows);
             // an installed Castle keeps the Start menu's shortcut pointing at itself (a leftover copy
             // in another app's private folder never does), on its own thread

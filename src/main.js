@@ -1,6 +1,7 @@
 import './loader/loader.js'
 import { createApp } from 'vue'
 import App from './App.vue'
+import { catchProblems } from './components/problems.js'
 // a theme's widget skin (theme.json widgetSkin), on top of the glass base
 import './themes/skins.css'
 import { isMac } from './platform.js'
@@ -83,5 +84,8 @@ if (devThemeRoom) {
   Object.assign(document.body.style, { margin: '0', height: '100%', overflow: 'hidden', background: 'transparent' })
   import('./views/worldsmith/WorldsmithOverlay.vue').then(({ default: WorldsmithOverlay }) => createApp(WorldsmithOverlay, { initial: view }).mount('#app'))
 } else {
-  createApp(App).mount('#app')
+  // the main window: the problems it meets are kept, and a client edition sends them (problems.js)
+  const app = createApp(App)
+  catchProblems(app)
+  app.mount('#app')
 }

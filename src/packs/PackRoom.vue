@@ -8,6 +8,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { packVerify } from '../api/castle.js'
+import { report } from '../components/problems.js'
 import { isAsk, makerReport, packAddress, picturesIn, resolveAsk } from './permissions.js'
 
 const emit = defineEmits(['open', 'badge'])
@@ -71,6 +72,8 @@ async function start() {
     address.value = packAddress(props.id)
   } catch (e) {
     problem.value = String(e?.message ?? e)
+    // a pack that will not start is reported with Castle's own words for why, never the pack's data
+    report('pack', problem.value, props.id)
   }
 }
 

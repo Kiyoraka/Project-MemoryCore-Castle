@@ -31,6 +31,7 @@ import ModalSheet from './components/ModalSheet.vue'
 import EditionGate from './components/EditionGate.vue'
 import { canResearch, edition, loadEdition } from './components/edition.js'
 import { setGaugeLook } from './components/widgets/gaugelook.js'
+import { setPlace } from './components/problems.js'
 import BackupPanel from './components/BackupPanel.vue'
 import SentinelSheet from './components/SentinelSheet.vue'
 import AppsView from './views/AppsView.vue'
@@ -181,6 +182,8 @@ const browserOpened = ref(false)
 const previousRoom = ref('home')
 const launcherView = ref(null)
 const launcherSearch = ref(false)
+// a page problem names the room it happened in (problems.js)
+watch(active, (room) => setPlace(room), { immediate: true })
 watch(active, (room, was) => {
   if (room !== 'launcher') launcherSearch.value = false
   if (room === 'launcher' && was && was !== 'launcher') previousRoom.value = was

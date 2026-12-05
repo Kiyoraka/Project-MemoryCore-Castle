@@ -480,6 +480,9 @@ export const techOfferSwitch = (id, on) => invoke('tech_offer_switch', { id, on 
 export const techItems = (ruler = null) => invoke('tech_items', { ruler })
 // the universe (Stage 5): galaxies > rulers > groups > rooms > things, one read
 export const techUniverse = () => invoke('tech_universe')
+// problems the page meets (problems.rs): kept on this PC; a client edition sends them, scrubbed
+export const problemReport = (kind, message, place) => invoke('problem_report', { kind, message, place })
+export const problemsRecent = () => invoke('problems_recent')
 // the member's star: { country, label, arrangement, savedAt, state }; their country ('' = Wanderers); their groups
 export const techStar = () => invoke('tech_star')
 export const techStarCountry = (country) => invoke('tech_star_country', { country })

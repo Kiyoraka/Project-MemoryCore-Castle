@@ -317,6 +317,9 @@ pub struct Settings {
     /// An official build installs a newer Castle by itself (the diary saved first, as Update now
     /// does), only while the companion is not working. Off (the default), the top bar offers it.
     pub update_by_itself: bool,
+    /// A client edition sends the problems it meets to Kiyo (problems.rs): the error alone, scrubbed.
+    /// On by default; the public Castle never sends, whatever this says.
+    pub problem_reports: bool,
     /// A sound, and a desktop notification, when a new line arrives in the chat room while the
     /// member is not looking at CHAT. The notification is on by default; the sound is off by default
     /// (it plays through Windows' quiet hours); each has its own switch in Settings > Rooms.
@@ -766,6 +769,7 @@ impl Default for Settings {
             minimize_to_taskbar: false,
             gpu_compositing: true,
             update_by_itself: false,
+            problem_reports: true,
             alert_sound: false,
             alert_sound_name: "glass".into(),
             alert_notify: true,
@@ -1551,6 +1555,7 @@ mod tests {
             minimize_to_taskbar: true,
             gpu_compositing: false,
             update_by_itself: true,
+            problem_reports: false,
             alert_sound: true,
             alert_sound_name: "koto".into(),
             alert_notify: false,

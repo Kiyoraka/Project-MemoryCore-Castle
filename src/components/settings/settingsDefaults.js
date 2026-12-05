@@ -12,6 +12,8 @@ export const SETTINGS_DEFAULTS = {
   minimizeToTaskbar: false,
   gpuCompositing: true,
   updateByItself: false,
+  // a client edition sends the problems it meets to Kiyo (problems.rs); the public Castle never sends
+  problemReports: true,
   alertSound: false,
   alertSoundName: 'glass',
   alertNotify: true,
