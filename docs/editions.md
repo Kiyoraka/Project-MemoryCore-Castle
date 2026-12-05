@@ -74,7 +74,7 @@ Like every pack, it keeps a small store of its own (`store.get` / `store.set`, a
 node scripts/edition-try.mjs editions.local/<slug>.json [--themes <folder> [--theme <name>]] [--features theme,library,...]
 ```
 
-This runs the developer Castle as the edition: its own name, settings folder, data folder and keyring, so it sits beside your own Castle and never touches its memory or settings. Its rooms come from `--features` (the edition's basic rooms when none are named), standing in for the account's answer, so no Portfolio account is needed. That stand-in (`CASTLE_EDITION_PREVIEW`) works only in a developer build: an installed edition ignores it. The edition's themes are copied in while it runs and taken out when it ends, and its Rust is built in `src-tauri/target-try`. A pack that needs Kiyo's seal opens in a try only once it is sealed.
+This runs the developer Castle as the edition: its own name, settings folder, data folder and keyring, so it sits beside your own Castle and never touches its memory or settings. Its rooms come from `--features` (the edition's basic rooms when none are named), standing in for the account's answer, so no Portfolio account is needed. That stand-in (`CASTLE_EDITION_PREVIEW`) works only in a developer build: an installed edition ignores it. The edition's themes are copied in while it runs and taken out when it ends, and its Rust is built in `src-tauri/target-try`. A pack that needs Kiyo's seal opens in a try only once it is sealed. `--dev` walks straight in: the try's own settings borrow your Castle's memory folder, companion app and names where they are missing, and its setup is skipped. Your own Castle's settings are only read, and keys are never copied.
 
 ## Problem reports
 

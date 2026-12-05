@@ -1,4 +1,4 @@
-// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c]
+// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c] [--dev]
 //
 // Tries a client edition in a developer build before it is built for real (his word, Dec 5 2026: "I
 // need to test the izwan so when i gate to him, it has no problem"). It runs the dev Castle as that
@@ -8,14 +8,15 @@
 // is needed. The edition's themes are copied in while it runs and taken out when it ends - tauri runs as
 // a child process, so this script outlives it and always cleans up, and any edition- folder an earlier
 // run left behind is taken out first. Its Rust is built in its own folder (src-tauri/target-try), so the
-// public dev build is not rebuilt each time.
+// public dev build is not rebuilt each time. --dev walks straight in: the edition's own settings borrow
+// the developer's Castle's memory folder, companion app and names, and its setup is skipped (devSettings).
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { checkEdition, defaultEditionTheme, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
+import { checkEdition, defaultEditionTheme, devSettings, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -25,7 +26,7 @@ const flag = (name) => {
 }
 const file = args.find((a, i) => !a.startsWith('--') && !['--themes', '--theme', '--features'].includes(args[i - 1]))
 if (!file) {
-  console.error('Usage: node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c]')
+  console.error('Usage: node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c] [--dev]')
   process.exit(2)
 }
 
@@ -51,6 +52,18 @@ for (const folder of folders) {
   cpSync(join(resolve(themesFrom), folder), to, { recursive: true })
   const manifest = JSON.parse(readFileSync(join(to, 'theme.json'), 'utf8'))
   writeFileSync(join(to, 'theme.json'), JSON.stringify({ ...manifest, id }, null, 2) + '\n')
+}
+
+// --dev: the edition's own settings borrow the developer's memory folder, companion app and names
+if (args.includes('--dev')) {
+  const appData = process.env.APPDATA ?? ''
+  const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {})
+  const own = readJson(join(appData, 'com.memorycore.castle', 'settings.json'))
+  const mine = join(appData, edition.identifier, 'settings.json')
+  if (!own.memoryFolder) console.warn('--dev: your own Castle has no memory folder yet, so the edition opens on its setup.')
+  mkdirSync(dirname(mine), { recursive: true })
+  writeFileSync(mine, JSON.stringify(devSettings(own, readJson(mine)), null, 2) + '\n')
+  console.log(`--dev: ${edition.productName} uses ${own.memoryFolder ?? 'its own setup'}`)
 }
 
 // the values both halves read: Vite takes the VITE_ one, the Rust build the CASTLE_ ones

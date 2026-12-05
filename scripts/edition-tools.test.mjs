@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
+import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const demo = {
   slug: 'demo',
@@ -84,5 +84,17 @@ describe('a client edition', () => {
     expect(c.identifier).toBe('com.memorycore.castle.demo')
     expect(c.build.devUrl).toBe('http://localhost:5174/')
     expect(c.app.windows.find((w) => w.label === 'main').title).toBe('MemoryCore Castle Demo')
+  })
+
+  it('lets the developer walk straight in, borrowing only what the edition lacks', () => {
+    const own = { memoryFolder: 'D:/Castle Test', cli: 'codex', companionName: 'Lyra', memberName: 'Rin', setupDone: true, theme: 'crystal', keys: { openai: 'sk-x' } }
+    const fresh = devSettings(own, { setupDone: false, memoryFolder: null, cli: 'claude' })
+    expect(fresh).toEqual({ setupDone: true, memoryFolder: 'D:/Castle Test', cli: 'claude', companionName: 'Lyra', memberName: 'Rin' })
+    expect('keys' in fresh || 'theme' in fresh).toBe(false)
+    expect(devSettings(own, { memoryFolder: 'E:/Izwan', companionName: 'Iris' })).toMatchObject({ memoryFolder: 'E:/Izwan', companionName: 'Iris', setupDone: true })
+    expect(devSettings({}, {})).toEqual({})
+    const before = JSON.stringify(own)
+    devSettings(own, {})
+    expect(JSON.stringify(own)).toBe(before)
   })
 })

@@ -117,3 +117,19 @@ export function tryConfig(e, base, devUrl) {
   const windows = (base?.app?.windows ?? []).map((w) => (w.label === 'main' ? { ...w, title: e.productName } : w))
   return { build: { devUrl }, productName: e.productName, identifier: e.identifier, app: { windows } }
 }
+
+// --dev (his word, Dec 5 2026: "let me enter right away as dev"): the tried edition borrows the developer's
+// own Castle's memory folder, companion app and names, and skips its setup. Only what the edition's own
+// settings lack is filled; nothing else of the developer's Castle comes along (keys stay in its keyring).
+export const DEV_FIELDS = ['memoryFolder', 'cli', 'companionName', 'memberName']
+
+/** The edition's settings with the developer's fields filled where it lacks them, and setup done. Pure. */
+export function devSettings(own, edition) {
+  const out = { ...(edition ?? {}) }
+  for (const f of DEV_FIELDS) {
+    const empty = out[f] == null || out[f] === ''
+    if (empty && own?.[f] != null && own[f] !== '') out[f] = own[f]
+  }
+  if (out.memoryFolder) out.setupDone = true
+  return out
+}
