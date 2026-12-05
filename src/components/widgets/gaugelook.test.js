@@ -5,6 +5,7 @@ describe('the look of HOME meters', () => {
   it('takes the look a theme asks for, or the ring', () => {
     expect(lookOf({ gaugeLook: 'speedometer' })).toBe('speedometer')
     expect(lookOf({ gaugeLook: 'energy' })).toBe('energy')
+    expect(lookOf({ gaugeLook: 'digital' })).toBe('digital')
     expect(lookOf({ gaugeLook: 'neon' })).toBe('ring')
     expect(lookOf(null)).toBe('ring')
     setGaugeLook({ gaugeLook: 'speedometer' })
@@ -38,6 +39,7 @@ describe('the look of HOME meters', () => {
   it('gives each big dial its own scale: a speedometer, a tachometer and a fuel gauge', () => {
     expect(scaleMarks('cpu', 100, 100, 60).map((m) => m.text)).toEqual(['0', '20', '40', '60', '80', '100'])
     expect(scaleMarks('memory', 100, 100, 60).map((m) => m.text)).toEqual(['0', '2', '4', '6', '8', '10'])
+    expect(scaleMarks('digital', 100, 100, 60).map((m) => m.text)).toEqual(['0', '25', '50', '75', '100'])
     const fuel = scaleMarks('disk', 100, 100, 60)
     expect(fuel.map((m) => m.text)).toEqual(['E', '½', 'F'])
     expect(fuel[1]).toMatchObject({ x: 100, y: 40 })

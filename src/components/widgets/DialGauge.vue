@@ -25,7 +25,7 @@ const ringDash = computed(() => `${(Math.max(0, Math.min(100, props.value)) / 10
 
 <template>
   <div class="dial" :class="[look, kind, { hot }]" role="meter" :aria-label="label" :aria-valuenow="value" aria-valuemin="0" aria-valuemax="100">
-    <svg v-if="look === 'speedometer'" viewBox="0 0 80 80" aria-hidden="true">
+    <svg v-if="look === 'speedometer' || look === 'digital'" viewBox="0 0 80 80" aria-hidden="true">
       <path :d="track" class="track" />
       <path :d="redline" class="redline" />
       <path v-if="fill" :d="fill" class="fill" />

@@ -4,7 +4,8 @@
 // The look is set once from the theme (App.vue) and read by every meter. Pure parts are tested.
 import { ref } from 'vue'
 
-export const LOOKS = ['ring', 'speedometer', 'energy']
+// digital (his pick, Dec 5 2026, the showroom garage): a dash dial - a coloured arc, 0-100 marks, a big number
+export const LOOKS = ['ring', 'speedometer', 'energy', 'digital']
 
 /** The look a theme asks for, or the ring. */
 export function lookOf(theme) {
@@ -66,6 +67,7 @@ export const SCALES = {
   cpu: { marks: [0, 20, 40, 60, 80, 100].map((v) => ({ at: v, text: String(v) })), caption: '%' },
   memory: { marks: [0, 2, 4, 6, 8, 10].map((v) => ({ at: v * 10, text: String(v) })), caption: 'x10%' },
   disk: { marks: [{ at: 0, text: 'E' }, { at: 50, text: '½' }, { at: 100, text: 'F' }], caption: '' },
+  digital: { marks: [0, 25, 50, 75, 100].map((v) => ({ at: v, text: String(v) })), caption: '%' },
 }
 
 /** Where each number or letter of a big dial's scale sits: [{ x, y, text }], inside the ticks. Pure. */

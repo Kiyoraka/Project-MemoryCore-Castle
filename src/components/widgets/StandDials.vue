@@ -19,7 +19,7 @@ const emit = defineEmits(['close'])
 
 const meters = ref({ cpu: 0, memory: 0 })
 const drives = ref([])
-const look = computed(() => (lookOf(props.theme) === 'energy' ? 'energy' : 'speedometer'))
+const look = computed(() => (['energy', 'digital'].includes(lookOf(props.theme)) ? lookOf(props.theme) : 'speedometer'))
 const fullest = computed(() => {
   const rows = drives.value.map((d) => ({ name: driveName(d.mount), percent: usedPercent(d.total, d.free), line: freeLine(d) }))
   return rows.sort((a, b) => b.percent - a.percent)[0] ?? null

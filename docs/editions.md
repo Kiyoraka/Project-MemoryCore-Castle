@@ -60,7 +60,7 @@ Each folder is copied in as `src/themes/edition-<folder>/` for the build only (i
 
 | key | what it does |
 |---|---|
-| `gaugeLook` | how HOME's meters are drawn: `ring` (Castle's own), `speedometer` (a needle dial with a red line from 80%) or `energy` (a ring that glows as it fills). CPU, RAM, the graphics cards and the drives follow it. |
+| `gaugeLook` | how HOME's meters are drawn: `ring` (Castle's own), `speedometer` (a needle dial with a red line from 80%), `energy` (a ring that glows as it fills) or `digital` (a dash dial: CPU blue, RAM red, DISK green, a big number in the middle; `--dial-cpu`, `--dial-ram`, `--dial-disk` change the colours). CPU, RAM, the graphics cards and the drives follow it. |
 | `standDials` | `{ right, top }`: CPU, RAM and DISK stand alone down HOME's side as big dials, no card: a speedometer, a tachometer and a fuel gauge (with `gaugeLook: speedometer`), or big glowing rings (`energy`). The GAUGES and DISKS cards rest in that theme. |
 | `restWidgets` | widgets that rest on HOME in this theme (`["sentinel", "sweep"]`); Manage widgets says so beside each |
 | `orbs` | the look of a sealed pack's HOME orbs: `ring` and `glow` colours, and `images` - a picture per orb, keyed `<pack>.<orb>` |

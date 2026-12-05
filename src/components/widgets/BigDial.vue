@@ -11,7 +11,7 @@ const props = defineProps({
   value: { type: Number, default: 0 },
   label: { type: String, default: '' },
   kind: { type: String, default: 'cpu' }, // cpu | memory | disk
-  look: { type: String, default: 'speedometer' }, // speedometer | energy
+  look: { type: String, default: 'speedometer' }, // speedometer | energy | digital
   hot: { type: Boolean, default: false },
 })
 
@@ -19,6 +19,12 @@ const C = 100
 const FACE = 80
 const uid = `bd-${Math.random().toString(36).slice(2, 8)}`
 const marks = computed(() => scaleMarks(props.kind, C, C, FACE - 26))
+// the digital dash dial (theme gaugeLook digital): each meter its own colour, the value's arc, the 0-100 marks
+const digitalMarks = scaleMarks('digital', C, C, 58)
+const digitalTicks = ticks(C, C, 80, 20)
+const digitalTrack = arcPath(C, C, 74, 0, 100)
+const digitalRed = arcPath(C, C, 74, REDLINE, 100)
+const digitalFill = computed(() => (props.value > 0 ? arcPath(C, C, 74, 0, Math.min(100, props.value)) : ''))
 const minor = ticks(C, C, FACE - 6, 20)
 const redline = arcPath(C, C, FACE - 3, REDLINE, 100)
 const caption = computed(() => SCALES[props.kind]?.caption ?? '')
@@ -66,11 +72,22 @@ const ringDash = computed(() => `${(Math.max(0, Math.min(100, props.value)) / 10
       <circle :cx="C" :cy="C" r="8" :fill="`url(#${uid}-hub)`" />
       <circle :cx="C" :cy="C" r="3" fill="#1a1b1e" />
     </svg>
+    <svg v-else-if="look === 'digital'" viewBox="0 0 200 200" aria-hidden="true" class="digital">
+      <circle :cx="C" :cy="C" r="97" class="d-bezel" />
+      <circle :cx="C" :cy="C" r="90" class="d-face" />
+      <path :d="digitalTrack" class="d-track" />
+      <path :d="digitalRed" class="d-red" />
+      <path v-if="digitalFill" :d="digitalFill" class="d-fill" />
+      <line v-for="(t, i) in digitalTicks" :key="i" :x1="t.x1" :y1="t.y1" :x2="t.x2" :y2="t.y2" class="d-tick" :class="{ major: t.major }" />
+      <text v-for="m in digitalMarks" :key="m.text" :x="m.x" :y="m.y" class="d-mark" text-anchor="middle" dominant-baseline="central">{{ m.text }}</text>
+      <text :x="C" :y="C + 6" class="d-value" text-anchor="middle">{{ value }}</text>
+      <text :x="C" :y="C + 30" class="d-unit" text-anchor="middle">%</text>
+    </svg>
     <svg v-else viewBox="0 0 200 200" aria-hidden="true" class="energy-ring">
       <circle cx="100" cy="100" r="78" class="track" />
       <circle cx="100" cy="100" r="78" class="fill" :stroke-dasharray="ringDash" />
     </svg>
-    <span v-if="look !== 'speedometer'" class="value">{{ value }}<small>%</small></span>
+    <span v-if="look === 'energy'" class="value">{{ value }}<small>%</small></span>
     <span class="label">{{ label }}</span>
   </div>
 </template>
@@ -129,6 +146,65 @@ svg {
 }
 .hot .needle polygon {
   fill: var(--gauge-redline, #e2382f);
+}
+.d-bezel {
+  fill: #18191c;
+  stroke: #3a3c41;
+  stroke-width: 3;
+}
+.d-face {
+  fill: #050607;
+}
+.d-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 10;
+}
+.d-red {
+  fill: none;
+  stroke: var(--gauge-redline, #e2382f);
+  stroke-width: 10;
+  opacity: 0.55;
+}
+.d-fill {
+  fill: none;
+  stroke: var(--dial-colour);
+  stroke-width: 10;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px var(--dial-colour));
+  transition: d 0.6s ease;
+}
+.cpu {
+  --dial-colour: var(--dial-cpu, #2aa8ff);
+}
+.memory {
+  --dial-colour: var(--dial-ram, #ff3b3b);
+}
+.disk {
+  --dial-colour: var(--dial-disk, #22c58b);
+}
+.d-tick {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1.2;
+}
+.d-tick.major {
+  stroke: #fff;
+  stroke-width: 2.2;
+}
+.d-mark {
+  fill: #e8e8ea;
+  font-size: 13px;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+.d-value {
+  fill: #fff;
+  font-size: 46px;
+  font-weight: 700;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+.d-unit {
+  fill: #c9c9ce;
+  font-size: 16px;
 }
 .energy-ring {
   transform: rotate(-90deg);
