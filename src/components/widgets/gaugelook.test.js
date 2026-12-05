@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REDLINE, arcPath, gaugeLook, lookOf, needleAngle, pointAt, setGaugeLook, ticks } from './gaugelook.js'
+import { REDLINE, arcPath, gaugeLook, lookOf, needleAngle, pointAt, scaleMarks, setGaugeLook, ticks } from './gaugelook.js'
 
 describe('the look of HOME meters', () => {
   it('takes the look a theme asks for, or the ring', () => {
@@ -33,5 +33,15 @@ describe('the look of HOME meters', () => {
     const t = ticks(40, 40, 30, 10)
     expect(t).toHaveLength(11)
     expect(t.filter((x) => x.major)).toHaveLength(3)
+  })
+
+  it('gives each big dial its own scale: a speedometer, a tachometer and a fuel gauge', () => {
+    expect(scaleMarks('cpu', 100, 100, 60).map((m) => m.text)).toEqual(['0', '20', '40', '60', '80', '100'])
+    expect(scaleMarks('memory', 100, 100, 60).map((m) => m.text)).toEqual(['0', '2', '4', '6', '8', '10'])
+    const fuel = scaleMarks('disk', 100, 100, 60)
+    expect(fuel.map((m) => m.text)).toEqual(['E', '½', 'F'])
+    expect(fuel[1]).toMatchObject({ x: 100, y: 40 })
+    expect(fuel[0].x).toBeLessThan(100)
+    expect(fuel[2].x).toBeGreaterThan(100)
   })
 })

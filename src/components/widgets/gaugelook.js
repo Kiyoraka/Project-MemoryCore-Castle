@@ -58,3 +58,18 @@ export function ticks(cx, cy, r, count = 10) {
   }
   return out
 }
+
+// The big stand-alone dials (theme.json standDials, his reference Dec 5 2026: the chosen superbike
+// design): each meter has its own scale - CPU a speedometer 0-100, RAM a tachometer 0-10 (x10%), DISK a
+// fuel gauge E to F.
+export const SCALES = {
+  cpu: { marks: [0, 20, 40, 60, 80, 100].map((v) => ({ at: v, text: String(v) })), caption: '%' },
+  memory: { marks: [0, 2, 4, 6, 8, 10].map((v) => ({ at: v * 10, text: String(v) })), caption: 'x10%' },
+  disk: { marks: [{ at: 0, text: 'E' }, { at: 50, text: '½' }, { at: 100, text: 'F' }], caption: '' },
+}
+
+/** Where each number or letter of a big dial's scale sits: [{ x, y, text }], inside the ticks. Pure. */
+export function scaleMarks(kind, cx, cy, r) {
+  const scale = SCALES[kind] ?? SCALES.cpu
+  return scale.marks.map((m) => ({ ...pointAt(cx, cy, r, needleAngle(m.at)), text: m.text }))
+}

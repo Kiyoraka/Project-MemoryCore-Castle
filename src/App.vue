@@ -46,6 +46,7 @@ import FinanceView from './views/FinanceView.vue'
 import LauncherView from './views/LauncherView.vue'
 import PackRoom from './packs/PackRoom.vue'
 import HomeOrbs from './packs/HomeOrbs.vue'
+import StandDials from './components/widgets/StandDials.vue'
 import { isPackRoom, packIdOf, packTabsOf } from './packs/packrooms.js'
 import { DEFAULT_PINS, badgesFor, cleanPins, headerTabs, opensLauncher, setPinned, windowRoom } from './launcher.js'
 import { calendarCard, prepareCalendar, refreshCalendarCard } from './composables/useCalendar.js'
@@ -358,7 +359,7 @@ const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'disks', 'sentinel',
 const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' } }
 const shownWidgets = computed(() =>
   WIDGETS.map((w) => w.id).filter(
-    (id) => isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value),
+    (id) => !(theme.value?.standDials && ['gauges', 'disks'].includes(id)) && isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value),
   ),
 )
 
@@ -949,6 +950,7 @@ watch(settingsStamp, () => {
         <ThemeScene v-if="theme?.scene" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" :sound="wallpaperSound" @failed="themeNotice = $event" />
         <QuotaGlow v-if="theme?.quotaGlow" :theme="theme" :visible="active === 'home'" />
         <HomeOrbs :packs="packList" :theme="theme" :visible="active === 'home'" />
+        <StandDials v-if="theme?.standDials" :theme="theme" :visible="active === 'home'" />
         <TerminalPanel
           ref="homePanel"
           :settings-stamp="settingsStamp"
