@@ -51,12 +51,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div v-show="open" class="veil" @click.self="close">
       <section class="sheet" role="dialog" :aria-label="open?.label ?? 'Pack'">
         <header>
-          <strong>{{ open?.label }}</strong>
+          <span class="title">
+            <img v-if="open && orbPicture(theme, open.key)" :src="orbPicture(theme, open.key)" alt="" class="title-icon" />
+            <strong>{{ open?.label }}</strong>
+          </span>
           <button class="close" type="button" aria-label="Close" @click="close">×</button>
         </header>
         <div class="body">
           <div v-for="pack in opened" v-show="open?.pack === pack" :key="pack" class="room">
-            <PackRoom :id="pack" :active="open?.pack === pack" :orb="open?.pack === pack ? open.id : ''" @badge="onBadge(pack, $event)" />
+            <PackRoom :id="pack" :active="open?.pack === pack" :orb="open?.pack === pack ? open.id : ''" :colours="theme?.orbs ?? null" @badge="onBadge(pack, $event)" />
           </div>
         </div>
       </section>
@@ -143,9 +146,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .sheet {
   display: flex;
   flex-direction: column;
-  width: min(1100px, 86vw);
-  height: 82vh;
-  border: 1px solid var(--line);
+  /* one pop-up per orb (his pick, design search-analysis-popups-2): one panel wide */
+  width: min(580px, 92vw);
+  height: min(86vh, 900px);
+  border: 1px solid var(--orb-ring, var(--line));
+  box-shadow: 0 0 24px color-mix(in srgb, var(--orb-glow, var(--accent)) 40%, transparent);
   border-radius: 14px;
   background: var(--panel-background);
   backdrop-filter: blur(var(--glass-blur, 12px));
@@ -158,6 +163,17 @@ header {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
   letter-spacing: 0.18em;
+}
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.title-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 .close {
   border: 0;

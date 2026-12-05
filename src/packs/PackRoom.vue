@@ -16,6 +16,7 @@ const props = defineProps({
   id: { type: String, required: true },
   active: { type: Boolean, default: true }, // the room is shown: drops go to it only then
   orb: { type: String, default: '' }, // the HOME orb that opened this room: the pack hears it as an `orb` event
+  colours: { type: Object, default: null }, // the theme's orb colours { ring, glow }: the pack hears them as a `theme` event
 })
 
 const frame = ref(null)
@@ -101,9 +102,11 @@ function onDragDrop(event) {
 watch(() => props.id, start)
 // the pack hears which HOME orb opened it, when its page is ready and whenever another orb opens it
 function tellOrb() {
+  if (props.colours) tell('theme', { ring: props.colours.ring ?? null, glow: props.colours.glow ?? null })
   if (props.orb) tell('orb', { id: props.orb })
 }
 watch(() => props.orb, tellOrb)
+watch(() => props.colours, tellOrb, { deep: true })
 onMounted(async () => {
   window.addEventListener('message', onMessage)
   await start()
