@@ -67,6 +67,10 @@ If the download cannot happen (no internet, for example), Castle still opens and
 
 **Settings > About > Update by itself** is off by default. Turned on, Castle installs a new signed version by itself, but only when you have been away for 10 minutes and nothing is running: no message waiting for your companion's answer, no DEV tab at work (a commit or push included), no picture being drawn, no automation and no Sweep clean. First a countdown chip shows on the top bar for one minute; press **Not now**, or touch Castle at all, and it waits until you have been away again. Castle then restarts on the new version. Your memory, settings and keys stay as they are. A copy you built yourself never updates by itself, and an update that failed once is not tried again by itself.
 
+### Problem reports
+
+**Settings > About > Problem reports** lists the newest problems Castle met on this PC: an error on a page, a pack that would not start, or Castle itself stopping. The last 200 are kept here, and in your own Castle nothing is ever sent. In a client's own Castle, the switch **Send problem reports to Kiyo** (on by default) sends each problem to Kiyo so he can put it right. A report carries only the error, the room, the Castle version, the edition and the Windows version, with folder names, emails, keys and long numbers taken out first. It never carries your books, chats, files, findings, keys or names. At most 20 go in a day, and the same problem once a day.
+
 ### Two copies of Castle
 
 Install Castle from its download page, not from inside another app. An installer run from inside some apps (packaged ones, like the Claude desktop app) is quietly given that app's private folder, so a second, older Castle can be left there, and Windows may start it at sign-in.

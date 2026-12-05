@@ -68,6 +68,18 @@ Work a client pays for that should not be public goes in a **pack sealed by Kiyo
 
 Like every pack, it keeps a small store of its own (`store.get` / `store.set`, at most 1 MB, emptied by Settings' **Clear its settings**). Its `pack.json` may place up to four orbs along the bottom of HOME (`"home": { "orbs": [ { "id": "...", "label": "..." } ] }`). A press opens the pack's room over HOME, and the pack may set its orb's badge.
 
+## Trying an edition before it is built
+
+```
+node scripts/edition-try.mjs editions.local/<slug>.json [--themes <folder> [--theme <name>]] [--features theme,library,...]
+```
+
+This runs the developer Castle as the edition: its own name, settings folder, data folder and keyring, so it sits beside your own Castle and never touches its memory or settings. Its rooms come from `--features` (the edition's basic rooms when none are named), standing in for the account's answer, so no Portfolio account is needed. That stand-in (`CASTLE_EDITION_PREVIEW`) works only in a developer build: an installed edition ignores it. The edition's themes are copied in while it runs and taken out when it ends, and its Rust is built in `src-tauri/target-try`. A pack that needs Kiyo's seal opens in a try only once it is sealed.
+
+## Problem reports
+
+Every Castle keeps the problems it meets on the PC (Settings > About > Problem reports, the last 200): a page error, a pack that will not start, a core stop. Only an edition sends them, while its switch is on, to `POST /api/member/castle/problems` on the Portfolio: at most 20 a day, each problem once a day, every message scrubbed of user folders, emails, keys, tokens and long numbers first. The member is told in Settings what goes and what never goes.
+
 ## The honest limit
 
 Castle's code is public and MIT-licensed, so a room hidden by an edition could be shown again by anyone who rebuilds the code. Hiding is for a clean experience, not for protection. **What a client pays for is protected by the Portfolio**: it refuses the data and the services of a room to any account whose edition does not include it (`403 ROOM_NOT_IN_EDITION`). A feature that must stay private belongs on the server, never in this code.
