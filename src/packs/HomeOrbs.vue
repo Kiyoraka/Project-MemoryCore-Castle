@@ -2,7 +2,7 @@
 // The orbs a pack sealed by Kiyo places along the bottom of HOME (homeorbs.js). A click opens that
 // pack's room over HOME in the theme's glass; the room stays alive once opened, so a pack's work goes
 // on while the sheet is closed, and the pack may set its orb's badge (permissions.js home.badge).
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import PackRoom from './PackRoom.vue'
 import { badgeWords, keepBadges, keptBadges, orbPicture, orbStyle, orbsOf } from './homeorbs.js'
 
@@ -14,8 +14,13 @@ const props = defineProps({
 
 const orbs = computed(() => orbsOf(props.packs))
 const badges = ref(keptBadges())
-// the pack rooms opened in this visit (kept alive) and the orb whose sheet is open now
+// every orb pack's room is started hidden as HOME starts and kept alive (his word, Dec 5 2026: Search runs
+// on its own schedule, so it must be awake while Castle is open); the orb whose sheet is open now
 const opened = ref([])
+watch(orbs, (list) => {
+  const packs = [...new Set(list.map((o) => o.pack))]
+  if (packs.some((p) => !opened.value.includes(p))) opened.value = [...new Set([...opened.value, ...packs])]
+}, { immediate: true })
 const open = ref(null)
 
 function press(orb) {

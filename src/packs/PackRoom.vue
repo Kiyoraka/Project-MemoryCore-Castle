@@ -101,7 +101,13 @@ function onDragDrop(event) {
 
 watch(() => props.id, start)
 // the pack hears which HOME orb opened it, when its page is ready and whenever another orb opens it
+let woke = false
 function tellOrb() {
+  // the first load in this visit: the pack hears Castle just opened (a schedule may catch up)
+  if (!woke) {
+    woke = true
+    tell('wake', { at: Date.now() })
+  }
   if (props.colours) tell('theme', { ring: props.colours.ring ?? null, glow: props.colours.glow ?? null })
   if (props.orb) tell('orb', { id: props.orb })
 }
