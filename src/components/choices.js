@@ -132,6 +132,36 @@ function readTrust(all, raw, rows) {
 }
 const MARKED_ANY = /^[❯›>]\s*/
 
+// Claude Code's own one-key prompts: the session survey ("Can Anthropic look at your session
+// transcript ...?" / "y Tab: Yes   n: No   d: Don't ask again") and the quick rating ("1: Bad
+// 2: Fine  3: Good  0: Dismiss"). One row of answers, each a single key and its label; the key itself answers.
+const KEY_ANSWER = /^([0-9A-Za-z])(?: Tab)?:\s+(\S.*)$/
+const BULLET = /^[•●⏺*·]\s*/
+export function readKeyPrompt(rows) {
+  const from = Math.max(0, rows.length - NEAR_BOTTOM)
+  for (let at = rows.length - 1; at >= from; at -= 1) {
+    const parts = rows[at].split(/\s{2,}/).map((part) => part.trim()).filter(Boolean)
+    const answers = parts.map((part) => part.match(KEY_ANSWER))
+    if (answers.length < 2 || answers.some((m) => !m)) continue
+    // the question: the nearest row above that asks; the rows between are its context (the Learn more line)
+    let asked = -1
+    for (let i = at - 1; i >= Math.max(0, at - 4); i -= 1) {
+      if (rows[i].trim().endsWith('?')) {
+        asked = i
+        break
+      }
+    }
+    if (asked < 0) return null
+    const context = rows.slice(asked + 1, at).join(' · ')
+    return {
+      question: rows[asked].replace(BULLET, '').trim(),
+      ...(context ? { context } : {}),
+      options: answers.map((m, n) => ({ number: n + 1, label: m[2].trim(), keys: m[1] })),
+    }
+  }
+  return null
+}
+
 // A question that takes several answers: each option is a box,
 // "[ ]" or "[✓]", a number toggles it, and an unnumbered "Submit" row under the boxes sends them -
 // to the next tab of a form, or as the answer. The card had no way to reach that row.
@@ -147,8 +177,127 @@ function submitOf(options, markedAt, tabs) {
   return { label: 'Submit', keys: (steps > 0 ? DOWN.repeat(steps) : UP.repeat(-steps)) + '\r' }
 }
 
+// A question whose options carry pictures may show each picture beside the options, on the same
+// rows, drawn with + and |: the row is cut where the picture's box begins, a row that is only the
+// picture is dropped, and so is the line that says the picture was cut short.
+const PREVIEW_EDGE = /\s{3,}[+|].*$/
+const PREVIEW_ROW = /^[+|]|lines hidden/i
+export function besidePreview(text) {
+  const cut = (text ?? '').replace(PREVIEW_EDGE, '').trim()
+  return PREVIEW_ROW.test(cut) ? '' : cut
+}
+
+// The focused option's picture in its frame: Claude Code draws it in a box (┌ │ └) to the right of
+// the options. A waiting question has no record yet (it is written once it is answered), so the card
+// reads the picture from here. The frame's corners sit past the options' column; a label never holds a │.
+const FRAME_FROM = 8
+const FRAME_ROWS = 45
+const HIDDEN = /lines hidden/i
+
+/**
+ * The picture's frame among the screen's raw rows (pure): `{ top, bottom, text }` with the rows inside it, the frame
+ * removed and the common indent trimmed (a "lines hidden" foot becomes a last "…"), or null when there is no frame.
+ */
+export function previewFrame(lines) {
+  const raw = lines ?? []
+  const from = Math.max(0, raw.length - FRAME_ROWS)
+  let bottom = -1
+  for (let i = raw.length - 1; i >= from; i -= 1) {
+    if ((raw[i] ?? '').indexOf('└', FRAME_FROM) >= 0) {
+      bottom = i
+      break
+    }
+  }
+  if (bottom < 0) return null
+  let top = -1
+  for (let i = bottom - 1; i >= from; i -= 1) {
+    const row = raw[i] ?? ''
+    const at = row.indexOf('┌', FRAME_FROM)
+    if (at >= 0 && row.indexOf('┐', at) > at) {
+      top = i
+      break
+    }
+    if (row.indexOf('│', FRAME_FROM) < 0) return null
+  }
+  if (top < 0) return null
+  const inner = raw.slice(top + 1, bottom).map((row) => {
+    const left = row.indexOf('│', FRAME_FROM)
+    const right = row.lastIndexOf('│')
+    return (right > left ? row.slice(left + 1, right) : row.slice(left + 1)).replace(/\s+$/, '')
+  })
+  const indent = Math.min(...inner.filter((row) => row.trim()).map((row) => row.match(/^ */)[0].length), 99)
+  const text = inner.map((row) => row.slice(Math.min(indent, row.match(/^ */)[0].length)))
+  while (text.length && !text[text.length - 1].trim()) text.pop()
+  if (HIDDEN.test(raw[bottom])) text.push('…')
+  return text.length ? { top, bottom, text: text.join('\n') } : null
+}
+
+/**
+ * The keys that move the cursor from the focused option to `number` in a pictured menu - arrows only, never Enter, so
+ * Claude Code draws that option's picture and nothing is chosen. Empty when it is already focused. Pure.
+ */
+export function focusKeys(menu, number) {
+  const steps = Number(number) - Number(menu?.markedNumber ?? 1)
+  if (!Number.isInteger(steps) || steps === 0) return ''
+  return steps > 0 ? DOWN.repeat(steps) : UP.repeat(-steps)
+}
+
+/** The screen's rows with the picture's frame cut away, so only the options' column is read (pure). */
+function withoutFrame(lines, frame) {
+  if (!frame) return lines
+  return lines.map((row, i) => {
+    if (i < frame.top || i > frame.bottom) return row
+    const at = [row.indexOf('┌', FRAME_FROM), row.indexOf('│', FRAME_FROM), row.indexOf('└', FRAME_FROM)].filter((n) => n >= 0)
+    return at.length ? row.slice(0, Math.min(...at)) : row
+  })
+}
+
+const fold = (text) => (text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+
+// The question as the companion asked it, from the session's record: the screen gives the keys to
+// press, the record gives each option whole - its label, its description and its picture. The record's
+// question is the one whose options the screen's options begin with; its options are matched by number.
+export function withRecord(menu, form) {
+  if (!menu || !Array.isArray(form) || !form.length) return menu
+  const fits = (q) =>
+    Array.isArray(q?.options) &&
+    q.options.length > 0 &&
+    q.options.every((o, n) => {
+      const shown = menu.options.find((option) => option.number === n + 1)
+      const label = fold(o.label)
+      return shown && label && (fold(shown.label).startsWith(label.slice(0, 24)) || label.startsWith(fold(shown.label).slice(0, 24)))
+    })
+  const asked = form.findLast((q) => fits(q) && fold(q.question) === fold(menu.question)) ?? form.findLast(fits)
+  if (!asked) return menu
+  const options = menu.options.map((option) => {
+    const whole = asked.options[option.number - 1]
+    if (!whole) return option
+    return {
+      ...option,
+      label: whole.label,
+      ...(whole.description ? { hint: whole.description } : {}),
+      ...(whole.preview ? { preview: whole.preview } : {}),
+    }
+  })
+  return { ...menu, question: asked.question || menu.question, options }
+}
+
+/** The newest question form in the session's record, or null (an entry of role "question" holds its JSON). */
+export function newestForm(entries) {
+  const entry = (entries ?? []).findLast((e) => e.role === 'question')
+  if (!entry) return null
+  try {
+    const form = JSON.parse(entry.text)
+    return Array.isArray(form) ? form : null
+  } catch {
+    return null
+  }
+}
+
 export function readChoices(lines) {
-  const all = lines.map(clean)
+  // the focused option's framed picture is read first and cut away, so the options' column reads clean
+  const frame = previewFrame(lines)
+  const all = withoutFrame(lines, frame).map(clean)
   const raw = []
   all.forEach((line, i) => line && raw.push(i))
   const rows = raw.map((i) => all[i])
@@ -162,7 +311,7 @@ export function readChoices(lines) {
       break
     }
   }
-  if (end < 0) return readTrust(all, raw, rows)
+  if (end < 0) return readKeyPrompt(rows) ?? readTrust(all, raw, rows)
 
   // Walk up for the options counting down to 1; lines between them are their descriptions.
   const found = []
@@ -182,10 +331,10 @@ export function readChoices(lines) {
   const multi = found.some((option) => BOX.test(option.label))
   const options = found.map((option, n) => {
     const next = n + 1 < found.length ? found[n + 1].index : end + 1
-    let hint = n + 1 < found.length ? rows.slice(option.index + 1, next).join(' ').trim() : ''
+    let hint = n + 1 < found.length ? rows.slice(option.index + 1, next).map(besidePreview).filter(Boolean).join(' ').trim() : ''
     // the Submit row under the last box is a button of its own, never that option's description
     if (multi && BOX.test(option.label) && !BOX.test(found[n + 1]?.label ?? '')) hint = hint.replace(/\s*\bSubmit$/, '').trim()
-    const label = option.label.replace(/\s*\(esc\)\s*$/i, '').trim()
+    const label = besidePreview(option.label).replace(/\s*\(esc\)\s*$/i, '').trim()
     return {
       number: option.number,
       label,
@@ -201,6 +350,17 @@ export function readChoices(lines) {
   const { question, context } = splitQuestion(blocks)
 
   const markedAt = found.findIndex((option) => MARKED.test(rows[option.index]))
+  // the cursor's option is marked only on a screen that showed pictures, so its picture opens first
+  const pictured = !!frame || rows.slice(first, end + 1).some((row) => besidePreview(row) !== row.trim())
+  if (pictured && markedAt >= 0) options[markedAt] = { ...options[markedAt], marked: true, ...(frame ? { preview: frame.text } : {}) }
   const submit = multi ? submitOf(options, markedAt, tabs) : null
-  return { question, ...(context ? { context } : {}), ...(tabs.length ? { tabs } : {}), options, ...(submit ? { submit } : {}) }
+  return {
+    question,
+    ...(context ? { context } : {}),
+    ...(tabs.length ? { tabs } : {}),
+    options,
+    ...(submit ? { submit } : {}),
+    // a menu whose options carry pictures: the card offers each one, the screen showing the focused option's
+    ...(pictured ? { pictured: true, markedNumber: markedAt >= 0 ? options[markedAt].number : 1 } : {}),
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readChoices } from './choices.js'
+import { besidePreview, focusKeys, newestForm, previewFrame, readChoices, readKeyPrompt, withRecord } from './choices.js'
 
 describe('readChoices', () => {
   it('reads a permission prompt inside a box', () => {
@@ -225,3 +225,193 @@ describe('readChoices', () => {
   })
 })
 
+describe('a question with pictures', () => {
+  // a real screen: the pictures sit beside the options, on the same rows
+  const screen = [
+    'On the phone, how should the Lyra House look? (The desktop gets the 2x2 tile grid from design 3 either way.)',
+    '',
+    '❯ 1. Stacked list                +------------------------+',
+    '     (Recommended)               | [rook] CASTLE          |',
+    '  2. Mini 2x2 grid               | [home] HOME            |',
+    '                                 +--- 12 lines hidden ----+',
+    '  3. Type something.',
+    '',
+    '  4. Chat about this',
+    'Enter to select · ↑/↓ to navigate · n to add notes · Tab to switch questions · Esc to cancel',
+  ]
+
+  it('keeps the picture out of the labels', () => {
+    const menu = readChoices(screen)
+    expect(menu.options.map((o) => o.label)).toEqual(['Stacked list', 'Mini 2x2 grid', 'Type something.', 'Chat about this'])
+    expect(menu.options[0].hint).toBe('(Recommended)')
+    expect(menu.options[0].marked).toBe(true)
+    expect(menu.options[1].hint).toBeUndefined()
+    expect(besidePreview('Stacked list      +-----+')).toBe('Stacked list')
+    expect(besidePreview('| [rook] CASTLE     |')).toBe('')
+    expect(besidePreview('+--- 12 lines hidden ---+')).toBe('')
+    expect(besidePreview('Yes | no')).toBe('Yes | no')
+  })
+
+  it('shows each option whole from the record, matched by number', () => {
+    const form = [
+      {
+        question: 'On the phone, how should the Lyra House look?',
+        header: 'Phone',
+        options: [
+          { label: 'Stacked list (Recommended)', description: 'One column, each house a row', preview: '+----+\n| CASTLE |\n| HOME |\n| one |\n| two |\n+----+' },
+          { label: 'Mini 2x2 grid', description: 'Four tiles', preview: '| a | b |\n| c | d |' },
+        ],
+      },
+    ]
+    const menu = withRecord(readChoices(screen), form)
+    expect(menu.options[0].label).toBe('Stacked list (Recommended)')
+    expect(menu.options[0].hint).toBe('One column, each house a row')
+    expect(menu.options[0].preview.split('\n')).toHaveLength(6)
+    expect(menu.options[1].preview).toBe('| a | b |\n| c | d |')
+    // the extra rows Claude Code adds stay as the screen gave them
+    expect(menu.options[2].label).toBe('Type something.')
+    expect(menu.options[2].preview).toBeUndefined()
+    expect(menu.question).toBe('On the phone, how should the Lyra House look?')
+  })
+
+  it('leaves the card as the screen gave it when the record does not fit', () => {
+    const menu = readChoices(screen)
+    expect(withRecord(menu, null)).toBe(menu)
+    expect(withRecord(menu, [{ question: 'Other?', options: [{ label: 'Red' }, { label: 'Blue' }] }])).toBe(menu)
+    expect(withRecord(null, [])).toBe(null)
+  })
+
+  it('finds the newest form in the record', () => {
+    const entries = [
+      { role: 'question', text: '[{"question":"old?","options":[]}]' },
+      { role: 'companion', text: 'hello' },
+      { role: 'question', text: '[{"question":"new?","options":[]}]' },
+    ]
+    expect(newestForm(entries)[0].question).toBe('new?')
+    expect(newestForm([{ role: 'question', text: 'not json' }])).toBe(null)
+    expect(newestForm([])).toBe(null)
+  })
+})
+
+
+// a real Log: the focused option's picture framed beside the options, the record not written yet
+const FRAMED = [
+  ' ☐ Screens',
+  '',
+  "Driver-App's brief asks Central to only record events for now, with operator screens 'later'. From the screenshots, where should operators see driving events in THIS plan?",
+  '',
+  '❯ 1. Trip view + Live Map          ┌────────────────────────────────┐',
+  '     (Recommended)                 │ TRIPS > View (trail card)      │',
+  '  2. Also Dashboard + Rules        │ +---------------------------+  │',
+  '  3. Record only                   │ | 412 points  22:22 - 04:10 |  │',
+  '                                   │ | Driving events  7         |  │',
+  '                                   │ | 03:40 Idling 6 min        |  │',
+  '                                   └──── ✂ 6 lines hidden ─────────┘',
+  '',
+  '                                   Notes: press n to add notes',
+  '  ──────────────────────────────────────────',
+  '  Chat about this',
+  '',
+  'Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel',
+]
+
+describe('a waiting question\'s framed picture, read from the screen', () => {
+  it('finds the frame and keeps only what is inside it', () => {
+    const frame = previewFrame(FRAMED)
+    expect(frame.top).toBe(4)
+    expect(frame.bottom).toBe(10)
+    expect(frame.text.split('\n')).toEqual([
+      'TRIPS > View (trail card)',
+      '+---------------------------+',
+      '| 412 points  22:22 - 04:10 |',
+      '| Driving events  7         |',
+      '| 03:40 Idling 6 min        |',
+      '…',
+    ])
+    expect(previewFrame(['  1. Yes', '❯ 2. No'])).toBeNull()
+    expect(previewFrame([])).toBeNull()
+  })
+
+  it('reads clean labels, gives the focused option its picture and marks the menu as pictured', () => {
+    const menu = readChoices(FRAMED)
+    expect(menu.question).toBe('From the screenshots, where should operators see driving events in THIS plan?')
+    expect(menu.options.map((o) => o.label)).toEqual(['Trip view + Live Map', 'Also Dashboard + Rules', 'Record only'])
+    expect(menu.options[0].hint).toBe('(Recommended)')
+    expect(menu.options[0].marked).toBe(true)
+    expect(menu.options[0].preview).toMatch(/^TRIPS > View \(trail card\)\n\+---/)
+    expect(menu.options[1].preview).toBeUndefined()
+    expect(menu.pictured).toBe(true)
+    expect(menu.markedNumber).toBe(1)
+  })
+
+  it('lets the record win once it lands: the whole label, the description and the whole picture', () => {
+    const form = [{ question: 'From the screenshots?', options: [
+      { label: 'Trip view + Live Map (Recommended)', description: 'Trips > View: event pins', preview: 'TRIPS > View (trail card)\nwhole' },
+      { label: 'Also Dashboard + Rules', description: 'Everything in the first', preview: 'DASHBOARD' },
+      { label: 'Record only', description: 'Only the backend' },
+    ] }]
+    const merged = withRecord(readChoices(FRAMED), form)
+    expect(merged.options[0]).toMatchObject({ label: 'Trip view + Live Map (Recommended)', hint: 'Trips > View: event pins', preview: 'TRIPS > View (trail card)\nwhole', marked: true })
+    expect(merged.options[1].preview).toBe('DASHBOARD')
+    expect(merged.pictured).toBe(true)
+  })
+
+  it('reads the focused option two rows down when the cursor moved there', () => {
+    const moved = FRAMED.map((row) => row.replace('❯ 1.', '  1.').replace('  2. Also', '❯ 2. Also'))
+    const menu = readChoices(moved)
+    expect(menu.markedNumber).toBe(2)
+    expect(menu.options[1].preview).toMatch(/TRIPS/)
+    expect(menu.options[0].preview).toBeUndefined()
+  })
+})
+
+describe('show picture moves the cursor, never chooses', () => {
+  it('walks down or up from the focused option with arrows only', () => {
+    expect(focusKeys({ markedNumber: 1 }, 3)).toBe('\x1b[B\x1b[B')
+    expect(focusKeys({ markedNumber: 3 }, 1)).toBe('\x1b[A\x1b[A')
+    expect(focusKeys({ markedNumber: 2 }, 2)).toBe('')
+    expect(focusKeys({}, 2)).toBe('\x1b[B')
+    expect(focusKeys({ markedNumber: 1 }, 'x')).toBe('')
+    for (const keys of [focusKeys({ markedNumber: 1 }, 3), focusKeys({ markedNumber: 3 }, 1)]) expect(keys).not.toMatch(/\r/)
+  })
+})
+
+describe("Claude Code's one-key prompts", () => {
+  it('reads the session survey of a real screen, its Learn more as context, each answer its own key', () => {
+    const menu = readChoices([
+      '● The plan is walked, and the caption is flagged for the next round.',
+      '',
+      '✻ Crunched for 1m 9s · done 1:54 · 1 shell still running',
+      '',
+      '● Can Anthropic look at your session transcript to help us improve Claude Code?',
+      '  Learn more: https://code.claude.com/docs/en/data-usage#session-quality-surveys',
+      '  y Tab: Yes   n: No   d: Don\'t ask again',
+      '',
+      '──────────────────────────────────────────────── asmr-room-phase-79 ─',
+      '❯ ',
+      '────────────────────────────────────────────────',
+      '  Lyra * +46°F | 36% | 361.4k tokens',
+      '  ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage',
+    ])
+    expect(menu.question).toBe('Can Anthropic look at your session transcript to help us improve Claude Code?')
+    expect(menu.context).toBe('Learn more: https://code.claude.com/docs/en/data-usage#session-quality-surveys')
+    expect(menu.options).toEqual([
+      { number: 1, label: 'Yes', keys: 'y' },
+      { number: 2, label: 'No', keys: 'n' },
+      { number: 3, label: "Don't ask again", keys: 'd' },
+    ])
+    for (const o of menu.options) expect(o.keys).not.toMatch(/\r/)
+  })
+
+  it('reads the quick rating by its number keys', () => {
+    const menu = readKeyPrompt(['● How is Claude doing this session? (optional)?', '  1: Bad    2: Fine   3: Good   0: Dismiss'])
+    expect(menu.options.map((o) => o.keys)).toEqual(['1', '2', '3', '0'])
+    expect(menu.options.map((o) => o.label)).toEqual(['Bad', 'Fine', 'Good', 'Dismiss'])
+  })
+
+  it("never makes a card of the companion's own words", () => {
+    expect(readKeyPrompt(['Note: the build is done'])).toBeNull()
+    expect(readKeyPrompt(['Here is the list', '  a: apples   b: bananas'])).toBeNull()
+    expect(readKeyPrompt(['Which?', 'a: one only'])).toBeNull()
+  })
+})

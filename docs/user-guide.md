@@ -136,6 +136,8 @@ Chat shows your conversation as message bubbles, like a messaging app.
 
 - **A new folder:** the first time Claude Code opens a folder it asks whether you trust it. The card shows that question too, so a new DEV tab never waits silently in Chat.
 - **Several answers:** when a question takes more than one answer, tick the boxes, then press **Submit**. In a form of several questions, **Next →** moves to the next one, and the form's tabs show a ✓ on each one you have answered.
+- **Pictures:** when the choices come with pictures (a sketch beside each option), the card shows the picture of the option the cursor is on. **Show picture** on another option moves the cursor there without choosing it. Once you have answered, the card fills in every option's whole description and picture.
+- **One-key questions:** Claude Code's own short prompts, such as its session survey (**Yes** / **No** / **Don't ask again**) or its quick rating, show as a card too. Each button presses its key for you.
 - **Your own words:** when a choice is *"Type something."* or *"Tell Claude what to change"*, just type in the message box and press **Enter**. Your words answer the question. A plain **No** stays one click.
 - **Open Log** shows the terminal, for anything the card does not cover.
 

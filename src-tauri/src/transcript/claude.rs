@@ -398,6 +398,14 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
                         let plan = block["input"]["plan"].as_str().unwrap_or("").trim().to_string();
                         (!plan.is_empty()).then(|| entry(n, "plan", plan))
                     }
+                    // A question the companion asks keeps its whole form, every label, description and
+                    // picture: the screen cuts a long picture short, so the card fills its options from here.
+                    Some("tool_use")
+                        if block.get("name").and_then(Value::as_str) == Some("AskUserQuestion")
+                            && block.get("input").and_then(|i| i.get("questions")).is_some_and(Value::is_array) =>
+                    {
+                        Some(entry(n, "question", block["input"]["questions"].to_string()))
+                    }
                     Some("tool_use") => {
                         let name = block.get("name").and_then(Value::as_str).unwrap_or("a tool");
                         let detail = block.get("input").and_then(work_detail);
@@ -640,6 +648,35 @@ mod tests {
 
         let empty = r#"{"type":"assistant","uuid":"p2","message":{"content":[{"type":"tool_use","name":"ExitPlanMode","input":{}}]}}"#;
         assert_eq!(parse_line(empty)[0].role, "work");
+    }
+
+    #[test]
+    fn a_question_keeps_its_whole_form_with_every_label_description_and_preview() {
+        let line = r##"{"type":"assistant","uuid":"q1","message":{"content":[
+            {"type":"tool_use","name":"AskUserQuestion","input":{"questions":[
+              {"question":"On the phone, how should the house look?","header":"Phone","multiSelect":false,"options":[
+                {"label":"Stacked list (Recommended)","description":"One column","preview":"+------+\n| CASTLE |\n| HOME |\n+------+"},
+                {"label":"Mini 2x2 grid","description":"Four tiles"}]},
+              {"question":"Badge?","header":"Badge","multiSelect":true,"options":[{"label":"Yes","description":"a"},{"label":"No","description":"b"}]}]}}]}}"##
+            .replace('\n', "");
+        let entries = parse_line(&line);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].role, "question");
+        let form: Value = serde_json::from_str(&entries[0].text).unwrap();
+        assert_eq!(form.as_array().unwrap().len(), 2);
+        assert_eq!(form[0]["header"], "Phone");
+        assert_eq!(form[0]["options"][0]["label"], "Stacked list (Recommended)");
+        assert_eq!(form[0]["options"][0]["description"], "One column");
+        assert_eq!(form[0]["options"][0]["preview"], "+------+\n| CASTLE |\n| HOME |\n+------+");
+        assert_eq!(form[0]["options"][1]["label"], "Mini 2x2 grid");
+        assert_eq!(form[0]["options"][1]["description"], "Four tiles");
+        assert!(form[0]["options"][1].get("preview").is_none());
+        assert_eq!(form[1]["multiSelect"], true);
+        assert_eq!(form[1]["options"][1]["description"], "b");
+
+        // a question with no form is only work
+        let bare = r#"{"type":"assistant","uuid":"q2","message":{"content":[{"type":"tool_use","name":"AskUserQuestion","input":{}}]}}"#;
+        assert_eq!(parse_line(bare)[0].role, "work");
     }
 
     // these records carry Windows paths, which only a Windows Castle reads

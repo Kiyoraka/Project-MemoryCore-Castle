@@ -4,7 +4,7 @@ import { chatHistory, chatMediaOpen, devState, chatPlanFile, chatPoll, chatPromp
 import { clearNotSent, localSend, markNotSent, mergeEntries, resetEntries, stillSending } from './ticks.js'
 import { isMicShortcut, micOffer, voiceMic } from './voicehold.js'
 import { isMac } from '../platform.js'
-import { isOwnAnswer, readChoices, tellOf } from './choices.js'
+import { isOwnAnswer, newestForm, readChoices, tellOf, withRecord } from './choices.js'
 import { buildItems, isMarker, openPlanFile, placeReactions, withReaction } from './chatItems.js'
 import { badgeChips, withDevChips } from './devchips.js'
 import { MODES, readContext, readMode, SHIFT_TAB } from './modes.js'
@@ -93,6 +93,9 @@ const codexAsking = ref(false)
 // Words Codex shows while it waits for an approval.
 const CODEX_ASK = /allow command|approve|apply (these )?changes|yes, proceed|\(y\/n\)|\[y\/n\]/i
 const isClaude = computed(() => readsClaudeScreen(props.cli))
+// The card shows each option whole from the session's record - its label, description and picture -
+// once the question's record is written; the screen still gives the keys.
+const shownMenu = computed(() => withRecord(menu.value, newestForm(entries.value)))
 
 function readMenu() {
   if (!props.visible || !props.running) {
@@ -130,6 +133,18 @@ async function choose(number) {
   } catch {
     // The menu comes back on the next read.
   }
+}
+
+// Show picture on a waiting question: the cursor walks to that option with arrows only, nothing is
+// chosen; Claude Code draws its picture and the card reads it on its next look.
+async function focusOption(keys) {
+  if (!keys || !props.running) return
+  try {
+    await props.write(keys)
+  } catch {
+    // the terminal went away; the card goes with it
+  }
+  setTimeout(readMenu, 250)
 }
 
 // The Submit row of a question with several answers: the keys readChoices worked out (the next
@@ -220,8 +235,9 @@ const devTabs = ref({ tabs: [], projects: [] })
 // the plan waiting for an answer (set further down from the newest plan file); declared before
 // `items`, which reads it, since the DEV chips' watch reads `items` as soon as the chat opens
 const waitingPlan = ref(null)
+// a question's record only fills the card (shownMenu), never a bubble of its own
 const items = computed(() => {
-  const built = buildItems(entries.value, waitingPlan.value)
+  const built = buildItems(entries.value.filter((entry) => entry.role !== 'question'), waitingPlan.value)
   if (props.room) return withDevChips(built, entries.value, null, { chips: false })
   return withDevChips(placeReactions(built, reactions.value), entries.value, devTabs.value)
 })
@@ -643,7 +659,7 @@ defineExpose({ poll, addPaths, addText })
       @open-dev="openDev"
     />
 
-    <ChatChoices v-if="menu" :menu="menu" :companion="companion" @choose="choose" @submit="submitChoices" @show-log="emit('show-log')" />
+    <ChatChoices v-if="menu" :menu="shownMenu" :companion="companion" @choose="choose" @submit="submitChoices" @show-log="emit('show-log')" @focus="focusOption" />
 
     <ImageViewer v-if="viewerStart !== null" :pictures="allPictures" :start="viewerStart" @close="viewerStart = null" />
     <PlanViewer v-if="planOpen !== null" :plan="planOpen" @close="planOpen = null" />

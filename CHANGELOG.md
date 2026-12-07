@@ -4,6 +4,9 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- Chat's question card shows the picture beside each choice, moves to another option's picture without choosing it, and fills in every option whole once you answer.
+- Claude Code's one-key prompts (its session survey, its quick rating) reach Chat as a card with a button for each key.
+
 ## 0.13.0 - 2026-12-05
 
 - A client's own Castle may only look at technology (prices, no buying), and every account of it is a star in Space tech.

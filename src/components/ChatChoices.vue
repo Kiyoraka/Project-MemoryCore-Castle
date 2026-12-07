@@ -1,20 +1,28 @@
 <script setup>
-import { computed } from 'vue'
-import { hidesTell, isOwnAnswer, tellOf } from './choices.js'
+import { computed, reactive } from 'vue'
+import { focusKeys, hidesTell, isOwnAnswer, tellOf } from './choices.js'
 
 // The card for a choice Claude Code asks in the Log (a permission prompt, a question, a plan, the
 // folder-trust question): the form's tabs, the whole question and its context, each option with its
-// description, the Submit of a several-answer question, and Open Log. Only shows; ChatView answers.
+// description and picture, the Submit of a several-answer question, and Open Log. Only shows; ChatView answers.
 const props = defineProps({
-  // { question, context?, tabs?, options, submit? } from readChoices
+  // { question, context?, tabs?, options, submit?, pictured?, markedNumber? } from readChoices (withRecord)
   menu: { type: Object, required: true },
   companion: { type: String, default: 'Your companion' },
 })
-const emit = defineEmits(['choose', 'submit', 'show-log'])
+const emit = defineEmits(['choose', 'submit', 'show-log', 'focus'])
 
 const tellOption = computed(() => tellOf(props.menu))
 // A question whose options carry descriptions shows them, one option per row.
-const described = computed(() => props.menu.options.some((option) => option.hint))
+const described = computed(() => props.menu.options.some((option) => option.hint || option.preview) || !!props.menu.pictured)
+// An option's picture: open for the option the cursor is on, one click away for the others, and
+// shown whole - never cut short as the terminal does.
+const peeked = reactive(new Set())
+const showsPicture = (option) => !!option.preview && (option.marked || peeked.has(option.number))
+function peek(option) {
+  if (peeked.has(option.number)) peeked.delete(option.number)
+  else peeked.add(option.number)
+}
 const asking = computed(() => props.menu.question || `${props.companion} is asking`)
 </script>
 
@@ -34,6 +42,17 @@ const asking = computed(() => props.menu.question || `${props.companion} is aski
             <small v-if="described && option.hint" class="hint">{{ option.hint }}</small>
           </span>
         </button>
+        <pre v-if="!hidesTell(option) && showsPicture(option)" class="preview" :aria-label="`Picture for ${option.label}`">{{ option.preview }}</pre>
+        <button v-else-if="!hidesTell(option) && option.preview" class="peek" @click="peek(option)">show picture</button>
+        <!-- a waiting question shows only the focused option's picture on screen: this moves the cursor there -->
+        <button
+          v-else-if="!hidesTell(option) && menu.pictured"
+          class="peek"
+          title="Moves the cursor to this option so its picture shows - nothing is chosen"
+          @click="emit('focus', focusKeys(menu, option.number))"
+        >
+          show picture
+        </button>
       </template>
       <!-- a question of several answers: the boxes are ticked above, this sends them -->
       <button v-if="menu.submit" class="option submit" @click="emit('submit')">{{ menu.submit.label }}</button>
@@ -44,6 +63,31 @@ const asking = computed(() => props.menu.question || `${props.companion} is aski
 </template>
 
 <style scoped>
+.preview {
+  margin: -2px 0 4px 30px;
+  padding: 8px 10px;
+  max-width: calc(100% - 30px);
+  overflow-x: auto;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: pre;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.peek {
+  align-self: flex-start;
+  margin: -2px 0 4px 30px;
+  padding: 2px 10px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+}
+
 .choices {
   display: flex;
   flex-direction: column;
