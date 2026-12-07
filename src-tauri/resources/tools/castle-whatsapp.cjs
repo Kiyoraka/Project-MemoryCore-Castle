@@ -149458,11 +149458,23 @@ var latestQr = null;
 var connected = false;
 var lastProblem = null;
 var incoming = [];
+async function latestWaVersion() {
+  try {
+    const res = await fetch("https://web.whatsapp.com/sw.js", { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(5e3) });
+    const m = (await res.text()).match(/client_revision\\":\s*(\d+)/);
+    return m ? [2, 3e3, Number(m[1])] : void 0;
+  } catch {
+    return void 0;
+  }
+}
+var retryAttempt = 0;
 async function connect() {
   const auth = await useMultiFileAuthState(AUTH_DIR);
   state = auth.state;
   saveCreds = auth.saveCreds;
-  sock = Socket_default({ auth: state, printQRInTerminal: false, syncFullHistory: false });
+  const version = await latestWaVersion();
+  if (version) console.log("whatsapp client version", version.join("."));
+  sock = Socket_default({ auth: state, printQRInTerminal: false, syncFullHistory: false, ...version ? { version } : {} });
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", (update) => {
     if (update.qr) latestQr = update.qr;
@@ -149470,15 +149482,21 @@ async function connect() {
       connected = true;
       latestQr = null;
       lastProblem = null;
+      retryAttempt = 0;
     }
     if (update.connection === "close") {
       connected = false;
       const code = update.lastDisconnect?.error?.output?.statusCode;
+      console.log("whatsapp closed: statusCode", code, update.lastDisconnect?.error?.message, JSON.stringify(update.lastDisconnect?.error?.data ?? null));
       if (code === DisconnectReason.loggedOut) {
         lastProblem = "Logged out on the phone. Scan a new QR to pair again.";
+      } else if (code === DisconnectReason.forbidden) {
+        lastProblem = "WhatsApp refused this linked device (403). Check Linked devices on the phone; Castle will not keep retrying.";
       } else {
-        lastProblem = "Reconnecting\u2026";
-        setTimeout(connect, 3e3);
+        const wait = Math.min(3e3 * 2 ** retryAttempt, 3e5);
+        retryAttempt += 1;
+        lastProblem = `Reconnecting (WhatsApp code ${code ?? "none"}, retry in ${Math.round(wait / 1e3)}s)`;
+        setTimeout(connect, wait);
       }
     }
   });
