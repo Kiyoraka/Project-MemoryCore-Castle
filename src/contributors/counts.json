@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-05T15:20:03.613Z",
-  "merged": 99,
+  "at": "2026-12-07T13:26:35.731Z",
+  "merged": 101,
   "people": [
     {
       "login": "Brian-C69",
@@ -40,8 +40,9 @@
     },
     {
       "login": "ashranhelmi",
-      "merged": 3,
+      "merged": 4,
       "built": [
+        "The Cockpit's widgets go back onto its cards under the HOME widget grid",
         "Add The Cockpit, a HUD theme with its own animated scene",
         "Mark WORLDSMITH's LOCALAPPDATA read as Windows-only",
         "Stop leaving companion room keys on the Portfolio"
@@ -53,6 +54,13 @@
       "built": [
         "Update by itself, a switch in Settings > About",
         "Text boxes and the PROJECTS / FILES switch follow the theme"
+      ]
+    },
+    {
+      "login": "Amirfan07",
+      "merged": 1,
+      "built": [
+        "WhatsApp helper: use the live WhatsApp Web version (fixes Connection Failure / 405 loop)"
       ]
     }
   ]

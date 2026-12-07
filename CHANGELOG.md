@@ -4,8 +4,12 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.14.0 - 2026-12-07
+
 - A client's own Castle takes the public Castle's place: its installer removes MemoryCore Castle (keeping the data), and its first start brings your settings, keys and database across.
 - MESSAGING > Mailbox: add your own email inboxes, and your companion sorts what can be cleaned. Nothing is marked read, a bank or invoice email is never put up for cleaning, and nothing moves until you press Clean (to Trash, with Undo).
+- WhatsApp pairs again: Castle asks WhatsApp for its current web version at each connect, waits longer between retries, and stops when WhatsApp refuses the device (thanks, Amirfan07).
+- The Cockpit theme puts its widgets back on their curved cards under HOME's widget grid (thanks, ashranhelmi).
 - For builders: client editions are built and published from the owner's PC, not GitHub; docs/editions.md says how each one updates from its own feed.
 
 - Chat's question card shows the picture beside each choice, moves to another option's picture without choosing it, and fills in every option whole once you answer.
