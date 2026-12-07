@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
@@ -49,6 +49,11 @@ describe('a client edition', () => {
     expect(main.additionalBrowserArgs).toBe(base.app.windows[0].additionalBrowserArgs)
     expect(o.bundle.createUpdaterArtifacts).toBe(true)
     expect(o.bundle.icon).toEqual(['icons-edition/icon.ico'])
+    // its installer takes the public Castle's place; the public Castle's own installer never does
+    expect(o.bundle.windows.nsis.installerHooks).toBe('windows/edition-takeover.nsh')
+    expect(existsSync(new URL('../src-tauri/windows/edition-takeover.nsh', import.meta.url))).toBe(true)
+    expect(JSON.stringify(official)).not.toContain('installerHooks')
+    expect(JSON.stringify(base)).not.toContain('installerHooks')
     expect(o.plugins.updater.pubkey).toBe(official.plugins.updater.pubkey)
     expect(o.plugins.updater.endpoints).toEqual(['https://f/latest.json'])
     expect(o.plugins.updater.windows.installMode).toBe('passive')

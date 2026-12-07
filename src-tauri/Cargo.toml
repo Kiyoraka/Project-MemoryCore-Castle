@@ -68,6 +68,9 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dy
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 # SCRIPTORIUM, our own office suite: its own crate in this repo, standard library only (scriptorium_host.rs is its edge)
 scriptorium = { path = "../scriptorium" }
+# the member's own inbox (inbox.rs): their mailboxes over IMAP on rustls; headers and the first text read by mail-parser
+imap = { version = "=3.0.0-alpha.15", default-features = false, features = ["rustls-tls"] }
+mail-parser = "0.9"
 
 [target.'cfg(windows)'.dependencies]
 # the chat alert's toast is built here (not through the notification plugin) so a click on it can

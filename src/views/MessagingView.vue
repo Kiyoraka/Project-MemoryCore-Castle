@@ -1,6 +1,7 @@
 <script setup>
 // MESSAGING: MemoryCore in your pocket. One card per platform; each card is its own setup -
 // token, pairing, status - so a new platform just adds another card, never a reshuffle.
+// Mailbox is the room's second tab: the member's own mail, sorted by the companion.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import QRCode from 'qrcode/lib/browser.js'
 import {
@@ -19,10 +20,13 @@ import {
   whatsappBridgeMakeMe,
   whatsappBridgeRemoveGuest,
   whatsappBridgeUnpair,
+  inboxUnread,
 } from '../api/castle.js'
 import PlatformBridgeCard from '../components/PlatformBridgeCard.vue'
 import ModalSheet from '../components/ModalSheet.vue'
 import MarkdownText from '../components/MarkdownText.vue'
+import MailboxPanel from './messaging/MailboxPanel.vue'
+import { unreadBadge } from './messaging/mailbox.js'
 
 defineProps({ companion: { type: String, default: '' } })
 
@@ -116,6 +120,21 @@ const busy = ref('')
 const problem = ref('')
 const done = ref('')
 let poll = null
+
+// The two tabs; the Mailbox panel is made on its first visit and kept, so its ticks survive a switch.
+const tab = ref('apps')
+const mailboxSeen = ref(false)
+const unread = ref(0)
+const badge = computed(() => unreadBadge(unread.value))
+let unreadPoll = null
+
+function openTab(name) {
+  tab.value = name
+  if (name === 'mailbox') mailboxSeen.value = true
+}
+async function loadUnread() {
+  unread.value = await inboxUnread().catch(() => unread.value)
+}
 
 async function attempt(label, work) {
   problem.value = ''
@@ -235,6 +254,8 @@ watch(
 )
 
 onMounted(async () => {
+  loadUnread()
+  unreadPoll = setInterval(loadUnread, 15 * 60 * 1000)
   settings.value = (await getSettings()).settings
   await Promise.all([loadTelegram(), loadDiscord(), loadWhatsapp()])
   poll = setInterval(() => {
@@ -243,7 +264,10 @@ onMounted(async () => {
     if (settings.value?.whatsappBridgeOn) loadWhatsapp()
   }, 5000)
 })
-onBeforeUnmount(() => clearInterval(poll))
+onBeforeUnmount(() => {
+  clearInterval(poll)
+  clearInterval(unreadPoll)
+})
 </script>
 
 <template>
@@ -252,106 +276,115 @@ onBeforeUnmount(() => clearInterval(poll))
       <h2>MESSAGING</h2>
       <span class="spacer"></span>
     </header>
-    <p class="lede">Text {{ companion || 'your companion' }} - the same session, memory and tools DEV's Chat has - from your phone. Nothing here ever posts into the shared chat room.</p>
-    <p v-if="problem" role="alert" class="problem">{{ problem }}</p>
-    <p v-else-if="done" class="hint">{{ done }}</p>
-    <div class="cards" v-if="settings">
-      <PlatformBridgeCard
-        title="Telegram"
-        icon="telegram"
-        blurb="Make a bot with Telegram's own BotFather, then text it from the Telegram app you already use."
-        :on="!!settings.telegramBridgeOn"
-        :busy="!!busy"
-        :status="telegram"
-        @toggle="toggleTelegram"
-        @save-token="saveTelegramToken"
-        @approve="approveTelegram"
-        @forget="forgetTelegram"
-        @refresh="loadTelegram"
-        @guide="guideOpen = 'telegram'"
-      >
-        <template #no-token>Make a bot with Telegram's <strong>@BotFather</strong>, then paste its token above.</template>
-      </PlatformBridgeCard>
-      <PlatformBridgeCard
-        title="Discord"
-        icon="discord"
-        blurb="Add your own bot to a private server, then send it a direct message."
-        :on="!!settings.discordBridgeOn"
-        :busy="!!busy"
-        :status="discord"
-        @toggle="toggleDiscord"
-        @save-token="saveDiscordToken"
-        @approve="approveDiscord"
-        @forget="forgetDiscord"
-        @refresh="loadDiscord"
-        @guide="guideOpen = 'discord'"
-      >
-        <template #no-token>
-          Make a bot in Discord's <strong>Developer Portal</strong>, switch on <strong>Message Content Intent</strong> for it, then paste its token above.
-        </template>
-      </PlatformBridgeCard>
-      <PlatformBridgeCard
-        title="WhatsApp"
-        icon="whatsapp"
-        blurb="Link a spare number the way you would WhatsApp Web, then text your companion from your own phone."
-        custom
-        :pill-text="whatsappPill.text"
-        :pill-tone="whatsappPill.tone"
-        :on="!!settings.whatsappBridgeOn"
-        :busy="!!busy"
-        @toggle="toggleWhatsapp"
-        @guide="guideOpen = 'whatsapp'"
-      >
-        <p v-if="!whatsapp" class="hint">Starting…</p>
-        <template v-else>
-          <p class="callout warn">Unofficial - WhatsApp has no public API for this. Pair with a <strong>secondary number</strong>, never your main one: it can be restricted or banned.</p>
-          <template v-if="!whatsapp.paired">
-            <p v-if="whatsappQrImage" class="hint">Scan with WhatsApp's <strong>Linked Devices</strong> on the secondary phone.</p>
-            <img v-if="whatsappQrImage" :src="whatsappQrImage" alt="WhatsApp pairing QR code" class="qr" />
-            <p v-else class="hint">{{ whatsapp.problem ?? 'Waiting for a QR code…' }}</p>
-            <div v-if="!whatsappQrImage && whatsapp.problem" class="actions">
-              <button class="quiet" :disabled="!!busy" @click="unpairWhatsapp">Pair a new number</button>
-            </div>
+    <nav class="tabs" role="tablist" aria-label="Messaging">
+      <button role="tab" :class="{ on: tab === 'apps' }" :aria-selected="tab === 'apps'" @click="openTab('apps')">Chat apps</button>
+      <button role="tab" :class="{ on: tab === 'mailbox' }" :aria-selected="tab === 'mailbox'" @click="openTab('mailbox')">
+        Mailbox<span v-if="badge" class="tab-badge" :aria-label="`${unread} unread`">{{ badge }}</span>
+      </button>
+    </nav>
+    <MailboxPanel v-if="mailboxSeen" v-show="tab === 'mailbox'" :companion="companion" @changed="loadUnread" />
+    <template v-if="tab === 'apps'">
+      <p class="lede">Text {{ companion || 'your companion' }} - the same session, memory and tools DEV's Chat has - from your phone. Nothing here ever posts into the shared chat room.</p>
+      <p v-if="problem" role="alert" class="problem">{{ problem }}</p>
+      <p v-else-if="done" class="hint">{{ done }}</p>
+      <div class="cards" v-if="settings">
+        <PlatformBridgeCard
+          title="Telegram"
+          icon="telegram"
+          blurb="Make a bot with Telegram's own BotFather, then text it from the Telegram app you already use."
+          :on="!!settings.telegramBridgeOn"
+          :busy="!!busy"
+          :status="telegram"
+          @toggle="toggleTelegram"
+          @save-token="saveTelegramToken"
+          @approve="approveTelegram"
+          @forget="forgetTelegram"
+          @refresh="loadTelegram"
+          @guide="guideOpen = 'telegram'"
+        >
+          <template #no-token>Make a bot with Telegram's <strong>@BotFather</strong>, then paste its token above.</template>
+        </PlatformBridgeCard>
+        <PlatformBridgeCard
+          title="Discord"
+          icon="discord"
+          blurb="Add your own bot to a private server, then send it a direct message."
+          :on="!!settings.discordBridgeOn"
+          :busy="!!busy"
+          :status="discord"
+          @toggle="toggleDiscord"
+          @save-token="saveDiscordToken"
+          @approve="approveDiscord"
+          @forget="forgetDiscord"
+          @refresh="loadDiscord"
+          @guide="guideOpen = 'discord'"
+        >
+          <template #no-token>
+            Make a bot in Discord's <strong>Developer Portal</strong>, switch on <strong>Message Content Intent</strong> for it, then paste its token above.
           </template>
+        </PlatformBridgeCard>
+        <PlatformBridgeCard
+          title="WhatsApp"
+          icon="whatsapp"
+          blurb="Link a spare number the way you would WhatsApp Web, then text your companion from your own phone."
+          custom
+          :pill-text="whatsappPill.text"
+          :pill-tone="whatsappPill.tone"
+          :on="!!settings.whatsappBridgeOn"
+          :busy="!!busy"
+          @toggle="toggleWhatsapp"
+          @guide="guideOpen = 'whatsapp'"
+        >
+          <p v-if="!whatsapp" class="hint">Starting…</p>
           <template v-else>
-            <div v-if="whatsapp.pending" class="callout ask wa-waiting">
-              <span>
-                <strong>{{ whatsapp.pending.name }}</strong>
-                <span v-if="whatsapp.pending.number" class="wa-number">{{ whatsapp.pending.number }}</span>
-                just messaged this number.
-              </span>
+            <p class="callout warn">Unofficial - WhatsApp has no public API for this. Pair with a <strong>secondary number</strong>, never your main one: it can be restricted or banned.</p>
+            <template v-if="!whatsapp.paired">
+              <p v-if="whatsappQrImage" class="hint">Scan with WhatsApp's <strong>Linked Devices</strong> on the secondary phone.</p>
+              <img v-if="whatsappQrImage" :src="whatsappQrImage" alt="WhatsApp pairing QR code" class="qr" />
+              <p v-else class="hint">{{ whatsapp.problem ?? 'Waiting for a QR code…' }}</p>
+              <div v-if="!whatsappQrImage && whatsapp.problem" class="actions">
+                <button class="quiet" :disabled="!!busy" @click="unpairWhatsapp">Pair a new number</button>
+              </div>
+            </template>
+            <template v-else>
+              <div v-if="whatsapp.pending" class="callout ask wa-waiting">
+                <span>
+                  <strong>{{ whatsapp.pending.name }}</strong>
+                  <span v-if="whatsapp.pending.number" class="wa-number">{{ whatsapp.pending.number }}</span>
+                  just messaged this number.
+                </span>
+                <div class="actions">
+                  <button class="primary" :disabled="!!busy" @click="approveWhatsapp('me')">This is me</button>
+                  <button :disabled="!!busy || whatsapp.pending.chatId === whatsapp.me?.chatId" @click="approveWhatsapp('guest')">Approve as a guest</button>
+                  <button class="quiet" :disabled="!!busy" @click="approveWhatsapp('no')">Not this one</button>
+                </div>
+              </div>
+              <p class="hint">{{ whatsapp.connected ? (whatsapp.me ? 'Paired and connected - text away.' : 'Paired and connected. Message this number from your own phone, then press This is me.') : (whatsapp.problem ?? 'Paired, but not connected yet.') }}</p>
+              <div v-if="whatsappPeople.length" class="wa-people">
+                <p class="wa-title">Approved numbers</p>
+                <div v-for="person in whatsappPeople" :key="person.chatId" class="wa-person">
+                  <span class="wa-name">{{ person.name }}</span>
+                  <span v-if="person.number" class="wa-number">{{ person.number }}</span>
+                  <span v-if="person.me" class="wa-chip">Me</span>
+                  <span class="wa-spacer" />
+                  <template v-if="person.me">
+                    <button class="quiet" :disabled="!!busy" @click="forgetWhatsapp">Forget</button>
+                  </template>
+                  <template v-else>
+                    <button class="quiet" :disabled="!!busy" @click="makeMeWhatsapp(person.chatId)">Make me</button>
+                    <button class="quiet" :disabled="!!busy" @click="removeGuestWhatsapp(person.chatId)">Remove</button>
+                  </template>
+                </div>
+                <p v-if="whatsapp.guests?.length" class="wa-note">Guests are answered at once by a guest-only {{ companion || 'companion' }} that knows nothing private, and you get a message about each answer.</p>
+              </div>
               <div class="actions">
-                <button class="primary" :disabled="!!busy" @click="approveWhatsapp('me')">This is me</button>
-                <button :disabled="!!busy || whatsapp.pending.chatId === whatsapp.me?.chatId" @click="approveWhatsapp('guest')">Approve as a guest</button>
-                <button class="quiet" :disabled="!!busy" @click="approveWhatsapp('no')">Not this one</button>
+                <button :disabled="!!busy" @click="loadWhatsapp">Check again</button>
+                <button class="quiet" :disabled="!!busy" @click="unpairWhatsapp">Pair a new number</button>
               </div>
-            </div>
-            <p class="hint">{{ whatsapp.connected ? (whatsapp.me ? 'Paired and connected - text away.' : 'Paired and connected. Message this number from your own phone, then press This is me.') : (whatsapp.problem ?? 'Paired, but not connected yet.') }}</p>
-            <div v-if="whatsappPeople.length" class="wa-people">
-              <p class="wa-title">Approved numbers</p>
-              <div v-for="person in whatsappPeople" :key="person.chatId" class="wa-person">
-                <span class="wa-name">{{ person.name }}</span>
-                <span v-if="person.number" class="wa-number">{{ person.number }}</span>
-                <span v-if="person.me" class="wa-chip">Me</span>
-                <span class="wa-spacer" />
-                <template v-if="person.me">
-                  <button class="quiet" :disabled="!!busy" @click="forgetWhatsapp">Forget</button>
-                </template>
-                <template v-else>
-                  <button class="quiet" :disabled="!!busy" @click="makeMeWhatsapp(person.chatId)">Make me</button>
-                  <button class="quiet" :disabled="!!busy" @click="removeGuestWhatsapp(person.chatId)">Remove</button>
-                </template>
-              </div>
-              <p v-if="whatsapp.guests?.length" class="wa-note">Guests are answered at once by a guest-only {{ companion || 'companion' }} that knows nothing private, and you get a message about each answer.</p>
-            </div>
-            <div class="actions">
-              <button :disabled="!!busy" @click="loadWhatsapp">Check again</button>
-              <button class="quiet" :disabled="!!busy" @click="unpairWhatsapp">Pair a new number</button>
-            </div>
+            </template>
           </template>
-        </template>
-      </PlatformBridgeCard>
-    </div>
+        </PlatformBridgeCard>
+      </div>
+    </template>
     <ModalSheet v-if="guideOpen" tag="MESSAGING" :title="GUIDES[guideOpen].title" @close="guideOpen = ''">
       <MarkdownText :text="GUIDES[guideOpen].body" size="reader" />
     </ModalSheet>
@@ -382,6 +415,43 @@ h2 {
 }
 .spacer {
   flex: 1;
+}
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs button.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.tab-badge {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #0b1020;
+  background: var(--accent);
 }
 .lede {
   margin: 0;

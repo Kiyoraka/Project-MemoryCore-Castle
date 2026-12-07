@@ -143,6 +143,7 @@ mod story;
 mod studio;
 mod voicestudio;
 mod system;
+mod takeover;
 mod theme;
 mod themes;
 mod workflows;
@@ -163,6 +164,8 @@ mod vault;
 mod update;
 mod world;
 mod worlds;
+mod inbox;
+mod cmd_inbox;
 
 use serde::Serialize;
 use settings::{Settings, SettingsStore};
@@ -268,6 +271,8 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
         settings.credits = current.credits.clone();
         // the member's ComfyUI is saved only by its own command (comfy_save)
         settings.comfy = current.comfy.clone();
+        // the member's mailboxes are saved only by the inbox commands (inbox_add, inbox_remove)
+        settings.inbox_mailboxes = current.inbox_mailboxes.clone();
         // who the phone bridges answer is changed only by their own Approve / Make me / Remove /
         // Forget commands: a Settings page holding an older copy never un-approves anyone
         settings.telegram_bridge_chat_id = current.telegram_bridge_chat_id.clone();
@@ -940,6 +945,8 @@ pub fn run() {
             setup::setup_apply,
             setup::setup_found_keys,
             setup::setup_import_keys,
+            takeover::takeover_found,
+            takeover::takeover_bring,
             backup::backup_status,
             backup::backup_create,
             backup::backup_now,
@@ -1040,7 +1047,17 @@ pub fn run() {
             sentinel::commands::sentinel_sites,
             sentinel::commands::sentinel_site_safe,
             sentinel::commands::sentinel_pattern_off,
-            sentinel::commands::sentinel_setup
+            sentinel::commands::sentinel_setup,
+            cmd_inbox::inbox_mailboxes,
+            cmd_inbox::inbox_add,
+            cmd_inbox::inbox_remove,
+            cmd_inbox::inbox_list,
+            cmd_inbox::inbox_sort,
+            cmd_inbox::inbox_clean,
+            cmd_inbox::inbox_restore,
+            cmd_inbox::inbox_keep,
+            cmd_inbox::inbox_unread,
+            cmd_inbox::inbox_gmail_url
         ])
         .setup(|app| {
             let config = match settings::test_override(settings::TEST_CONFIG_VAR) {

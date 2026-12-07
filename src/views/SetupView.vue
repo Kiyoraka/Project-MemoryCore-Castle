@@ -24,6 +24,8 @@ import {
   setupInspect,
 } from '../api/castle.js'
 import { builtInThemes } from '../themes/loader.js'
+// a client edition brings the public Castle across (takeover.rs)
+import { bringAcross, findOldCastle, foundLine, reportLine } from './setupTakeover.js'
 // a client edition's own name (MemoryCore Castle Izwan) over its setup; the public Castle's otherwise
 import { edition } from '../components/edition.js'
 import { isMac } from '../platform.js'
@@ -82,6 +84,7 @@ const form = reactive({
 })
 
 const themes = builtInThemes()
+const themeName = (id) => themes.find((t) => t.id === id)?.name
 const styleText = computed(() => (form.style === 'custom' ? form.customStyle.trim() : form.style))
 const shownKeys = computed(() =>
   form.keys.filter((k) => KEY_HELP[k.name] && !(k.name === 'openai' && drawsItself(form.cli))),
@@ -159,6 +162,36 @@ async function createNew() {
     form.created = true
     form.namesFromMemory = false
   }
+}
+
+// ---------- Step 1: or the public Castle brought across ----------
+
+// the old Castle found on this PC (a client edition's first setup only), and what bringing it said
+const oldCastle = ref(null)
+const brought = ref(null)
+
+async function bringOldCastle() {
+  const done = await attempt('Bringing your MemoryCore Castle across…', bringAcross)
+  if (!done) return
+  brought.value = done.report
+  oldCastle.value = null
+  if (!done.settings) {
+    // a database left behind is said in the notes; setup stays open and offers it at the next start
+    if (!done.report?.databaseLeft) problem.value = 'Your MemoryCore Castle named no memory folder: choose it below.'
+    return
+  }
+  // the form takes the settings brought, then the step Finish leads to (the saved memory's backup)
+  settings.value = done.settings
+  const s = done.settings
+  form.folder = s.memoryFolder
+  form.cli = s.cli ?? form.cli
+  form.companion = s.companionName ?? form.companion
+  form.member = s.memberName ?? form.member
+  form.theme = s.theme ?? form.theme
+  form.keys = await keyStatus().catch(() => form.keys)
+  form.avatar = await avatarGet().catch(() => form.avatar)
+  step.value = LAST_FORM_STEP + 1
+  problem.value = ''
 }
 
 // ---------- Step 2: the CLI ----------
@@ -308,6 +341,7 @@ onMounted(async () => {
   } catch {
     // Outside Castle's window: an empty form.
   }
+  if (!props.reopened && !settings.value?.setupDone) oldCastle.value = await findOldCastle()
 })
 </script>
 
@@ -327,6 +361,19 @@ onMounted(async () => {
       <div v-if="step === 0" class="body">
         <h2>Where does your companion's memory live?</h2>
         <p class="hint">Your MemoryCore folder holds everything your companion remembers. It stays on your computer.</p>
+        <div v-if="oldCastle" class="found">
+          <h3>Your MemoryCore Castle is here</h3>
+          <p class="hint">{{ foundLine(oldCastle, themeName) }}</p>
+          <p v-if="oldCastle.stillInstalled" class="warn">MemoryCore Castle is still installed: close it before you bring it across.</p>
+          <div class="row">
+            <button class="primary" :disabled="!!busy" @click="bringOldCastle">Bring it across</button>
+            <button :disabled="!!busy" @click="oldCastle = null">Start fresh</button>
+          </div>
+        </div>
+        <div v-if="brought && step === 0" class="found">
+          <p class="good">{{ reportLine(brought) }}</p>
+          <p v-for="note in brought.notes" :key="note" class="hint">{{ note }}</p>
+        </div>
         <div class="choice">
           <h3>I already have one</h3>
           <button class="primary" @click="chooseExisting">Choose my MemoryCore folder</button>
@@ -432,6 +479,10 @@ onMounted(async () => {
 
       <!-- 6. Backup (after everything is saved) -->
       <div v-else-if="step > LAST_FORM_STEP" class="body">
+        <div v-if="brought" class="found">
+          <p class="good">✓ {{ reportLine(brought) }}</p>
+          <p v-for="note in brought.notes" :key="note" class="hint">{{ note }}</p>
+        </div>
         <h2>Keep the memory safe (optional)</h2>
         <BackupPanel :companion="form.companion" />
         <h2>A database for the memory (optional)</h2>

@@ -198,6 +198,8 @@ The first time Castle opens, it walks you through six short steps. You can open 
 | **Look** | Choose a theme, and whether Castle starts with Windows and wakes your companion when it opens. Press **Save and continue** |
 | **Backup** | Optional: keep your memory safe on GitHub (see [chapter 5](#5-backing-up-your-memory)). Press **Skip for now** to do it later |
 
+**A client's own Castle that takes over.** When you install your own edition of Castle (*MemoryCore Castle* followed by your name) on a PC that already has the public MemoryCore Castle, the installer asks once and then removes the public one. Its memory, keys, settings and database stay on the disk. When your edition first opens, setup shows **Your MemoryCore Castle is here**. **Bring it across** moves the database over and copies your settings and keys, so your edition opens with everything you had. **Start fresh** sets it up from the beginning instead. Your MemoryCore folder is never moved: your edition simply uses the same one.
+
 ### Already using MemoryCore?
 
 Castle reads what your memory already holds, so you are never asked twice:
@@ -1140,6 +1142,17 @@ stranger's picture is never saved. Voice notes and videos still arrive as a line
 **A new number for the Castle.** If the paired number is banned or logged out, press **Pair a
 new number** and scan the new QR code with another phone. You and every guest stay approved -
 only **Remove** and **Forget** ever take a person off the list.
+
+### Mailbox
+
+MESSAGING has two tabs: **Chat apps** (the cards above) and **Mailbox**, where your companion helps you tidy your own email inboxes. A number on the tab shows how much unread mail is waiting.
+
+1. Press **+ Add mailbox** in the mailbox list. Give it a name, your address, the mail server (filled in for Gmail, Outlook and Yahoo) and an **app password**. Gmail needs one: make it in your Google account under Security > App passwords. Castle signs in once to check it before keeping anything. The password stays in Windows Credential Manager, never in a file. Add as many mailboxes as you like, and each gets its own coloured dot.
+2. Press **Sort now**. Castle reads your newest 300 emails in each mailbox **without marking anything as read**, and your own companion sorts them: promotions, newsletters, social, spam-like and notifications go to **To clean**, each with a short reason. Anything that might matter (a bank, an invoice, a receipt, a sign-in or security email, the government, your health) is never put up for cleaning: it goes to **Unsure** and stays unticked.
+3. Look over **To clean**, untick anything you want to keep, and press **Clean N emails**. Only then does anything move, and it moves to your mailbox's own **Trash**, never deleted. **Keep all** keeps them instead.
+4. **Cleaned** lists what went to Trash in the last 30 days, with **Undo** on each email and **Undo all**.
+
+Your emails never leave your PC, except for that one sorting turn of your own companion. A mailbox that could not be read is named at the top with the reason. Remove a mailbox from the list to forget it: its password and Castle's notes go too, and the mail on the server is left alone.
 
 ## 20. Finance
 

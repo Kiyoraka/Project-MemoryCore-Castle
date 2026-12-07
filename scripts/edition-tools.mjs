@@ -55,7 +55,11 @@ export function editionEnv(e, feed, theme = '') {
 
 // The overlay merged onto tauri.conf.json. Tauri merges a list whole, so the main window is copied
 // from the base with the edition's title. The official overlay's updater settings come along, with
-// the edition's own feed. `icons` are the edition's icon files, relative to src-tauri.
+// the edition's own feed. `icons` are the edition's icon files, relative to src-tauri. Its installer
+// carries the takeover hook (src-tauri/windows/edition-takeover.nsh): it removes the public Castle
+// and keeps its data, which the edition's first start brings across (takeover.rs).
+export const TAKEOVER_HOOK = 'windows/edition-takeover.nsh'
+
 export function editionOverlay(e, { base, official, feed, icons }) {
   const windows = (base?.app?.windows ?? []).map((w) => (w.label === 'main' ? { ...w, title: e.productName } : w))
   const updater = official?.plugins?.updater ?? {}
@@ -65,7 +69,7 @@ export function editionOverlay(e, { base, official, feed, icons }) {
     mainBinaryName: `memorycore-castle-${e.slug}`,
     identifier: e.identifier,
     app: { windows },
-    bundle: { ...(official?.bundle ?? {}), ...(icons?.length ? { icon: icons } : {}) },
+    bundle: { ...(official?.bundle ?? {}), ...(icons?.length ? { icon: icons } : {}), windows: { nsis: { installerHooks: TAKEOVER_HOOK } } },
     plugins: { updater: { ...updater, endpoints: [feed] } },
   }
 }

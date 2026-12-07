@@ -609,6 +609,10 @@ pub struct Settings {
     /// The member's own ComfyUI: where it is, how to start it, which checkpoint. Off until they
     /// switch it on. Changed only by its own command (comfy_save), never by the Settings page.
     pub comfy: crate::comfy::ComfySettings,
+    /// The member's own mailboxes, read and tidied by their companion (inbox.rs): id, name, address,
+    /// IMAP host and colour, never a password (each app password is kept as `inbox-<id>` in key.rs).
+    /// Changed only by the mailbox commands (inbox_add, inbox_remove), never by the Settings page.
+    pub inbox_mailboxes: Vec<crate::inbox::Mailbox>,
 }
 
 /// A browser tab's own window's last place: its outer top-left corner on the desktop in physical
@@ -878,6 +882,7 @@ impl Default for Settings {
             sentinel: crate::sentinel::SentinelSettings::default(),
             credits: crate::credits::CreditsSaved::default(),
             comfy: crate::comfy::ComfySettings::default(),
+            inbox_mailboxes: Vec::new(),
         }
     }
 }
@@ -991,6 +996,7 @@ impl Settings {
             self.profile_look = "cards".into();
         }
         self.mic_shortcut = self.mic_shortcut.take().filter(MicShortcut::known);
+        self.inbox_mailboxes = crate::inbox::kept_mailboxes(std::mem::take(&mut self.inbox_mailboxes));
         // HOME's widgets: known ids only, USAGE's switch is show_usage_card; places kept on HOME
         let mut off: Vec<String> = std::mem::take(&mut self.widgets_off).into_iter().filter(|w| WIDGETS.contains(&w.as_str()) && w != "usage").collect();
         off.sort();
@@ -1232,6 +1238,21 @@ mod tests {
         let shop = &one.project_databases["d:/shop"];
         assert_eq!(shop.local, None);
         assert_eq!(shop.production.as_ref().map(|p| (p.port, p.ca.clone())), Some((25060, None)));
+    }
+
+    #[test]
+    fn the_inbox_mailboxes_are_kept_without_a_password() {
+        let old: Settings = serde_json::from_str(r#"{"setupDone":true}"#).unwrap();
+        assert!(old.inbox_mailboxes.is_empty() && Settings::default().inbox_mailboxes.is_empty());
+        let one: Settings = serde_json::from_str(
+            r##"{"inboxMailboxes":[{"id":"shop","name":"Shop","address":"me@gmail.com","host":"imap.gmail.com","colour":"#8ab4ff","password":"never"},{"id":"Bad Id","name":"x","address":"x@y.com","host":"h","colour":""}]}"##,
+        )
+        .unwrap();
+        let kept = one.normalized();
+        assert_eq!(kept.inbox_mailboxes.len(), 1, "a mailbox with a strange id is let go");
+        assert_eq!(kept.inbox_mailboxes[0].address, "me@gmail.com");
+        let written = serde_json::to_string(&kept).unwrap();
+        assert!(written.contains("\"inboxMailboxes\"") && !written.contains("never"), "a password never reaches the file");
     }
 
     #[test]
@@ -1672,6 +1693,7 @@ mod tests {
             sentinel: crate::sentinel::SentinelSettings { on: true, model: Some("opus".into()), patrol_minutes: 30, network: true },
             credits: crate::credits::CreditsSaved { seedance_budget: Some(20.0), suno_peak: Some(800.0), ..Default::default() },
             comfy: crate::comfy::ComfySettings { on: true, address: "http://127.0.0.1:8188".into(), start: "start.bat".into(), model: "m.safetensors".into(), workflow: "qwen.json".into(), limit_minutes: 20, bindings: crate::comfy::Bindings { prompt: vec![crate::comfy::Target { node: "6".into(), input: "text".into() }], ..Default::default() } },
+            inbox_mailboxes: vec![crate::inbox::Mailbox { id: "shop".into(), name: "Shop".into(), address: "me@gmail.com".into(), host: "imap.gmail.com".into(), colour: "#8ab4ff".into() }],
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), (settings, None));

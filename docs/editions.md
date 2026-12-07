@@ -25,7 +25,24 @@ An edition is built from this code with six values given at build time:
 | `CASTLE_EDITION_FEED` | the edition's `latest.json` | its own updates |
 | `CASTLE_EDITION_COLOURS` | `#1d2433,#c9a24b` | its sign-in door |
 
-Every name two Castles would otherwise share comes from these values (`src-tauri/src/edition.rs`), so an edition installs beside the public Castle and never reads its settings, keys or data. Without them, the build is the public Castle, unchanged.
+Every name two Castles would otherwise share comes from these values (`src-tauri/src/edition.rs`), so an edition never shares the public Castle's settings, keys or data; it only takes them over when the member brings them across (below). Without them, the build is the public Castle, unchanged.
+
+## Taking the public Castle's place
+
+An edition replaces the public Castle on the member's PC, so they never run two.
+
+**What the installer removes.** Before the edition's files go in, its installer looks for the public Castle's per-user uninstall entry. When it finds one, it asks first (unless it runs silent or passive), then runs that Castle's own uninstaller quietly. That closes the running Castle and deletes the program files it installed, its shortcuts and its start-up entry. The installer never asks it to delete app data. The hook is `src-tauri/windows/edition-takeover.nsh`, added to every edition's build by `scripts/edition-tools.mjs`; the public Castle's own installer never has it.
+
+**What comes across.** On the edition's first start, its setup shows "Your MemoryCore Castle is here" with the memory folder, the number of keys, the database and the theme it found. **Bring it across** does this (`src-tauri/src/takeover.rs`):
+
+- The settings and the small data files are copied into the edition's own folders. The account's answer, caches, boot files and half-written files stay behind. A file the edition already has is never overwritten, except its settings when its setup is not done yet.
+- The keys are copied to the edition's keyring, never over one it already holds.
+- The old database is stopped if it still runs, then the database, the models, Node and the worlds are moved to the edition's data folder. A folder the edition already has stays where it was.
+- The settings are taken in with setup done, and the old notification address is removed when its program is gone.
+
+**Start fresh** hides the card, and the edition sets up as new.
+
+**What stays.** The member's memory folder is never touched: the settings that come across point at it. The copied originals stay in the old folders. The old Sentinel's scheduled tasks need Administrator to remove, so the setup shows the line to run. A Castle installed for every user of the PC needs Administrator too; the setup says so.
 
 ## Signing in, and the rooms
 
@@ -94,7 +111,21 @@ Castle's code is public and MIT-licensed, so a room hidden by an edition could b
 ## Where editions are kept
 
 - The definition (name, identifier, scheme, colours, icon) and the accounts with their rooms: the Portfolio, set by its owner.
-- The build: a private repository that checks out this code at a release tag, reads the definition from the Portfolio, builds and signs.
+- The build: on the owner's own PC, from this code at a release tag. The definition is read from the Portfolio, and the edition is built and signed there. Nothing about an edition is built on GitHub.
 - The installers and each edition's `latest.json`: the Portfolio's file storage, offered to the client on their Library page after sign-in.
 
-`scripts/edition-build.mjs` is the one build script both use.
+`scripts/edition-build.mjs` is the one build script, called as `node scripts/edition-build.mjs <edition.json> [--icon <png>] [--themes <folder>] --base <the storage folder>`.
+
+## How editions update
+
+```
+ a public release vX.Y.Z  ──►  GitHub release (the public Castle, as always)
+        │
+        └─ then, on the owner's PC: publish every edition on vX.Y.Z
+                 build + sign each  ──►  castle-editions/<slug>/ in the file storage (latest.json last)
+                                                   │
+                                                   ▼
+                     each installed edition reads /api/public/castle/editions/<slug>/latest.json and updates
+```
+
+Each edition reads only its own feed, so a public release reaches an edition when the owner publishes that edition on the new tag. Publishing uploads the installer and its signature first and `latest.json` last, so an edition never sees a feed whose file is missing. The signature is checked before an update installs: a changed file in storage never installs. Editions are built for Windows only.

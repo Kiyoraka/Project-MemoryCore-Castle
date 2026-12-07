@@ -27,8 +27,16 @@ pub const KEYS: [(&str, &str); 10] = [
     ("google-safe-browsing", "Google Safe Browsing"),
 ];
 
+/// The account prefix of a mailbox's app password (inbox.rs): `inbox-<id>`, never listed in Settings.
+const INBOX_PREFIX: &str = "inbox-";
+
+/// A mailbox's id: 1 to 32 of a-z, 0-9 and `-`, so its account name can never be anything else.
+pub fn inbox_id_ok(id: &str) -> bool {
+    (1..=32).contains(&id.len()) && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 fn known(account: &str) -> Result<(), String> {
-    if KEYS.iter().any(|(name, _)| *name == account) {
+    if KEYS.iter().any(|(name, _)| *name == account) || account.strip_prefix(INBOX_PREFIX).is_some_and(inbox_id_ok) {
         Ok(())
     } else {
         Err(format!("Castle does not keep a key called {account}."))
@@ -169,6 +177,28 @@ pub fn save_db_password(side: &str, id: &str, password: &str) -> Result<(), Stri
 
 pub fn forget_db_password(side: &str, id: &str) -> Result<(), String> {
     forget_as(&db_account(side, id))
+}
+
+/// A mailbox's app password, by the mailbox's id (inbox.rs). Kept by Windows like the keys, never
+/// listed in Settings, never sent to the page, never put in a log.
+fn inbox_account(id: &str) -> Result<String, String> {
+    if inbox_id_ok(id) {
+        Ok(format!("{INBOX_PREFIX}{id}"))
+    } else {
+        Err("That is not a mailbox Castle keeps.".into())
+    }
+}
+
+pub fn save_inbox_password(id: &str, password: &str) -> Result<(), String> {
+    save(&inbox_account(id)?, password)
+}
+
+pub fn load_inbox_password(id: &str) -> Option<String> {
+    load(&inbox_account(id).ok()?)
+}
+
+pub fn forget_inbox_password(id: &str) -> Result<(), String> {
+    forget(&inbox_account(id)?)
 }
 
 /// Shows only the ends of a key: "sk-p…a9F2". Short keys show only the last two characters.
@@ -342,5 +372,30 @@ mod tests {
         assert_eq!(statuses().len(), 10);
         assert!(known("automation-http").is_ok());
         assert!(known(crate::browser_safe::KEY).is_ok(), "the browser's Google key is one Castle keeps");
+    }
+
+    #[test]
+    fn a_mailbox_password_is_kept_only_under_a_plain_id() {
+        let longest = format!("inbox-{}", "a".repeat(32));
+        let too_long = format!("inbox-{}", "a".repeat(33));
+        for good in ["inbox-shop", "inbox-my-shop-2", "inbox-a", longest.as_str()] {
+            assert!(known(good).is_ok(), "{good}");
+        }
+        for bad in ["inbox-", "inbox-Shop", "inbox-my shop", "inbox-a/b", "inbox-a_b", "inbox-../x", too_long.as_str(), "inbox", "xinbox-shop"] {
+            assert!(known(bad).is_err(), "{bad}");
+        }
+        assert!(inbox_id_ok("work-2") && !inbox_id_ok("") && !inbox_id_ok("Work"));
+        assert_eq!(inbox_account("shop").as_deref(), Ok("inbox-shop"));
+        assert!(save_inbox_password("Bad Id", "x").is_err() && load_inbox_password("Bad Id").is_none());
+        assert_eq!(statuses().len(), KEYS.len(), "a mailbox's password is never listed in Settings");
+    }
+
+    #[test]
+    fn a_mailbox_password_is_kept_read_back_and_forgotten() {
+        let id = format!("castle-test-{}", std::process::id());
+        save_inbox_password(&id, " abcd efgh ").unwrap();
+        assert_eq!(load_inbox_password(&id).as_deref(), Some("abcd efgh"));
+        forget_inbox_password(&id).unwrap();
+        assert_eq!(load_inbox_password(&id), None);
     }
 }

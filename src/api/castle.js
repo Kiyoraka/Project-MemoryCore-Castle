@@ -35,6 +35,11 @@ export const setupApply = (folder, companion, member, style) => invoke('setup_ap
 // Keys the member already keeps in the memory folder's .env (masked), and keeping them in Castle.
 export const setupFoundKeys = (folder) => invoke('setup_found_keys', { folder })
 export const setupImportKeys = (folder, names) => invoke('setup_import_keys', { folder, names })
+// A client edition's setup offers to bring the public Castle across (takeover.rs).
+// -> { found, memoryFolder, theme, hasDatabase, keyCount, stillInstalled, machineWide }
+export const takeoverFound = () => invoke('takeover_found')
+// -> { copiedFiles, keys, movedFolders, notes }
+export const takeoverBring = () => invoke('takeover_bring')
 export const choosePicture = (title) => invoke('choose_picture', { title })
 // The companion's picture (a data URL), or null for the default crystal.
 export const avatarSet = (path) => invoke('avatar_set', { path })
@@ -1026,3 +1031,24 @@ export const musicAlbums = () => invoke('music_albums')
 export const musicApprove = (album, slug, take) => invoke('music_approve', { album, slug, take })
 export const onMusicOutput = (handler) => listen('music-output', (event) => handler(event.payload))
 export const onMusicExit = (handler) => listen('music-exit', (event) => handler(event.payload))
+
+// MAILBOX (cmd_inbox.rs): the member's own mailboxes, the companion's sorting, and their Clean and Undo.
+// -> [{ id, name, address, host, colour }] (never a password)
+export const inboxMailboxes = () => invoke('inbox_mailboxes')
+// the sign-in is tried first; nothing is kept when it fails -> the new mailbox
+export const inboxAdd = (name, address, password, host) => invoke('inbox_add', { name, address, password, host })
+export const inboxRemove = (id) => invoke('inbox_remove', { id })
+// -> { boxes: [{ mailbox, mails: [{ ...mail, verdict: { verdict, kind, reason } | null }], unread, error }],
+//      cleaned: [{ mailbox, messageId, key, from, subject, at }] }
+export const inboxList = () => invoke('inbox_list')
+// the same listing, with every mail not judged yet sorted by the companion
+export const inboxSort = () => invoke('inbox_sort')
+// items [{ mailbox, uid, messageId, key, from, subject }] -> { count, errors }
+export const inboxClean = (items) => invoke('inbox_clean', { items })
+// keys of cleaned mail brought back from Trash -> { count, errors }
+export const inboxRestore = (keys) => invoke('inbox_restore', { keys })
+export const inboxKeep = (keys) => invoke('inbox_keep', { keys })
+// -> unread mail across every mailbox
+export const inboxUnread = () => invoke('inbox_unread')
+// -> the Gmail web address of one mail, for openUrl
+export const inboxGmailUrl = (mailbox, messageId) => invoke('inbox_gmail_url', { mailbox, messageId })
