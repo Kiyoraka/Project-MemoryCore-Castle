@@ -504,7 +504,9 @@ function onPress(e) {
 
 function readShown() {
   if (!home) return
-  shown.value = [...home.querySelectorAll(':scope > .widget-slot[data-widget]')].map((el) => el.dataset.widget)
+  const now = [...home.querySelectorAll('.widget-grid .widget-slot[data-widget]')].map((el) => el.dataset.widget)
+  // the observer sees every change inside the widgets too: rebuild only when the set of widgets changes
+  if (now.join() !== shown.value.join()) shown.value = now
 }
 
 watch(() => [props.width, props.height, shown.value, pageAt.value], build)
@@ -516,7 +518,8 @@ onMounted(() => {
   scenePlacer.value = placer
   readShown()
   mutations = new MutationObserver(readShown)
-  if (home) mutations.observe(home, { childList: true })
+  // the widgets sit in HOME's widget grid (.widget-grid > .grid-canvas), so the whole subtree is watched
+  if (home) mutations.observe(home, { childList: true, subtree: true })
   if (panel) {
     panelWatch = new ResizeObserver(placeChatEdgeSoon)
     panelWatch.observe(panel)
@@ -809,7 +812,7 @@ onBeforeUnmount(() => {
 }
 /* HOME while the cockpit flies: the widgets lose their own glass (the frames are drawn behind them),
    and the chat folds down at the bottom-centre with cut corners. Only while .cockpit is on HOME. */
-.home.glass:has(.cockpit) > .widget-slot .widget {
+.home.glass:has(.cockpit) .widget-slot .widget {
   background: transparent !important;
   border: none !important;
   border-radius: 0 !important;
@@ -822,19 +825,19 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   overflow: hidden;
 }
-.home:has(.cockpit.hit) > .widget-slot {
+.home:has(.cockpit.hit) .widget-slot {
   animation: cockpit-glitch 0.55s steps(1) 1;
 }
-.home:has(.cockpit.hit) > .widget-slot:nth-child(3n) {
+.home:has(.cockpit.hit) .widget-slot:nth-child(3n) {
   animation-delay: 0.04s;
 }
-.home:has(.cockpit.hit) > .widget-slot:nth-child(3n + 1) {
+.home:has(.cockpit.hit) .widget-slot:nth-child(3n + 1) {
   animation-delay: 0.09s;
 }
 /* v9's glitch: two short pulses, a red/cyan split and a dip (no strobe) */
 /* less motion asked for: the cards never glitch (the scene also never hits then) */
 @media (prefers-reduced-motion: reduce) {
-  .home:has(.cockpit.hit) > .widget-slot {
+  .home:has(.cockpit.hit) .widget-slot {
     animation: none !important;
   }
 }
@@ -853,7 +856,7 @@ onBeforeUnmount(() => {
   background: rgba(4, 16, 32, 0.72) !important;
   clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
 }
-.home:has(.cockpit):has(> .terminal-panel.wide) > .widget-slot {
+.home:has(.cockpit):has(> .terminal-panel.wide) .widget-slot {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -912,15 +915,29 @@ onBeforeUnmount(() => {
   box-shadow: inset 0 0 12px rgba(127, 230, 255, 0.25);
 }
 
+/* HOME's widget grid (#111) holds the widgets inside .widget-grid > .grid-canvas, placed at the grid's
+   own area and clipped to it. The Cockpit places each widget against the whole of HOME, so under
+   the Cockpit the grid covers HOME, does not clip or scroll, and its canvas is not their frame. */
+.home:has(.cockpit) .widget-grid {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible !important;
+}
+.home:has(.cockpit) .widget-grid > .grid-canvas {
+  position: static !important;
+}
+
 /* acceleration: the whole HUD is pulled back toward the centre (v9: the HUD view widens by 4 degrees);
    Scene sets --cockpit-zoom (1 at rest) and the centre of HOME each frame, with no Vue redraw */
-.home:has(.cockpit) > .widget-slot {
+.home:has(.cockpit) .widget-slot {
   translate: calc(var(--cockpit-cx, 0px) * (1 - var(--cockpit-zoom, 1)) + var(--cockpit-sx, 0px) + var(--cockpit-gx)) calc(var(--cockpit-cy, 0px) * (1 - var(--cockpit-zoom, 1)) + var(--cockpit-sy, 0px) + var(--cockpit-gy));
   scale: var(--cockpit-zoom, 1);
 }
 
 /* v9's type: Lato for the text, small spaced capitals for the card titles */
-.home:has(.cockpit) > .widget-slot,
+.home:has(.cockpit) .widget-slot,
 .home:has(.cockpit) > .terminal-panel > .header,
 .home:has(.cockpit) > .manage-widgets,
 .home:has(.cockpit) .cockpit button,
@@ -928,8 +945,8 @@ body:has(.cockpit.shown) .sheet-window,
 body:has(.cockpit.shown) .gauge-panel {
   font-family: 'Cockpit Body', system-ui, -apple-system, 'Segoe UI', sans-serif !important;
 }
-.home:has(.cockpit) > .widget-slot h3,
-.home:has(.cockpit) > .widget-slot .head .title {
+.home:has(.cockpit) .widget-slot h3,
+.home:has(.cockpit) .widget-slot .head .title {
   font-size: 10px !important;
   font-weight: 700 !important;
   letter-spacing: 0.22em !important;
@@ -937,7 +954,7 @@ body:has(.cockpit.shown) .gauge-panel {
 }
 
 /* v9's buttons: outlined rectangles in small spaced capitals (icon buttons keep their own look) */
-.home:has(.cockpit) > .widget-slot .widget button:not([aria-label]):not(.gear):not(.go) {
+.home:has(.cockpit) .widget-slot .widget button:not([aria-label]):not(.gear):not(.go) {
   font: 400 10px/1.4 'Cockpit Body', system-ui, sans-serif !important;
   letter-spacing: 0.18em !important;
   text-transform: uppercase !important;
@@ -947,10 +964,10 @@ body:has(.cockpit.shown) .gauge-panel {
   padding: 4px 12px !important;
   box-shadow: none !important;
 }
-.home:has(.cockpit) > .widget-slot .widget button:not([aria-label]):not(.gear):not(.go):hover {
+.home:has(.cockpit) .widget-slot .widget button:not([aria-label]):not(.gear):not(.go):hover {
   background: rgba(127, 230, 255, 0.15) !important;
 }
-.home:has(.cockpit) > .widget-slot .widget button.primary:not([aria-label]) {
+.home:has(.cockpit) .widget-slot .widget button.primary:not([aria-label]) {
   color: #001018 !important;
   background: linear-gradient(#8ff0ff, #3cc4f0) !important;
   border-color: transparent !important;
@@ -1021,7 +1038,7 @@ body:has(.cockpit.shown) .gauge-panel {
 
 /* every button on the cockpit's widgets is a plain rectangle (as agreed in the browser version) */
 /* switches and checkboxes keep Castle's own shape (a square track around a round knob looked unfinished) */
-:is(.home:has(.cockpit) > .widget-slot, .home:has(.cockpit) > .terminal-panel, body:has(.cockpit.shown) :is(.gauge-panel, .weather-panel, .sweep-panel, .sweep-sheet))
+:is(.home:has(.cockpit) .widget-slot, .home:has(.cockpit) > .terminal-panel, body:has(.cockpit.shown) :is(.gauge-panel, .weather-panel, .sweep-panel, .sweep-sheet))
   :is(button:not([role='switch']), input:not([type='checkbox']):not([type='radio']):not([type='range']), select) {
   border-radius: 0 !important;
 }
