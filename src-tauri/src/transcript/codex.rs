@@ -50,23 +50,62 @@ fn modified(path: &Path) -> Option<SystemTime> {
     path.metadata().and_then(|m| m.modified()).ok()
 }
 
-/// Rollout files under `root` written since `floor`. A day folder that has not changed since
-/// `floor` cannot hold a new file, so older days are never opened.
+/// How much of a rollout's end is read for its last line's time.
+const TAIL_BYTES: u64 = 32 * 1024;
+
+/// Day folders this many days before `floor` are still opened by their name: a conversation
+/// picked up again keeps writing into the day it began.
+const RESUMED_DAYS: i64 = 7;
+
+/// The time of a rollout's last line, read from its end only (Codex writes a `timestamp` on every
+/// line). Codex 0.17x on Windows can leave the file's own date at the minute it was made while
+/// the talk goes on for hours (a client's PC, Dec 8 2026: CHAT never found the session), so the
+/// file's date alone cannot say whether it is being written.
+pub(crate) fn last_line_time(path: &Path) -> Option<SystemTime> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(length.saturating_sub(TAIL_BYTES))).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    String::from_utf8_lossy(&bytes).lines().rev().find_map(|line| {
+        let record = serde_json::from_str::<Value>(line).ok()?;
+        let at = record.get("timestamp")?.as_str()?;
+        chrono::DateTime::parse_from_rfc3339(at).ok().map(SystemTime::from)
+    })
+}
+
+/// When a rollout was last written: its file's date, or its last line's time when that is later.
+fn written(path: &Path) -> Option<SystemTime> {
+    modified(path).max(last_line_time(path))
+}
+
+/// A day folder's date from its name (sessions\YYYY\MM\DD), or None for any other folder.
+fn folder_date(year: &Path, month: &Path, day: &Path) -> Option<chrono::NaiveDate> {
+    let number = |p: &Path| p.file_name()?.to_str()?.parse::<u32>().ok();
+    chrono::NaiveDate::from_ymd_opt(number(year)? as i32, number(month)?, number(day)?)
+}
+
+/// Rollout files under `root` written since `floor`, each with when it was last written. A day
+/// folder is opened when it changed since `floor` or when its name is one of the last
+/// RESUMED_DAYS days; older days are never opened.
 pub(crate) fn recent_rollouts(root: &Path, floor: SystemTime) -> Vec<(SystemTime, PathBuf)> {
     let mut found = Vec::new();
     let dirs = |p: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(p).map(|e| e.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default()
     };
+    let oldest_day = (chrono::DateTime::<chrono::Local>::from(floor) - chrono::Duration::days(RESUMED_DAYS)).date_naive();
     for year in dirs(root) {
         for month in dirs(&year) {
             for day in dirs(&month) {
-                if modified(&day).is_some_and(|t| t < floor) {
+                let changed = modified(&day).is_none_or(|t| t >= floor);
+                if !changed && !folder_date(&year, &month, &day).is_some_and(|d| d >= oldest_day) {
                     continue;
                 }
                 let Ok(entries) = std::fs::read_dir(&day) else { continue };
                 for path in entries.flatten().map(|e| e.path()) {
                     let is_rollout = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("rollout-") && n.ends_with(".jsonl"));
-                    if let (true, Some(time)) = (is_rollout, modified(&path)) {
+                    if let (true, Some(time)) = (is_rollout, written(&path)) {
                         if time >= floor {
                             found.push((time, path));
                         }
@@ -337,6 +376,34 @@ mod tests {
         assert_eq!(rollout_cwd(&mine).as_deref(), Some("D:\\Users\\Rin\\My MemoryCore"));
         // a session that started later than every file finds nothing
         assert_eq!(newest_record_in(&root, Path::new("D:\\Users\\Rin\\My MemoryCore"), SystemTime::now() + Duration::from_secs(3600)), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_rollout_whose_file_date_stays_old_is_found_by_its_last_line() {
+        // Codex 0.174 on a client's PC (Dec 8 2026): the file kept the minute it was made while
+        // the talk went on, so the session is found by the time inside its last line.
+        let root = std::env::temp_dir().join(format!("castle-codex-stale-{}", std::process::id()));
+        let today = chrono::Local::now().date_naive();
+        let day = root.join(today.format("%Y").to_string()).join(today.format("%m").to_string()).join(today.format("%d").to_string());
+        std::fs::create_dir_all(&day).unwrap();
+        let path = day.join("rollout-2026-12-08T22-15-41-01a25602-9bbf-7211-80cc-f2efb81132bf.jsonl");
+        let meta = r#"{"timestamp":"2026-12-08T14:15:42.113Z","ordinal":0,"type":"session_meta","payload":{"id":"01a25602-9bbf-7211-80cc-f2efb81132bf","cwd":"C:\\My MemoryCore","originator":"codex-tui","cli_version":"0.174.0","source":"vscode"}}"#;
+        let later = (chrono::Utc::now() + chrono::Duration::minutes(20)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let reply = format!(r#"{{"timestamp":"{later}","type":"event_msg","payload":{{"type":"item_completed","item":{{"type":"AgentMessage","content":[{{"type":"Text","text":"Good evening, Dr Izwan."}}],"phase":"final_answer"}}}}}}"#);
+        std::fs::write(&path, format!("{meta}\n{reply}\n")).unwrap();
+        // the session started ten minutes after the file's own date (and the day folder's)
+        let since = SystemTime::now() + Duration::from_secs(600);
+        assert_eq!(newest_record_in(&root, Path::new("C:\\My MemoryCore"), since), Some(path.clone()));
+        assert!(last_line_time(&path).is_some_and(|t| t > since));
+        // the words of that last line still reach CHAT
+        let entries = follower(path.clone(), since).read_new().unwrap();
+        assert_eq!(entries.last().map(|e| (e.role.as_str(), e.text.as_str())), Some(("companion", "Good evening, Dr Izwan.")));
+        // a day folder older than the resumed window, with nothing new, is never opened
+        let old = root.join("2020").join("01").join("01");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("rollout-old.jsonl"), format!("{meta}\n")).unwrap();
+        assert_eq!(recent_rollouts(&root, since).len(), 1);
         let _ = std::fs::remove_dir_all(root);
     }
 

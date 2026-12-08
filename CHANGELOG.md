@@ -4,6 +4,10 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.14.1 - 2026-12-08
+
+- Chat shows a newer Codex's conversation again: Castle finds the session by the time of its last line, not only the file's date, which newer Codex on Windows can leave at the minute the session began.
+
 ## 0.14.0 - 2026-12-07
 
 - A client's own Castle takes the public Castle's place: its installer removes MemoryCore Castle (keeping the data), and its first start brings your settings, keys and database across.
