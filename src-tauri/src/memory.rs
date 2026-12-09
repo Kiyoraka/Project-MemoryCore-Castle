@@ -245,14 +245,17 @@ fn count_memory_files(folder: &Path, depth: usize) -> usize {
     let Ok(entries) = std::fs::read_dir(folder) else { return 0 };
     entries
         .flatten()
-        .map(|e| e.path())
-        .map(|p| {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-            if p.is_dir() {
+        .map(|e| {
+            let name = e.file_name().to_str().unwrap_or("").to_string();
+            // the listing already says what each entry is; asking the disk again for every one
+            // (Path::is_dir) made a memory folder with many files take half a minute to count.
+            // Only a link is followed to see what it points at.
+            let is_dir = e.file_type().is_ok_and(|kind| kind.is_dir() || (kind.is_symlink() && e.path().is_dir()));
+            if is_dir {
                 if depth >= 6 || name.starts_with('.') || ["Feature", "node_modules", "plugins"].contains(&name.as_str()) {
                     0
                 } else {
-                    count_memory_files(&p, depth + 1)
+                    count_memory_files(&e.path(), depth + 1)
                 }
             } else if name.ends_with(".md") && !["README.md", "LICENSE.md", "SECURITY.md", "CLAUDE.md", "AGENTS.md"].contains(&name.as_str()) {
                 1
@@ -329,9 +332,18 @@ pub fn home(folder: &Path, today: &str) -> HomeData {
 }
 
 /// HOME's widgets. `today` is the page's local date (YYYY-MM-DD), so days count in the member's time.
+/// Read off the window's thread: HOME asks every minute, and a memory still kept as files is
+/// counted by walking its folder, which froze the window for as long as the walk took.
 #[tauri::command]
-pub fn memory_home(today: String, store: tauri::State<crate::settings::SettingsStore>) -> Option<HomeData> {
-    store.get().memory_folder.map(|folder| home(Path::new(&folder), &today))
+pub async fn memory_home(today: String, app: tauri::AppHandle) -> Option<HomeData> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let folder = app.state::<crate::settings::SettingsStore>().get().memory_folder?;
+        Some(home(Path::new(&folder), &today))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 // ---------- The DIARY, PROJECTS and LIBRARY rooms ----------
@@ -705,6 +717,30 @@ mod tests {
         assert_eq!(shelves[0].name, "2026-11");
         assert_eq!(shelves[0].pages.len(), 4);
         assert_eq!(growth(&root, "2026-11-12").days, Some(5));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_memory_count_keeps_its_rules() {
+        let root = std::env::temp_dir().join(format!("castle-memory-count-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let page = |dir: &Path, name: &str| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "x\n").unwrap();
+        };
+        page(&root, "notes.md"); // counted
+        page(&root, "README.md"); // a named page that is never memory
+        page(&root, "picture.png"); // not markdown
+        page(&root.join("main"), "identity.md"); // counted
+        page(&root.join(".git"), "hidden.md"); // a dot folder is not walked
+        page(&root.join("node_modules").join("pkg"), "readme-of-a-package.md"); // not walked
+        page(&root.join("plugins").join("p"), "skill.md"); // not walked
+        page(&root.join("Feature"), "installer.md"); // not walked
+        // six folders down is still read, seven is not
+        let six = root.join("a").join("b").join("c").join("d").join("e").join("f");
+        page(&six, "deep.md"); // counted
+        page(&six.join("g"), "too-deep.md"); // not walked
+        assert_eq!(count_memory_files(&root, 0), 3);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
