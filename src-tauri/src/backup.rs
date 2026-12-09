@@ -205,8 +205,18 @@ fn commit_all(folder: &Path, message: &str) -> Result<bool, String> {
         return Err("This memory folder sits inside another project's repository, so Castle will not back it up there. Move the memory folder out of that project first.".into());
     }
     ensure_safety_ignore(folder).map_err(|_| ".gitignore could not be written.".to_string())?;
+    // A backup that cannot be saved must not leave the member's whole folder staged behind it.
+    // What was staged before Castle came is the member's own, so only an index that was clean
+    // is put back.
+    let clean_before = git(folder, &["diff", "--cached", "--quiet"]).ok;
+    let put_back = || {
+        if clean_before {
+            let _ = git(folder, &["reset", "-q"]);
+        }
+    };
     let add = git(folder, &["add", "-A"]);
     if !add.ok {
+        put_back();
         return Err(plain("Collecting the changes", &add));
     }
     if git(folder, &["diff", "--cached", "--quiet"]).ok {
@@ -223,6 +233,7 @@ fn commit_all(folder: &Path, message: &str) -> Result<bool, String> {
     if commit.ok {
         Ok(true)
     } else {
+        put_back();
         Err(plain("Saving the changes", &commit))
     }
 }
@@ -486,6 +497,40 @@ mod tests {
         assert!(git(&memory, &["init", "-b", "main"]).ok);
         assert!(owns_repo(&memory));
         let _ = std::fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_backup_that_cannot_be_saved_leaves_nothing_staged() {
+        if env::find_on_path("git").is_none() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("castle-backup-unstage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(git(&root, &["init", "-b", "main"]).ok);
+        let _ = git(&root, &["config", "user.email", "test@example.invalid"]);
+        let _ = git(&root, &["config", "user.name", "Test"]);
+        std::fs::write(root.join("a.md"), "a\n").unwrap();
+        assert!(git(&root, &["add", "a.md"]).ok);
+        assert!(git(&root, &["commit", "-m", "first"]).ok);
+        // a hook that refuses every commit, as a member's own repository may have
+        let hook = root.join(".git").join("hooks").join("pre-commit");
+        std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::fs::write(root.join("b.md"), "b\n").unwrap();
+        assert!(commit_all(&root, "x").is_err());
+        assert!(git(&root, &["diff", "--cached", "--quiet"]).ok, "nothing is left staged");
+        assert!(root.join("b.md").is_file(), "the file itself is untouched");
+        // what the member staged themselves stays staged
+        std::fs::write(root.join("c.md"), "c\n").unwrap();
+        assert!(git(&root, &["add", "c.md"]).ok);
+        assert!(commit_all(&root, "x").is_err());
+        assert!(!git(&root, &["diff", "--cached", "--quiet"]).ok, "the member's own staging is kept");
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
