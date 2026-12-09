@@ -43,6 +43,18 @@ pub fn is_session_file(path: &str) -> bool {
     path.strip_prefix("main/").is_some_and(|name| name.starts_with("current-session") && name.ends_with(".md"))
 }
 
+/// A section's name as the table keeps it: 255 characters at most, and a very long heading
+/// stopped the whole move ("Saving the session memory did not work"). It is cut with "…", with
+/// room left for the " (2)" a repeated name gets; the part's own text keeps the heading whole.
+fn fit_heading(title: &str) -> String {
+    const ROOM: usize = 240;
+    if title.chars().count() <= ROOM {
+        return title.to_string();
+    }
+    let cut: String = title.chars().take(ROOM - 1).collect();
+    format!("{}…", cut.trim_end())
+}
+
 /// The session memory cut at its "## " headings. Each part keeps its own heading line and
 /// every byte after it, so the parts joined are the file exactly. A heading used twice gets
 /// " (2)", " (3)" after it.
@@ -55,7 +67,7 @@ pub fn split_sections(text: &str) -> Vec<(String, String)> {
             if !body.is_empty() || heading != TOP {
                 parts.push((std::mem::take(&mut heading), std::mem::take(&mut body)));
             }
-            heading = title.trim().to_string();
+            heading = fit_heading(title.trim());
         }
         body.push_str(line);
     }
@@ -927,6 +939,13 @@ mod tests {
         // no top part when the file opens with a heading; an empty file has no parts
         assert_eq!(split_sections("## Only\nx\n"), vec![("Only".to_string(), "## Only\nx\n".to_string())]);
         assert!(split_sections("").is_empty());
+        // a very long heading fits the table, twice over, and its own text keeps it whole
+        let long = "é".repeat(400);
+        let text = format!("## {long}\na\n## {long}\nb\n");
+        let parts = split_sections(&text);
+        assert!(parts.iter().all(|(heading, _)| heading.chars().count() <= 255));
+        assert_ne!(parts[0].0, parts[1].0);
+        assert_eq!(parts.iter().map(|(_, body)| body.as_str()).collect::<String>(), text);
     }
 
     #[test]
