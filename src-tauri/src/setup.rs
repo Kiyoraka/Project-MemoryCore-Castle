@@ -198,12 +198,23 @@ pub fn with_block(text: &str, block: &str) -> String {
 }
 
 /// Castle's block plus the memory-database section, placed just before the closing marker.
+/// No heading is written twice: a short section of the block whose heading the database section
+/// also has (it says the same in full) is left out. The CLIs count every character of this file.
 pub fn with_db_section(block: &str, member: &str) -> String {
     let section = DB_BLOCK_TEMPLATE.replace("{{USER_NAME}}", member.trim());
-    match block.rfind(BLOCK_END) {
-        Some(end) => format!("{}\n{}\n{}", block[..end].trim_end(), section.trim_end(), &block[end..]),
-        None => block.to_string(),
+    let Some(end) = block.rfind(BLOCK_END) else { return block.to_string() };
+    let headings: Vec<&str> = section.lines().map(str::trim_end).filter(|l| l.starts_with("### ")).collect();
+    let mut head: Vec<&str> = Vec::new();
+    let mut dropping = false;
+    for line in block[..end].lines() {
+        if line.starts_with('#') {
+            dropping = headings.contains(&line.trim_end());
+        }
+        if !dropping {
+            head.push(line);
+        }
     }
+    format!("{}\n{}\n{}", head.join("\n").trim_end(), section.trim_end(), &block[end..])
 }
 
 /// True when the memory folder's .env names a memory database (Castle wrote it there).
@@ -779,6 +790,10 @@ mod tests {
             assert!(text.contains("on Rin's own computer") && !text.contains("{{"));
             // the section sits inside the block, once, and the block still closes
             assert_eq!(text.matches("### The memory database").count(), 1);
+            // no heading is written twice once the database section is in
+            for once in ["### Automation jobs", "### Calendar"] {
+                assert_eq!(text.matches(once).count(), 1, "{once} is said once");
+            }
             assert!(text.trim_end().ends_with(BLOCK_END));
             assert!(text.find("### The memory database").unwrap() < text.find(BLOCK_END).unwrap());
         }
