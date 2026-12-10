@@ -5,6 +5,7 @@ import {
   EDITORS,
   aiPills,
   clampPage,
+  describedDoc,
   editorForPath,
   editorOf,
   fileNameOf,
@@ -215,6 +216,28 @@ describe('page navigation', () => {
     expect(pageNav('folio', { page_count: 900, pages: new Array(500).fill({}) })).toEqual({ kind: 'pages', count: 900 })
     expect(pageNav('folio', null)).toEqual({ kind: 'pages', count: 1 })
     expect(pageNav('scroll', 'not json')).toEqual({ kind: 'pages', count: 1 })
+  })
+
+  // #123 item 3: the room gets describe through the door (scriptorium_host.rs door -> Bus::door), which
+  // answers { kind, pages, editable, document: <the editor's own describe>, commands, doc, editor }. A
+  // 7-slide deck showed a strip of one slide, because the slide count sits inside "document".
+  const door = (document, top = {}) => JSON.stringify({ kind: 'x', pages: 1, editable: true, document, commands: [], doc: 3, ...top })
+  it('reads the editor\'s own describe inside the door\'s answer', () => {
+    expect(pageNav('stage', door({ slide_count: 7, slide_width_pt: 960, slide_height_pt: 540, slides: new Array(7).fill({}) }, { pages: 7, editor: 'stage' })))
+      .toEqual({ kind: 'slides', count: 7, aspect: '960 / 540' })
+    expect(pageNav('ledger', door({ sheets: [{ index: 0, name: 'Budget', state: 'visible' }, { index: 1, name: 'Costs', state: 'visible' }], active_sheet: 1 })))
+      .toEqual({ kind: 'sheets', count: 2, tabs: [{ index: 0, name: 'Budget' }, { index: 1, name: 'Costs' }] })
+    expect(pageNav('scroll', door({ pages: 7 }, { pages: 7 }))).toEqual({ kind: 'pages', count: 7 })
+    expect(pageNav('folio', door({ page_count: 900, pages: new Array(500).fill({}) }, { pages: 900 }))).toEqual({ kind: 'pages', count: 900 })
+  })
+  it('opens a workbook on the sheet it was saved on, from the door\'s answer', () => {
+    expect(describedDoc(door({ active_sheet: 2 })).active_sheet).toBe(2)
+    expect(describedDoc({ active_sheet: 1 }).active_sheet).toBe(1)
+    expect(describedDoc(null)).toEqual({})
+  })
+  it('matches the door: Bus::door still puts the editor\'s describe under "document"', () => {
+    const bus = readFileSync(new URL('../../scriptorium/src/ground/bus.rs', import.meta.url), 'utf8')
+    expect(bus).toMatch(/"describe" => Ok\(Json::obj\(\)[\s\S]{0,300}\.with\("document", self\.doc\.describe\(\)\)/)
   })
 })
 

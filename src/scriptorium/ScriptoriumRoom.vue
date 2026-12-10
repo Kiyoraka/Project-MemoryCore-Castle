@@ -63,6 +63,7 @@ import {
   newestDone,
   pageKeyOf,
   pageNav,
+  describedDoc,
   pageSizeOf,
   parseJson,
   passwordPrompt,
@@ -222,7 +223,7 @@ async function refresh() {
   nav.value = pageNav(editor.value, described)
   const f = files[d]
   // a workbook opens on the sheet it was saved on
-  const first = f && f.page === undefined && editor.value === 'ledger' ? Number(described?.active_sheet) || 0 : f?.page ?? 0
+  const first = f && f.page === undefined && editor.value === 'ledger' ? Number(describedDoc(described).active_sheet) || 0 : f?.page ?? 0
   page.value = clampPage(first, nav.value.count)
   if (f) f.page = page.value
   history.value = readHistory(steps)
