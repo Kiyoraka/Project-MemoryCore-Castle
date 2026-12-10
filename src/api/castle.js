@@ -61,6 +61,10 @@ export const keySave = (name, value) => invoke('key_save', { name, value })
 export const keyForget = (name) => invoke('key_forget', { name })
 // The whole key, only when the member presses Show.
 export const keyReveal = (name) => invoke('key_reveal', { name })
+// Settings > Environment: the computer's variables, names only -> { supported, user, system, userSource, systemSource }
+export const envLists = () => invoke('env_lists')
+// One variable's value as written ("user" or "system"), only when the member presses Show.
+export const envValue = (scope, name) => invoke('env_value', { scope, name })
 // Checks a key with the service's free account endpoint. -> { ok, message }
 export const keyTest = (name) => invoke('key_test', { name })
 

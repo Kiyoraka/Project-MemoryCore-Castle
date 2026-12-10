@@ -37,6 +37,7 @@ import CompanionPane from './settings/CompanionPane.vue'
 import ChatPane from './settings/ChatPane.vue'
 import RoomsPane from './settings/RoomsPane.vue'
 import KeysPane from './settings/KeysPane.vue'
+import EnvironmentPane from './settings/EnvironmentPane.vue'
 import ModelsPane from './settings/ModelsPane.vue'
 import { SETTINGS_PAGE } from './settings/settingsPage.js'
 
@@ -433,6 +434,9 @@ onMounted(async () => {
           <SettingGroup v-else-if="tab === 'backup'" id="backup" title="Backup on GitHub" free>
             <BackupPanel :companion="settings.companionName ?? 'your companion'" />
           </SettingGroup>
+
+          <!-- ============ Environment ============ -->
+          <EnvironmentPane v-else-if="tab === 'environment'" />
 
           <!-- ============ Start-up ============ -->
           <template v-else-if="tab === 'startup'">

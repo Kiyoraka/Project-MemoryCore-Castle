@@ -41,6 +41,7 @@ export const SETTINGS_SECTIONS = [
     pages: [
       { id: 'database', label: 'Database', subtitle: "Where {companion}'s memory lives, and the helpers." },
       { id: 'backup', label: 'Backup', subtitle: "{companion}'s memory kept safe on GitHub." },
+      { id: 'environment', label: 'Environment', subtitle: "This computer's environment variables, yours and the machine's." },
     ],
   },
   {

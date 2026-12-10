@@ -8,6 +8,7 @@ export const PANE_PAGES = {
   'settings/CompanionPane.vue': 'companion',
   'settings/ChatPane.vue': 'chat',
   'settings/KeysPane.vue': 'keys',
+  'settings/EnvironmentPane.vue': 'environment',
   'AlertsPane.vue': 'alerts',
   'SentinelSettings.vue': 'sentinel',
   'ComfySettings.vue': 'comfy',
