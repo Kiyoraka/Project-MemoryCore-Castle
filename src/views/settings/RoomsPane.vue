@@ -19,7 +19,8 @@ import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
 import RoomsLibrary from './RoomsLibrary.vue'
 import { panelAfterPin } from '../../components/settings/browserpanel.js'
-import { browserCloseAll } from '../../api/castle.js'
+import { browserAdsState, browserAdsUpdate, browserCloseAll } from '../../api/castle.js'
+import { adsLine } from '../../components/settings/browserads.js'
 
 const { settings, locked, saving, saveRow, rows, companionLabel, words, emit } = inject(SETTINGS_PAGE)
 // which tab of the Rooms section shows this pane: library (rooms and packs), groups, look, link
@@ -94,6 +95,16 @@ const pinnable = computed(() => pinRows(Object.fromEntries([...ROOM_GROUPS.flatM
 const pinnedNow = computed(() => settings.value?.pinnedRooms ?? DEFAULT_PINS)
 // BROWSER's fold-out panel: the chevron opens it, and pinning BROWSER opens it by itself
 const browserPanel = ref(false)
+// Block ads: Castle's own word on its list and what it refused (browser_ads_state)
+const ads = ref(null)
+const adsUpdating = ref(false)
+function readAds() {
+  return browserAdsState().then((state) => (ads.value = state)).catch(() => {})
+}
+function updateAds() {
+  adsUpdating.value = true
+  return rows.run('browser-block-ads', async () => { ads.value = await browserAdsUpdate() }).catch(() => {}).finally(() => (adsUpdating.value = false))
+}
 function setPin(id, on) {
   if (id === 'browser') browserPanel.value = panelAfterPin(pinnedNow.value.includes('browser'), on, browserPanel.value)
   return saveRow('pins', { pinnedRooms: setPinned(pinnedNow.value, id, on, pinnable.value.map((r) => r.id)) })
@@ -253,6 +264,7 @@ function hideFromSky(id, hide) {
 onMounted(async () => {
   readPacks()
   vaultList().then((list) => (vault.value = list)).catch(() => {})
+  readAds()
   await readLink()
 })
 </script>
@@ -318,6 +330,10 @@ onMounted(async () => {
         </SettingRow>
         <SettingRow id="browser-remember" label="Remember sign-ins" description="Stay signed in to sites (claude.ai for Artifacts, for one) in the browser window only. Applies to pages opened after the change.">
           <SettingSwitch :model-value="valueOf(settings, 'browserRemember')" label="Remember sign-ins" :disabled="locked" @update:model-value="(on) => saveRow('browser-remember', { browserRemember: on })" />
+        </SettingRow>
+        <SettingRow id="browser-block-ads" label="Block ads" :description="adsLine(ads, valueOf(settings, 'browserBlockAds'))">
+          <button v-if="valueOf(settings, 'browserBlockAds')" :disabled="locked || adsUpdating" @click="updateAds">{{ adsUpdating ? 'Updating…' : 'Update list' }}</button>
+          <SettingSwitch :model-value="valueOf(settings, 'browserBlockAds')" label="Block ads" :disabled="locked" @update:model-value="(on) => saveRow('browser-block-ads', { browserBlockAds: on }).then(readAds).catch(() => {})" />
         </SettingRow>
         <SettingRow id="browser-restore" label="Bring my tabs back when Castle opens" description="Your tabs come back after you close the browser, quit, or update, like Chrome. Private tabs never do, and nothing is kept while Remember sign-ins is off. Pages load when you open them.">
           <SettingSwitch :model-value="valueOf(settings, 'browserRestore')" label="Bring my tabs back when Castle opens" :disabled="locked" @update:model-value="(on) => saveRow('browser-restore', { browserRestore: on })" />

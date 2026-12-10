@@ -96,6 +96,7 @@ mod quota;
 mod alerts;
 mod bridges;
 mod browser;
+mod browser_ads;
 mod browser_out;
 mod browser_session;
 mod browser_library;
@@ -299,6 +300,7 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
     }
     settings::save(&store.path, &settings).map_err(|_| "The settings could not be saved.".to_string())?;
     *store.startup_note.lock().unwrap() = startup::sync(&app, settings.start_with_windows);
+    browser_ads::set_on(settings.browser_block_ads);
     *store.current.lock().unwrap() = settings;
     if changed_automations{automations::health::interrupt(&app);}
     *store.warning.lock().unwrap() = None;
@@ -610,6 +612,8 @@ pub fn run() {
             comfy::comfy_start,
             comfy::power::comfy_free,
             comfy::power::comfy_stop,
+            browser_ads::browser_ads_state,
+            browser_ads::browser_ads_update,
             comfy::comfy_choose_file,
             comfy::comfy_scan,
             comfy::comfy_bind,

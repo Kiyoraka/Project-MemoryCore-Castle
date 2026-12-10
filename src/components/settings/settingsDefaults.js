@@ -52,6 +52,7 @@ export const SETTINGS_DEFAULTS = {
   linkOpen: 'castle',
   browserRemember: true,
   browserRestore: true,
+  browserBlockAds: false,
   browserPrivateRemember: false,
   browserProfileRead: true,
   browserNewTab: 'shortcuts',

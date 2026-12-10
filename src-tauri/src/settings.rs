@@ -525,6 +525,9 @@ pub struct Settings {
     /// The companion checks the sites opened in the browser (visits kept, a new sign-in page asked about)
     /// without the Sentinel's helper. Off until the member says yes.
     pub browser_site_check: bool,
+    /// The browser refuses what a page pulls in from known ad, tracker and adult hosts
+    /// (browser_ads.rs, Windows). Off until the member switches it on.
+    pub browser_block_ads: bool,
     /// What a new tab in the BROWSER window shows: one of BROWSER_NEW_TABS.
     pub browser_new_tab: String,
     /// Where the browser opens: one of BROWSER_OPENS - `window` its own window beside Castle,
@@ -857,6 +860,7 @@ impl Default for Settings {
             browser_profile_read: true,
             browser_welcome: BTreeMap::new(),
             browser_site_check: false,
+            browser_block_ads: false,
             browser_new_tab: "shortcuts".into(),
             browser_opens: "window".into(),
             scriptorium_layout: "classic".into(),
@@ -1670,6 +1674,7 @@ mod tests {
             browser_profile_read: false,
             browser_welcome: BTreeMap::from([("history".to_string(), "yes".to_string())]),
             browser_site_check: true,
+            browser_block_ads: true,
             browser_new_tab: "blank".into(),
             browser_opens: "castle".into(),
             scriptorium_layout: "studio".into(),
