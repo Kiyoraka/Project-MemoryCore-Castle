@@ -95,6 +95,8 @@ async function startNow() {
 // ---- Giving memory back: free it (ComfyUI keeps running) or stop a ComfyUI Castle started ----
 const freeing = ref(false)
 const stopping = ref(false)
+// one at a time: Check, Start, Free memory and Stop never run over each other
+const working = computed(() => busy.value || checking.value || starting.value || freeing.value || stopping.value)
 
 async function freeNow() {
   if (freeing.value) return
@@ -178,7 +180,7 @@ onMounted(check)
     </SettingRow>
     <SettingRow id="comfy-connection" label="Connection" :description="connectionLine(status)">
       <SettingPill :tone="pill.tone">{{ pill.text }}</SettingPill>
-      <button :disabled="checking || busy" @click="check">Check</button>
+      <button :disabled="working" @click="check">Check</button>
     </SettingRow>
   </SettingGroup>
 
@@ -189,16 +191,16 @@ onMounted(check)
     </SettingRow>
     <SettingRow id="comfy-start-now" label="Start it now" :description="starting ? 'Starting… this can take a minute or two.' : 'Runs the start file and waits for ComfyUI to answer.'">
       <SettingPill v-if="status?.startedByCastle" tone="good">Started by Castle</SettingPill>
-      <button :disabled="starting || busy || !gear.start.trim()" @click="startNow">{{ starting ? 'Starting…' : 'Start' }}</button>
+      <button :disabled="working || !gear.start.trim()" @click="startNow">{{ starting ? 'Starting…' : 'Start' }}</button>
     </SettingRow>
   </SettingGroup>
 
   <SettingGroup id="comfy-memory" title="Memory" tip="ComfyUI keeps its model in memory after a picture, so the next one starts fast. A big model can hold ten gigabytes or more, and on a computer short of memory other programs (Castle too) can then fail. Free memory gives it back and keeps ComfyUI running. Stop closes ComfyUI, but only one Castle started.">
     <SettingRow id="comfy-free" label="Free memory" :description="freeLine(status)">
-      <button :disabled="freeing || checking || !canFree(status)" @click="freeNow">{{ freeing ? 'Freeing…' : 'Free memory' }}</button>
+      <button :disabled="working || !canFree(status)" @click="freeNow">{{ freeing ? 'Freeing…' : 'Free memory' }}</button>
     </SettingRow>
     <SettingRow id="comfy-stop" label="Stop" :description="stopLine(status)">
-      <button :disabled="stopping || starting || !canStop(status)" @click="stopNow">{{ stopping ? 'Stopping…' : 'Stop' }}</button>
+      <button :disabled="working || !canStop(status)" @click="stopNow">{{ stopping ? 'Stopping…' : 'Stop' }}</button>
     </SettingRow>
   </SettingGroup>
 

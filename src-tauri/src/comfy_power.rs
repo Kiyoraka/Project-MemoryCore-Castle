@@ -125,6 +125,32 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_while_starting_ends_the_wait_at_once() {
+        #[cfg(windows)]
+        const LONG: &str = "ping -n 30 127.0.0.1 > nul";
+        #[cfg(not(windows))]
+        const LONG: &str = "sleep 30";
+        let launcher = Launcher::default();
+        let log = std::env::temp_dir().join(format!("castle-comfy-stop-{}.log", std::process::id()));
+        let nobody = parse_address("http://127.0.0.1:9").unwrap();
+        let began = std::time::Instant::now();
+        let said = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                // Stop is pressed once the start command is going
+                while !launcher.running() {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                stop_started(&launcher);
+            });
+            super::super::ensure_up(&nobody, LONG, &launcher, &log, std::time::Duration::from_secs(20), std::time::Duration::from_millis(20), &|| false).unwrap_err()
+        });
+        let _ = std::fs::remove_file(&log);
+        assert!(began.elapsed() < std::time::Duration::from_secs(5), "waited {:?}", began.elapsed());
+        assert!(said.contains("stopped"), "{said}");
+    }
+
+    #[test]
     fn only_a_comfyui_castle_started_may_be_stopped() {
         let launcher = Launcher::default();
         let said = may_stop(&launcher).unwrap_err();
