@@ -204,6 +204,7 @@ fn wake(app: &AppHandle, store: &SettingsStore, hosts: &DevHosts, slot: usize, c
     // a model whose weekly share is spent starts on the fallback (the project's own records say which)
     let fallback = session::fallback_for(&settings, &project, None);
     args.extend(session::fallback_args(fallback.as_ref()));
+    args.extend(session::launch_switch_args(&settings));
     let (isolation_args, isolation_vars) = session::isolation_with_status(store, settings.cli, true, &session::tools_folder(app))?;
     args.extend(isolation_args);
     vars.extend(isolation_vars);
