@@ -32,6 +32,38 @@ describe('usage card', () => {
     expect(card.stale).toBe('')
   })
 
+  it("adds a bar for each model's own week, and leaves out a window the plan does not have", () => {
+    const card = rows(
+      {
+        status: 'ok',
+        fiveHour: null,
+        weekly: { usedPercent: 80, resetsAt: hours(10) },
+        more: [{ label: 'Week · Fable', window: { usedPercent: 100, resetsAt: hours(10) } }],
+        observedAt: now,
+      },
+      now,
+    )
+    expect(card.bars.map((b) => [b.label, b.percent, b.level])).toEqual([['Week', 80, 'warm'], ['Week · Fable', 100, 'full']])
+    expect(card.message).toBe('')
+    // the narrow label column: a short word on the row, the rest as a caption line above it, once
+    expect(card.bars.map((b) => [b.short, b.caption])).toEqual([['Wk', ''], ['Wk', 'Fable']])
+    const agy = rows(
+      {
+        status: 'ok',
+        fiveHour: { usedPercent: 0 },
+        weekly: { usedPercent: 54 },
+        more: [
+          { label: 'Claude and GPT · 5h', window: { usedPercent: 0 } },
+          { label: 'Claude and GPT · Week', window: { usedPercent: 0 } },
+        ],
+      },
+      now,
+    )
+    expect(agy.bars.map((b) => [b.short, b.caption])).toEqual([['5h', ''], ['Wk', ''], ['5h', 'Claude and GPT'], ['Wk', '']])
+    const dotted = rows({ status: 'ok', more: [{ label: 'Pool · Sub · Week', window: { usedPercent: 1 } }, { label: 'Week · Model · X', window: { usedPercent: 2 } }] }, now)
+    expect(dotted.bars.map((b) => [b.short, b.caption])).toEqual([['Wk', 'Pool · Sub'], ['Wk', 'Model · X']])
+  })
+
   it('shows one quiet line when there is nothing to show', () => {
     expect(rows({ status: 'not_installed' }, now)).toEqual({ message: 'Not installed', bars: [] })
     expect(rows({ status: 'signed_out' }, now).message).toBe('Sign in to see usage')
