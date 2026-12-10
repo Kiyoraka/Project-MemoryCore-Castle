@@ -15,6 +15,8 @@ export function useSaveClose({ slot, say, busy, running, canSave, close }) {
   let timer = null
   let quiet = 0
   let until = 0
+  // a request still reading the tree: a second click meanwhile must not start another
+  let asking = false
 
   /** True with uncommitted files, false when clean, null when git can't say. */
   async function dirty() {
@@ -47,9 +49,15 @@ export function useSaveClose({ slot, say, busy, running, canSave, close }) {
   }
 
   async function requestClose() {
-    if (timer) return
+    if (timer || asking) return
     saving.value = null
-    const changed = await dirty()
+    asking = true
+    let changed
+    try {
+      changed = await dirty()
+    } finally {
+      asking = false
+    }
     // clean, unknown, or asleep (nothing to save from): close as before
     if (!changed || !running.value) return close()
     if (!canSave()) {

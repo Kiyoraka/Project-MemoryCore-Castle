@@ -65,6 +65,25 @@ describe('Close session saves first', () => {
     expect(c.closed.count).toBe(1)
   })
 
+  it('a double click types save project once and keeps one watch', async () => {
+    tree.dirty = true
+    const c = setup()
+    await Promise.all([c.requestClose(), c.requestClose()])
+    expect(c.said).toEqual(['save project'])
+    tree.dirty = false
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(c.closed.count).toBe(1)
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(c.closed.count, 'no second watch left running to close again').toBe(1)
+  })
+
+  it('a double click on a clean tree closes once', async () => {
+    tree.dirty = false
+    const c = setup()
+    await Promise.all([c.requestClose(), c.requestClose()])
+    expect(c.closed.count).toBe(1)
+  })
+
   it('asks instead when the memory keeps no projects', async () => {
     tree.dirty = true
     const c = setup({ canSave: false })
