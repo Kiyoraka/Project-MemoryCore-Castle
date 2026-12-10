@@ -5,7 +5,7 @@
 // (docs/settings-standard.md); every choice is kept by Castle's own command (comfy_save), which
 // checks it and says why in plain words when it cannot.
 import { computed, inject, onMounted, ref } from 'vue'
-import { comfyBind, comfyCheck, comfyChooseFile, comfySave, comfyScan, comfyStart } from '../api/castle.js'
+import { comfyBind, comfyCheck, comfyChooseFile, comfyFree, comfySave, comfyScan, comfyStart, comfyStop } from '../api/castle.js'
 import GlassSelect from '../components/GlassSelect.vue'
 import SettingGroup from '../components/settings/SettingGroup.vue'
 import SettingPill from '../components/settings/SettingPill.vue'
@@ -13,7 +13,7 @@ import SettingRow from '../components/settings/SettingRow.vue'
 import SettingSwitch from '../components/settings/SettingSwitch.vue'
 import SettingText from '../components/settings/SettingText.vue'
 import { ROW_STATUS, createRowStatus } from '../components/settings/rowstatus.js'
-import { DEFAULT_ADDRESS, FIELD_GROUPS, afterSwitch, bindingsLine, checkpointOptions, comfyOf, connectionLine, connectionPill, fieldKey, fieldLabel, fieldNote, fileName, initialPicks, limitOptions, modelLine, picksToBindings, startLine, toggled } from '../components/comfy.js'
+import { DEFAULT_ADDRESS, FIELD_GROUPS, afterSwitch, canFree, canStop, freeLine, stopLine, bindingsLine, checkpointOptions, comfyOf, connectionLine, connectionPill, fieldKey, fieldLabel, fieldNote, fileName, initialPicks, limitOptions, modelLine, picksToBindings, startLine, toggled } from '../components/comfy.js'
 
 const props = defineProps({
   settings: { type: Object, required: true },
@@ -92,6 +92,36 @@ async function startNow() {
   }
 }
 
+// ---- Giving memory back: free it (ComfyUI keeps running) or stop a ComfyUI Castle started ----
+const freeing = ref(false)
+const stopping = ref(false)
+
+async function freeNow() {
+  if (freeing.value) return
+  freeing.value = true
+  rows.clear('comfy-free')
+  try {
+    status.value = await comfyFree()
+  } catch (reason) {
+    rows.failed('comfy-free', reason, 'Not freed')
+  } finally {
+    freeing.value = false
+  }
+}
+
+async function stopNow() {
+  if (stopping.value) return
+  stopping.value = true
+  rows.clear('comfy-stop')
+  try {
+    status.value = await comfyStop()
+  } catch (reason) {
+    rows.failed('comfy-stop', reason, 'Not stopped')
+  } finally {
+    stopping.value = false
+  }
+}
+
 // ---- Import: which inputs of the member's own workflow take Castle's values ----
 // the placeholder, kept out of the template where Vue would read its braces as its own
 const PROMPT_MARK = '{{prompt}}'
@@ -160,6 +190,15 @@ onMounted(check)
     <SettingRow id="comfy-start-now" label="Start it now" :description="starting ? 'Starting… this can take a minute or two.' : 'Runs the start file and waits for ComfyUI to answer.'">
       <SettingPill v-if="status?.startedByCastle" tone="good">Started by Castle</SettingPill>
       <button :disabled="starting || busy || !gear.start.trim()" @click="startNow">{{ starting ? 'Starting…' : 'Start' }}</button>
+    </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup id="comfy-memory" title="Memory" tip="ComfyUI keeps its model in memory after a picture, so the next one starts fast. A big model can hold ten gigabytes or more, and on a computer short of memory other programs (Castle too) can then fail. Free memory gives it back and keeps ComfyUI running. Stop closes ComfyUI, but only one Castle started.">
+    <SettingRow id="comfy-free" label="Free memory" :description="freeLine(status)">
+      <button :disabled="freeing || checking || !canFree(status)" @click="freeNow">{{ freeing ? 'Freeing…' : 'Free memory' }}</button>
+    </SettingRow>
+    <SettingRow id="comfy-stop" label="Stop" :description="stopLine(status)">
+      <button :disabled="stopping || starting || !canStop(status)" @click="stopNow">{{ stopping ? 'Stopping…' : 'Stop' }}</button>
     </SettingRow>
   </SettingGroup>
 

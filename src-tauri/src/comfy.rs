@@ -1103,6 +1103,9 @@ fn failure_words(entry: &Value) -> String {
     }
 }
 
+#[path = "comfy_power.rs"]
+pub mod power;
+
 #[cfg(test)]
 mod tests {
     use super::*;

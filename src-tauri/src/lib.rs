@@ -596,6 +596,8 @@ pub fn run() {
             comfy::comfy_save,
             comfy::comfy_check,
             comfy::comfy_start,
+            comfy::power::comfy_free,
+            comfy::power::comfy_stop,
             comfy::comfy_choose_file,
             comfy::comfy_scan,
             comfy::comfy_bind,

@@ -149,3 +149,27 @@ export function startLine(comfy) {
   const name = fileName(comfy.start.trim().replace(/^"|"$/g, ''))
   return name || 'Not set. You start ComfyUI yourself before drawing.'
 }
+
+/** "Free memory" works while ComfyUI answers. */
+export function canFree(status) {
+  return !!status?.up
+}
+
+/** The line under "Free memory". */
+export function freeLine(status) {
+  return canFree(status)
+    ? 'Unloads the model ComfyUI keeps in memory after a picture. ComfyUI keeps running; the next picture takes longer to start.'
+    : 'ComfyUI is not answering. Press Check when it runs.'
+}
+
+/** "Stop" ends only a ComfyUI Castle started. */
+export function canStop(status) {
+  return !!status?.startedByCastle
+}
+
+/** The line under "Stop". */
+export function stopLine(status) {
+  return canStop(status)
+    ? 'Closes the ComfyUI Castle started, and everything it started.'
+    : 'Castle only stops a ComfyUI it started. Close yours where you started it.'
+}
