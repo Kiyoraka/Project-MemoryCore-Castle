@@ -34,6 +34,9 @@
 //!  castle-memory skill proposals                     what waits and what was decided
 //!  castle-memory skill stub --plugin p --name n      a small SKILL.md on disk, the instructions loaded from here
 //!  castle-memory skill full --plugin p --name n      back to the whole SKILL.md on disk
+//!  castle-memory agent list | agent show --name n | agent save --name n --file <n.md> | agent remove --name n
+//!  castle-memory agent import --dir <folder>          every <name>.md of a folder into the database
+//!  castle-memory agent on | agent off | agent write   ~/.claude/agents written from the database
 //!  castle-memory plan copy [--plan <file.md>] [--folder <dir>]   an approved plan into the project's rows
 //!  castle-memory plan status | plan next | plan show [--id N]    the project folder's open plans
 //!  castle-memory plan mark [--next | --item N] [--state done|carried|flagged] [--note ".."] [--id N]
@@ -265,6 +268,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
             })
         }
         ["skill", "remove"] => Ok(if mirror::remove_skill(conn, memory, ask.need("plugin")?, ask.need("name")?)? { "SKILL removed".into() } else { "SKILL not found".into() }),
+        ["agent", verb] => agent(conn, verb, ask),
         ["plan", "copy"] => plan_copy(conn, ask),
         ["plan", "status"] => plan_status(conn, ask),
         ["plan", "next"] => next_line(conn, &project_folder(ask)?),
@@ -292,7 +296,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["export"] => export(conn, Path::new(ask.need("to")?)),
         ["dump"] => dump(conn, Path::new(ask.need("to")?)),
         ["restore"] => restore(conn, Path::new(ask.need("from")?)),
-        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, diary, reminder, project, link, plan, trait, mood, heart, look, library, worldsmith, scriptorium, music, export, dump, restore.", words.join(" "))),
+        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, agent, diary, reminder, project, link, plan, trait, mood, heart, look, library, worldsmith, scriptorium, music, export, dump, restore.", words.join(" "))),
     }
 }
 
@@ -942,6 +946,62 @@ fn skill_save(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, Strin
         copy_folder(&from, &target)?;
     }
     skill_sync(conn, memory)
+}
+
+/// The companion's subagents (agents.rs): kept here, written to ~/.claude/agents when switched on.
+fn agent(conn: &mut Conn, verb: &str, ask: &Ask) -> Result<String, String> {
+    use crate::agents;
+    // after a change, the folder follows at once when the writing is on
+    let follow = |conn: &mut Conn, line: String| -> Result<String, String> {
+        Ok(match agents::settle(conn)? {
+            Some(plan) => format!("{line}\n{}", agents::summary(&plan)),
+            None => line,
+        })
+    };
+    match verb {
+        "list" => {
+            let kept = agents::kept(conn)?;
+            if kept.is_empty() {
+                return Ok("AGENTS none yet".into());
+            }
+            let state = if agents::switched_on(conn) { "written to ~/.claude/agents" } else { "not written out (agent on)" };
+            let lines: Vec<String> = kept.iter().map(|(name, body)| format!("{name} - {}", mirror::skill_description(body).unwrap_or_default())).collect();
+            Ok(format!("AGENTS {} kept, {state}\n{}", kept.len(), lines.join("\n")))
+        }
+        "show" => agents::body_of(conn, ask.need("name")?)?.ok_or_else(|| "AGENT not found".into()),
+        "save" => {
+            let name = ask.need("name")?;
+            let text = ask.text()?.ok_or("--file or --body is needed.")?;
+            let line = if agents::save(conn, name, &text)? { format!("AGENT {name} saved") } else { format!("AGENT {name} unchanged") };
+            follow(conn, line)
+        }
+        "remove" => {
+            let name = ask.need("name")?;
+            let line = if agents::remove(conn, name)? { format!("AGENT {name} removed") } else { "AGENT not found".to_string() };
+            follow(conn, line)
+        }
+        "import" => {
+            let (saved, same, refused) = agents::import(conn, Path::new(ask.need("dir")?))?;
+            let mut line = format!("AGENTS taken in {saved}, unchanged {same}, refused {}", refused.len());
+            for (_, why) in refused {
+                line.push_str(&format!("\n{why}"));
+            }
+            follow(conn, line)
+        }
+        "on" => {
+            agents::set_switch(conn, true)?;
+            follow(conn, "AGENTS on: Castle writes them to ~/.claude/agents at launch and after every change. Start a new session to pick them up.".into())
+        }
+        "off" => {
+            agents::set_switch(conn, false)?;
+            Ok("AGENTS off: the files already written stay until you remove them.".into())
+        }
+        "write" => {
+            let folder = agents::claude_folder().ok_or("There is no home folder to write the agents into.")?;
+            agents::write_out(conn, &folder).map(|plan| agents::summary(&plan))
+        }
+        _ => Err(format!("castle-memory agent does not know `{verb}`. Verbs: list, show, save, remove, import, on, off, write.")),
+    }
 }
 
 fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
