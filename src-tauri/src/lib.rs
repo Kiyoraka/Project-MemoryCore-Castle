@@ -119,6 +119,7 @@ mod door_mood;
 mod edition;
 mod entitlement;
 mod roomread;
+mod room_window;
 mod rooms;
 mod recall;
 mod meaning;
@@ -497,6 +498,7 @@ pub fn run() {
             dev::dev_resize,
             dev::dev_snapshot,
             dev::dev_chat_poll,
+            dev::dev_chat_rewind,
             dev::dev_git_dirty,
             dev::dev_plan_items,
             dev::dev_plan_body,
@@ -814,6 +816,9 @@ pub fn run() {
             story::story_prepare,
             story::story_worlds,
             story::story_beat,
+            room_window::room_windows,
+            room_window::room_window_open,
+            room_window::room_window_close,
             world::world_screens,
             world::world_apply,
             browser::link_open,
