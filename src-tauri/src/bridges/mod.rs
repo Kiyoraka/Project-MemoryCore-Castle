@@ -4,6 +4,7 @@
 //! Each adapter only needs to turn its own transport's messages into calls to `send_and_await`.
 
 pub mod discord;
+pub mod followup;
 pub mod guests;
 pub mod reactions;
 pub mod telegram;
@@ -21,7 +22,23 @@ use tauri::{AppHandle, Manager};
 /// Types the member's words into the companion's real session (waking it first if it is asleep)
 /// and waits for its reply, by following the session's own transcript - the same record the DEV
 /// tab's Chat reads, just with this call's own independent follower so the two never race.
-pub fn send_and_await(app: &AppHandle, store: &SettingsStore, text: &str, timeout: Duration) -> Result<String, String> {
+/// `follow`: the bridge and chat the message came from. After the reply, answers that come later
+/// (background work finishing) are sent there too, for a while (`followup`).
+pub fn send_and_await(app: &AppHandle, store: &SettingsStore, text: &str, timeout: Duration, follow: Option<(&'static str, &str)>) -> Result<String, String> {
+    // any phone message ends the watch under way, before its words are typed in
+    let mine = follow.map(|_| followup::begin());
+    let (reply, path, cli, typed_at) = reply_and_record(app, store, text, timeout)?;
+    if let (Some((platform, chat)), Some(mine)) = (follow, mine) {
+        if followup::should_watch(cli, notification_target(&store.get(), platform).ok().as_deref(), chat) {
+            // from where the phone's words went in: its own turn is read as typed, never sent
+            followup::watch(app.clone(), mine, platform, chat.to_string(), path, typed_at);
+        }
+    }
+    Ok(reply)
+}
+
+/// The reply to `text`, and the record it was read from.
+fn reply_and_record(app: &AppHandle, store: &SettingsStore, text: &str, timeout: Duration) -> Result<(String, std::path::PathBuf, crate::settings::Cli, u64), String> {
     let host = &app.state::<MainHost>().0;
     let fresh = !host.is_running();
     if fresh {
@@ -84,12 +101,12 @@ pub fn send_and_await(app: &AppHandle, store: &SettingsStore, text: &str, timeou
                         }
                     }
                 }
-                return Ok(last_said.unwrap_or_default());
+                return Ok((last_said.unwrap_or_default(), path, cli, turn_from));
             }
         }
         if Instant::now() >= deadline {
             return match last_said {
-                Some(said) => Ok(said),
+                Some(said) => Ok((said, path, cli, turn_from)),
                 None => Err("Your companion took too long to answer.".into()),
             };
         }

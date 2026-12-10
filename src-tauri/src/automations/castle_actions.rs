@@ -291,6 +291,7 @@ pub fn execute(app: &AppHandle, j: &Value, run: u64, payload: &Value) -> Result<
                 &store,
                 "save diary",
                 Duration::from_secs(j["policy"]["timeout_s"].as_u64().unwrap_or(120)),
+                None,
             )?;
             Ok(format!("Diary request returned:\n{reply}"))
         }
