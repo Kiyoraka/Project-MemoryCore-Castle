@@ -186,6 +186,9 @@ fn fetch(folder: &Path) -> Result<usize, String> {
         return Err("The ad list that came back was not the real list. Castle keeps the one it had.".into());
     }
     std::fs::create_dir_all(folder).map_err(|_| refused())?;
+    // one fetch at a time (Update list and the weekly refresh may meet): the later waits
+    static FETCHING: Mutex<()> = Mutex::new(());
+    let _one = FETCHING.lock().unwrap_or_else(|p| p.into_inner());
     let part = folder.join(format!("{FILE}.part"));
     std::fs::write(&part, &text).map_err(|_| refused())?;
     std::fs::rename(&part, file_in(folder)).map_err(|_| refused())?;
