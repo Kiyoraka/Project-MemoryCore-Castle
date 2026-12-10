@@ -221,6 +221,25 @@ pub fn fallback_args(fallback: Option<&crate::model_pick::Fallback>) -> Vec<Stri
     fallback.map(|f| vec!["--model".to_string(), f.model.to_string()]).unwrap_or_default()
 }
 
+/// The companion's agents for a Claude Code session Castle starts: such a session leaves the
+/// member's personal setup out, `~/.claude/agents` with it, so the agents kept in the memory
+/// database are handed over as `--agents <file>` (agents.rs), when the member switched them on. A
+/// database that does not answer never stops the session: it starts without them.
+pub fn agents_args(store: &SettingsStore, settings: &Settings) -> Vec<String> {
+    if settings.cli != Cli::Claude {
+        return Vec::new();
+    }
+    let Some(memory) = settings.memory_folder.as_deref().map(PathBuf::from) else { return Vec::new() };
+    if !crate::setup::has_database(&memory) {
+        return Vec::new();
+    }
+    let file = store.folder().join("agents.json");
+    match crate::memdb::open_for(&memory).and_then(|mut conn| crate::agents::session_file(&mut conn, &file)) {
+        Ok(Some(_)) => vec!["--agents".to_string(), file.display().to_string()],
+        _ => Vec::new(),
+    }
+}
+
 /// Whether the resting screen offers a one-off fresh start: only the main session picks a talk
 /// up, and a member whose every start is fresh needs no second button.
 pub fn offers_fresh_start(room: Room, main_start: &str) -> bool {
@@ -668,6 +687,7 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     }
     // the room's seat (Settings > Models): its model and effort, the spent-share fallback in the model's place
     args.extend(crate::model_seats::args_for(&settings, room.seat(), fallback.as_ref().map(|f| f.model)));
+    args.extend(agents_args(store, &settings));
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
     let prompt = prompt.filter(|p| !(resumed && *p == WAKE_PROMPT));
@@ -949,6 +969,16 @@ mod tests {
         assert_eq!(wake_args(Cli::Claude, Some(&only)).len(), 2);
         assert_eq!(wake_vars(Some(&only)), vec![("CLAUDE_CODE_DISABLE_CLAUDE_MDS".to_string(), "1".to_string())]);
         assert!(wake_args(Cli::Codex, Some(&only)).is_empty());
+    }
+
+    #[test]
+    fn hands_no_agents_over_without_claude_code_or_a_memory_database() {
+        let store = SettingsStore::open(&folder("agents-config"));
+        let memory = folder("agents-memory").display().to_string();
+        assert!(agents_args(&store, &Settings { memory_folder: Some(memory.clone()), cli: Cli::Codex, ..Settings::default() }).is_empty());
+        assert!(agents_args(&store, &Settings { memory_folder: None, ..Settings::default() }).is_empty());
+        assert!(agents_args(&store, &Settings { memory_folder: Some(memory), ..Settings::default() }).is_empty(), "a memory folder without a database");
+        assert!(!store.folder().join("agents.json").exists());
     }
 
     #[test]

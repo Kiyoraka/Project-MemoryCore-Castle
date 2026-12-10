@@ -375,6 +375,211 @@ pub fn settle(conn: &mut impl Queryable) -> Result<Option<Plan>, String> {
     write_out(conn, &folder).map(Some)
 }
 
+/// One value on one line, read exactly as YAML reads it, or None. Quoted text is unquoted; plain
+/// words become text, a whole number, a decimal or lowercase true/false. Anything YAML might read
+/// another way (null, ~, True, an anchor, a tag, a hex number, a flow or block start) is None: such
+/// an agent is named and left out, never guessed.
+fn scalar(value: &str) -> Option<serde_json::Value> {
+    use serde_json::Value;
+    let mut chars = value.char_indices();
+    match chars.next().map(|(_, c)| c) {
+        Some('"') => {
+            let mut text = String::new();
+            let mut escaped = false;
+            for (at, c) in chars {
+                if escaped {
+                    text.push(match c {
+                        'n' => '\n',
+                        't' => '\t',
+                        '"' | '\\' | '/' => c,
+                        _ => return None,
+                    });
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                } else if c == '"' {
+                    return rest_is_comment(&value[at + 1..]).then_some(Value::String(text));
+                } else {
+                    text.push(c);
+                }
+            }
+            None
+        }
+        Some('\'') => {
+            let body = &value[1..];
+            let mut text = String::new();
+            let mut at = 0;
+            while let Some(found) = body[at..].find('\'') {
+                text.push_str(&body[at..at + found]);
+                at += found + 1;
+                if body[at..].starts_with('\'') {
+                    text.push('\'');
+                    at += 1;
+                } else {
+                    return rest_is_comment(&body[at..]).then_some(Value::String(text));
+                }
+            }
+            None
+        }
+        None => None,
+        Some(first) => {
+            if "#*&!%@`|>[]{},?:-".contains(first) {
+                return None;
+            }
+            let words = plain_words(value);
+            if words.is_empty() || words.contains(": ") || words.ends_with(':') || words.contains(" #") || words.contains('\t') {
+                return None;
+            }
+            let lower = words.to_ascii_lowercase();
+            match words {
+                "true" => return Some(Value::Bool(true)),
+                "false" => return Some(Value::Bool(false)),
+                _ if matches!(lower.as_str(), "true" | "false" | "null" | "~" | ".inf" | "-.inf" | "+.inf" | ".nan") => return None,
+                _ => {}
+            }
+            let digits = words.strip_prefix(['-', '+']).unwrap_or(words);
+            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                return words.parse::<i64>().ok().map(Value::from);
+            }
+            // one word starting like a number is a number or nothing: hex, octal, dates are not guessed
+            let looks_numeric = !words.contains(' ') && digits.bytes().next().is_some_and(|b| b.is_ascii_digit() || b == b'.');
+            if looks_numeric {
+                // a decimal as YAML writes one; hex, octal and other number forms are not guessed
+                let decimal = digits.bytes().all(|b| b.is_ascii_digit() || b".eE+-".contains(&b));
+                return decimal.then(|| words.parse::<f64>().ok()).flatten().and_then(serde_json::Number::from_f64).map(Value::Number);
+            }
+            Some(Value::String(words.to_string()))
+        }
+    }
+}
+
+/// How far a line is indented, in spaces only (None when a tab or other blank is mixed in).
+fn indent_of(line: &str) -> Option<usize> {
+    let spaces = line.len() - line.trim_start_matches(' ').len();
+    (!line[spaces..].starts_with(char::is_whitespace)).then_some(spaces)
+}
+
+/// A front matter's fields as JSON, `name` left out (it is the agent's key). None when any line is
+/// in a form this reader cannot read exactly.
+fn front_fields(inner: &str) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let lines: Vec<&str> = inner.lines().map(|l| l.trim_end_matches('\r')).collect();
+    // only plain spaces as blanks: a line of only spaces, or a non-ASCII blank, is not guessed
+    if lines.iter().any(|l| l.chars().any(|c| c.is_whitespace() && c != ' ' && c != '\t') || (!l.is_empty() && l.trim().is_empty())) {
+        return None;
+    }
+    let mut fields = serde_json::Map::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        i += 1;
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (key, value) = line.split_once(':')?;
+        let key_ok = key.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if !key_ok || !(value.is_empty() || value.starts_with(' ')) || fields.contains_key(key) {
+            return None;
+        }
+        // the lines below that belong to this value (blank lines at its end belong to none)
+        let start = i;
+        while i < lines.len() && (lines[i].trim().is_empty() || lines[i].starts_with(char::is_whitespace) || lines[i].starts_with("- ")) {
+            i += 1;
+        }
+        let mut end = i;
+        while end > start && lines[end - 1].trim().is_empty() {
+            end -= 1;
+        }
+        let made = value_of(value.trim(), &lines[start..end])?;
+        fields.insert(key.to_string(), typed(key, made));
+    }
+    fields.remove("name");
+    Some(fields)
+}
+
+/// One field's value: what follows its colon, and the lines below that belong to it.
+fn value_of(value: &str, below: &[&str]) -> Option<serde_json::Value> {
+    use serde_json::Value;
+    if below.is_empty() {
+        if let Some(inner) = value.strip_prefix('[') {
+            let inner = inner.strip_suffix(']')?;
+            if inner.contains(['[', ']', '{', '}']) {
+                return None;
+            }
+            if inner.trim().is_empty() {
+                return Some(Value::Array(Vec::new()));
+            }
+            // an empty slot ([a, , b]) is not guessed
+            return inner.split(',').map(str::trim).map(|t| if t.is_empty() { None } else { scalar(t) }).collect::<Option<Vec<_>>>().map(Value::Array);
+        }
+        return scalar(value);
+    }
+    // below: one equal indent, spaces only, no blank line inside
+    let indents: Option<Vec<usize>> = below.iter().map(|l| if l.trim().is_empty() { None } else { indent_of(l) }).collect();
+    let indents = indents?;
+    let indent = indents[0];
+    if indents.iter().any(|&n| n != indent) {
+        return None;
+    }
+    let parts: Vec<&str> = below.iter().map(|l| &l[indent..]).collect();
+    match value {
+        "|" | ">" if indent > 0 => Some(Value::String(format!("{}\n", parts.join(if value == "|" { "\n" } else { " " })))),
+        "" => parts
+            .iter()
+            .map(|p| p.strip_prefix("- ").map(str::trim).filter(|item| !item.starts_with(['-', '[', '{'])).and_then(scalar))
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Array),
+        _ => None,
+    }
+}
+
+/// Tool lists written as one line of names ("Read, Grep") become lists, as Claude Code reads them.
+fn typed(key: &str, value: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match (key, value) {
+        ("tools" | "disallowedTools" | "skills", Value::String(text)) => Value::Array(text.split(',').map(str::trim).filter(|t| !t.is_empty()).map(|t| Value::String(t.to_string())).collect()),
+        (_, value) => value,
+    }
+}
+
+/// The kept agents as the JSON Claude Code's `--agents` option takes (name -> its fields and its
+/// instructions as `prompt`), and the agents left out: name, why. Castle's own sessions do not read
+/// `~/.claude/agents` (they leave the member's personal setup out), so they are handed this instead.
+pub fn as_json(kept: &[(String, String)]) -> (serde_json::Value, Vec<(String, String)>) {
+    let mut agents = serde_json::Map::new();
+    let mut refused = Vec::new();
+    for (name, text) in kept {
+        let text = unmarked(text);
+        if let Err(why) = check(name, &text) {
+            refused.push((name.clone(), why));
+            continue;
+        }
+        let front = crate::mirror::front_matter(&text).unwrap_or_default();
+        match front_fields(&front[3..front.len() - 3]) {
+            Some(mut fields) => {
+                fields.insert("prompt".into(), serde_json::Value::String(text[front.len()..].trim_start_matches(['\r', '\n']).to_string()));
+                agents.insert(name.clone(), serde_json::Value::Object(fields));
+            }
+            None => refused.push((name.clone(), format!("AGENT {name}: its front matter has a value Castle cannot pass on to Castle's own sessions (a {{ }} map, or a quoted value over several lines); write it on one line."))),
+        }
+    }
+    (serde_json::Value::Object(agents), refused)
+}
+
+/// Writes the kept agents to `file` for a session Castle starts, when the member switched them on:
+/// how many went in. Ok(None) when switched off (the file is then not handed over).
+pub fn session_file(conn: &mut impl Queryable, file: &Path) -> Result<Option<usize>, String> {
+    if !switched_on(conn) {
+        return Ok(None);
+    }
+    let (agents, _) = as_json(&kept(conn)?);
+    let count = agents.as_object().map_or(0, |a| a.len());
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|_| "Castle's settings folder could not be made.".to_string())?;
+    }
+    std::fs::write(file, agents.to_string()).map_err(|_| "The agents file could not be written.".to_string())?;
+    Ok(Some(count))
+}
+
 /// One line for the door: what writing did.
 pub fn summary(plan: &Plan) -> String {
     let mut line = format!("AGENTS written {}, unchanged {}, taken away {}", plan.write.len(), plan.same, plan.remove.len());
@@ -393,6 +598,74 @@ mod tests {
 
     fn soul(name: &str, description: &str) -> String {
         format!("---\nname: {name}\nmodel: claude-sonnet-5-5\ndescription: {description}\ntools: Read, Grep\n---\n\nYou are {name}.\n")
+    }
+
+    #[test]
+    fn turns_each_agent_into_what_claude_codes_agents_option_takes() {
+        let kitsune = "---\nname: kitsune\ndescription: \"Backend logic: API, services\"\nmodel: claude-sonnet-5-5\ntools: Agent, Read, Write\neffort: medium # the usual\n---\n\n# Kitsune\nWrites the service.\n";
+        let block = "---\nname: owl\ndescription: >\n  Reviews first,\n  escalates the rest.\ntools:\n  - Read\n  - Grep\npermissionMode: plan\nmaxTurns: 7\nbackground: false\n---\nLook closely.";
+        let (agents, refused) = as_json(&[
+            ("kitsune".into(), rendered(kitsune)),
+            ("owl".into(), block.into()),
+            ("odd".into(), "---\nname: odd\ndescription: fine\nhooks: {a: 1}\n---\nx".into()),
+            ("bad".into(), "---\nname: bad\ndescription: a: b\n---\nx".into()),
+        ]);
+        assert_eq!(
+            agents["kitsune"],
+            serde_json::json!({"description": "Backend logic: API, services", "model": "claude-sonnet-5-5", "tools": ["Agent", "Read", "Write"], "effort": "medium", "prompt": "# Kitsune\nWrites the service.\n"}),
+            "the mark is not in the prompt"
+        );
+        assert_eq!(
+            agents["owl"],
+            serde_json::json!({"description": "Reviews first, escalates the rest.\n", "tools": ["Read", "Grep"], "permissionMode": "plan", "maxTurns": 7, "background": false, "prompt": "Look closely."})
+        );
+        assert!(agents.get("odd").is_none() && agents.get("bad").is_none());
+        assert_eq!(refused.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["odd", "bad"], "an agent the reader is not sure of is named, never guessed");
+    }
+
+    #[test]
+    fn refuses_every_form_it_cannot_read_exactly() {
+        let head = |rest: &str| format!("---\nname: x\ndescription: fine\n{rest}\n---\np");
+        for rest in [
+            "tools: # note\n  - Read",
+            "model: # note",
+            "maxTurns: 7\n  # note",
+            "description2: |-\n  a",
+            "notes: |\n  a\n\n  b",
+            "notes: >\n  a\n    b",
+            "notes: |\n\ta",
+            "mcpServers:\n  - s: {type: stdio}",
+            "tools:\n  - Read\n    - nested",
+            "tools: null",
+            "tools: ~",
+            "background: True",
+            "model: *alias",
+            "model: !tag x",
+            "model: a\n  b",
+            "extra:\n  k: v",
+            "maxTurns: 0x1a",
+            "when: 2026-12-11",
+            "extra: [a:\tb]",
+            "description2: a:\tb",
+            "notes: |\n  hello\n    ",
+            "model: \u{00A0}hi\u{00A0}",
+            "extra: [a, , b]",
+            "extra: [,]",
+        ] {
+            let (agents, refused) = as_json(&[("x".into(), head(rest))]);
+            assert!(agents.get("x").is_none() && refused.len() == 1, "should refuse: {rest:?}");
+        }
+        let (agents, refused) = as_json(&[("x".into(), head("tools: [\"Read\", Grep]\nmaxTurns: 3 # three"))]);
+        assert!(refused.is_empty(), "{refused:?}");
+        assert_eq!((agents["x"]["tools"].clone(), agents["x"]["maxTurns"].clone()), (serde_json::json!(["Read", "Grep"]), serde_json::json!(3)));
+    }
+
+    #[test]
+    fn reads_quoted_values_as_yaml_does() {
+        let text = "---\nname: q\ndescription: 'It''s \"fine\"'\nmodel: \"a \\\"b\\\" c\"\n---\np";
+        let (agents, refused) = as_json(&[("q".into(), text.into())]);
+        assert!(refused.is_empty(), "{refused:?}");
+        assert_eq!((agents["q"]["description"].as_str(), agents["q"]["model"].as_str()), (Some("It's \"fine\""), Some("a \"b\" c")));
     }
 
     #[test]
