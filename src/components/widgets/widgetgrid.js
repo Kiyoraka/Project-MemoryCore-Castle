@@ -362,3 +362,15 @@ export function snapPatch(grid, on) {
 export function snapOf(settings = {}) {
   return settings.widgetSnap !== false
 }
+
+/** How far HOME's grid scrolls for a wheel turned over HOME but between the cards (#123). The grid
+ *  lets presses on its empty part through to what is behind it, so such a wheel reaches HOME and never
+ *  the grid. Inside the grid's box: the wheel's vertical turn in pixels; outside it, or when something
+ *  else already used the wheel, or with Ctrl held (zoom): 0. Pure. */
+export function gapWheel(event, box, linePx = 40) {
+  if (event.defaultPrevented || event.ctrlKey) return 0
+  const inside = event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom
+  if (!inside) return 0
+  const unit = event.deltaMode === 1 ? linePx : event.deltaMode === 2 ? box.bottom - box.top : 1
+  return event.deltaY * unit
+}

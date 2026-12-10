@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import seed from '../../themes/seed/theme.json'
 import {
-  COLS, MAX_H, boxOf, cellFromOldPlace, cellFromTheme, cellsOf, chosenSize, clampCell, columnsFor, completeGrid, cssPx, firstFit, geometry, gridOf,
+  COLS, MAX_H, boxOf, cellFromOldPlace, cellFromTheme, cellsOf, chosenSize, clampCell, columnsFor, completeGrid, cssPx, firstFit, gapWheel, geometry, gridOf,
   layoutFor, moveTo, overlapping, pack, reflow, resizeTo, settle, sizeChoices, snapOf, snapPatch, spanOf, tidy,
 } from './widgetgrid.js'
+
+const app = readFileSync(new URL('../../App.vue', import.meta.url), 'utf8')
 
 // HOME at three Castle window widths: full screen, half screen, and a narrow window. The grid's room
 // is HOME beside the chat panel (31% wide at 1.6% from the left, then 16px).
@@ -318,5 +321,44 @@ describe("reading a theme's place", () => {
     expect(growth.y).toBeGreaterThan(4)
     expect(cellFromTheme('clock', {}, FULL)).toBeNull()
     expect(cellFromTheme('clock', null, FULL)).toBeNull()
+  })
+})
+
+// #123: HOME did not scroll. The grid lets presses on its empty part through to what is behind it, so
+// a wheel turned between the cards reaches HOME, never the grid; HOME hands it on.
+describe('gapWheel', () => {
+  const box = { left: 100, top: 50, right: 900, bottom: 650 }
+  const wheel = (over) => ({ clientX: 400, clientY: 300, deltaY: 120, deltaMode: 0, ctrlKey: false, defaultPrevented: false, ...over })
+
+  it('scrolls the grid by the wheel turned inside its box', () => {
+    expect(gapWheel(wheel(), box)).toBe(120)
+    expect(gapWheel(wheel({ deltaY: -80 }), box)).toBe(-80)
+  })
+
+  it('leaves a wheel outside the box alone', () => {
+    expect(gapWheel(wheel({ clientX: 50 }), box)).toBe(0)
+    expect(gapWheel(wheel({ clientY: 700 }), box)).toBe(0)
+  })
+
+  it('turns lines and pages into pixels', () => {
+    expect(gapWheel(wheel({ deltaY: 3, deltaMode: 1 }), box)).toBe(120)
+    expect(gapWheel(wheel({ deltaY: 1, deltaMode: 2 }), box)).toBe(600)
+  })
+
+  it('leaves a wheel something else used, and Ctrl+wheel (zoom), alone', () => {
+    expect(gapWheel(wheel({ defaultPrevented: true }), box)).toBe(0)
+    expect(gapWheel(wheel({ ctrlKey: true }), box)).toBe(0)
+  })
+})
+
+describe('HOME scrolling (#123)', () => {
+  it('lets a card pass a wheel it has no more room for on to the grid', () => {
+    const css = app.slice(app.indexOf('.home .widget-grid .widget-slot > .widget {'))
+    expect(css.slice(0, css.indexOf('}'))).not.toMatch(/overscroll-behavior:\s*contain/)
+  })
+
+  it('hands a wheel turned between the cards on to the grid', () => {
+    expect(app).toMatch(/class="home"[^>]*@wheel\.passive="onHomeWheel"/)
+    expect(app).toMatch(/ref="gridEl"[^>]*class="widget-grid"|class="widget-grid"[^>]*ref="gridEl"/)
   })
 })
