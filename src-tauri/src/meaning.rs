@@ -329,7 +329,10 @@ pub struct Active {
 /// The chosen model when all its files are on disk: the choice, its spec and its folder.
 pub fn active() -> Option<(Active, ModelSpec, std::path::PathBuf)> {
     let text = std::fs::read_to_string(home().join("active.json")).ok()?;
-    let active: Active = serde_json::from_str(&text).ok()?;
+    let mut active: Active = serde_json::from_str(&text).ok()?;
+    // the library an older Castle wrote down is never loaded: only the one this Castle pins
+    // (ONNX Runtime 1.22.1 stopped the whole of Castle when it opened the model on some PCs)
+    active.runtime = crate::meaning_models::runtime_path()?;
     let spec = spec(&active.model)?;
     let folder = home().join(spec.name);
     (active.runtime.is_file() && folder.join("model.onnx").is_file() && folder.join("tokenizer.json").is_file()).then_some((active, spec, folder))

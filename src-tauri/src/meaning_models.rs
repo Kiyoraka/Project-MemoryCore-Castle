@@ -7,7 +7,7 @@
 //!    active.json                                         {"model": "e5-small", "runtime": "<the library>"}
 //!    e5-small\model.onnx, tokenizer.json                 Xenova/multilingual-e5-small, int8 (MIT, from intfloat)
 //!    bge-m3\model.onnx, tokenizer.json                   Xenova/bge-m3, int8 (MIT)
-//!    onnxruntime\1.22.1\onnxruntime.dll                  Microsoft's own build, taken from its PyPI wheel (MIT)
+//!    onnxruntime\1.27.0\onnxruntime.dll                  Microsoft's own build, taken from its PyPI wheel (MIT)
 //! ```
 //!
 //! The sources are official: Hugging Face for the models (pinned to a revision), PyPI for Microsoft's
@@ -17,7 +17,9 @@ use crate::meaning::{self, ModelSpec};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-pub const RUNTIME_VERSION: &str = "1.22.1";
+/// Windows takes 1.27.0: 1.22.1 fell over (an access violation inside the library, which no
+/// error can catch) the moment it opened the model on some PCs. macOS stays on the build tested there.
+pub const RUNTIME_VERSION: &str = if cfg!(target_os = "windows") { "1.27.0" } else { "1.22.1" };
 /// The events the Settings page hears: the download, then the first reading of the diary.
 pub const DOWNLOAD_EVENT: &str = "castle://recall-download";
 pub const INDEX_EVENT: &str = "castle://recall-index";
@@ -37,9 +39,9 @@ pub fn runtime() -> Option<(Pinned, &'static str)> {
     if cfg!(target_os = "windows") {
         return Some((
             Pinned {
-                url: "https://files.pythonhosted.org/packages/4c/06/9c765e66ad32a7e709ce4cb6b95d7eaa9cb4d92a6e11ea97c20ffecaf765/onnxruntime-1.22.1-cp313-cp313-win_amd64.whl",
-                sha256: "70980d729145a36a05f74b573435531f55ef9503bcda81fc6c3d6b9306199982",
-                bytes: 12_690_841,
+                url: "https://files.pythonhosted.org/packages/7f/76/59ed932b0244acd7bbbd6449480053a6d958ea66357f022f932872e19287/onnxruntime-1.27.0-cp313-cp313-win_amd64.whl",
+                sha256: "760021bca514d64a811837820d351a08a41741f16f8b4c26450da708fecf14e6",
+                bytes: 13_357_856,
                 name: "onnxruntime.dll",
             },
             "onnxruntime/capi/onnxruntime.dll",
