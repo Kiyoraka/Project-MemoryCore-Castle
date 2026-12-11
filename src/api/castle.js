@@ -73,6 +73,10 @@ export const keyTest = (name) => invoke('key_test', { name })
 export const terminalState = (room) => invoke('terminal_state', { room })
 // The member's Claude Code voice (/voice), for Chat's mic. -> { enabled, mode: 'hold' | 'tap' }
 export const claudeVoice = () => invoke('claude_voice')
+// Settings > Companion > Your own startup: what a new Claude Code session will be started with.
+export const launchPreview = () => invoke('launch_preview')
+// What the core would keep of a draft, and why it would leave the rest out. -> { arguments, variables, refused }
+export const launchCheck = (args, variables) => invoke('launch_check', { arguments: args, variables })
 export const providersList = () => invoke('providers_list')
 export const imageJobs = () => invoke('image_jobs')
 export const imageRetry = (id) => invoke('image_retry', { id })

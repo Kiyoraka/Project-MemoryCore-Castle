@@ -6,6 +6,7 @@ import { SETTINGS_PAGES, pageOf } from './settingsnav.js'
 // the file a pane lives in -> the page it shows on (a file that holds several pages names them per group)
 export const PANE_PAGES = {
   'settings/CompanionPane.vue': 'companion',
+  'settings/LaunchPane.vue': 'companion',
   'settings/ChatPane.vue': 'chat',
   'settings/KeysPane.vue': 'keys',
   'settings/EnvironmentPane.vue': 'environment',

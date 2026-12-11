@@ -49,6 +49,8 @@ export const SETTINGS_DEFAULTS = {
   shareFallback: true,
   claudeSkipPermissions: false,
   claudeChrome: false,
+  claudeArguments: [],
+  claudeVariables: [],
   linkOpen: 'castle',
   browserRemember: true,
   browserRestore: true,

@@ -499,6 +499,11 @@ pub struct Settings {
     pub claude_skip_permissions: bool,
     /// Claude Code starts with `--chrome`, so Claude in Chrome is there beside Castle's own MCP list.
     pub claude_chrome: bool,
+    /// The member's own arguments for every Claude Code session Castle starts, one token each
+    /// (launch.rs checks them, on save and again as they are used).
+    pub claude_arguments: Vec<String>,
+    /// The member's own variables for those sessions: name, value. Never a key (launch.rs).
+    pub claude_variables: Vec<(String, String)>,
     /// Settings this Castle does not know (a newer Castle's), kept as they are and written back on
     /// every save, so an older Castle opening this file never resets what a newer one chose.
     #[serde(flatten)]
@@ -849,6 +854,8 @@ impl Default for Settings {
             share_fallback: true,
             claude_skip_permissions: false,
             claude_chrome: false,
+            claude_arguments: Vec::new(),
+            claude_variables: Vec::new(),
             unknown: BTreeMap::new(),
             link_open: "castle".into(),
             browser_remember: true,
@@ -984,6 +991,8 @@ impl Settings {
         if !MAIN_STARTS.contains(&self.main_start.as_str()) {
             self.main_start = "rested".into();
         }
+        self.claude_arguments = crate::launch::checked_arguments(&self.claude_arguments).0;
+        self.claude_variables = crate::launch::checked_variables(&self.claude_variables).0;
         if !LINK_OPENS.contains(&self.link_open.as_str()) {
             self.link_open = "castle".into();
         }
@@ -1662,6 +1671,8 @@ mod tests {
             share_fallback: false,
             claude_skip_permissions: true,
             claude_chrome: true,
+            claude_arguments: vec!["--add-dir".into(), "D:/Projects/shared notes".into()],
+            claude_variables: vec![("MAX_THINKING_TOKENS".into(), "32000".into())],
             unknown: BTreeMap::from([("aNewerSetting".to_string(), serde_json::json!(1))]),
             link_open: "system".into(),
             browser_remember: false,
@@ -1944,6 +1955,9 @@ mod tests {
         assert!(!Settings::default().claude_skip_permissions && !Settings::default().claude_chrome, "both launch switches start off");
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert!(!old.claude_skip_permissions && !old.claude_chrome, "a settings file from before the switches reads them as off");
+        assert!(old.claude_arguments.is_empty() && old.claude_variables.is_empty());
+        let own = Settings { claude_arguments: vec![" --add-dir ".into(), "--resume".into()], claude_variables: vec![("A".into(), "1".into()), ("GITHUB_TOKEN".into(), "x".into())], ..Settings::default() }.normalized();
+        assert_eq!((own.claude_arguments, own.claude_variables), (vec!["--add-dir".to_string()], vec![("A".to_string(), "1".to_string())]), "a save keeps only what a session may be given");
         assert_eq!(Settings { main_start: "fresh".into(), ..Settings::default() }.normalized().main_start, "fresh");
         assert_eq!(Settings { main_start: "sometimes".into(), ..Settings::default() }.normalized().main_start, "rested");
     }
