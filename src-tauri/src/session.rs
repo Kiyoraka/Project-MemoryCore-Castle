@@ -240,6 +240,22 @@ pub fn agents_args(store: &SettingsStore, settings: &Settings) -> Vec<String> {
     }
 }
 
+/// The member's launch switches (Settings > Companion), Claude Code only. They go before the
+/// isolation options: `--mcp-config` takes several files and must stay last but for the prompt.
+pub fn launch_switch_args(settings: &Settings) -> Vec<String> {
+    if settings.cli != Cli::Claude {
+        return Vec::new();
+    }
+    let mut args = Vec::new();
+    if settings.claude_skip_permissions {
+        args.push("--dangerously-skip-permissions".to_string());
+    }
+    if settings.claude_chrome {
+        args.push("--chrome".to_string());
+    }
+    args
+}
+
 /// Whether the resting screen offers a one-off fresh start: only the main session picks a talk
 /// up, and a member whose every start is fresh needs no second button.
 pub fn offers_fresh_start(room: Room, main_start: &str) -> bool {
@@ -688,6 +704,7 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     // the room's seat (Settings > Models): its model and effort, the spent-share fallback in the model's place
     args.extend(crate::model_seats::args_for(&settings, room.seat(), fallback.as_ref().map(|f| f.model)));
     args.extend(agents_args(store, &settings));
+    args.extend(launch_switch_args(&settings));
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
     let prompt = prompt.filter(|p| !(resumed && *p == WAKE_PROMPT));
@@ -979,6 +996,17 @@ mod tests {
         assert!(agents_args(&store, &Settings { memory_folder: None, ..Settings::default() }).is_empty());
         assert!(agents_args(&store, &Settings { memory_folder: Some(memory), ..Settings::default() }).is_empty(), "a memory folder without a database");
         assert!(!store.folder().join("agents.json").exists());
+    }
+
+    #[test]
+    fn the_launch_switches_add_their_flags_only_for_claude_code() {
+        assert!(launch_switch_args(&Settings::default()).is_empty(), "both off by default");
+        let on = Settings { claude_skip_permissions: true, claude_chrome: true, ..Settings::default() };
+        assert_eq!(launch_switch_args(&on), vec!["--dangerously-skip-permissions", "--chrome"]);
+        assert_eq!(launch_switch_args(&Settings { claude_chrome: true, ..Settings::default() }), vec!["--chrome"]);
+        for cli in [Cli::Codex, Cli::Gemini, Cli::Grok] {
+            assert!(launch_switch_args(&Settings { cli, ..on.clone() }).is_empty(), "{cli:?} has neither flag");
+        }
     }
 
     #[test]

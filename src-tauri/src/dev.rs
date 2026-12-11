@@ -205,6 +205,7 @@ fn wake(app: &AppHandle, store: &SettingsStore, hosts: &DevHosts, slot: usize, c
     let fallback = session::fallback_for(&settings, &project, None);
     args.extend(session::fallback_args(fallback.as_ref()));
     args.extend(session::agents_args(store, &settings));
+    args.extend(session::launch_switch_args(&settings));
     let (isolation_args, isolation_vars) = session::isolation_with_status(store, settings.cli, true, &session::tools_folder(app))?;
     args.extend(isolation_args);
     vars.extend(isolation_vars);

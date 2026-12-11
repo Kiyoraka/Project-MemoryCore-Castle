@@ -182,6 +182,24 @@ onMounted(async () => {
     >
       <SettingSwitch :model-value="valueOf(settings, 'shareFallback')" label="Start on another model when a weekly share is spent" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('share-fallback', { shareFallback: on })" />
     </SettingRow>
+    <SettingRow
+      id="claude-skip-permissions"
+      label="Skip permission prompts"
+      :disabled="settings.cli !== 'claude'"
+      :description="settings.cli === 'claude' ? 'Your companion runs every tool without asking first.' : 'Only with Claude Code.'"
+      tip="Starts Claude Code with --dangerously-skip-permissions, in HOME and in every DEV tab. Nothing is checked before a command runs or a file is changed or removed. The risk is not only what you ask: a web page, a file in a project or a tool's answer that your companion reads can carry instructions of its own, and with this on nothing stops them, in Chrome too when Claude in Chrome is on. Turn it on only on a machine and projects you trust. Your own permission settings are not read by a session Castle keeps to this companion, so this is the way to set it. It takes effect at the next wake."
+    >
+      <SettingSwitch :model-value="valueOf(settings, 'claudeSkipPermissions')" label="Skip permission prompts" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('claude-skip-permissions', { claudeSkipPermissions: on })" />
+    </SettingRow>
+    <SettingRow
+      id="claude-chrome"
+      label="Claude in Chrome"
+      :disabled="settings.cli !== 'claude'"
+      :description="settings.cli === 'claude' ? 'Your companion can use your Chrome through its extension.' : 'Only with Claude Code.'"
+      tip="Starts Claude Code with --chrome, in HOME and in every DEV tab, so the Claude in Chrome extension is connected beside Castle's own tools. The extension must be installed and signed in. It takes effect at the next wake."
+    >
+      <SettingSwitch :model-value="valueOf(settings, 'claudeChrome')" label="Claude in Chrome" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('claude-chrome', { claudeChrome: on })" />
+    </SettingRow>
   </SettingGroup>
 
   <SettingGroup id="names" title="Name and picture" tip="Names already written in your memory files stay as they are - ask your companion to update the memory if you rename.">

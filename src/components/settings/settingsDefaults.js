@@ -47,6 +47,8 @@ export const SETTINGS_DEFAULTS = {
   diaryLook: 'list',
   mainStart: 'rested',
   shareFallback: true,
+  claudeSkipPermissions: false,
+  claudeChrome: false,
   linkOpen: 'castle',
   browserRemember: true,
   browserRestore: true,

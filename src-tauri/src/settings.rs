@@ -494,6 +494,11 @@ pub struct Settings {
     /// A Claude Code session whose model has used up its own weekly share (Claude's per-model limit)
     /// starts on another model until the share opens again (model_pick.rs). On by default.
     pub share_fallback: bool,
+    /// Claude Code starts with `--dangerously-skip-permissions`: no prompt before any tool runs.
+    /// Off by default; the member's own `defaultMode` never reaches a session Castle keeps apart.
+    pub claude_skip_permissions: bool,
+    /// Claude Code starts with `--chrome`, so Claude in Chrome is there beside Castle's own MCP list.
+    pub claude_chrome: bool,
     /// Settings this Castle does not know (a newer Castle's), kept as they are and written back on
     /// every save, so an older Castle opening this file never resets what a newer one chose.
     #[serde(flatten)]
@@ -842,6 +847,8 @@ impl Default for Settings {
             diary_look: "list".into(),
             main_start: "rested".into(),
             share_fallback: true,
+            claude_skip_permissions: false,
+            claude_chrome: false,
             unknown: BTreeMap::new(),
             link_open: "castle".into(),
             browser_remember: true,
@@ -1653,6 +1660,8 @@ mod tests {
             diary_look: "book".into(),
             main_start: "continue".into(),
             share_fallback: false,
+            claude_skip_permissions: true,
+            claude_chrome: true,
             unknown: BTreeMap::from([("aNewerSetting".to_string(), serde_json::json!(1))]),
             link_open: "system".into(),
             browser_remember: false,
@@ -1932,6 +1941,9 @@ mod tests {
     fn the_main_start_is_one_of_the_three_and_rests_by_default() {
         assert_eq!(Settings::default().main_start, "rested");
         assert!(Settings::default().share_fallback, "a spent share falls back unless the member turns it off");
+        assert!(!Settings::default().claude_skip_permissions && !Settings::default().claude_chrome, "both launch switches start off");
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!old.claude_skip_permissions && !old.claude_chrome, "a settings file from before the switches reads them as off");
         assert_eq!(Settings { main_start: "fresh".into(), ..Settings::default() }.normalized().main_start, "fresh");
         assert_eq!(Settings { main_start: "sometimes".into(), ..Settings::default() }.normalized().main_start, "rested");
     }
