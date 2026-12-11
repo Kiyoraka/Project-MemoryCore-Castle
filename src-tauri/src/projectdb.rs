@@ -421,6 +421,48 @@ pub fn csv_fields(line: &str) -> Vec<String> {
     out
 }
 
+/// A whole CSV text as records: a line break inside quotes stays in its cell, a doubled quote is
+/// one quote, and blank lines are skipped. Pure.
+pub fn csv_records(text: &str) -> Vec<Vec<String>> {
+    let mut records = Vec::new();
+    let mut record = Vec::new();
+    let mut cell = String::new();
+    let mut quoted = false;
+    // a quote or a comma on the line: a record, even when its cells are empty or spaces
+    let mut marked = false;
+    let mut chars = text.chars().peekable();
+    let mut end_record = |record: &mut Vec<String>, cell: &mut String, marked: &mut bool| {
+        record.push(std::mem::take(cell));
+        let fields = std::mem::take(record);
+        if std::mem::take(marked) || !fields[0].trim().is_empty() {
+            records.push(fields);
+        }
+    };
+    while let Some(c) = chars.next() {
+        match (c, quoted) {
+            ('"', true) if chars.peek() == Some(&'"') => {
+                cell.push('"');
+                chars.next();
+            }
+            ('"', _) => {
+                quoted = !quoted;
+                marked = true;
+            }
+            (',', false) => {
+                record.push(std::mem::take(&mut cell));
+                marked = true;
+            }
+            ('\r', false) if chars.peek() == Some(&'\n') => {}
+            ('\n', false) => end_record(&mut record, &mut cell, &mut marked),
+            (c, _) => cell.push(c),
+        }
+    }
+    if !cell.is_empty() || !record.is_empty() || marked {
+        end_record(&mut record, &mut cell, &mut marked);
+    }
+    records
+}
+
 /// One cell for a CSV file.
 pub fn csv_cell(v: Option<&str>) -> String {
     match v {
@@ -805,14 +847,20 @@ pub fn import(login: &Login, path: &Path, table: Option<&str>, unlocked: bool, c
     let mut count = 0u64;
     if is_csv {
         let table = table.filter(|t| !t.is_empty()).ok_or("Pick the table the CSV goes into.")?;
-        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
-        let head = csv_fields(lines.next().ok_or("The CSV is empty.")?);
+        let mut records = csv_records(&text).into_iter();
+        let head = records.next().ok_or("The CSV is empty.")?;
         let cols = head.iter().map(|c| ident(c.trim())).collect::<Vec<_>>().join(",");
-        for line in lines {
-            let vals = csv_fields(line).iter().map(|v| if v.is_empty() { "NULL".to_string() } else { quote(v) }).collect::<Vec<_>>().join(",");
-            conn.query_drop(format!("INSERT INTO {} ({cols}) VALUES ({vals})", ident(table))).map_err(|e| format!("Row {}: {e}", count + 1))?;
+        // all the rows or none: a row that fails takes the rows before it back out
+        conn.query_drop("START TRANSACTION").map_err(|e| e.to_string())?;
+        for record in records {
+            let vals = record.iter().map(|v| if v.is_empty() { "NULL".to_string() } else { quote(v) }).collect::<Vec<_>>().join(",");
+            if let Err(e) = conn.query_drop(format!("INSERT INTO {} ({cols}) VALUES ({vals})", ident(table))) {
+                let _ = conn.query_drop("ROLLBACK");
+                return Err(format!("Row {}: {e}. The rows before it were taken back out (a table that keeps no transactions, such as MyISAM, keeps them).", count + 1));
+            }
             count += 1;
         }
+        conn.query_drop("COMMIT").map_err(|e| e.to_string())?;
     } else {
         for statement in statements(&text) {
             conn.query_drop(&statement).map_err(|e| format!("Statement {}: {e}", count + 1))?;
@@ -980,6 +1028,23 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_csv_whose_cells_hold_line_breaks() {
+        let text = "id,note\r\n1,\"first line\r\nsecond line\"\r\n2,\"say \"\"hi\"\", then go\"\r\n\r\n3,plain\n";
+        assert_eq!(
+            csv_records(text),
+            vec![
+                vec!["id".to_string(), "note".to_string()],
+                vec!["1".to_string(), "first line\r\nsecond line".to_string()],
+                vec!["2".to_string(), "say \"hi\", then go".to_string()],
+                vec!["3".to_string(), "plain".to_string()],
+            ]
+        );
+        assert!(csv_records("").is_empty());
+        // a quoted space is a value, not a blank line
+        assert_eq!(csv_records("note\n\" \"\n\n,\n"), vec![vec!["note".to_string()], vec![" ".to_string()], vec![String::new(), String::new()]]);
+    }
+
+    #[test]
     #[ignore = "writes to a throwaway database (CASTLE_DB_HOST, CASTLE_DB_PORT, CASTLE_DB_USER, CASTLE_DB_PASSWORD, CASTLE_DB_NAME)"]
     fn real_dump_reads_back_with_its_bytes_and_views() {
         let Some(login) = real_login() else { return };
@@ -1017,6 +1082,30 @@ mod tests {
         conn.query_drop("DROP TABLE castle_bin").unwrap();
         let _ = std::fs::remove_file(whole);
         let _ = std::fs::remove_file(one);
+    }
+
+    #[test]
+    #[ignore = "writes to a throwaway database (CASTLE_DB_HOST, CASTLE_DB_PORT, CASTLE_DB_USER, CASTLE_DB_PASSWORD, CASTLE_DB_NAME)"]
+    fn real_csv_import_keeps_line_breaks_and_is_all_or_nothing() {
+        let (Ok(host), Ok(user), Ok(database)) = (std::env::var("CASTLE_DB_HOST"), std::env::var("CASTLE_DB_USER"), std::env::var("CASTLE_DB_NAME")) else { return };
+        let port = std::env::var("CASTLE_DB_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(3306);
+        let login = Login { host, port, user, password: std::env::var("CASTLE_DB_PASSWORD").unwrap_or_default(), database, ..Login::default() };
+        let ctx = Ctx { folder: std::env::temp_dir(), project: "check".into() };
+        let mut conn = connect(&login).unwrap();
+        conn.query_drop("DROP TABLE IF EXISTS castle_csv").unwrap();
+        conn.query_drop("CREATE TABLE castle_csv (id INT PRIMARY KEY, note TEXT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4").unwrap();
+        let file = std::env::temp_dir().join(format!("castle-import-{}.csv", std::process::id()));
+        // row 3 repeats id 1: the whole file must stay out
+        std::fs::write(&file, "id,note\r\n1,\"first line\r\nsecond line\"\r\n2,two\r\n1,again\r\n").unwrap();
+        assert!(import(&login, &file, Some("castle_csv"), false, &ctx).is_err());
+        let after_failure: Option<i64> = conn.query_first("SELECT COUNT(*) FROM castle_csv").unwrap();
+        assert_eq!(after_failure, Some(0), "a failed row leaves no earlier row in");
+        std::fs::write(&file, "id,note\r\n1,\"first line\r\nsecond line\"\r\n2,two\r\n").unwrap();
+        assert_eq!(import(&login, &file, Some("castle_csv"), false, &ctx), Ok(2));
+        let note: Option<String> = conn.query_first("SELECT note FROM castle_csv WHERE id = 1").unwrap();
+        assert_eq!(note.as_deref(), Some("first line\r\nsecond line"));
+        conn.query_drop("DROP TABLE castle_csv").unwrap();
+        let _ = std::fs::remove_file(file);
     }
 
     #[test]
