@@ -370,8 +370,11 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
             };
             let text = text.trim();
             // Slash commands, hook and system wrappers arrive as tags; they are not the member's words.
-            if text.is_empty() || text.starts_with('<') {
+            if text.starts_with('<') {
                 Vec::new()
+            } else if text.is_empty() {
+                // a picture sent with no words (the phone app) is still the member's message
+                if super::pictures::embedded(line).is_empty() { Vec::new() } else { vec![entry(0, "member", String::new())] }
             } else {
                 vec![entry(0, "member", text.to_string())]
             }
@@ -825,6 +828,40 @@ mod tests {
         let mut story_chat = super::follower(record, SystemTime::now() - Duration::from_secs(5));
         assert_eq!(story_chat.read_new().unwrap().iter().filter(|e| e.path.is_some()).count(), 2);
         let _ = std::fs::remove_dir_all(memory);
+    }
+
+    #[test]
+    fn a_picture_he_sent_from_his_phone_rides_on_his_message_and_may_be_shown() {
+        use base64::Engine;
+        let folder = std::env::temp_dir().join(format!("castle-phone-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let bytes = format!("a phone picture {}", std::process::id()).into_bytes();
+        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let line = format!(
+            r#"{{"type":"user","uuid":"p","origin":{{"kind":"human"}},"message":{{"role":"user","content":[{{"type":"image","source":{{"type":"base64","media_type":"image/jpeg","data":"{data}"}}}},{{"type":"text","text":"What do you think?"}}]}}}}"#
+        );
+        let record = folder.join("r.jsonl");
+        std::fs::write(&record, format!("{line}\n")).unwrap();
+        let mut follower = super::follower(record, SystemTime::now() + Duration::from_secs(3600));
+        let entries = follower.read_new().unwrap();
+        assert_eq!(entries[0].role, "member");
+        assert_eq!(entries[0].text, "What do you think?");
+        assert_eq!(entries[0].pictures.len(), 1, "{:?}", entries[0].pictures);
+        let kept = &entries[0].pictures[0];
+        assert_eq!(std::fs::read(kept).unwrap(), bytes);
+        assert!(follower.was_shown(kept));
+        let _ = std::fs::remove_file(kept);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_picture_sent_with_no_words_is_still_his_message() {
+        let only = r#"{"type":"user","uuid":"only","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}}"#;
+        let entries = parse_line(only);
+        assert_eq!(entries.len(), 1);
+        assert_eq!((entries[0].role.as_str(), entries[0].text.as_str()), ("member", ""));
+        // an empty line with no picture is still nothing
+        assert!(parse_line(r#"{"type":"user","uuid":"e","message":{"role":"user","content":[{"type":"text","text":"  "}]}}"#).is_empty());
     }
 
     #[test]

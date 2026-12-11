@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 pub mod claude;
 pub mod codex;
 pub mod grok;
+pub mod pictures;
 
 /// How many entries the first read hands the screen, so a long session opens quickly.
 pub const FIRST_READ_LIMIT: usize = 300;
@@ -379,6 +380,12 @@ impl Follower {
             for mut entry in (self.parse)(line) {
                 if entry.role == "member" {
                     entry.pictures = member_pictures(&entry.text);
+                    // a picture sent inside the message itself (the phone app, a paste into Claude Code)
+                    for kept in pictures::kept_from(line) {
+                        if !entry.pictures.contains(&kept) {
+                            entry.pictures.push(kept);
+                        }
+                    }
                     self.shown.extend(entry.pictures.iter().cloned());
                 }
                 entries.push(entry);
