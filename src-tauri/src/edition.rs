@@ -13,6 +13,7 @@
 //!  CASTLE_EDITION_DB_HOST  db-mysql-....ondigitalocean.com   an edition with its own database: where its
 //!  CASTLE_EDITION_DB_PORT  25060                          people sign in (all three, or none). Only the
 //!  CASTLE_EDITION_DB_NAME  edition                        address: no user or password is ever built in
+//!  CASTLE_EDITION_DB_CA    -----BEGIN CERTIFICATE-----... the database's own public certificate (optional)
 //! ```
 //!
 //! Every name two Castles on one computer would otherwise share comes from here, so an edition
@@ -41,6 +42,8 @@ pub struct DbDoor {
     /// as built; read through `port()`
     pub port_text: &'static str,
     pub name: &'static str,
+    /// the database's own public CA (PEM), when its certificate is not signed by a public one
+    pub ca: Option<&'static str>,
 }
 
 impl DbDoor {
@@ -77,9 +80,9 @@ const fn some(value: Option<&'static str>) -> Option<&'static str> {
 }
 
 /// The database door when all three values were built in, else none (a half door is no door).
-const fn door(host: Option<&'static str>, port: Option<&'static str>, name: Option<&'static str>) -> Option<DbDoor> {
+const fn door(host: Option<&'static str>, port: Option<&'static str>, name: Option<&'static str>, ca: Option<&'static str>) -> Option<DbDoor> {
     match (some(host), some(port), some(name)) {
-        (Some(host), Some(port_text), Some(name)) => Some(DbDoor { host, port_text, name }),
+        (Some(host), Some(port_text), Some(name)) => Some(DbDoor { host, port_text, name, ca: some(ca) }),
         _ => None,
     }
 }
@@ -92,7 +95,7 @@ pub const CURRENT: Edition = Edition {
     scheme: pick(option_env!("CASTLE_EDITION_SCHEME"), PUBLIC.scheme),
     feed: some(option_env!("CASTLE_EDITION_FEED")),
     colours: some(option_env!("CASTLE_EDITION_COLOURS")),
-    db: door(option_env!("CASTLE_EDITION_DB_HOST"), option_env!("CASTLE_EDITION_DB_PORT"), option_env!("CASTLE_EDITION_DB_NAME")),
+    db: door(option_env!("CASTLE_EDITION_DB_HOST"), option_env!("CASTLE_EDITION_DB_PORT"), option_env!("CASTLE_EDITION_DB_NAME"), option_env!("CASTLE_EDITION_DB_CA")),
 };
 
 pub fn current() -> &'static Edition {
@@ -237,11 +240,12 @@ mod tests {
     fn an_edition_with_its_own_database_names_its_door_and_only_whole() {
         assert_eq!(PUBLIC.door(), "public");
         assert!(PUBLIC.db.is_none() && current().db.is_none(), "the public build carries no database door");
-        let built = door(Some("db.example.com"), Some("25060"), Some("edition")).expect("all three make a door");
-        assert_eq!((built.host, built.port(), built.name), ("db.example.com", 25060, "edition"));
-        assert!(door(Some("db.example.com"), None, Some("edition")).is_none(), "a half door is no door");
-        assert!(door(Some(""), Some("25060"), Some("edition")).is_none());
-        assert_eq!(DbDoor { host: "h", port_text: "nope", name: "n" }.port(), 3306);
+        let built = door(Some("db.example.com"), Some("25060"), Some("edition"), None).expect("all three make a door");
+        assert_eq!((built.host, built.port(), built.name, built.ca), ("db.example.com", 25060, "edition", None));
+        assert_eq!(door(Some("h"), Some("1"), Some("n"), Some("PEM")).and_then(|d| d.ca), Some("PEM"));
+        assert!(door(Some("db.example.com"), None, Some("edition"), None).is_none(), "a half door is no door");
+        assert!(door(Some(""), Some("25060"), Some("edition"), None).is_none());
+        assert_eq!(DbDoor { host: "h", port_text: "nope", name: "n", ca: None }.port(), 3306);
         let own = Edition { slug: "own", product_name: "MemoryCore Own", identifier: "com.memorycore.castle.own", scheme: "memorycore-castle-own", feed: None, colours: None, db: Some(built) };
         assert_eq!((own.door(), info(&own).door.as_str()), ("database", "database"));
         assert!(own.gate());

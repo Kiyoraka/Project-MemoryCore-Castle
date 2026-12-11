@@ -38,24 +38,27 @@ export function checkEdition(e) {
 // definition afresh from the Portfolio at every Publish. Only the address: no user or password, ever.
 const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i
 const DB_NAME = /^[A-Za-z0-9_]{1,64}$/
+const CERT = /^(-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----\s*)+$/
 
 /** The door file that sits beside an edition's definition (`x/demo.json` -> `x/demo.door.json`). Pure. */
 export function doorFile(definition) {
   return String(definition).replace(/\.json$/i, '') + '.door.json'
 }
 
-/** The database door ({ host, port, name }), checked: its values, or throws with every problem named.
- *  Anything else in the file (a user, a password) is refused, so a secret never reaches a build. */
+/** The database door ({ host, port, name, ca? }), checked: its values, or throws with every problem named.
+ *  `ca` is the database's own public certificate (DigitalOcean signs with its own CA), PEM text. Anything
+ *  else in the file (a user, a password) is refused, so a secret never reaches a build. */
 export function checkDoor(d) {
   const problems = []
   if (!HOST.test(d?.host ?? '')) problems.push('host: a host name like db-mysql-sgp1-12345-do-user-1-0.k.db.ondigitalocean.com')
   const port = Number(d?.port)
   if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('port: 1 to 65535')
   if (!DB_NAME.test(d?.name ?? '')) problems.push('name: the database, 1 to 64 of A-Z, a-z, 0-9 and _')
-  const extra = Object.keys(d ?? {}).filter((k) => !['host', 'port', 'name'].includes(k))
-  if (extra.length) problems.push(`only host, port and name belong here (not ${extra.join(', ')})`)
+  if (d?.ca != null && !CERT.test(String(d.ca).trim())) problems.push('ca: the PEM text of one or more certificates (-----BEGIN CERTIFICATE----- ...)')
+  const extra = Object.keys(d ?? {}).filter((k) => !['host', 'port', 'name', 'ca'].includes(k))
+  if (extra.length) problems.push(`only host, port, name and ca belong here (not ${extra.join(', ')})`)
   if (problems.length) throw new Error(`The database door cannot be used:\n- ${problems.join('\n- ')}`)
-  return { host: d.host.toLowerCase(), port, name: d.name }
+  return { host: d.host.toLowerCase(), port, name: d.name, ca: d.ca == null ? null : String(d.ca).trim() }
 }
 
 // The edition's own update feed, through the Portfolio (it redirects to the edition's latest.json).
@@ -77,6 +80,7 @@ export function editionEnv(e, feed, theme = '', door = null) {
     CASTLE_EDITION_FEED: feed,
     CASTLE_EDITION_COLOURS: colours,
     ...(door ? { CASTLE_EDITION_DB_HOST: door.host, CASTLE_EDITION_DB_PORT: String(door.port), CASTLE_EDITION_DB_NAME: door.name } : {}),
+    ...(door?.ca ? { CASTLE_EDITION_DB_CA: door.ca } : {}),
   }
 }
 

@@ -119,6 +119,7 @@ mod mood;
 mod door_heart;
 mod door_mood;
 mod edition;
+mod edition_db;
 mod entitlement;
 mod roomread;
 mod room_window;
@@ -1009,6 +1010,10 @@ pub fn run() {
             dev::dev_auto_commit,
             emotion::heart_now,
             edition::edition_info,
+            edition_db::edition_db_sign_in,
+            edition_db::edition_db_status,
+            edition_db::edition_db_change_password,
+            edition_db::edition_db_sign_out,
             entitlement::entitlement_now,
             ruler_seal::seal_state,
             ruler_seal::seal_make,
