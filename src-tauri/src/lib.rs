@@ -1014,6 +1014,7 @@ pub fn run() {
             edition_db::edition_db_status,
             edition_db::edition_db_change_password,
             edition_db::edition_db_sign_out,
+            edition_db::edition_db_ceo_sign_in,
             entitlement::entitlement_now,
             ruler_seal::seal_state,
             ruler_seal::seal_make,
