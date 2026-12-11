@@ -88,12 +88,13 @@ pub fn sort_entries(entries: &mut [Entry]) {
     entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
 }
 
-/// `git check-ignore` prints each ignored path it was given, one per line.
+/// `git check-ignore -z` prints each ignored path it was given, a NUL after each. Asked this way git
+/// never quotes a name, so one in Arabic, Jawi or Japanese comes back as it was sent.
 pub fn parse_ignored(output: &str) -> Vec<String> {
     output
-        .lines()
-        .map(|line| line.trim().trim_end_matches('/').replace('\\', "/"))
-        .filter(|line| !line.is_empty())
+        .split('\0')
+        .map(|path| path.trim_end_matches('/').replace('\\', "/"))
+        .filter(|path| !path.is_empty())
         .collect()
 }
 
@@ -109,16 +110,35 @@ fn no_window(command: &mut Command) {
 }
 
 /// Which of the level's paths the project's ignore rules cover (none outside a git repo).
-/// git is run directly, never through a shell.
+/// git is run directly, never through a shell. The paths go in on stdin, so a full level can never
+/// overflow the command line.
 fn ignored_of(root: &Path, rels: &[String]) -> Vec<String> {
+    use std::io::Write;
+    use std::process::Stdio;
     if rels.is_empty() {
         return Vec::new();
     }
     let mut command = Command::new("git");
-    command.arg("check-ignore").arg("--").args(rels).current_dir(root).env("GIT_OPTIONAL_LOCKS", "0");
+    command
+        .args(["check-ignore", "--stdin", "-z"])
+        .current_dir(root)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     no_window(&mut command);
+    let Ok(mut child) = command.spawn() else {
+        return Vec::new();
+    };
+    let input: Vec<u8> = rels.iter().flat_map(|r| r.bytes().chain(std::iter::once(0))).collect();
+    // written beside the reading, so a full pipe either way can never hold both sides
+    let writer = child.stdin.take().map(|mut stdin| std::thread::spawn(move || stdin.write_all(&input)));
+    let output = child.wait_with_output();
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
     // exit 1 = none ignored, 128 = not a repo: both mean nothing to grey
-    command.output().ok().map(|o| parse_ignored(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+    output.map(|o| parse_ignored(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
 }
 
 /// One level of the project's tree, `.git` left out.
@@ -236,6 +256,34 @@ mod tests {
     }
 
     #[test]
+    fn an_ignored_name_in_any_script_is_greyed() {
+        let root = std::env::temp_dir().join(format!("castle-tree-{}-ignored", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("node_modules")).unwrap();
+        let git = |args: &[&str]| Command::new("git").args(args).current_dir(&root).output().map(|o| o.status.success()).unwrap_or(false);
+        if !git(&["init", "-q"]) {
+            let _ = std::fs::remove_dir_all(root);
+            return; // no git on this computer: nothing to ask
+        }
+        std::fs::write(root.join(".gitignore"), "*.txt\nnode_modules/\n").unwrap();
+        // Arabic, Jawi, Japanese, an accent and a space: git quotes all but the last two when it prints lines
+        let ignored = ["\u{643}\u{62a}\u{627}\u{628}.txt", "\u{6a9}\u{62a}\u{627}\u{628}-\u{62c}\u{627}\u{648}\u{64a}.txt", "\u{65e5}\u{672c}.txt", "caf\u{e9}.txt", "two words.txt", "plain.txt"];
+        for name in ignored {
+            std::fs::write(root.join(name), "x").unwrap();
+        }
+        std::fs::write(root.join("\u{643}\u{62a}\u{627}\u{628}.md"), "x").unwrap();
+        let level = list(&root, "").unwrap();
+        let grey = |name: &str| level.entries.iter().find(|e| e.name == name).map(|e| e.ignored);
+        for name in ignored {
+            assert_eq!(grey(name), Some(true), "{name} is ignored");
+        }
+        assert_eq!(grey("node_modules"), Some(true));
+        assert_eq!(grey("\u{643}\u{62a}\u{627}\u{628}.md"), Some(false));
+        assert_eq!(grey(".gitignore"), Some(false));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn a_level_lists_folders_first_without_git() {
         let root = scratch("level");
         let level = list(&root, "").unwrap();
@@ -322,8 +370,8 @@ mod tests {
     }
 
     #[test]
-    fn ignored_paths_are_read_from_git_lines() {
-        assert_eq!(parse_ignored("node_modules\nvendor/\n\n.env\r\n"), vec!["node_modules", "vendor", ".env"]);
+    fn ignored_paths_are_read_from_gits_answer() {
+        assert_eq!(parse_ignored("node_modules\0vendor/\0\0.env\0sub\\a b.txt\0"), vec!["node_modules", "vendor", ".env", "sub/a b.txt"]);
     }
 
     #[test]
