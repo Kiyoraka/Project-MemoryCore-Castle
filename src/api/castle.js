@@ -86,7 +86,14 @@ export const providerSwitchCancel = () => invoke('provider_switch_cancel')
 export const onProviderChanged = (handler) => listen('provider-changed', handler)
 // A DEV tab's chat uses the room `dev:<slot>` (devRoom): its history, reads, sends and media are routed
 // to the dev_* commands below; every other room goes to the core exactly as before.
-export const chatHistory = (room) => (devSlotOf(room) !== null ? Promise.resolve([]) : invoke('chat_history', { room }))
+// A DEV tab's Chat starts empty and asks the core to read its record again from the beginning: the
+// core keeps one reading place per tab, and a Chat drawn again (its room moved window, or a reload)
+// would otherwise get only what came after the Chat it replaces had read.
+export const chatHistory = (room) => {
+  const slot = devSlotOf(room)
+  if (slot === null) return invoke('chat_history', { room })
+  return invoke('dev_chat_rewind', { slot }).then(() => [])
+}
 export const sendMessage = (text, room) => {
   const slot = devSlotOf(room)
   if (slot === null) return invoke('send_message', { text, room })
@@ -438,6 +445,12 @@ export const storyBeat = (world) => invoke('story_beat', { world })
 // WORLD on the other screens. -> [{ index, name, width, height, isMain, open }]
 export const worldScreens = () => invoke('world_screens')
 export const worldApply = (screens) => invoke('world_apply', { screens })
+// A room in a window of its own (room_window.rs): the rooms that are out, one moved out, one brought
+// back, and the event both windows hear ({ room, out }).
+export const roomWindows = () => invoke('room_windows')
+export const roomWindowOpen = (room) => invoke('room_window_open', { room })
+export const roomWindowClose = (room) => invoke('room_window_close', { room })
+export const onRoomWindow = (handler) => listen('room-window', (event) => handler(event.payload))
 export const worldIdentify = (index) => invoke('world_identify', { index })
 export const castleMoveToScreen = (index) => invoke('castle_move_to_screen', { index })
 export const worldMusic = (patch) => invoke('world_music', { music: patch.music ?? null, volume: patch.volume ?? null })

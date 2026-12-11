@@ -25,7 +25,8 @@ window.addEventListener('keydown', (event) => {
 // A window on another screen is told what it is before the page loads (world.rs, browser.rs,
 // browser_out.rs): { view: 'world', screen, lead, music, volume, config }, { view: 'identify', number },
 // { view: 'browser' }, a tab's own window { view: 'browser-out', window, ids } or the card a dragged
-// tab shows { view: 'browser-ghost', title, site, count, private, from }.
+// tab shows { view: 'browser-ghost', title, site, count, private, from }. A room in a window of its own
+// (room_window.rs) is { view: 'room', room }.
 // Dev only: http://localhost:<port>/?world=3d/crystal-isle&camera=orbit draws one world in the
 // browser, for tuning a world.json by eye (MAKE-IT-YOURS, "A world of your own").
 const devWorld = import.meta.env.DEV ? new URLSearchParams(location.search).get('world') : null
@@ -58,6 +59,9 @@ if (devThemeRoom) {
   Object.assign(document.documentElement.style, { height: '100%', overflow: 'hidden' })
   Object.assign(document.body.style, { margin: '0', height: '100%', overflow: 'hidden', background: '#040817' })
   import('./worlds/WorldWindow.vue').then(({ default: WorldWindow }) => createApp(WorldWindow, { initial: view }).mount('#app'))
+} else if (view?.view === 'room') {
+  // a room in a window of its own (room_window.rs): the room's own component, alone
+  import('./rooms/RoomWindow.vue').then(({ default: RoomWindow }) => createApp(RoomWindow, { initial: view }).mount('#app'))
 } else if (view?.view === 'browser') {
   // the BROWSER window's own toolbar page (browser.rs); the web pages are separate webviews
   Object.assign(document.documentElement.style, { height: '100%', overflow: 'hidden' })

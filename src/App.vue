@@ -63,6 +63,9 @@ import WorldView from './views/WorldView.vue'
 import ChatRoomView from './views/ChatRoomView.vue'
 import BrowserWindow from './browser/BrowserWindow.vue'
 import DevView from './views/DevView.vue'
+import RoomOutCard from './rooms/RoomOutCard.vue'
+import { moveButton, outAfter } from './rooms/roomwindow.js'
+import { onRoomWindow, roomWindowClose, roomWindowOpen, roomWindows } from './api/castle.js'
 import SettingsView from './views/SettingsView.vue'
 import UpdateChip from './components/UpdateChip.vue'
 import { valueOf } from './components/settings/settingsDefaults.js'
@@ -835,6 +838,23 @@ async function prepareHelpers() {
 
 let refresh
 let stopBackupEvents
+// The rooms in a window of their own (room_window.rs): each leaves a card here and is not drawn in
+// this window until it comes back.
+const roomsOut = ref([])
+const roomMoving = ref(false)
+const roomMove = computed(() => moveButton(active.value, roomsOut.value, activeLabel.value))
+let stopRoomWindow
+async function moveRoom(room, out) {
+  if (roomMoving.value) return
+  roomMoving.value = true
+  try {
+    await (out ? roomWindowOpen(room) : roomWindowClose(room))
+  } catch {
+    // the room stays where it is
+  } finally {
+    roomMoving.value = false
+  }
+}
 let stopStoryEvents
 let stopProviderEvents
 let stopOpenChat
@@ -926,6 +946,8 @@ onMounted(async () => {
     stopAutomations = await onAutomations(() => { if (rooms.value.automations) prepareAutomations().catch(() => {}) })
     stopCalendar = await onCalendar(() => { if (rooms.value.calendar) refreshCalendarCard() })
     stopBackupEvents = await onBackupDone(() => loadBackup())
+    stopRoomWindow = await onRoomWindow((moved) => (roomsOut.value = outAfter(roomsOut.value, moved)))
+    roomsOut.value = outAfter(await roomWindows().catch(() => []), null)
     stopStoryEvents = await onStoryOutput(() => {
       if (active.value !== 'story' && !marks.value.includes('story')) marks.value = [...marks.value, 'story']
     })
@@ -948,6 +970,7 @@ onBeforeUnmount(() => {
   stopOpenChatRoom?.()
   clearInterval(refresh)
   stopBackupEvents?.()
+  stopRoomWindow?.()
   stopStoryEvents?.()
 })
 watch(settingsStamp, () => {
@@ -969,6 +992,8 @@ watch(settingsStamp, () => {
       :mark-titles="{ story: 'The story has new lines', chat: 'New in the room', launcher: 'Something new is waiting in a room', browser: browserUnread.title ? `New in your tabs: ${browserUnread.title}` : 'New in your tabs' }"
       :counts="{ browser: browserUnread.count, dev: devUnseen }"
       @select="active = $event; marks = marks.filter((m) => m !== $event)"
+      :move="roomMove"
+      @move="moveRoom(active, !roomMove?.out)"
       @reorder="reorderTabs"
       @settings="openSettings"
       @sentinel="sentinelOpen = true"
@@ -1060,18 +1085,19 @@ watch(settingsStamp, () => {
         </div>
       </div>
       <AppsView v-if="active === 'apps'" class="room" />
+      <RoomOutCard v-if="roomsOut.includes(active)" :name="activeLabel || active.toUpperCase()" :busy="roomMoving" @back="moveRoom(active, false)" @show="moveRoom(active, true)" />
       <MyProfileView v-if="active === 'myprofile'" :companion="companion" @settings="openSettings('database')" />
-      <ChatRoomView v-show="active === 'chat'" v-if="chatOpened" :visible="active === 'chat'" :companion="companion" :settings-stamp="settingsStamp" @settings="openSettings" @renamed="settingsSaved" @fresh="!marks.includes('chat') && (marks = [...marks, 'chat'])" />
+      <ChatRoomView v-show="active === 'chat'" v-if="chatOpened && !roomsOut.includes('chat')" :visible="active === 'chat'" :companion="companion" :settings-stamp="settingsStamp" @settings="openSettings" @renamed="settingsSaved" @fresh="!marks.includes('chat') && (marks = [...marks, 'chat'])" />
       <BrowserWindow v-if="browserOpens === 'castle' && browserOpened" v-show="active === 'browser'" embedded :visible="active === 'browser' && !settingsOpen && !sentinelOpen && !backupOpen" />
-      <DevView v-show="active === 'dev'" v-if="devOpened" :visible="active === 'dev'" :companion="companion" :cli="cli" :settings-stamp="settingsStamp" :wanted="devWanted" @tab="devSlot = $event" @settings="openSettings" @setup="openSetup" />
+      <DevView v-show="active === 'dev'" v-if="devOpened && !roomsOut.includes('dev')" :visible="active === 'dev'" :companion="companion" :cli="cli" :settings-stamp="settingsStamp" :wanted="devWanted" @tab="devSlot = $event" @settings="openSettings" @setup="openSetup" />
       <WorldView v-if="active === 'world'" :active="active === 'world'" :companion="companion" @show-chat="active = 'home'" />
-      <StoryView :key="`story-${roomKeys.story ?? 0}`" v-show="active === 'story'" v-if="storyOpened" :companion="companion" :member="memberName" :cli="cli" :visible="active === 'story'" />
-      <WorldsmithView :key="`worldsmith-${roomKeys.worldsmith ?? 0}`" v-show="active === 'worldsmith'" v-if="worldsmithOpened" :companion="companion" :cli="cli" :visible="active === 'worldsmith'" />
-      <ScriptoriumView :key="`scriptorium-${roomKeys.scriptorium ?? 0}`" v-show="active === 'scriptorium'" v-if="scriptoriumOpened" :layout="scriptoriumLayout" :companion="companion" :cli="cli" :visible="active === 'scriptorium'" />
+      <StoryView :key="`story-${roomKeys.story ?? 0}`" v-show="active === 'story'" v-if="storyOpened && !roomsOut.includes('story')" :companion="companion" :member="memberName" :cli="cli" :visible="active === 'story'" />
+      <WorldsmithView :key="`worldsmith-${roomKeys.worldsmith ?? 0}`" v-show="active === 'worldsmith'" v-if="worldsmithOpened && !roomsOut.includes('worldsmith')" :companion="companion" :cli="cli" :visible="active === 'worldsmith'" />
+      <ScriptoriumView :key="`scriptorium-${roomKeys.scriptorium ?? 0}`" v-show="active === 'scriptorium'" v-if="scriptoriumOpened && !roomsOut.includes('scriptorium')" :layout="scriptoriumLayout" :companion="companion" :cli="cli" :visible="active === 'scriptorium'" />
       <AppearanceView v-if="active === 'appearance'" :companion="companion" :stamp="memoryStamp" @keys="openKeys" />
-      <StudioView :key="`studio-${roomKeys.studio ?? 0}`" v-show="active === 'studio'" v-if="studioOpened" :companion="companion" :stamp="memoryStamp" :visible="active === 'studio'" @keys="openKeys" />
-      <PhotoView :key="`photo-${roomKeys.photo ?? 0}`" v-show="active === 'photo'" v-if="photoOpened" :companion="companion" :cli="cli" :visible="active === 'photo'" />
-      <MusicStudioView :key="`music-${roomKeys.music ?? 0}`" v-show="active === 'music'" v-if="musicOpened" :companion="companion" :cli="cli" :visible="active === 'music'" @keys="openKeys" />
+      <StudioView :key="`studio-${roomKeys.studio ?? 0}`" v-show="active === 'studio'" v-if="studioOpened && !roomsOut.includes('studio')" :companion="companion" :stamp="memoryStamp" :visible="active === 'studio'" @keys="openKeys" />
+      <PhotoView :key="`photo-${roomKeys.photo ?? 0}`" v-show="active === 'photo'" v-if="photoOpened && !roomsOut.includes('photo')" :companion="companion" :cli="cli" :visible="active === 'photo'" />
+      <MusicStudioView :key="`music-${roomKeys.music ?? 0}`" v-show="active === 'music'" v-if="musicOpened && !roomsOut.includes('music')" :companion="companion" :cli="cli" :visible="active === 'music'" @keys="openKeys" />
       <ThemeView v-if="active === 'theme'" :companion="companion" @changed="themeChanged" @show-chat="active = 'home'" />
       <MemoryRoom v-if="['diary', 'projects'].includes(active)" :room="active" :stamp="memoryStamp" :open-file="roomFile" />
       <LibraryView v-if="active === 'library'" :companion="companion" :stamp="memoryStamp" :research="canResearch(gate)" :edition-name="edition.name" :star-rooms="gate.gate && gate.open ? ['home', ...(gate.rooms ?? [])] : null" />

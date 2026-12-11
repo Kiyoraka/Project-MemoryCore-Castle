@@ -386,6 +386,15 @@ pub fn dev_chat_poll(slot: usize, store: State<SettingsStore>, hosts: State<DevH
     Ok(crate::chat::follow_folder(chat, host(&hosts, slot)?, settings.cli, &folder))
 }
 
+/// A DEV tab's Chat drawn again (its room moved into or out of a window of its own, or the page
+/// reloaded): the next read starts the session's record from the beginning, as a fresh Chat does,
+/// instead of from where the Chat it replaces had read to.
+#[tauri::command]
+pub fn dev_chat_rewind(slot: usize, chats: State<DevChats>) -> Result<(), String> {
+    chats.0.get(slot).ok_or("That DEV tab does not exist.")?.clear();
+    Ok(())
+}
+
 /// Whether the project has changes git has not committed (Close session asks first then). A
 /// folder that is not a git repository has none.
 #[tauri::command]

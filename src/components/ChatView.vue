@@ -77,12 +77,13 @@ async function queueAction(id, retry) {
   }
 }
 
-onMounted(async () => {
-  try {
-    entries.value = resetEntries(entries.value, await chatHistory(props.room))
-  } catch {
-    // The first poll fills it.
-  }
+// The first read of the history; a poll waits for it. A DEV tab's history rewinds its record, so the
+// poll after it brings the whole talk, and a history answer landing after that poll would empty Chat.
+let historyRead
+onMounted(() => {
+  historyRead = chatHistory(props.room)
+    .then((history) => (entries.value = resetEntries(entries.value, history)))
+    .catch(() => {}) // The first poll fills it.
 })
 
 // ---------- The card: a choice asked in the Log ----------
@@ -380,6 +381,7 @@ async function poll() {
   const live = Date.now() - lastPollAt < POLL_MS * 3.5
   lastPollAt = Date.now()
   let answer
+  await historyRead
   try {
     answer = await chatPoll(props.room)
   } catch {
