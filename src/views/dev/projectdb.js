@@ -4,9 +4,12 @@
 
 /** The statement's first word, past comments: 'read', 'write', 'shape' or '' (the core decides for real). */
 export function kindOf(sql) {
+  // a comment only where the server reads one: `--` before a space or the end (`1--1` is arithmetic),
+  // and never `/*! ... */` or MariaDB's `/*M! ... */`, which the server runs as code
   const text = String(sql ?? '')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/(--|#)[^\n]*/g, ' ')
+    .replace(/\/\*(?!M?!)[\s\S]*?\*\//g, ' ')
+    .replace(/\/\*M?!\d*/g, ' ')
+    .replace(/(--(?=\s|$)|#)[^\n]*/g, ' ')
     .trim()
   const word = (/^[A-Za-z]+/.exec(text)?.[0] ?? '').toUpperCase()
   if (!word) return ''

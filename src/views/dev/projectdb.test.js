@@ -12,6 +12,15 @@ describe('the Database panel', () => {
     expect(kindOf('   ')).toBe('')
   })
 
+  it('reads a comment only where the server reads one', () => {
+    // `--` needs a space (or the end) after it; `/*! ... */` is code the server runs
+    expect(kindOf('--1\n show tables')).toBe('')
+    expect(kindOf('--\n show tables')).toBe('read')
+    expect(kindOf('/*!40101 SET NAMES utf8mb4 */')).toBe('shape')
+    expect(kindOf('/*M!100100 DROP TABLE t */')).toBe('shape')
+    expect(kindOf('/*+ hint */ SELECT 1')).toBe('read')
+  })
+
   it('makes the UPDATE of one edited cell, only with a primary key', () => {
     const columns = [{ name: 'id', key: true }, { name: 'status', key: false }]
     const grid = ['id', 'status']

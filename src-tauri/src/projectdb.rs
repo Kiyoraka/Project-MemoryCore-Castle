@@ -43,18 +43,57 @@ pub enum Kind {
     Several,
 }
 
-/// The SQL with comments and quoted text blanked, so keywords and `;` are read only where they count.
+/// `--` starts a comment only when a space, a control character or the end follows it: to the
+/// server `1--1` is arithmetic. `after` is the character after the second `-`.
+fn dashes_comment(after: Option<char>) -> bool {
+    match after {
+        None => true,
+        Some(c) => c.is_whitespace() || c.is_control(),
+    }
+}
+
+/// The length of `/*!`, `/*!50000`, `/*M!` or `/*M!100100` when the text starts with one: the server
+/// runs what follows up to the closing `*/`, so it is code and never a comment.
+fn runs_as_code(mut text: impl Iterator<Item = char>) -> Option<usize> {
+    if text.next() != Some('/') || text.next() != Some('*') {
+        return None;
+    }
+    let mut length = 3;
+    match text.next() {
+        Some('!') => {}
+        Some('M') if text.next() == Some('!') => length = 4,
+        _ => return None,
+    }
+    Some(length + text.take_while(char::is_ascii_digit).count())
+}
+
+/// The SQL with comments and quoted text blanked, so keywords and `;` are read only where they
+/// count. A comment is what the server reads as one: `/*! ... */` stays, as the code it is.
 pub fn blanked(sql: &str) -> String {
     let mut out = String::with_capacity(sql.len());
     let chars: Vec<char> = sql.chars().collect();
     let mut i = 0;
+    // inside `/*! ... */`: its closing `*/` is blanked, everything between is read
+    let mut code = false;
     while i < chars.len() {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
-        if c == '-' && next == Some('-') || c == '#' {
+        if c == '-' && next == Some('-') && dashes_comment(chars.get(i + 2).copied()) || c == '#' {
             while i < chars.len() && chars[i] != '\n' {
                 i += 1;
             }
+            out.push(' ');
+            continue;
+        }
+        if let Some(length) = runs_as_code(chars[i..].iter().copied()) {
+            code = true;
+            i += length;
+            out.push(' ');
+            continue;
+        }
+        if code && c == '*' && next == Some('/') {
+            code = false;
+            i += 2;
             out.push(' ');
             continue;
         }
@@ -120,9 +159,10 @@ fn blanked_keeping_length(sql: &str) -> String {
     let mut out = String::with_capacity(sql.len());
     let mut chars = sql.char_indices().peekable();
     let fill = |out: &mut String, c: char| out.extend(std::iter::repeat_n(' ', c.len_utf8()));
-    while let Some((_, c)) = chars.next() {
+    let mut code = false;
+    while let Some((at, c)) = chars.next() {
         let next = chars.peek().map(|(_, n)| *n);
-        if c == '-' && next == Some('-') || c == '#' {
+        if c == '-' && next == Some('-') && dashes_comment(sql[at..].chars().nth(2)) || c == '#' {
             fill(&mut out, c);
             while let Some(&(_, n)) = chars.peek() {
                 if n == '\n' {
@@ -131,6 +171,17 @@ fn blanked_keeping_length(sql: &str) -> String {
                 fill(&mut out, n);
                 chars.next();
             }
+        } else if let Some(length) = runs_as_code(sql[at..].chars()) {
+            code = true;
+            fill(&mut out, c);
+            for _ in 1..length {
+                chars.next();
+                out.push(' ');
+            }
+        } else if code && c == '*' && next == Some('/') {
+            code = false;
+            chars.next();
+            out.push_str("  ");
         } else if c == '/' && next == Some('*') {
             fill(&mut out, c);
             let mut prev = ' ';
@@ -792,6 +843,26 @@ mod tests {
     }
 
     #[test]
+    fn a_comment_is_only_what_the_server_reads_as_one() {
+        // `--` starts a comment only before a space, a control character or the end: to MySQL
+        // `1--1` is arithmetic, so the `;` after it still ends a statement
+        assert_eq!(classify("SELECT 1--1; DROP TABLE trips"), Kind::Several);
+        assert_eq!(classify("UPDATE trips SET seats = seats--1; COMMIT"), Kind::Several);
+        assert_eq!(statements("SELECT 1--1; SELECT 2"), vec!["SELECT 1--1".to_string(), "SELECT 2".to_string()]);
+        assert_eq!(classify("SELECT 1 -- note; drop table t\n"), Kind::Read);
+        assert_eq!(classify("SELECT 1 --\tnote; drop table t"), Kind::Read);
+        assert_eq!(classify("SELECT 1 --"), Kind::Read);
+        // the server runs what is inside /*! ... */ (MariaDB also /*M! ... */): it is code
+        assert_eq!(classify("SELECT 1 /*! ; DROP TABLE trips */"), Kind::Several);
+        assert_eq!(classify("SELECT * /*!50000 INTO OUTFILE '/tmp/x' */ FROM t"), Kind::Shape);
+        assert_eq!(classify("SELECT 1 /*M! ; DROP TABLE trips */"), Kind::Several);
+        assert_eq!(classify("/*!40101 SET NAMES utf8mb4 */"), Kind::Shape);
+        assert_eq!(statements("/*!40101 SET NAMES utf8mb4 */;\nSELECT 1;"), vec!["/*!40101 SET NAMES utf8mb4 */".to_string(), "SELECT 1".to_string()]);
+        // a plain comment and an optimizer hint stay comments
+        assert_eq!(classify("SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1 /* ; drop table t */"), Kind::Read);
+    }
+
+    #[test]
     fn finds_the_local_login_in_laravel_and_spring() {
         let laravel = env_login("APP_NAME=x\nDB_HOST=localhost\nDB_PORT=3307\nDB_DATABASE=driver_app\nDB_USERNAME=root\nDB_PASSWORD=\n").unwrap();
         assert_eq!((laravel.host.as_str(), laravel.port, laravel.database.as_str(), laravel.user.as_str()), ("127.0.0.1", 3307, "driver_app", "root"));
@@ -848,5 +919,40 @@ mod tests {
             println!("{:?}", look(&login, &format!("SELECT * FROM {} LIMIT 3", ident(first)), &ctx).map(|r| r.rows.len()));
             println!("a delete as a look: {:?}", look(&login, &format!("DELETE FROM {}", ident(first)), &ctx).err());
         }
+    }
+
+    #[test]
+    #[ignore = "writes a scratch table in a real database (CASTLE_DB_HOST, CASTLE_DB_USER, CASTLE_DB_NAME; CASTLE_DB_PORT and CASTLE_DB_PASSWORD when needed)"]
+    fn real_server_reads_comments_as_castle_does() {
+        let (Ok(host), Ok(user), Ok(database)) = (std::env::var("CASTLE_DB_HOST"), std::env::var("CASTLE_DB_USER"), std::env::var("CASTLE_DB_NAME")) else { return };
+        let port = std::env::var("CASTLE_DB_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(3306);
+        let login = Login { host, port, user, database, password: std::env::var("CASTLE_DB_PASSWORD").unwrap_or_default(), ..Login::default() };
+        let ctx = Ctx { folder: std::env::temp_dir(), project: "check".into() };
+        let held = Held::default();
+        let first = |sql: &str| look(&login, sql, &ctx).map(|r| r.rows[0][0].clone().unwrap_or_default());
+        let fresh = || {
+            change(&held, &login, "DROP TABLE IF EXISTS castle_guard_check", true, &ctx).unwrap();
+            change(&held, &login, "CREATE TABLE castle_guard_check (n INT)", true, &ctx).unwrap();
+            change(&held, &login, "INSERT INTO castle_guard_check VALUES (1), (2), (3)", false, &ctx).unwrap();
+        };
+        let count = || first("SELECT COUNT(*) FROM castle_guard_check");
+
+        // what the server itself does: `1--1` is arithmetic, and it runs what is inside /*! */
+        assert_eq!(first("SELECT 1--1 AS n").unwrap(), "2");
+        assert_eq!(first("SELECT 1 /*! +1 */ AS n").unwrap(), "2");
+        assert_eq!(first("SELECT 1 -- +1\n AS n").unwrap(), "1");
+
+        // so a Look never carries a second statement past either of them
+        fresh();
+        assert!(look(&login, "SELECT 1--1; SET SESSION TRANSACTION READ WRITE; DELETE FROM castle_guard_check", &ctx).is_err());
+        assert_eq!(count().unwrap(), "3", "the rows are still there after the `--` look");
+        assert!(look(&login, "SELECT 1 /*! ; SET SESSION TRANSACTION READ WRITE; DELETE FROM castle_guard_check */", &ctx).is_err());
+        assert_eq!(count().unwrap(), "3", "the rows are still there after the /*! */ look");
+
+        // and a change never carries a shape change past the second yes
+        assert!(change(&held, &login, "UPDATE castle_guard_check SET n = n--1; DROP TABLE castle_guard_check", false, &ctx).is_err());
+        assert_eq!(count().unwrap(), "3", "the table is still there");
+
+        change(&held, &login, "DROP TABLE castle_guard_check", true, &ctx).unwrap();
     }
 }
