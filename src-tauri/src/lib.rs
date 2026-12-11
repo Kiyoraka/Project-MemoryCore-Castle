@@ -121,6 +121,10 @@ mod door_mood;
 mod edition;
 mod edition_db;
 mod edition_unlock;
+#[allow(dead_code)] // pure parts first; their commands come in Phase 88
+mod outreach;
+#[allow(dead_code)] // pure parts first; their commands come in Phase 88
+mod signals;
 mod entitlement;
 mod roomread;
 mod room_window;
