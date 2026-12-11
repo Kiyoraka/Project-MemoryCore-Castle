@@ -289,6 +289,7 @@ mod tests {
         scheme: "memorycore-castle-izwan",
         feed: None,
         colours: None,
+        db: None,
     };
 
     fn answer(edition: &str, features: &[&str], checked: u64) -> Entitlement {

@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { checkEdition, defaultEditionTheme, devSettings, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
+import { checkDoor, checkEdition, defaultEditionTheme, devSettings, doorFile, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -34,6 +34,8 @@ if (!file) {
 
 const edition = checkEdition(JSON.parse(readFileSync(resolve(file), 'utf8')))
 const features = tryFeatures(flag('--features'))
+// an edition with its own database: the door beside the definition, when there is one
+const door = existsSync(resolve(doorFile(file))) ? checkDoor(JSON.parse(readFileSync(resolve(doorFile(file)), 'utf8'))) : null
 
 // the edition's themes, copied in for this run only
 const themesFrom = flag('--themes')
@@ -69,7 +71,7 @@ if (args.includes('--dev')) {
 }
 
 // the values both halves read: Vite takes the VITE_ one, the Rust build the CASTLE_ ones
-Object.assign(process.env, tryEnv(edition, feedUrl(edition.slug), theme, features, packs))
+Object.assign(process.env, tryEnv(edition, feedUrl(edition.slug), theme, features, packs, door))
 console.log(`Trying ${edition.productName} (${edition.slug}) with ${features.join(', ')}${theme ? `; themes ${folders.map(editionThemeId).join(', ')}, default ${theme}` : ''}`)
 
 const server = await createServer({ root })

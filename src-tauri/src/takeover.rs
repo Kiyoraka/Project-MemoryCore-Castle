@@ -452,6 +452,7 @@ mod tests {
         scheme: "memorycore-castle-demo",
         feed: None,
         colours: None,
+        db: None,
     };
 
     #[test]

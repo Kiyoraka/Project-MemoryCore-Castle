@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
+import { checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const demo = {
   slug: 'demo',
@@ -103,5 +103,32 @@ describe('a client edition', () => {
     const before = JSON.stringify(own)
     devSettings(own, {})
     expect(JSON.stringify(own)).toBe(before)
+  })
+})
+
+describe('an edition with its own database', () => {
+  const door = { host: 'db-mysql-sgp1-12345-do-user-1-0.k.db.ondigitalocean.com', port: 25060, name: 'edition' }
+
+  it('keeps its door beside the definition, where the Keep never writes', () => {
+    expect(doorFile('editions.local/demo.json')).toBe('editions.local/demo.door.json')
+    expect(doorFile('C:\\x\\demo.JSON')).toBe('C:\\x\\demo.door.json')
+  })
+
+  it('takes a host, a port and a database name, and nothing else', () => {
+    expect(checkDoor(door)).toEqual(door)
+    expect(checkDoor({ ...door, host: 'DB.Example.COM', port: '3306' })).toEqual({ host: 'db.example.com', port: 3306, name: 'edition' })
+    expect(() => checkDoor({ ...door, password: 'x' })).toThrow(/only host, port and name/)
+    expect(() => checkDoor({ ...door, user: 'doadmin' })).toThrow(/not user/)
+    expect(() => checkDoor({ host: 'bad host', port: 0, name: 'a-b' })).toThrow(/host:[\s\S]*port:[\s\S]*name:/)
+  })
+
+  it('passes the door to the build only when there is one', () => {
+    const env = editionEnv(checkEdition(demo), feedUrl('demo'), '', checkDoor(door))
+    expect(env.CASTLE_EDITION_DB_HOST).toBe(door.host)
+    expect(env.CASTLE_EDITION_DB_PORT).toBe('25060')
+    expect(env.CASTLE_EDITION_DB_NAME).toBe('edition')
+    const plain = editionEnv(checkEdition(demo), feedUrl('demo'))
+    expect(Object.keys(plain).some((k) => k.startsWith('CASTLE_EDITION_DB_'))).toBe(false)
+    expect(tryEnv(checkEdition(demo), feedUrl('demo'), '', ['theme'], [], checkDoor(door)).CASTLE_EDITION_DB_NAME).toBe('edition')
   })
 })
