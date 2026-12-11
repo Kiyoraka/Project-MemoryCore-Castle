@@ -77,7 +77,7 @@ import WhatsNew from './components/WhatsNew.vue'
 import { sectionFor, unseenSections } from './components/changelog.js'
 import { moveTab, orderTabs } from './components/taborder.js'
 import { WIDGETS, closeButton, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, switchPatch, hasItsKey, roomIsOn, restsIn } from './components/widgets/widgetplaces.js'
-import { boxOf, cellsOf, chosenSize, columnsFor, completeGrid, geometry, gridPatch, layoutFor, moveTo, resizeTo, sizeChoices, snapOf, snapPatch, tidy, COLS } from './components/widgets/widgetgrid.js'
+import { boxOf, cellsOf, chosenSize, columnsFor, completeGrid, gapWheel, geometry, gridPatch, layoutFor, moveTo, resizeTo, sizeChoices, snapOf, snapPatch, tidy, COLS } from './components/widgets/widgetgrid.js'
 import { isCreditWidget } from './components/widgets/credits.js'
 import changelog from '../CHANGELOG.md?raw'
 import { version as appVersion } from '../package.json'
@@ -123,6 +123,15 @@ const devTab = import.meta.env.DEV ? new URLSearchParams(location.search).get('t
 const active = ref(devTab || 'home')
 // HOME's chat panel: the BROWSER window's Put in chat writes a page's address into its box
 const homePanel = ref(null)
+// HOME's widget grid: a wheel turned between its cards lands on HOME (the grid lets those presses
+// through), so HOME hands it on (#123). A wheel over a card or the chat panel is theirs.
+const gridEl = ref(null)
+function onHomeWheel(event) {
+  const grid = gridEl.value
+  if (!grid || grid.contains(event.target) || homePanel.value?.$el?.contains?.(event.target)) return
+  const dy = gapWheel(event, grid.getBoundingClientRect())
+  if (dy) grid.scrollTop += dy
+}
 // BROWSER and ARTIFACTS (from APPS or a pinned tab) open the browser window; Castle stays where it was
 // Settings > Rooms > BROWSER > Browser opens: its own window, or a room inside Castle
 const browserOpens = ref('window')
@@ -966,7 +975,7 @@ watch(settingsStamp, () => {
       @hide="hideCastle().catch(() => {})"
     />
     <main class="screen">
-      <div v-show="active === 'home'" ref="homeEl" class="home" :class="[theme?.widgetStyle ?? 'glass', skinClass(theme), { arranging, still: !wallpaperMotion || active !== 'home' }]">
+      <div v-show="active === 'home'" ref="homeEl" class="home" @wheel.passive="onHomeWheel" :class="[theme?.widgetStyle ?? 'glass', skinClass(theme), { arranging, still: !wallpaperMotion || active !== 'home' }]">
         <UsageReveal v-if="theme?.usageReveal" :theme="theme" :visible="active === 'home'" />
         <ThemeMotion v-if="theme?.motion" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" />
         <ThemeVideo v-if="theme?.motionVideoUrl" :theme="theme" :visible="active === 'home'" :enabled="wallpaperMotion" />
@@ -985,7 +994,7 @@ watch(settingsStamp, () => {
         >
           <template #header="{ running, busy }"><CompanionHeader :name="companion" :avatar="avatar" :running="running" :busy="busy" /></template>
         </TerminalPanel>
-        <div class="widget-grid" :class="{ snap: snapOn, free: !snapOn }" :style="px(gridArea)">
+        <div ref="gridEl" class="widget-grid" :class="{ snap: snapOn, free: !snapOn }" :style="px(gridArea)">
         <div class="grid-canvas" :style="gridCanvasStyle">
         <div v-for="g in guideCells" :key="g.key" class="grid-guide" :style="px(g)" aria-hidden="true"></div>
         <div
@@ -1217,8 +1226,7 @@ body {
   min-width: 0;
   max-width: none;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: auto; /* no overscroll containment: at its end a card hands the wheel on to the grid (#123) */
   transform: scale(var(--s));
   transform-origin: top left;
 }
