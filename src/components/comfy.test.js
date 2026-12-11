@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY, FIELD_GROUPS, afterSwitch, bindingsLine, checkpointOptions, comfyOf, connectionLine, connectionPill, fieldKey, fieldLabel, fieldNote, fileName, initialPicks, limitOptions, modelLine, picksToBindings, startLine, toggled } from './comfy.js'
+import { EMPTY, canFree, canStop, freeLine, stopLine, FIELD_GROUPS, afterSwitch, bindingsLine, checkpointOptions, comfyOf, connectionLine, connectionPill, fieldKey, fieldLabel, fieldNote, fileName, initialPicks, limitOptions, modelLine, picksToBindings, startLine, toggled } from './comfy.js'
 
 const field = (node, input, extra = {}) => ({ node, input, classType: 'X', title: 'Node', preview: 'p', role: '', suggested: false, ...extra })
 // what the core lists for a plain SDXL-style workflow
@@ -143,5 +143,23 @@ describe('Settings > ComfyUI, the pure parts', () => {
     expect(startLine({ start: 'W:\\ComfyUI_windows_portable\\run_amd_gpu_castle.bat' })).toBe('run_amd_gpu_castle.bat')
     expect(startLine({ start: '"W:\\My Comfy\\start it.bat"' })).toBe('start it.bat')
     expect(startLine({ start: 'python main.py' })).toBe('python main.py')
+  })
+})
+
+describe('freeing and stopping ComfyUI', () => {
+  it('frees memory only while ComfyUI answers', () => {
+    expect(canFree(null)).toBe(false)
+    expect(canFree({ up: false })).toBe(false)
+    expect(canFree({ up: true })).toBe(true)
+    expect(freeLine({ up: true })).toMatch(/keeps running/)
+    expect(freeLine({ up: false })).toMatch(/not answering|Check/)
+  })
+
+  it('stops only a ComfyUI Castle started, and says why not otherwise', () => {
+    expect(canStop(null)).toBe(false)
+    expect(canStop({ up: true, startedByCastle: false })).toBe(false)
+    expect(canStop({ up: true, startedByCastle: true })).toBe(true)
+    expect(stopLine({ up: true, startedByCastle: true })).toMatch(/Castle started/)
+    expect(stopLine({ up: true, startedByCastle: false })).toMatch(/where you started it/)
   })
 })

@@ -290,6 +290,9 @@ export const comfySave = (on, address, start, model, workflow, limitMinutes) => 
 // runs the start file first when nothing answers and waits for ComfyUI to come up.
 export const comfyCheck = () => invoke('comfy_check')
 export const comfyStart = () => invoke('comfy_start')
+// comfyFree asks ComfyUI to unload its models (it keeps running); comfyStop ends only a ComfyUI Castle started. Both -> the same status.
+export const comfyFree = () => invoke('comfy_free')
+export const comfyStop = () => invoke('comfy_stop')
 // A file picker: kind 'workflow' (a .json) or 'start' (.bat, .cmd, .sh); null when the member closes it.
 export const comfyChooseFile = (kind) => invoke('comfy_choose_file', { kind })
 // Reads the saved workflow and lists what Castle's words could go into (the Import list):

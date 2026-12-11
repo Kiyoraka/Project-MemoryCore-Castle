@@ -771,6 +771,10 @@ pub fn ensure_up(server: &Server, start: &str, launcher: &Launcher, log: &Path, 
         if let Some(code) = launcher.failed() {
             return Err(format!("The start command ended with code {code} before ComfyUI answered. Its words are in {}.", log.display()));
         }
+        // Settings' Stop took the start command away (comfy_power.rs): nothing is coming
+        if !launcher.has_child() {
+            return Err("ComfyUI was stopped before it answered.".into());
+        }
         if began.elapsed() >= limit {
             return Err(format!("ComfyUI did not answer within {} seconds of the start command. Its words are in {}.", limit.as_secs(), log.display()));
         }
@@ -1102,6 +1106,9 @@ fn failure_words(entry: &Value) -> String {
         None => format!("ComfyUI could not finish the picture: {why}."),
     }
 }
+
+#[path = "comfy_power.rs"]
+pub mod power;
 
 #[cfg(test)]
 mod tests {
