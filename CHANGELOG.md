@@ -4,6 +4,19 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- CHAT, DEV, STORY and STUDIO can each move into a window of their own, for a second screen, and come back (thanks, SherlockianAsh).
+- Settings > Data > Environment lists this computer's environment variables, names only until you press Show (thanks, SherlockianAsh).
+- USAGE shows your plan's whole week, each model's own week beside it, and Antigravity's pools (thanks, SherlockianAsh).
+- Settings > Companion has two Claude Code switches, both off to begin with: Skip permission prompts, and Claude in Chrome (thanks, SherlockianAsh).
+- Your companion's subagents can live in the memory database and be written to ~/.claude/agents, off to begin with (thanks, SherlockianAsh).
+- Telegram, Discord and WhatsApp get the real answer when background work finishes, not only "I've started it" (thanks, SherlockianAsh).
+- Settings > Connect > ComfyUI can free ComfyUI's memory, and stop a ComfyUI that Castle started (thanks, SherlockianAsh).
+- HOME's chat shows pictures sent from the Claude phone app or pasted into Claude Code (thanks, SherlockianAsh).
+- HOME scrolls down to the widgets again, Stage shows every slide in its strip, Ledger its sheet tabs, and Chat presses Enter again when Codex swallowed it (thanks, SherlockianAsh).
+- DEV: the database dump keeps binary bytes and views, CSV import keeps line breaks and takes a failed file back out whole, a SQL comment is read as the server reads it, an ignored file greys out whatever script its name is in, and Close session closes once (thanks, SherlockianAsh).
+- Fixes for moving in and backups: long reminder titles and session headings fit, pages skip code folders, a failed backup commit puts the index back, and HOME stays quick on a large memory folder (thanks, SherlockianAsh).
+- Windows takes ONNX Runtime 1.27.0, which no longer stops Castle when it opens the meaning model on some PCs (thanks, SherlockianAsh).
+
 ## 0.14.1 - 2026-12-08
 
 - Chat shows a newer Codex's conversation again: Castle finds the session by the time of its last line, not only the file's date, which newer Codex on Windows can leave at the minute the session began.

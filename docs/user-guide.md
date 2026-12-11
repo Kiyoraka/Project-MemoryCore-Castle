@@ -92,6 +92,8 @@ The panel on the left belongs to your companion. When the session is not running
 
 **When a model's weekly share is spent.** Some Claude plans give a model its own weekly share. When the model your companion thinks with has used its share, Claude Code cannot go on with it, so Castle starts the next session on **Opus** (or **Sonnet**, when Opus has spent its share too) and a quiet line above Chat and Log says which share is spent and until when; press **×** to close it. After the reset, the next wake goes back to your own model by itself. A talk already running when the share runs out stops with Claude Code's own message in the Log: wake your companion again, or press **Start fresh**, and the new session starts on the other model. The same goes for a DEV tab and for the companion's background work. **Settings > Companion > When a model's weekly share is spent** turns it off; it is for Claude Code only.
 
+**Two launch switches.** A session Castle keeps to your companion leaves your own Claude Code setup out, so two things you may have set for yourself never reach it. **Settings > Companion** brings them back, both off to begin with and for Claude Code only, from the next wake, in HOME and in every DEV tab: **Skip permission prompts** lets your companion run every tool without asking first, and **Claude in Chrome** lets it use your Chrome through its extension. With prompts skipped nothing is checked before a command runs or a file is changed or removed, and a web page, a project file or a tool's answer your companion reads can carry instructions of its own: turn it on only on a machine and projects you trust.
+
 If Castle cannot start the session, the panel says why in one sentence and offers the fix:
 
 | What the panel says | What to do |
@@ -124,7 +126,7 @@ Chat shows your conversation as message bubbles, like a messaging app.
 
 - Type in the box at the bottom and press **Enter** to send. Press **Shift + Enter** for a new line.
 - While your companion is working (reading files, running tools), Chat shows a typing bubble. The detailed steps stay in the Log.
-- Pictures your companion makes appear in Chat; click one to see it large. Voice lines play one at a time, and you can play them again.
+- Pictures your companion makes appear in Chat; click one to see it large. A picture you send from the Claude app on your phone, or paste straight into Claude Code, shows in Chat too, even with no words beside it. Voice lines play one at a time, and you can play them again.
 - Films your companion makes play right in Chat. A song shows its own name and its own player, and any sound that is not your companion's voice is called by its file name. **Open** and **Open folder** sit under each. Only one film or sound plays at a time.
 - **Share a picture:** drag it onto Chat, or paste it with **Ctrl + V**. It shows above the box before you send.
 - A plan your companion proposes appears as a **PLAN** card; click it to read the whole plan. The card is there while Claude Code asks you to approve the plan, even before the plan reaches the conversation.
@@ -224,7 +226,8 @@ Once your memory is in the database (Settings > Database > **Move in**), your wo
 - **STORY**: each adventure's setting, summary, chapters and stage scenes;
 - **MUSIC STUDIO**: albums and songs, with the parts you approved;
 - **PAINT** and **PHOTO** documents;
-- the words behind each picture, video, song and voice line (its prompt or lyrics), with the file's size and fingerprint.
+- the words behind each picture, video, song and voice line (its prompt or lyrics), with the file's size and fingerprint;
+- your companion's **subagents** (Claude Code's agents), when you keep them there: `castle-memory agent import --dir <folder>` and `agent list | show | save | remove`. Their older words are kept. With `castle-memory agent on`, Castle writes each one to `~/.claude/agents` at start and after every change, so a session in any folder can call them; a file there that Castle did not write is never touched. Off to begin with (`agent off` stops it).
 
 What stays a file: the pictures, audio and video themselves, your `.env`, Castle's block in CLAUDE.md and AGENTS.md, each skill's short note, and WORLD's worlds (a world's folder is what its 3D helper and My tech read).
 
@@ -285,7 +288,7 @@ At the top: your companion's picture (or the glowing crystal), their name, and t
 | **Automations** | What your automations last reported (a result, a failure, a phone delivery that did not arrive) and whether they are paused, with a button to open AUTOMATIONS. Shown while the AUTOMATIONS room is on. | Your automations |
 | **Calendar** | Event reminders (including ones missed while Castle was closed), each with a dismiss button, and the next few events, with a button to open CALENDAR. Shown while the CALENDAR room is on. | Your calendar |
 | **Sentinel** | Your companion keeping watch over this computer: the shield's state (all quiet, worth a look, alarm, not set up), its one sentence, when the last patrol ran and when the five-minute watch ran (amber once it has missed its ticks). A click opens the Sentinel (see **18. The Sentinel**). On a Mac it says it keeps watch on Windows for now | Your computer: the Sentinel's own book in your memory database |
-| **USAGE** | How much of Claude Code's and Codex's **five-hour** and **weekly** limits you have used, and when each starts over. A bar turns warm at 80% and red at 100%. Codex only reports its limits while you use it, so its numbers can say "as of" an earlier time | Claude Code's `/usage` (with the login it already keeps) and Codex's own session files, read every five minutes |
+| **USAGE** | How much of Claude Code's and Codex's **five-hour** and **weekly** limits you have used, and when each starts over. **Week** is your plan's whole week; a model with a week of its own gets its own bar beside it ("Week · Fable"), and the crystal glows with the whole week. Antigravity's pools show too. A bar turns warm at 80% and red at 100%. Codex only reports its limits while you use it, so its numbers can say "as of" an earlier time | Claude Code's `/usage` (with the login it already keeps) and Codex's own session files, read every five minutes |
 | **TODAY** | Your open reminders, with their due dates | `main/reminders.md` (MemoryCore's Reminders) |
 | **PROJECTS** | Your active projects, most recent first. Click one to open its file | `projects/project-list.md` (MemoryCore's Projects) |
 | **DIARY** | Your newest diary entry. Click it to open the page | `daily-diary/` |
@@ -318,7 +321,7 @@ The gear on the card (hover it) chooses its look: **Ring**, **Bar** or **Broom**
 
 ### Settings: five places
 
-Settings keeps everything in five places down its left side - **You** (Companion, Chat, Quick actions, Models), **Rooms** (Library, Groups, Look, Home), **Connect** (Keys, ComfyUI, Automations, Neural Link), **Data** (Database, Backup) and **App** (Start-up, Alerts, Sentinel, About) - each with a few tabs along the top. **Search settings** above them finds any setting by its words: press Enter or click a result and Settings opens on that row and lights it for a moment.
+Settings keeps everything in five places down its left side - **You** (Companion, Chat, Quick actions, Models), **Rooms** (Library, Groups, Look, Home), **Connect** (Keys, ComfyUI, Automations, Neural Link), **Data** (Database, Backup, Environment) and **App** (Start-up, Alerts, Sentinel, About) - each with a few tabs along the top. **Search settings** above them finds any setting by its words: press Enter or click a result and Settings opens on that row and lights it for a moment.
 
 ### Models: what each session thinks with
 
@@ -361,6 +364,14 @@ A **pack** is a part of Castle that comes as its own sealed bundle and opens as 
 ### Rooms that appear by themselves
 
 Some rooms only show in the top bar once your MemoryCore has that feature: **DIARY** and **PROJECTS**. **LIBRARY** is a switch of its own (below). Install the feature (ask your companion), and the room appears within a minute.
+
+### A room in a window of its own
+
+**CHAT**, **DEV**, **STORY** and **STUDIO** can each move out of Castle into a window of their own, for a second screen: open the room and press the window button at the right of the top bar. While it is out, the main window shows a small card in its place with **Bring *the room* back** (for example **Bring Chat back**) and **Show its window**; closing the room's window brings it back too. The other rooms stay in Castle.
+
+### This computer's environment variables
+
+**Settings > Data > Environment** lists this computer's environment variables, your own and the machine's, as the system keeps them. It only reads: names only, until you press **Show** on one (**Hide** forgets it again). A change made after Castle started shows after **Check again**.
 
 ---
 
@@ -579,6 +590,8 @@ If you run [ComfyUI](https://github.com/comfyanonymous/ComfyUI), a free picture 
 - **Time limit**: how long Castle waits for one picture, 15 minutes unless you change it. A big model on a modest card can take minutes.
 
 ComfyUI draws pictures made from words: the Make bar, and the workflows with no pictures to follow (such as Poster). It leaves to Codex or your OpenAI key what it cannot do: a picture that follows reference pictures, APPEARANCE's looks, and **Write prompt from picture**, which has to read a picture. If none of those is set up, Castle says so instead of drawing something else. **Stop** works while ComfyUI draws, and **Retry** draws the same prompt again.
+
+**Memory.** ComfyUI keeps its model in memory after a picture so the next one starts fast, and a big model can hold ten gigabytes or more. Under **Starting ComfyUI**, **Free memory** gives that back while ComfyUI keeps running (the next picture takes longer to start), and **Stop** closes ComfyUI, but only one that Castle started; a ComfyUI you started yourself is never stopped.
 
 If ComfyUI stops answering while it draws, the line says so and keeps your prompt. When Castle started that ComfyUI, the line also gives how it ended (its exit code), and what it printed last is in `comfy-start.log`, with the run before it in `comfy-start.previous.log`, in Castle's settings folder.
 
@@ -1081,6 +1094,8 @@ MemoryCore in your pocket: text your companion from apps you already have on you
 separate chatbot, so whatever you text it is part of the one conversation Chat and Log already
 show. Off to begin with, like MARKET; turn it on in **Settings › Rooms › Library** and the **MESSAGING**
 tab appears. Each platform is its own card there, with its own setup right on the card.
+
+When you ask for something that takes a while, your companion may start it in the background and answer "I've started it" first. Castle keeps listening for half an hour after each reply, and the real answer comes to the same chat when the work is done.
 
 ### Telegram
 
