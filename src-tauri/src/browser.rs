@@ -602,7 +602,8 @@ fn start_once(app: &AppHandle) {
         }
         if let Ok(folder) = guard.path().app_local_data_dir() {
             crate::browser_safe::start(folder.join("safe-browsing"));
-            crate::browser_ads::start(folder.join("ad-block"), settings.browser_block_ads);
+            crate::browser_ads::apply(settings.browser_block_ads, &settings.browser_ads_block, &settings.browser_ads_allow);
+            crate::browser_ads::start(folder.join("ad-block"));
         }
     });
 }

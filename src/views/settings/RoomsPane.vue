@@ -1,7 +1,7 @@
 <script setup>
 // Settings > Rooms: the rooms that can be switched off, the top bar's pins, the Browser, look and tabs, and the Neural Link.
 // Cut from SettingsView.vue (Shard): the page's shared state comes through SETTINGS_PAGE.
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { DEFAULT_PINS, builtInGroupOf, groupOfRoom, groupsOf, pinRows, setPinned } from '../../launcher.js'
 import GlassSelect from '../../components/GlassSelect.vue'
 import SettingGroup from '../../components/settings/SettingGroup.vue'
@@ -19,8 +19,8 @@ import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
 import RoomsLibrary from './RoomsLibrary.vue'
 import { panelAfterPin } from '../../components/settings/browserpanel.js'
-import { browserAdsState, browserAdsUpdate, browserCloseAll } from '../../api/castle.js'
-import { adsLine } from '../../components/settings/browserads.js'
+import { browserAdsState, browserAdsForget, browserCloseAll } from '../../api/castle.js'
+import { adsLine, learnedLine, ownLines, ownText, sameList } from '../../components/settings/browserads.js'
 
 const { settings, locked, saving, saveRow, rows, companionLabel, words, emit } = inject(SETTINGS_PAGE)
 // which tab of the Rooms section shows this pane: library (rooms and packs), groups, look, link
@@ -95,16 +95,21 @@ const pinnable = computed(() => pinRows(Object.fromEntries([...ROOM_GROUPS.flatM
 const pinnedNow = computed(() => settings.value?.pinnedRooms ?? DEFAULT_PINS)
 // BROWSER's fold-out panel: the chevron opens it, and pinning BROWSER opens it by itself
 const browserPanel = ref(false)
-// Block ads: Castle's own word on its list and what it refused (browser_ads_state)
+// Block ads: Castle's own word on what it learned and what it refused (browser_ads_state)
 const ads = ref(null)
-const adsUpdating = ref(false)
 function readAds() {
   return browserAdsState().then((state) => (ads.value = state)).catch(() => {})
 }
-function updateAds() {
-  adsUpdating.value = true
-  return rows.run('browser-block-ads', async () => { ads.value = await browserAdsUpdate() }).catch(() => {}).finally(() => (adsUpdating.value = false))
+function forgetAds() {
+  return rows.run('browser-block-ads', async () => { ads.value = await browserAdsForget() }).catch(() => {})
 }
+// the member's two lists, written one site per line and saved by their own button
+const adsBlockDraft = ref('')
+const adsAllowDraft = ref('')
+watch(() => valueOf(settings.value, 'browserAdsBlock'), (list) => (adsBlockDraft.value = ownText(list)), { immediate: true })
+watch(() => valueOf(settings.value, 'browserAdsAllow'), (list) => (adsAllowDraft.value = ownText(list)), { immediate: true })
+const adsBlockChanged = computed(() => !sameList(ownLines(adsBlockDraft.value), valueOf(settings.value, 'browserAdsBlock')))
+const adsAllowChanged = computed(() => !sameList(ownLines(adsAllowDraft.value), valueOf(settings.value, 'browserAdsAllow')))
 function setPin(id, on) {
   if (id === 'browser') browserPanel.value = panelAfterPin(pinnedNow.value.includes('browser'), on, browserPanel.value)
   return saveRow('pins', { pinnedRooms: setPinned(pinnedNow.value, id, on, pinnable.value.map((r) => r.id)) })
@@ -332,8 +337,33 @@ onMounted(async () => {
           <SettingSwitch :model-value="valueOf(settings, 'browserRemember')" label="Remember sign-ins" :disabled="locked" @update:model-value="(on) => saveRow('browser-remember', { browserRemember: on })" />
         </SettingRow>
         <SettingRow id="browser-block-ads" label="Block ads" :description="adsLine(ads, valueOf(settings, 'browserBlockAds'))">
-          <button v-if="valueOf(settings, 'browserBlockAds')" :disabled="locked || adsUpdating" @click="updateAds">{{ adsUpdating ? 'Updating…' : 'Update list' }}</button>
+          <SettingConfirm v-if="ads?.learned?.length || ads?.watched" label="Forget" sure="Forget what Castle learned" :disabled="locked" @confirm="forgetAds" />
           <SettingSwitch :model-value="valueOf(settings, 'browserBlockAds')" label="Block ads" :disabled="locked" @update:model-value="(on) => saveRow('browser-block-ads', { browserBlockAds: on }).then(readAds).catch(() => {})" />
+          <template v-if="valueOf(settings, 'browserBlockAds') && ads?.learned?.length" #below>
+            <p class="ads-learned">{{ learnedLine(ads.learned) }}</p>
+          </template>
+        </SettingRow>
+        <SettingRow id="browser-ads-block" label="Always block" description="Sites Block ads always refuses on other sites' pages. One per line.">
+          <template #below>
+            <div class="ads-own">
+              <textarea v-model="adsBlockDraft" rows="3" spellcheck="false" :disabled="locked" aria-label="Sites always blocked, one per line" placeholder="example.com" />
+              <span v-if="adsBlockChanged" class="ads-own-actions">
+                <button type="button" :disabled="locked" @click="saveRow('browser-ads-block', { browserAdsBlock: ownLines(adsBlockDraft) }).catch(() => {})">Save</button>
+                <button type="button" @click="adsBlockDraft = ownText(valueOf(settings, 'browserAdsBlock'))">Put back</button>
+              </span>
+            </div>
+          </template>
+        </SettingRow>
+        <SettingRow id="browser-ads-allow" label="Always allow" description="Sites Block ads never refuses, when a page you need stops working. One per line.">
+          <template #below>
+            <div class="ads-own">
+              <textarea v-model="adsAllowDraft" rows="3" spellcheck="false" :disabled="locked" aria-label="Sites always allowed, one per line" placeholder="example.com" />
+              <span v-if="adsAllowChanged" class="ads-own-actions">
+                <button type="button" :disabled="locked" @click="saveRow('browser-ads-allow', { browserAdsAllow: ownLines(adsAllowDraft) }).catch(() => {})">Save</button>
+                <button type="button" @click="adsAllowDraft = ownText(valueOf(settings, 'browserAdsAllow'))">Put back</button>
+              </span>
+            </div>
+          </template>
         </SettingRow>
         <SettingRow id="browser-restore" label="Bring my tabs back when Castle opens" description="Your tabs come back after you close the browser, quit, or update, like Chrome. Private tabs never do, and nothing is kept while Remember sign-ins is off. Pages load when you open them.">
           <SettingSwitch :model-value="valueOf(settings, 'browserRestore')" label="Bring my tabs back when Castle opens" :disabled="locked" @update:model-value="(on) => saveRow('browser-restore', { browserRestore: on })" />
@@ -477,5 +507,34 @@ onMounted(async () => {
   border-left: 3px solid var(--accent);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.04);
+}
+</style>
+<style scoped>
+/* Block ads: what Castle learned, and the member's two lists */
+.ads-learned {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.ads-own {
+  display: grid;
+  gap: 6px;
+  max-width: 480px;
+  margin-top: 4px;
+}
+.ads-own textarea {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+  resize: vertical;
+}
+.ads-own-actions {
+  display: flex;
+  gap: 8px;
 }
 </style>
