@@ -21,5 +21,6 @@ describe('the gate of an edition with its own database', () => {
     expect(passwordProblem('aina', 'Aina2026-garden', 'Aina2026-garden')).toMatch(/sign-in name/)
     expect(passwordProblem('aina', 'blue-river-42x', 'blue-river-42y')).toMatch(/not the same/)
     expect(passwordProblem('aina', 'blue-river-42x', 'blue-river-42x')).toBe('')
+    expect(passwordProblem('aina', "blue'river-42x", "blue'river-42x")).toMatch(/may not hold/)
   })
 })

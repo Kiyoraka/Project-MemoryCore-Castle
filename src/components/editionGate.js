@@ -22,6 +22,7 @@ export function passwordProblem(name, password, again) {
   const p = String(password ?? '')
   if (p.length < LEAST_PASSWORD) return `A password needs at least ${LEAST_PASSWORD} characters.`
   if (!/\p{L}/u.test(p) || !/[0-9]/.test(p)) return 'A password needs a letter and a digit.'
+  if (/['"`\\]/.test(p) || /\p{Cc}/u.test(p)) return 'A password may not hold \' " ` or \\.'
   if (name && p.toLowerCase().includes(String(name).toLowerCase())) return 'A password may not hold your sign-in name.'
   if (p !== String(again ?? '')) return 'The two passwords are not the same.'
   return ''

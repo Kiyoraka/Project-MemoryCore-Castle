@@ -7,7 +7,7 @@
 // with their email and password there, its CEO with Google and then (once per PC) the CEO key. A
 // first password is changed here before anything opens.
 import { computed, ref } from 'vue'
-import { editionDbCeoSignIn, editionDbChangePassword, editionDbSignIn, memberSignIn, memberSignInCancel, memberSignOut } from '../api/castle.js'
+import { editionDbCeoSignIn, editionDbChangePassword, editionDbSignIn, editionUnlock, memberSignIn, memberSignInCancel, memberSignOut } from '../api/castle.js'
 import { edition, editionColours, hasDatabaseDoor } from './edition.js'
 import { needsCeoKey, passwordProblem, stepAfter } from './editionGate.js'
 
@@ -84,6 +84,35 @@ const signInByEmail = () => run(() => editionDbSignIn(email.value, password.valu
 const signInAsCeo = () => run(async () => { await memberSignIn(); return editionDbCeoSignIn() })
 const useCeoKey = () => run(() => editionDbCeoSignIn(ceoKey.value).finally(() => { ceoKey.value = '' }))
 const changePassword = () => run(() => editionDbChangePassword(chosen.value).finally(() => { chosen.value = ''; again.value = '' }))
+
+// the founder's unlock: Google first (the Portfolio must say founder), then the database's admin login
+// once; the CEO key is shown here once, to hand to the CEO
+const unlock = ref({ adminUser: 'doadmin', adminPassword: '', ceoEmail: '', ceoName: '', ceoShortName: '', recover: false })
+const madeKey = ref('')
+const copied = ref(false)
+async function runUnlock() {
+  failed.value = ''
+  waiting.value = true
+  try {
+    await memberSignIn()
+    const done = await editionUnlock(unlock.value)
+    madeKey.value = done.ceoKey
+    step.value = 'made'
+  } catch (e) {
+    failed.value = String(e?.message ?? e)
+  } finally {
+    unlock.value.adminPassword = ''
+    waiting.value = false
+  }
+}
+async function copyKey() {
+  try { await navigator.clipboard.writeText(madeKey.value); copied.value = true } catch {}
+}
+function doneWithKey() {
+  madeKey.value = ''
+  copied.value = false
+  step.value = 'signin'
+}
 </script>
 
 <template>
@@ -100,7 +129,27 @@ const changePassword = () => run(() => editionDbChangePassword(chosen.value).fin
           <p class="or">or, for the CEO</p>
           <button class="ghost" type="button" :disabled="waiting" @click="signInAsCeo">Sign in with Google</button>
           <button v-if="waiting" class="link" type="button" @click="cancel">Cancel</button>
+          <button class="link quiet" type="button" @click="step = 'unlock'">Unlock (Castle's founder)</button>
         </form>
+        <form v-else-if="step === 'unlock'" class="form" @submit.prevent="runUnlock">
+          <p class="lead">For Castle's founder: sign in with Google, then the database's admin login once. It is never kept.</p>
+          <input v-model="unlock.adminUser" type="text" autocomplete="off" placeholder="Admin user" aria-label="Admin user" :disabled="waiting" />
+          <input v-model="unlock.adminPassword" type="password" autocomplete="off" placeholder="Admin password" aria-label="Admin password" :disabled="waiting" />
+          <label class="check"><input v-model="unlock.recover" type="checkbox" :disabled="waiting" /> Recover: give the CEO a new key</label>
+          <template v-if="!unlock.recover">
+            <input v-model="unlock.ceoName" type="text" autocomplete="off" placeholder="CEO's full name" aria-label="CEO's full name" :disabled="waiting" />
+            <input v-model="unlock.ceoEmail" type="text" autocomplete="off" placeholder="CEO's email" aria-label="CEO's email" :disabled="waiting" />
+            <input v-model="unlock.ceoShortName" type="text" autocomplete="off" placeholder="Short sign-in name (only if the email is over 32 characters)" aria-label="Short sign-in name" :disabled="waiting" />
+          </template>
+          <button class="primary" type="submit" :disabled="waiting || !unlock.adminUser || !unlock.adminPassword || (!unlock.recover && (!unlock.ceoName || !unlock.ceoEmail))">{{ waiting ? 'Unlocking…' : unlock.recover ? 'Give a new key' : 'Unlock' }}</button>
+          <button class="link" type="button" @click="step = 'signin'">Back</button>
+        </form>
+        <div v-else-if="step === 'made'" class="form">
+          <p class="lead">The CEO key, shown this once. Hand it to the CEO: they sign in with Google and type it once on each PC.</p>
+          <code class="key">{{ madeKey }}</code>
+          <button class="primary" type="button" @click="copyKey">{{ copied ? 'Copied' : 'Copy the key' }}</button>
+          <button class="link" type="button" @click="doneWithKey">Done</button>
+        </div>
         <form v-else-if="step === 'key'" class="form" @submit.prevent="useCeoKey">
           <p class="lead">This PC does not know your CEO key yet. Type it once; Windows keeps it for next time.</p>
           <input v-model="ceoKey" type="password" autocomplete="off" placeholder="CEO key (name#…)" aria-label="CEO key" :disabled="waiting" />
@@ -239,5 +288,25 @@ h1 {
 .ghost:disabled {
   opacity: 0.6;
   cursor: default;
+}
+.quiet {
+  opacity: 0.6;
+  font-size: 11px;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.key {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--gate-accent, var(--accent));
+  word-break: break-all;
+  font-size: 13px;
+  color: var(--text);
+  user-select: all;
 }
 </style>

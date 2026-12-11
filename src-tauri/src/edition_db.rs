@@ -57,10 +57,18 @@ pub fn sign_in_name(typed: &str) -> Result<String, String> {
     Ok(name)
 }
 
-/// A password a person chooses: long enough, with a letter and a digit, never their sign-in name.
+/// Characters a password may not hold: it is written into `IDENTIFIED BY '...'` as a literal (MySQL
+/// takes no placeholder there), so a quote or a backslash could never change the statement.
+pub const NOT_IN_PASSWORD: [char; 4] = ['\'', '"', '`', '\\'];
+
+/// A password a person chooses: long enough, with a letter and a digit, never their sign-in name,
+/// printable, and none of NOT_IN_PASSWORD.
 pub fn password_ok(name: &str, password: &str) -> Result<(), String> {
     if password.chars().count() < LEAST_PASSWORD {
         return Err(format!("A password needs at least {LEAST_PASSWORD} characters."));
+    }
+    if password.chars().any(|c| NOT_IN_PASSWORD.contains(&c) || c.is_control()) {
+        return Err("A password may not hold ' \" ` or \\.".into());
     }
     if !password.chars().any(|c| c.is_alphabetic()) || !password.chars().any(|c| c.is_ascii_digit()) {
         return Err("A password needs a letter and a digit.".into());
@@ -87,6 +95,23 @@ pub fn words_for(code: Option<u16>, text: &str) -> String {
         }
         _ => "The company's database could not be reached.".into(),
     }
+}
+
+/// `IDENTIFIED BY '<password>'` for a password password_ok accepted or Castle made: never anything else.
+pub fn identified_by(password: &str) -> Result<String, String> {
+    if password.is_empty() || password.chars().any(|c| NOT_IN_PASSWORD.contains(&c) || c.is_control()) {
+        return Err("That password cannot be set.".into());
+    }
+    Ok(format!("IDENTIFIED BY '{password}'"))
+}
+
+/// `'<name>'@'%'` for a sign-in name sign_in_name accepted: never anything else.
+pub fn account(name: &str) -> Result<String, String> {
+    let checked = sign_in_name(name)?;
+    if checked != name {
+        return Err("That sign-in name cannot be used.".into());
+    }
+    Ok(format!("'{name}'@'%'"))
 }
 
 /// The MySQL error code inside a mysql crate error, when there is one.
@@ -299,12 +324,21 @@ pub fn sign_in_with(settings_folder: &Path, typed: &str, password: &str) -> Resu
 pub fn ceo_sign_in_with(settings_folder: &Path, typed_key: Option<&str>) -> Result<SignedIn, String> {
     let door = door()?;
     ceo_allowed(&crate::signin::member_status_now(), crate::edition::current().slug)?;
-    let key = match typed_key.map(str::trim).filter(|k| !k.is_empty()) {
+    let typed = typed_key.map(str::trim).filter(|k| !k.is_empty());
+    let key = match typed {
         Some(k) => k.to_string(),
         None => crate::key::edition_ceo_key_load().ok_or(CEO_KEY_NEEDED)?,
     };
     let login = parse_ceo_key(&key)?;
-    let mut conn = connect(door, settings_folder, &login.user, &login.password)?;
+    let mut conn = match connect(door, settings_folder, &login.user, &login.password) {
+        Ok(conn) => conn,
+        // a kept key the database refuses was replaced by a Recover: forget it and ask for the new one
+        Err(words) if typed.is_none() && words == words_for(Some(1045), "") => {
+            crate::key::edition_ceo_key_forget()?;
+            return Err(CEO_KEY_NEEDED.into());
+        }
+        Err(words) => return Err(words),
+    };
     let member = member_of(&mut conn, &login.user)?;
     if member.role != "ceo" || !member.active {
         return Err("That key is not the CEO's.".into());
@@ -341,7 +375,8 @@ pub fn change_password_with(settings_folder: &Path, new_password: &str) -> Resul
     let login: Login = serde_json::from_str(&kept).map_err(|_| "Sign in first.".to_string())?;
     password_ok(&login.user, new_password)?;
     let mut conn = connect(door()?, settings_folder, &login.user, &login.password)?;
-    conn.exec_drop("ALTER USER CURRENT_USER() IDENTIFIED BY ?", (new_password,)).map_err(sentence)?;
+    // the text protocol: MySQL takes no placeholder in IDENTIFIED BY
+    conn.query_drop(format!("ALTER USER CURRENT_USER() {}", identified_by(new_password)?)).map_err(sentence)?;
     conn.exec_drop("UPDATE members SET must_change = 0 WHERE sign_in = ?", (&login.user,)).map_err(sentence)?;
     let next = serde_json::to_string(&Login { user: login.user.clone(), password: new_password.to_string() }).map_err(|_| "The new password could not be kept.".to_string())?;
     crate::key::edition_login_save(&next)?;
@@ -414,6 +449,18 @@ mod tests {
         assert!(password_ok("aina", "1234567890123").is_err());
         assert!(password_ok("aina", "Aina2026-garden").unwrap_err().contains("sign-in name"));
         assert!(password_ok("aina", "blue-river-42x").is_ok());
+        assert!(password_ok("aina", "blue'river-42x").unwrap_err().contains("may not hold"));
+        assert!(password_ok("aina", "blue\\river-42x").is_err());
+    }
+
+    #[test]
+    fn a_statement_only_ever_holds_a_checked_name_and_password() {
+        assert_eq!(identified_by("blue-river-42x").unwrap(), "IDENTIFIED BY 'blue-river-42x'");
+        assert!(identified_by("x' OR '1").is_err());
+        assert!(identified_by("").is_err());
+        assert_eq!(account("aina@example.com").unwrap(), "'aina@example.com'@'%'");
+        assert!(account("Aina@example.com").is_err(), "only the name as sign-in made it");
+        assert!(account("a'b").is_err());
     }
 
     #[test]
