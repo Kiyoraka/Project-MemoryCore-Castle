@@ -3,9 +3,13 @@
 // Library card, the same Google sign-in members use in the public Castle. The Portfolio then says
 // which rooms this account may open; an account of another edition is turned away. The public
 // Castle never shows this.
+// An edition with its own database (edition_db.rs) has two doors on this card: its people sign in
+// with their email and password there, its CEO with Google and then (once per PC) the CEO key. A
+// first password is changed here before anything opens.
 import { computed, ref } from 'vue'
-import { memberSignIn, memberSignInCancel, memberSignOut } from '../api/castle.js'
-import { edition, editionColours } from './edition.js'
+import { editionDbCeoSignIn, editionDbChangePassword, editionDbSignIn, memberSignIn, memberSignInCancel, memberSignOut } from '../api/castle.js'
+import { edition, editionColours, hasDatabaseDoor } from './edition.js'
+import { needsCeoKey, passwordProblem, stepAfter } from './editionGate.js'
 
 const props = defineProps({
   // why the gate is shut, when the core said (another edition, a card not active)
@@ -40,6 +44,46 @@ async function another() {
   try { await memberSignOut() } catch {}
   emit('opened')
 }
+
+// ---- an edition with its own database ----
+const database = computed(() => hasDatabaseDoor(edition.value))
+// 'signin' (email and password, or Google for the CEO) | 'key' (the CEO key, once per PC) | 'change' (a first password)
+const step = ref('signin')
+const email = ref('')
+const password = ref('')
+const ceoKey = ref('')
+const chosen = ref('')
+const again = ref('')
+const signedName = ref('')
+const changeProblem = computed(() => passwordProblem(signedName.value, chosen.value, again.value))
+
+function landed(answer) {
+  signedName.value = answer?.member?.signIn ?? ''
+  if (stepAfter(answer) === 'change') {
+    step.value = 'change'
+  } else {
+    emit('opened')
+  }
+}
+
+async function run(work) {
+  failed.value = ''
+  waiting.value = true
+  try {
+    landed(await work())
+  } catch (e) {
+    if (needsCeoKey(e)) step.value = 'key'
+    else failed.value = String(e?.message ?? e)
+  } finally {
+    waiting.value = false
+  }
+}
+
+const signInByEmail = () => run(() => editionDbSignIn(email.value, password.value).finally(() => { password.value = '' }))
+// the CEO: Google first (the Portfolio says this account is the CEO), then the key this PC keeps
+const signInAsCeo = () => run(async () => { await memberSignIn(); return editionDbCeoSignIn() })
+const useCeoKey = () => run(() => editionDbCeoSignIn(ceoKey.value).finally(() => { ceoKey.value = '' }))
+const changePassword = () => run(() => editionDbChangePassword(chosen.value).finally(() => { chosen.value = ''; again.value = '' }))
 </script>
 
 <template>
@@ -47,6 +91,32 @@ async function another() {
     <div class="card">
       <p class="gem" aria-hidden="true">◆</p>
       <h1>{{ edition.name }}</h1>
+      <template v-if="database">
+        <form v-if="step === 'signin'" class="form" @submit.prevent="signInByEmail">
+          <p class="lead">Sign in with the email your CEO gave you.</p>
+          <input v-model="email" type="text" autocomplete="username" placeholder="Email" aria-label="Email" :disabled="waiting" />
+          <input v-model="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" :disabled="waiting" />
+          <button class="primary" type="submit" :disabled="waiting || !email || !password">{{ waiting ? 'Signing in…' : 'Sign in' }}</button>
+          <p class="or">or, for the CEO</p>
+          <button class="ghost" type="button" :disabled="waiting" @click="signInAsCeo">Sign in with Google</button>
+          <button v-if="waiting" class="link" type="button" @click="cancel">Cancel</button>
+        </form>
+        <form v-else-if="step === 'key'" class="form" @submit.prevent="useCeoKey">
+          <p class="lead">This PC does not know your CEO key yet. Type it once; Windows keeps it for next time.</p>
+          <input v-model="ceoKey" type="password" autocomplete="off" placeholder="CEO key (name#…)" aria-label="CEO key" :disabled="waiting" />
+          <button class="primary" type="submit" :disabled="waiting || !ceoKey">{{ waiting ? 'Opening…' : 'Open' }}</button>
+          <button class="link" type="button" @click="step = 'signin'">Back</button>
+        </form>
+        <form v-else class="form" @submit.prevent="changePassword">
+          <p class="lead">Choose your own password before your rooms open.</p>
+          <input v-model="chosen" type="password" autocomplete="new-password" placeholder="New password" aria-label="New password" :disabled="waiting" />
+          <input v-model="again" type="password" autocomplete="new-password" placeholder="The same again" aria-label="The same password again" :disabled="waiting" />
+          <p v-if="chosen && changeProblem" class="hint">{{ changeProblem }}</p>
+          <button class="primary" type="submit" :disabled="waiting || !!changeProblem">{{ waiting ? 'Saving…' : 'Save and open' }}</button>
+        </form>
+        <p v-if="failed" class="problem" role="alert">{{ failed }}</p>
+      </template>
+      <template v-else>
       <p class="lead">Sign in with your Library card to open your rooms.</p>
       <button class="primary" :disabled="waiting" @click="signIn">{{ waiting ? 'Waiting for the browser…' : 'Sign in with Google' }}</button>
       <button v-if="waiting" class="link" @click="cancel">Cancel</button>
@@ -55,6 +125,7 @@ async function another() {
       <p v-if="props.problem && !waiting" class="problem" role="alert">{{ props.problem }}</p>
       <button v-if="props.problem && !waiting" class="link" @click="another">Use another account</button>
       <p v-if="failed" class="problem" role="alert">{{ failed }}</p>
+      </template>
     </div>
   </div>
 </template>
@@ -125,5 +196,48 @@ h1 {
   margin: 0;
   color: var(--warn);
   font-size: 13px;
+}
+.form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.form input {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg, #111) 70%, transparent);
+  color: var(--text);
+  font-size: 14px;
+}
+.form input:focus {
+  outline: none;
+  border-color: var(--gate-accent, var(--accent));
+}
+.form .primary {
+  align-self: center;
+}
+.or {
+  margin: 6px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.ghost {
+  align-self: center;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ghost:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 </style>

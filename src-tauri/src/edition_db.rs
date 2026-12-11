@@ -149,6 +149,67 @@ pub struct Login {
     pub password: String,
 }
 
+/// The feature the Portfolio lists on the CEO's own Google account for this edition.
+pub const CEO_FEATURE: &str = "ceo";
+/// What the CEO door answers when this PC holds no CEO key yet: the page asks for it once.
+pub const CEO_KEY_NEEDED: &str = "CEO_KEY_NEEDED";
+/// The shortest secret part of a CEO key.
+const LEAST_CEO_SECRET: usize = 24;
+
+/// The CEO key shown once at the unlock: `<sign-in name>#<secret>`, the CEO's database login in one line.
+pub fn ceo_key(user: &str, secret: &str) -> String {
+    format!("{user}#{secret}")
+}
+
+/// A typed or kept CEO key, read back into a login.
+pub fn parse_ceo_key(key: &str) -> Result<Login, String> {
+    let (user, secret) = key.trim().split_once('#').ok_or("That is not a CEO key. It looks like name#secret.")?;
+    let user = sign_in_name(user).map_err(|_| "That is not a CEO key. It looks like name#secret.".to_string())?;
+    if secret.chars().count() < LEAST_CEO_SECRET || secret.chars().any(char::is_whitespace) {
+        return Err("That CEO key is not whole. Copy it again.".into());
+    }
+    Ok(Login { user, password: secret.to_string() })
+}
+
+/// Whether this Google account is this edition's CEO: signed in, this edition's, holding `ceo`.
+pub fn ceo_allowed(status: &crate::signin::MemberStatus, slug: &str) -> Result<(), String> {
+    if !status.signed_in || status.expired {
+        return Err("Sign in with Google first.".into());
+    }
+    if status.edition.as_deref() != Some(slug) {
+        return Err("This Google account is not part of this company's Castle.".into());
+    }
+    if !status.features.as_ref().is_some_and(|f| f.iter().any(|x| x == CEO_FEATURE)) {
+        return Err("This Google account is not this company's CEO. Sign in below with your email instead.".into());
+    }
+    Ok(())
+}
+
+/// What a re-check of the kept login means for the gate. Pure.
+#[derive(Debug, PartialEq)]
+pub enum Recheck {
+    /// still good: the rooms stay open (the check time moves on)
+    Open,
+    /// no login, a new password elsewhere, switched off, gone from the list: the gate shuts
+    Shut,
+    /// the database could not be reached: the last answer holds for its grace
+    Hold,
+}
+
+pub fn recheck_of(read: &Result<Option<SignedIn>, String>) -> Recheck {
+    match read {
+        Ok(Some(s)) if s.member.active && !s.member.must_change => Recheck::Open,
+        Ok(_) => Recheck::Shut,
+        Err(words) if *words == words_for(Some(1045), "") || *words == words_for(Some(3118), "") || words.contains("not on the company's list") => Recheck::Shut,
+        Err(_) => Recheck::Hold,
+    }
+}
+
+/// Every core room: the person gets the whole Castle, and the COMPANY room shows their role's dashboard.
+fn open_rooms() {
+    crate::entitlement::remember(Some(crate::edition::current().slug.to_string()), crate::entitlement::database_rooms(), false);
+}
+
 // ---------- the connection ----------
 
 /// Where the edition's CA is written for the TLS check (the mysql crate reads it from a file).
@@ -226,7 +287,43 @@ pub fn sign_in_with(settings_folder: &Path, typed: &str, password: &str) -> Resu
     }
     let login = serde_json::to_string(&Login { user, password: password.to_string() }).map_err(|_| "The sign-in could not be kept.".to_string())?;
     crate::key::edition_login_save(&login)?;
+    // a first password is changed before anything opens
+    if !member.must_change {
+        open_rooms();
+    }
     Ok(SignedIn { member })
+}
+
+/// The CEO's door: their Google account (the Portfolio says it is this edition's CEO), then the CEO
+/// key - typed once on a new PC, kept by Windows after. Answers CEO_KEY_NEEDED when none is held.
+pub fn ceo_sign_in_with(settings_folder: &Path, typed_key: Option<&str>) -> Result<SignedIn, String> {
+    let door = door()?;
+    ceo_allowed(&crate::signin::member_status_now(), crate::edition::current().slug)?;
+    let key = match typed_key.map(str::trim).filter(|k| !k.is_empty()) {
+        Some(k) => k.to_string(),
+        None => crate::key::edition_ceo_key_load().ok_or(CEO_KEY_NEEDED)?,
+    };
+    let login = parse_ceo_key(&key)?;
+    let mut conn = connect(door, settings_folder, &login.user, &login.password)?;
+    let member = member_of(&mut conn, &login.user)?;
+    if member.role != "ceo" || !member.active {
+        return Err("That key is not the CEO's.".into());
+    }
+    crate::key::edition_ceo_key_save(&key)?;
+    let kept = serde_json::to_string(&login).map_err(|_| "The sign-in could not be kept.".to_string())?;
+    crate::key::edition_login_save(&kept)?;
+    open_rooms();
+    Ok(SignedIn { member })
+}
+
+/// The kept login checked again (the gate's half-hourly read): still good keeps the rooms open, a
+/// refused login shuts them, an unreachable database leaves the last answer to its grace.
+pub fn recheck(settings_folder: &Path) {
+    match recheck_of(&signed_in(settings_folder)) {
+        Recheck::Open => open_rooms(),
+        Recheck::Shut => crate::entitlement::forget(),
+        Recheck::Hold => {}
+    }
 }
 
 /// The kept login, signed in again (a start of Castle, the gate's re-check).
@@ -248,7 +345,11 @@ pub fn change_password_with(settings_folder: &Path, new_password: &str) -> Resul
     conn.exec_drop("UPDATE members SET must_change = 0 WHERE sign_in = ?", (&login.user,)).map_err(sentence)?;
     let next = serde_json::to_string(&Login { user: login.user.clone(), password: new_password.to_string() }).map_err(|_| "The new password could not be kept.".to_string())?;
     crate::key::edition_login_save(&next)?;
-    Ok(SignedIn { member: member_of(&mut conn, &login.user)? })
+    let member = member_of(&mut conn, &login.user)?;
+    if member.active && !member.must_change {
+        open_rooms();
+    }
+    Ok(SignedIn { member })
 }
 
 #[tauri::command]
@@ -276,8 +377,20 @@ pub async fn edition_db_change_password(password: String, store: tauri::State<'_
 }
 
 #[tauri::command]
+pub async fn edition_db_ceo_sign_in(key: Option<String>, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<SignedIn, String> {
+    let folder = store.folder();
+    tauri::async_runtime::spawn_blocking(move || ceo_sign_in_with(&folder, key.as_deref()))
+        .await
+        .map_err(|_| "The sign-in stopped halfway. Try again.".to_string())?
+}
+
+/// Signs out of the company's database: the login is forgotten and the rooms shut. The CEO key stays
+/// on this PC, so the CEO's next Google sign-in opens again without typing it.
+#[tauri::command]
 pub fn edition_db_sign_out() -> Result<(), String> {
-    crate::key::edition_login_forget()
+    crate::key::edition_login_forget()?;
+    crate::entitlement::forget();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -333,6 +446,38 @@ mod tests {
         assert_eq!(tries.wait_left(t0 + WAIT), None, "after a minute it may try again");
         assert_eq!(tries.after(true, t0 + WAIT).wrong, 1, "a wrong try after the wait counts from one");
         assert_eq!(tries.after(false, t0), Tries::default(), "a right password starts again");
+    }
+
+    #[test]
+    fn a_ceo_key_is_a_name_and_a_long_secret_in_one_line() {
+        let key = ceo_key("aina@example.com", "Q3v9_kL2-mN8pR4sT6wY0zA1");
+        assert_eq!(parse_ceo_key(&format!("  {key} ")).unwrap(), Login { user: "aina@example.com".into(), password: "Q3v9_kL2-mN8pR4sT6wY0zA1".into() });
+        assert!(parse_ceo_key("no-hash-here").unwrap_err().contains("not a CEO key"));
+        assert!(parse_ceo_key("aina@example.com#short").unwrap_err().contains("not whole"));
+        assert!(parse_ceo_key("bad name#Q3v9_kL2-mN8pR4sT6wY0zA1").is_err());
+    }
+
+    #[test]
+    fn only_this_editions_ceo_may_use_the_google_door() {
+        use crate::signin::MemberStatus;
+        let ceo = MemberStatus { signed_in: true, edition: Some("own".into()), features: Some(vec!["ceo".into(), "home".into()]), ..MemberStatus::default() };
+        assert!(ceo_allowed(&ceo, "own").is_ok());
+        assert!(ceo_allowed(&MemberStatus::default(), "own").unwrap_err().contains("Sign in with Google"));
+        assert!(ceo_allowed(&MemberStatus { edition: Some("other".into()), ..ceo.clone() }, "own").unwrap_err().contains("not part of"));
+        assert!(ceo_allowed(&MemberStatus { features: Some(vec!["home".into()]), ..ceo.clone() }, "own").unwrap_err().contains("not this company's CEO"));
+        assert!(ceo_allowed(&MemberStatus { expired: true, ..ceo }, "own").is_err());
+    }
+
+    #[test]
+    fn a_recheck_shuts_on_a_refusal_and_holds_when_unreachable() {
+        let member = Member { sign_in: "a".into(), full_name: "A".into(), role: "staff".into(), must_change: false, active: true };
+        assert_eq!(recheck_of(&Ok(Some(SignedIn { member: member.clone() }))), Recheck::Open);
+        assert_eq!(recheck_of(&Ok(Some(SignedIn { member: Member { must_change: true, ..member.clone() } }))), Recheck::Shut);
+        assert_eq!(recheck_of(&Ok(Some(SignedIn { member: Member { active: false, ..member } }))), Recheck::Shut);
+        assert_eq!(recheck_of(&Ok(None)), Recheck::Shut);
+        assert_eq!(recheck_of(&Err(words_for(Some(1045), ""))), Recheck::Shut);
+        assert_eq!(recheck_of(&Err(words_for(Some(3118), ""))), Recheck::Shut);
+        assert_eq!(recheck_of(&Err(words_for(None, "connection timed out"))), Recheck::Hold);
     }
 
     #[test]

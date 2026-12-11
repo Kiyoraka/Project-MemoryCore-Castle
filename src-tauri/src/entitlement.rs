@@ -79,6 +79,12 @@ pub fn open_for(answer: Option<&Entitlement>, edition: &Edition, room: &str, now
 
 /// What a fresh answer means for this edition: keep it (the account is this edition's), or why
 /// not. Pure, tested.
+/// The rooms an edition with its own database opens once its person signs in (edition_db.rs): the whole
+/// Castle - every core room and window tile - with the COMPANY room's dashboard by their role.
+pub fn database_rooms() -> Vec<String> {
+    crate::settings::ROOMS.iter().chain(crate::settings::WINDOW_TILES.iter()).map(|r| r.to_string()).collect()
+}
+
 pub fn judge(edition: &Edition, account_edition: Option<&str>) -> Result<(), String> {
     match account_edition {
         Some(slug) if slug == edition.slug => Ok(()),
@@ -269,6 +275,13 @@ pub fn view(edition: &Edition, answer: Option<&Entitlement>, status: Option<&cra
 pub async fn entitlement_now() -> EntitlementView {
     tauri::async_runtime::spawn_blocking(|| {
         let edition = crate::edition::current();
+        // an edition with its own database asks that database, never the Portfolio, about its people
+        if edition.db.is_some() {
+            if let Some(folder) = crate::settings::disk_folder() {
+                crate::edition_db::recheck(&folder);
+            }
+            return view(edition, kept().as_ref(), None, now());
+        }
         let status = crate::signin::member_status_now();
         view(edition, kept().as_ref(), Some(&status), now())
     })
@@ -361,6 +374,21 @@ mod tests {
         assert_eq!(preview(false, Some("theme"), &IZWAN, 1_000), None, "a release build ignores it");
         assert_eq!(preview(true, Some("theme"), &PUBLIC, 1_000), None, "the public Castle ignores it");
         assert_eq!(preview(true, None, &IZWAN, 1_000), None, "no value, no try");
+    }
+
+    #[test]
+    fn an_edition_with_its_own_database_opens_the_whole_castle_once_signed_in() {
+        let own = Edition { db: Some(crate::edition::DbDoor { host: "h", port_text: "25060", name: "n", ca: None }), ..IZWAN };
+        let rooms = database_rooms();
+        assert!(crate::settings::ROOMS.iter().all(|r| rooms.iter().any(|x| x == r)), "every core room");
+        assert!(!open_for(None, &own, "chat", 1_000), "nothing but HOME before a sign-in");
+        let signed: Vec<&str> = rooms.iter().map(String::as_str).collect();
+        let a = answer("izwan", &signed, 1_000);
+        assert!(crate::settings::ROOMS.iter().all(|r| open_for(Some(&a), &own, r, 1_000)));
+        assert!(!open_for(Some(&a), &own, "chat", 1_000 + GRACE_SECS + 1), "the grace runs out offline too");
+        let shut = view(&own, None, None, 1_000);
+        assert!(shut.gate && !shut.open && shut.problem.is_none(), "a database door never shows a Portfolio problem");
+        assert!(view(&own, Some(&a), None, 1_000).open);
     }
 
     #[test]
