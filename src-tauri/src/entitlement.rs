@@ -82,7 +82,12 @@ pub fn open_for(answer: Option<&Entitlement>, edition: &Edition, room: &str, now
 /// The rooms an edition with its own database opens once its person signs in (its company features, a special edition's build only): the whole
 /// Castle - every core room and window tile - with the COMPANY room's dashboard by their role.
 pub fn database_rooms() -> Vec<String> {
-    crate::settings::ROOMS.iter().chain(crate::settings::WINDOW_TILES.iter()).map(|r| r.to_string()).collect()
+    std::iter::once(&"company")
+        .chain(crate::settings::ROOMS.iter())
+        .chain(crate::settings::WINDOW_TILES.iter())
+        .filter(|r| crate::edition::ships_room(r))
+        .map(|r| r.to_string())
+        .collect()
 }
 
 pub fn judge(edition: &Edition, account_edition: Option<&str>) -> Result<(), String> {
@@ -380,7 +385,7 @@ mod tests {
 
     #[test]
     fn an_edition_with_its_own_database_opens_the_whole_castle_once_signed_in() {
-        let own = Edition { db: Some(crate::edition::DbDoor { host: "h", port_text: "25060", name: "n", ca: None }), ..IZWAN };
+        let own = Edition { db: Some(crate::edition::DbDoor { host: "h", port_text: "25060", name: "n", ca: None, tls: true }), ..IZWAN };
         let rooms = database_rooms();
         assert!(crate::settings::ROOMS.iter().all(|r| rooms.iter().any(|x| x == r)), "every core room");
         assert!(!open_for(None, &own, "chat", 1_000), "nothing but HOME before a sign-in");

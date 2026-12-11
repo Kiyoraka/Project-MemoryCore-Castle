@@ -186,9 +186,12 @@ export function tryFeatures(list) {
   return [...new Set(plain.length ? plain : TRY_FEATURES)]
 }
 
-/** The values a try runs with: the build's, the try's features, and its own Rust folder. */
+/** The values a try runs with: the build's, the try's features, and its own Rust folder. An edition
+ *  with its own database signs in for real (its people and their rooms are in that database), so its
+ *  try carries no preview features. */
 export function tryEnv(e, feed, theme, features, packs = [], door = null) {
-  return { ...editionEnv(e, feed, theme, door),CASTLE_EDITION_PREVIEW: features.join(','), CARGO_TARGET_DIR: 'target-try', CASTLE_TRY_PACKS: packs.join(';') }
+  const preview = door?.host ? {} : { CASTLE_EDITION_PREVIEW: features.join(',') }
+  return { ...editionEnv(e, feed, theme, door), ...preview, CARGO_TARGET_DIR: 'target-try', CASTLE_TRY_PACKS: packs.join(';') }
 }
 
 /** The config a try's `tauri dev` merges: the dev page's address and the edition's own names and window. */

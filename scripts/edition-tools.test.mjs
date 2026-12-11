@@ -158,6 +158,8 @@ describe('an edition with its own database', () => {
     const plain = editionEnv(checkEdition(demo), feedUrl('demo'))
     expect(Object.keys(plain).some((k) => k.startsWith('CASTLE_EDITION_DB_'))).toBe(false)
     expect(tryEnv(checkEdition(demo), feedUrl('demo'), '', ['theme'], [], checkDoor(door)).CASTLE_EDITION_DB_NAME).toBe('edition')
+    // its people sign in for real: no preview walks past its gate
+    expect('CASTLE_EDITION_PREVIEW' in tryEnv(checkEdition(demo), feedUrl('demo'), '', ['theme'], [], checkDoor(door))).toBe(false)
     expect('CASTLE_EDITION_DB_CA' in env).toBe(false)
     const pem = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----'
     expect(editionEnv(checkEdition(demo), feedUrl('demo'), '', checkDoor({ ...door, ca: pem })).CASTLE_EDITION_DB_CA).toBe(pem)

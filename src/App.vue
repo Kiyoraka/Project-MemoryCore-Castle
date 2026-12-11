@@ -29,6 +29,10 @@ import { prepareWorld } from './composables/useWorld.js'
 import { loaderBegin, loaderDone, loaderEnd, loaderExpect, loaderRemember } from './loader/loader.js'
 import ModalSheet from './components/ModalSheet.vue'
 import EditionGate from './components/EditionGate.vue'
+// a special edition's COMPANY room: present only when its private overlay is copied in for its build
+const CompanyRoom = Object.values(import.meta.glob('./company/CompanyRoom.vue', { eager: true, import: 'default' }))[0] ?? null
+// and its HOME card: the person's company at a glance, by their role
+const CompanyCard = Object.values(import.meta.glob('./company/CompanyCard.vue', { eager: true, import: 'default' }))[0] ?? null
 import { canResearch, edition, loadEdition } from './components/edition.js'
 import { setGaugeLook } from './components/widgets/gaugelook.js'
 import { report as reportProblem, setPlace } from './components/problems.js'
@@ -94,6 +98,8 @@ import { DEFAULT_THEME_ID, applyTheme, builtInThemes, chooseTheme, fromUserFolde
 // (`needs`); the rest always show.
 const allTabs = [
   { id: 'home', label: 'HOME' },
+  // a special edition's COMPANY room comes right after HOME (only when its overlay is built in)
+  ...(CompanyRoom ? [{ id: 'company', label: 'COMPANY' }] : []),
   { id: 'theme', label: 'THEME' },
   // Kiyo's room of Start-menu apps. Its id stays `apps` (saved tab order, room switches and the code all use it);
   // only the label is DESKTOP, so the name APPS can belong to the room launcher (id `launcher`) that comes next.
@@ -169,7 +175,7 @@ const updateInfo = ref(null)
 // Settings > About > Update by itself (UpdateChip reads what is busy from busy.js itself)
 const updateByItself = ref(false)
 // Rooms that are built; any other room shows its name until its phase lands.
-const BUILT = new Set(['browser', 'launcher', 'home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'studio', 'appearance', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music'])
+const BUILT = new Set(['browser', 'launcher', 'home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'studio', 'appearance', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music', ...(CompanyRoom ? ['company'] : [])])
 // Tabs with something new waiting (the story speaking while the member is elsewhere).
 const marks = ref([])
 const memberName = ref('')
@@ -391,10 +397,10 @@ const savedKeys = ref([])
 // The widgets HOME draws: switched on, placed by the theme (all but the clock and the gauges),
 // and for a credit widget, its key saved.
 // clock, gauges, Sweep and weather show even when a theme names no place for them (Sweep and weather then take their own)
-const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'disks', 'sentinel', 'automations', 'calendar']
+const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'disks', 'sentinel', 'automations', 'calendar', 'company']
 const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' } }
 const shownWidgets = computed(() =>
-  WIDGETS.map((w) => w.id).filter(
+  [...(CompanyCard ? ['company'] : []), ...WIDGETS.map((w) => w.id)].filter(
     (id) => !restsIn(theme.value, id) && isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value),
   ),
 )
@@ -1034,7 +1040,8 @@ watch(settingsStamp, () => {
           @pointerup="endDrag"
           @pointercancel="endDrag"
         >
-          <ClockWidget v-if="id === 'clock'" :size="widgets.clock?.size ?? 'm'" :format="barClock.format" />
+          <component :is="CompanyCard" v-if="id === 'company' && CompanyCard" @open="active = 'company'" />
+          <ClockWidget v-else-if="id === 'clock'" :size="widgets.clock?.size ?? 'm'" :format="barClock.format" />
           <GaugeWidget v-else-if="id === 'gauges'" />
           <WeatherWidget v-else-if="id === 'weather'" />
           <DisksWidget v-else-if="id === 'disks'" />
@@ -1106,6 +1113,7 @@ watch(settingsStamp, () => {
       <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" :arrangement="roomGroups" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />
       <CalendarView v-if="active === 'calendar'" @open="(room) => (active = room)" />
       <FinanceView v-if="active === 'finance'" :companion="companion" />
+      <component :is="CompanyRoom" v-if="CompanyRoom && active === 'company'" />
       <PackRoom v-if="isPackRoom(active)" :key="active" :id="packIdOf(active)" @open="(room) => (active = room)" />
       <MessagingView v-if="active === 'messaging'" :companion="companion" />
       <div v-if="!BUILT.has(active) && !isPackRoom(active)" class="room-soon">
