@@ -3,7 +3,7 @@
 import { ref } from 'vue'
 import { editionInfo } from '../api/castle.js'
 
-export const PUBLIC_EDITION = Object.freeze({ slug: '', name: 'MemoryCore Castle', public: true, gate: false, colours: null })
+export const PUBLIC_EDITION = Object.freeze({ slug: '', name: 'MemoryCore Castle', public: true, gate: false, colours: null, door: 'public' })
 
 export const edition = ref(PUBLIC_EDITION)
 
@@ -20,10 +20,11 @@ export function loadEdition() {
   return asked
 }
 
-/** The words after MEMORYCORE in the top bar: "" for the public Castle, "IZWAN" for "MemoryCore Castle Izwan". */
+/** The words after MEMORYCORE in the top bar: "" for the public Castle, "IZWAN" for "MemoryCore Castle Izwan",
+ *  "STARIIX" for an edition named without "Castle" ("MemoryCore StarIIX"). */
 export function titleSuffix(info) {
   if (!info || info.public) return ''
-  const rest = info.name.replace(/^MemoryCore Castle\s*/i, '').trim()
+  const rest = info.name.replace(/^MemoryCore(\s+Castle)?\s*/i, '').trim()
   return rest.toUpperCase()
 }
 
@@ -38,6 +39,11 @@ export function hasFeature(gate, id) {
 /** Research, buy and install on the Tech tree: always in the public Castle; in an edition only when its account holds `research`. */
 export function canResearch(gate) {
   return !gate?.gate || hasFeature(gate, 'research')
+}
+
+/** An edition with its own database: its people sign in there, its CEO with Google (edition.rs `door`). */
+export function hasDatabaseDoor(info) {
+  return info?.door === 'database'
 }
 
 /** The edition's colours ("#1d2433,#c9a24b") as { ground, accent }, or null. */

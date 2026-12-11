@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/castle.js', () => ({ editionInfo: vi.fn(async () => ({ slug: 'izwan', name: 'MemoryCore Castle Izwan', public: false, gate: true, colours: '#1d2433,#c9a24b' })) }))
 
-import { PUBLIC_EDITION, canResearch, edition, editionColours, hasFeature, loadEdition, titleSuffix } from './edition.js'
+import { PUBLIC_EDITION, canResearch, edition, editionColours, hasDatabaseDoor, hasFeature, loadEdition, titleSuffix } from './edition.js'
 
 describe('the edition', () => {
   it('is the public Castle until the core answers, then the build it is', async () => {
@@ -16,6 +16,8 @@ describe('the edition', () => {
     expect(titleSuffix(PUBLIC_EDITION)).toBe('')
     expect(titleSuffix({ public: false, name: 'MemoryCore Castle Izwan' })).toBe('IZWAN')
     expect(titleSuffix({ public: false, name: 'Cassia Desk' })).toBe('CASSIA DESK')
+    // an edition named without "Castle" never shows MEMORYCORE twice
+    expect(titleSuffix({ public: false, name: 'MemoryCore Demo' })).toBe('DEMO')
   })
 
   it('holds a feature only as an edition whose account lists it', () => {
@@ -39,5 +41,14 @@ describe('the edition', () => {
     expect(editionColours({ colours: '#123' })).toEqual({ ground: '#123', accent: null })
     expect(editionColours({ colours: 'red' })).toBeNull()
     expect(editionColours(PUBLIC_EDITION)).toBeNull()
+  })
+})
+
+describe('the database door', () => {
+  it('is only an edition built with its own database', () => {
+    expect(hasDatabaseDoor(PUBLIC_EDITION)).toBe(false)
+    expect(hasDatabaseDoor({ ...PUBLIC_EDITION, public: false, gate: true, door: 'portfolio' })).toBe(false)
+    expect(hasDatabaseDoor({ ...PUBLIC_EDITION, public: false, gate: true, door: 'database' })).toBe(true)
+    expect(hasDatabaseDoor(null)).toBe(false)
   })
 })

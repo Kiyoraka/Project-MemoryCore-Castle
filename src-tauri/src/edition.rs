@@ -10,6 +10,9 @@
 //!  CASTLE_EDITION_SCHEME   memorycore-castle-izwan       the notification address
 //!  CASTLE_EDITION_FEED     https://.../latest.json       its own update feed (the overlay carries it too)
 //!  CASTLE_EDITION_COLOURS  #1d2433,#c9a24b               for the sign-in gate
+//!  CASTLE_EDITION_DB_HOST  db-mysql-....ondigitalocean.com   an edition with its own database: where its
+//!  CASTLE_EDITION_DB_PORT  25060                          people sign in (all three, or none). Only the
+//!  CASTLE_EDITION_DB_NAME  edition                        address: no user or password is ever built in
 //! ```
 //!
 //! Every name two Castles on one computer would otherwise share comes from here, so an edition
@@ -26,6 +29,25 @@ pub struct Edition {
     pub scheme: &'static str,
     pub feed: Option<&'static str>,
     pub colours: Option<&'static str>,
+    /// An edition with its own database: its people sign in there (docs/editions.md).
+    pub db: Option<DbDoor>,
+}
+
+/// Where an edition's own database answers. The address only: each person signs in with their own
+/// account, so no user or password is ever part of a build.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DbDoor {
+    pub host: &'static str,
+    /// as built; read through `port()`
+    pub port_text: &'static str,
+    pub name: &'static str,
+}
+
+impl DbDoor {
+    /// The port, or MySQL's own when the built value is not a port.
+    pub fn port(&self) -> u16 {
+        self.port_text.parse().ok().filter(|p| *p > 0).unwrap_or(3306)
+    }
 }
 
 /// The public Castle: these values are the ones every installed Castle already uses.
@@ -36,6 +58,7 @@ pub const PUBLIC: Edition = Edition {
     scheme: "memorycore-castle",
     feed: None,
     colours: None,
+    db: None,
 };
 
 /// A build value, or the public one when it is missing or empty.
@@ -53,6 +76,14 @@ const fn some(value: Option<&'static str>) -> Option<&'static str> {
     }
 }
 
+/// The database door when all three values were built in, else none (a half door is no door).
+const fn door(host: Option<&'static str>, port: Option<&'static str>, name: Option<&'static str>) -> Option<DbDoor> {
+    match (some(host), some(port), some(name)) {
+        (Some(host), Some(port_text), Some(name)) => Some(DbDoor { host, port_text, name }),
+        _ => None,
+    }
+}
+
 /// This build's edition.
 pub const CURRENT: Edition = Edition {
     slug: pick(option_env!("CASTLE_EDITION_SLUG"), PUBLIC.slug),
@@ -61,6 +92,7 @@ pub const CURRENT: Edition = Edition {
     scheme: pick(option_env!("CASTLE_EDITION_SCHEME"), PUBLIC.scheme),
     feed: some(option_env!("CASTLE_EDITION_FEED")),
     colours: some(option_env!("CASTLE_EDITION_COLOURS")),
+    db: door(option_env!("CASTLE_EDITION_DB_HOST"), option_env!("CASTLE_EDITION_DB_PORT"), option_env!("CASTLE_EDITION_DB_NAME")),
 };
 
 pub fn current() -> &'static Edition {
@@ -75,6 +107,18 @@ impl Edition {
     /// An edition opens to its sign-in gate; the public Castle never does.
     pub fn gate(&self) -> bool {
         !self.is_public()
+    }
+
+    /// How its people get in: "public" (no gate), "portfolio" (Google through the Portfolio) or
+    /// "database" (an edition with its own database: email and password there, Google for its CEO).
+    pub fn door(&self) -> &'static str {
+        if self.is_public() {
+            "public"
+        } else if self.db.is_some() {
+            "database"
+        } else {
+            "portfolio"
+        }
     }
 
     /// The folder name under AppData / LocalAppData for its own data (the database, Node, models).
@@ -117,6 +161,8 @@ pub struct EditionInfo {
     pub public: bool,
     pub gate: bool,
     pub colours: Option<String>,
+    /// "public", "portfolio" or "database" (Edition::door)
+    pub door: String,
 }
 
 pub fn info(edition: &Edition) -> EditionInfo {
@@ -126,6 +172,7 @@ pub fn info(edition: &Edition) -> EditionInfo {
         public: edition.is_public(),
         gate: edition.gate(),
         colours: edition.colours.map(str::to_string),
+        door: edition.door().into(),
     }
 }
 
@@ -173,6 +220,7 @@ mod tests {
             scheme: "memorycore-castle-izwan",
             feed: Some("https://example.test/izwan/latest.json"),
             colours: Some("#1d2433,#c9a24b"),
+            db: None,
         };
         assert!(!izwan.is_public() && izwan.gate());
         assert_eq!(izwan.data_folder(), "MemoryCore Castle Izwan");
@@ -182,5 +230,20 @@ mod tests {
         let page = info(&izwan);
         assert_eq!((page.slug.as_str(), page.name.as_str(), page.public, page.gate), ("izwan", "MemoryCore Castle Izwan", false, true));
         assert_eq!(page.colours.as_deref(), Some("#1d2433,#c9a24b"));
+        assert_eq!((izwan.door(), page.door.as_str()), ("portfolio", "portfolio"));
+    }
+
+    #[test]
+    fn an_edition_with_its_own_database_names_its_door_and_only_whole() {
+        assert_eq!(PUBLIC.door(), "public");
+        assert!(PUBLIC.db.is_none() && current().db.is_none(), "the public build carries no database door");
+        let built = door(Some("db.example.com"), Some("25060"), Some("edition")).expect("all three make a door");
+        assert_eq!((built.host, built.port(), built.name), ("db.example.com", 25060, "edition"));
+        assert!(door(Some("db.example.com"), None, Some("edition")).is_none(), "a half door is no door");
+        assert!(door(Some(""), Some("25060"), Some("edition")).is_none());
+        assert_eq!(DbDoor { host: "h", port_text: "nope", name: "n" }.port(), 3306);
+        let own = Edition { slug: "own", product_name: "MemoryCore Own", identifier: "com.memorycore.castle.own", scheme: "memorycore-castle-own", feed: None, colours: None, db: Some(built) };
+        assert_eq!((own.door(), info(&own).door.as_str()), ("database", "database"));
+        assert!(own.gate());
     }
 }

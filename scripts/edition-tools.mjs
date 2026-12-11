@@ -33,14 +33,40 @@ export function checkEdition(e) {
   }
 }
 
+// An edition with its own database (docs/editions.md, "An edition with its own database"): where its
+// people sign in. It lives beside the definition as <slug>.door.json, because the Keep writes the
+// definition afresh from the Portfolio at every Publish. Only the address: no user or password, ever.
+const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i
+const DB_NAME = /^[A-Za-z0-9_]{1,64}$/
+
+/** The door file that sits beside an edition's definition (`x/stariix.json` -> `x/stariix.door.json`). Pure. */
+export function doorFile(definition) {
+  return String(definition).replace(/\.json$/i, '') + '.door.json'
+}
+
+/** The database door ({ host, port, name }), checked: its values, or throws with every problem named.
+ *  Anything else in the file (a user, a password) is refused, so a secret never reaches a build. */
+export function checkDoor(d) {
+  const problems = []
+  if (!HOST.test(d?.host ?? '')) problems.push('host: a host name like db-mysql-sgp1-12345-do-user-1-0.k.db.ondigitalocean.com')
+  const port = Number(d?.port)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('port: 1 to 65535')
+  if (!DB_NAME.test(d?.name ?? '')) problems.push('name: the database, 1 to 64 of A-Z, a-z, 0-9 and _')
+  const extra = Object.keys(d ?? {}).filter((k) => !['host', 'port', 'name'].includes(k))
+  if (extra.length) problems.push(`only host, port and name belong here (not ${extra.join(', ')})`)
+  if (problems.length) throw new Error(`The database door cannot be used:\n- ${problems.join('\n- ')}`)
+  return { host: d.host.toLowerCase(), port, name: d.name }
+}
+
 // The edition's own update feed, through the Portfolio (it redirects to the edition's latest.json).
 export function feedUrl(slug, portfolio = PORTFOLIO) {
   return `${portfolio}/api/public/castle/editions/${slug}/latest.json`
 }
 
 // What edition.rs reads at build time; `theme` (an edition theme's id, edition-<folder>) is the page's
-// default theme, read by src/themes/loader.js from the Vite value.
-export function editionEnv(e, feed, theme = '') {
+// default theme, read by src/themes/loader.js from the Vite value. `door` (checkDoor's answer) makes
+// it an edition with its own database.
+export function editionEnv(e, feed, theme = '', door = null) {
   const colours = [e.colors.primary, e.colors.accent].filter(Boolean).join(',')
   return {
     ...(theme ? { VITE_CASTLE_EDITION_THEME: theme } : {}),
@@ -50,6 +76,7 @@ export function editionEnv(e, feed, theme = '') {
     CASTLE_EDITION_SCHEME: e.urlScheme,
     CASTLE_EDITION_FEED: feed,
     CASTLE_EDITION_COLOURS: colours,
+    ...(door ? { CASTLE_EDITION_DB_HOST: door.host, CASTLE_EDITION_DB_PORT: String(door.port), CASTLE_EDITION_DB_NAME: door.name } : {}),
   }
 }
 
@@ -112,8 +139,8 @@ export function tryFeatures(list) {
 }
 
 /** The values a try runs with: the build's, the try's features, and its own Rust folder. */
-export function tryEnv(e, feed, theme, features, packs = []) {
-  return { ...editionEnv(e, feed, theme), CASTLE_EDITION_PREVIEW: features.join(','), CARGO_TARGET_DIR: 'target-try', CASTLE_TRY_PACKS: packs.join(';') }
+export function tryEnv(e, feed, theme, features, packs = [], door = null) {
+  return { ...editionEnv(e, feed, theme, door),CASTLE_EDITION_PREVIEW: features.join(','), CARGO_TARGET_DIR: 'target-try', CASTLE_TRY_PACKS: packs.join(';') }
 }
 
 /** The config a try's `tauri dev` merges: the dev page's address and the edition's own names and window. */

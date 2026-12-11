@@ -22,7 +22,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assetName, changelogSection, latestJson, versionOf } from './release-tools.mjs'
-import { checkEdition, defaultEditionTheme, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
+import { checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tauri = join(root, 'src-tauri')
@@ -46,6 +46,9 @@ const run = (command, list, env) => {
 const edition = checkEdition(JSON.parse(readFileSync(resolve(file), 'utf8')))
 const feed = feedUrl(edition.slug)
 console.log(`Edition ${edition.productName} (${edition.slug}) - feed ${feed}`)
+// an edition with its own database: the door beside the definition (the Keep never writes it)
+const door = existsSync(resolve(doorFile(file))) ? checkDoor(JSON.parse(readFileSync(resolve(doorFile(file)), 'utf8'))) : null
+if (door) console.log(`Database door: ${door.host}:${door.port}/${door.name}`)
 
 // 2. its icons
 let icons = []
@@ -78,7 +81,7 @@ if (badTheme) {
   process.exit(2)
 }
 const defaultTheme = themeFolders.length ? defaultEditionTheme(themeFolders, flag('--theme') ?? '') : ''
-const env = { ...editionEnv(edition, feed, defaultTheme), CASTLE_OFFICIAL: '1' }
+const env = { ...editionEnv(edition, feed, defaultTheme, door), CASTLE_OFFICIAL: '1' }
 if (themeFolders.length) console.log(`Themes: ${themeFolders.map(editionThemeId).join(', ')} (default ${defaultTheme})`)
 console.log(`Overlay written: ${overlayFile}`)
 if (args.includes('--dry')) {

@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn only_a_client_edition_with_its_switch_on_sends() {
-        let izwan = crate::edition::Edition { slug: "izwan", product_name: "MemoryCore Castle Izwan", identifier: "com.memorycore.castle.izwan", scheme: "memorycore-castle-izwan", feed: None, colours: None };
+        let izwan = crate::edition::Edition { slug: "izwan", product_name: "MemoryCore Castle Izwan", identifier: "com.memorycore.castle.izwan", scheme: "memorycore-castle-izwan", feed: None, colours: None, db: None };
         assert!(sends(&izwan, true));
         assert!(!sends(&izwan, false));
         assert!(!sends(&crate::edition::PUBLIC, true), "the public Castle keeps its problems on the PC");
