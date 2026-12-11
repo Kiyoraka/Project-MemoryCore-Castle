@@ -338,9 +338,22 @@ pub fn sql_literal(v: &Value) -> String {
         Value::UInt(n) => n.to_string(),
         Value::Float(f) => f.to_string(),
         Value::Double(f) => f.to_string(),
-        Value::Bytes(b) => quote(&String::from_utf8_lossy(b)),
+        // over the text protocol every value comes as bytes: text stays text, anything else (a
+        // BLOB, a VARBINARY) is written as hex so not a byte is lost
+        Value::Bytes(b) => std::str::from_utf8(b).map_or_else(|_| hex_literal(b), quote),
         other => quote(&text_of(other).unwrap_or_default()),
     }
+}
+
+/// Bytes as a hex literal, `X'00FF'`.
+fn hex_literal(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2 + 3);
+    out.push_str("X'");
+    for b in bytes {
+        out.push_str(&format!("{b:02X}"));
+    }
+    out.push('\'');
+    out
 }
 
 /// A string as a quoted SQL literal.
@@ -719,15 +732,34 @@ pub fn export_csv(rows: &Rows, path: &Path) -> Result<(), String> {
     std::fs::write(path, text).map_err(|_| "The file could not be written.".to_string())
 }
 
-/// A dump of one table or the whole database: each table's CREATE and its rows in INSERTs of 200.
+/// A dump of one table or the whole database: each table's CREATE and its rows in INSERTs of 200,
+/// then each view as its CREATE VIEW (a view has no rows of its own, and its CREATE comes in four
+/// columns, not two).
 pub fn dump(login: &Login, table: Option<&str>, path: &Path, ctx: &Ctx) -> Result<u64, String> {
     let mut conn = connect(login)?;
-    let names: Vec<String> = match table {
-        Some(t) => vec![t.to_string()],
-        None => conn.query("SHOW TABLES").map_err(|e| e.to_string())?,
+    let listed: Vec<(String, String)> = conn.query("SHOW FULL TABLES").map_err(|e| e.to_string())?;
+    let (views, names): (Vec<String>, Vec<String>) = match table {
+        Some(t) if listed.iter().any(|(n, kind)| n == t && kind == "VIEW") => (vec![t.to_string()], Vec::new()),
+        Some(t) => (Vec::new(), vec![t.to_string()]),
+        None => {
+            let (views, tables): (Vec<_>, Vec<_>) = listed.into_iter().partition(|(_, kind)| kind == "VIEW");
+            (views.into_iter().map(|(n, _)| n).collect(), tables.into_iter().map(|(n, _)| n).collect())
+        }
     };
     let mut out = format!("-- MemoryCore Castle dump of {} ({})\nSET FOREIGN_KEY_CHECKS=0;\n\n", login.database, login.side());
     let mut total = 0u64;
+    let mut made = Vec::new();
+    for name in &views {
+        let create: Option<mysql::Row> = conn.query_first(format!("SHOW CREATE VIEW {}", ident(name))).map_err(|e| e.to_string())?;
+        if let Some(sql) = create.and_then(|row| row.get::<String, _>(1)) {
+            made.push((name.clone(), sql));
+        }
+    }
+    // written after the tables below, each after the views it reads, so what it reads exists
+    let mut views_sql = String::new();
+    for (name, sql) in views_in_order(made) {
+        views_sql.push_str(&format!("DROP VIEW IF EXISTS {};\n{sql};\n\n", ident(&name)));
+    }
     for name in &names {
         let create: Option<(String, String)> = conn.query_first(format!("SHOW CREATE TABLE {}", ident(name))).map_err(|e| e.to_string())?;
         if let Some((_, sql)) = create {
@@ -741,10 +773,24 @@ pub fn dump(login: &Login, table: Option<&str>, path: &Path, ctx: &Ctx) -> Resul
         }
         out.push('\n');
     }
+    out.push_str(&views_sql);
     out.push_str("SET FOREIGN_KEY_CHECKS=1;\n");
     std::fs::write(path, out).map_err(|_| "The dump could not be written.".to_string())?;
     ctx.log(login.side(), "dump", table.unwrap_or("*"), total, 0);
     Ok(total)
+}
+
+/// Views (name, CREATE VIEW) put so each comes after the other views its definition names (the
+/// server writes every name in backticks). Pure.
+fn views_in_order(mut left: Vec<(String, String)>) -> Vec<(String, String)> {
+    let reads = |sql: &str, other: &str| sql.contains(&ident(other));
+    let mut out: Vec<(String, String)> = Vec::new();
+    while !left.is_empty() {
+        let ready = left.iter().position(|(name, sql)| left.iter().all(|(other, _)| other == name || !reads(sql, other)));
+        // none ready only when names cross (cannot happen for views that exist); keep the order then
+        out.push(left.remove(ready.unwrap_or(0)));
+    }
+    out
 }
 
 /// An import: a `.sql` script statement by statement, or a CSV (first line the column names) into
@@ -904,6 +950,73 @@ mod tests {
         assert_eq!(login.on("other").database, "other");
         assert_eq!(login.on("").database, "app");
         assert_eq!(login.side(), "local");
+    }
+
+    #[test]
+    fn a_dump_writes_bytes_that_are_not_text_as_hex() {
+        assert_eq!(sql_literal(&Value::Bytes(vec![0x00, 0xff, 0x80, 0x81, 0xc3])), "X'00FF8081C3'");
+        assert_eq!(sql_literal(&Value::Bytes("h\u{e9}llo 'q'".as_bytes().to_vec())), "'h\u{e9}llo \\'q\\''");
+        assert_eq!(sql_literal(&Value::Bytes(Vec::new())), "''");
+    }
+
+    #[test]
+    fn a_view_comes_after_the_views_it_reads() {
+        let made = vec![
+            ("a_v".to_string(), "CREATE VIEW `a_v` AS select `z_v`.`id` AS `id` from `z_v`".to_string()),
+            ("m_v".to_string(), "CREATE VIEW `m_v` AS select `a_v`.`id` AS `id` from `a_v`".to_string()),
+            ("z_v".to_string(), "CREATE VIEW `z_v` AS select `t`.`id` AS `id` from `t`".to_string()),
+        ];
+        let order: Vec<String> = views_in_order(made).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(order, ["z_v", "a_v", "m_v"]);
+    }
+
+    /// A login to a throwaway server from the environment: CASTLE_DB_HOST, CASTLE_DB_USER, CASTLE_DB_NAME,
+    /// and CASTLE_DB_PORT / CASTLE_DB_PASSWORD when not 3306 / empty.
+    fn real_login() -> Option<Login> {
+        let (Ok(host), Ok(user), Ok(database)) = (std::env::var("CASTLE_DB_HOST"), std::env::var("CASTLE_DB_USER"), std::env::var("CASTLE_DB_NAME")) else { return None };
+        let port = std::env::var("CASTLE_DB_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(3306);
+        let password = std::env::var("CASTLE_DB_PASSWORD").unwrap_or_default();
+        Some(Login { host, port, user, password, database, ..Login::default() })
+    }
+
+    #[test]
+    #[ignore = "writes to a throwaway database (CASTLE_DB_HOST, CASTLE_DB_PORT, CASTLE_DB_USER, CASTLE_DB_PASSWORD, CASTLE_DB_NAME)"]
+    fn real_dump_reads_back_with_its_bytes_and_views() {
+        let Some(login) = real_login() else { return };
+        let ctx = Ctx { folder: std::env::temp_dir(), project: "check".into() };
+        let mut conn = connect(&login).unwrap();
+        for sql in [
+            "DROP VIEW IF EXISTS castle_v",
+            "DROP TABLE IF EXISTS castle_bin",
+            "CREATE TABLE castle_bin (id INT PRIMARY KEY, b VARBINARY(16), t TEXT) DEFAULT CHARSET=utf8mb4",
+            "INSERT INTO castle_bin VALUES (1, X'00FF8081C3', 'h\u{e9}llo ''q''')",
+            "DROP VIEW IF EXISTS castle_a_on_v",
+            "CREATE VIEW castle_v AS SELECT id, t FROM castle_bin",
+            "CREATE VIEW castle_a_on_v AS SELECT id FROM castle_v",
+        ] {
+            conn.query_drop(sql).unwrap();
+        }
+        let whole = std::env::temp_dir().join(format!("castle-dump-{}.sql", std::process::id()));
+        dump(&login, None, &whole, &ctx).expect("a whole-database dump with a view in it");
+        conn.query_drop("DROP VIEW castle_a_on_v").unwrap();
+        conn.query_drop("DROP VIEW castle_v").unwrap();
+        conn.query_drop("DROP TABLE castle_bin").unwrap();
+        import(&login, &whole, None, false, &ctx).expect("the dump reads back");
+        let back: Option<(String, String)> = conn.query_first("SELECT HEX(b), t FROM castle_bin WHERE id = 1").unwrap();
+        assert_eq!(back, Some(("00FF8081C3".to_string(), "h\u{e9}llo 'q'".to_string())));
+        let through_view: Vec<(i32, String)> = conn.query("SELECT id, t FROM castle_v").unwrap();
+        assert_eq!(through_view.len(), 1, "the view came back");
+        let on_view: Vec<i32> = conn.query("SELECT id FROM castle_a_on_v").unwrap();
+        assert_eq!(on_view, [1], "a view on a view, named before it, came back too");
+        let one = std::env::temp_dir().join(format!("castle-dump-view-{}.sql", std::process::id()));
+        dump(&login, Some("castle_v"), &one, &ctx).expect("a dump of the view alone");
+        let text = std::fs::read_to_string(&one).unwrap();
+        assert!(text.contains("VIEW") && !text.contains("INSERT INTO `castle_v`"), "a view is its definition, not rows");
+        conn.query_drop("DROP VIEW castle_a_on_v").unwrap();
+        conn.query_drop("DROP VIEW castle_v").unwrap();
+        conn.query_drop("DROP TABLE castle_bin").unwrap();
+        let _ = std::fs::remove_file(whole);
+        let _ = std::fs::remove_file(one);
     }
 
     #[test]
