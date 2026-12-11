@@ -602,6 +602,8 @@ fn start_once(app: &AppHandle) {
         }
         if let Ok(folder) = guard.path().app_local_data_dir() {
             crate::browser_safe::start(folder.join("safe-browsing"));
+            crate::browser_ads::apply(settings.browser_block_ads, &settings.browser_ads_block, &settings.browser_ads_allow);
+            crate::browser_ads::start(folder.join("ad-block"));
         }
     });
 }
@@ -772,7 +774,11 @@ fn add_page(app: &AppHandle, window: &Window, id: u32, url: &str) -> Result<(), 
     let downloads = app.clone();
     let mut builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(page))
         .incognito(!remember)
-        .on_navigation(move |to| guard_navigation(&navs, id, to))
+        .on_navigation(move |to| {
+            // the page ad blocking judges requests against: where the top frame goes
+            crate::browser_ads::navigating(&tab_label(id), to.as_str());
+            guard_navigation(&navs, id, to)
+        })
         // every download a page starts goes to Castle's downloader (downloads.rs)
         .on_download(move |view, event| on_download(&downloads, id, !remember, view, event))
         .on_document_title_changed(move |view, title| {
@@ -839,6 +845,9 @@ fn add_page(app: &AppHandle, window: &Window, id: u32, url: &str) -> Result<(), 
         .map_err(|_| "The page could not be opened.".to_string())?;
     // the platform's own phishing warning, switched on and proven
     crate::browser_native::harden(&view);
+    if app.state::<SettingsStore>().get().browser_block_ads {
+        crate::browser_native::block_ads(&view, tab_label(id));
+    }
     Ok(())
 }
 
