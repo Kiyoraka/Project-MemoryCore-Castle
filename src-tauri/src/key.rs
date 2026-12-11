@@ -160,6 +160,36 @@ pub fn keep_db_root(password: &str) -> Result<(), String> {
     save_as(DB_ROOT, password)
 }
 
+/// An edition with its own database (edition_db.rs): the signed-in person's login ({user, password}
+/// as JSON), and the CEO key that their Google sign-in unlocks on this PC. Kept by Windows like the
+/// keys, never listed in Settings, never sent to the page.
+const EDITION_LOGIN: &str = "edition-login";
+const EDITION_CEO_KEY: &str = "edition-ceo-key";
+
+pub fn edition_login_load() -> Option<String> {
+    load_as(EDITION_LOGIN)
+}
+
+pub fn edition_login_save(login: &str) -> Result<(), String> {
+    save_as(EDITION_LOGIN, login)
+}
+
+pub fn edition_login_forget() -> Result<(), String> {
+    forget_as(EDITION_LOGIN)
+}
+
+pub fn edition_ceo_key_load() -> Option<String> {
+    load_as(EDITION_CEO_KEY)
+}
+
+pub fn edition_ceo_key_save(key: &str) -> Result<(), String> {
+    save_as(EDITION_CEO_KEY, key)
+}
+
+pub fn edition_ceo_key_forget() -> Result<(), String> {
+    forget_as(EDITION_CEO_KEY)
+}
+
 /// A DEV project's database password ("local" or "production"), by the project's id
 /// (`projectdb_login::project_id`). Kept by Windows like the keys, never listed in Settings and
 /// never sent to the page.

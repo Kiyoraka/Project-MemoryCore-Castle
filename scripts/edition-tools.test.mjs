@@ -115,9 +115,12 @@ describe('an edition with its own database', () => {
   })
 
   it('takes a host, a port and a database name, and nothing else', () => {
-    expect(checkDoor(door)).toEqual(door)
-    expect(checkDoor({ ...door, host: 'DB.Example.COM', port: '3306' })).toEqual({ host: 'db.example.com', port: 3306, name: 'edition' })
-    expect(() => checkDoor({ ...door, password: 'x' })).toThrow(/only host, port and name/)
+    expect(checkDoor(door)).toEqual({ ...door, ca: null })
+    expect(checkDoor({ ...door, host: 'DB.Example.COM', port: '3306' })).toEqual({ host: 'db.example.com', port: 3306, name: 'edition', ca: null })
+    const pem = '-----BEGIN CERTIFICATE-----\nMIIEQTCCAqmgAwIBAgIUQ0FfAkE=\n-----END CERTIFICATE-----\n'
+    expect(checkDoor({ ...door, ca: pem }).ca).toBe(pem.trim())
+    expect(() => checkDoor({ ...door, ca: 'not a certificate' })).toThrow(/ca: the PEM text/)
+    expect(() => checkDoor({ ...door, password: 'x' })).toThrow(/only host, port, name and ca/)
     expect(() => checkDoor({ ...door, user: 'doadmin' })).toThrow(/not user/)
     expect(() => checkDoor({ host: 'bad host', port: 0, name: 'a-b' })).toThrow(/host:[\s\S]*port:[\s\S]*name:/)
   })
@@ -130,5 +133,8 @@ describe('an edition with its own database', () => {
     const plain = editionEnv(checkEdition(demo), feedUrl('demo'))
     expect(Object.keys(plain).some((k) => k.startsWith('CASTLE_EDITION_DB_'))).toBe(false)
     expect(tryEnv(checkEdition(demo), feedUrl('demo'), '', ['theme'], [], checkDoor(door)).CASTLE_EDITION_DB_NAME).toBe('edition')
+    expect('CASTLE_EDITION_DB_CA' in env).toBe(false)
+    const pem = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----'
+    expect(editionEnv(checkEdition(demo), feedUrl('demo'), '', checkDoor({ ...door, ca: pem })).CASTLE_EDITION_DB_CA).toBe(pem)
   })
 })

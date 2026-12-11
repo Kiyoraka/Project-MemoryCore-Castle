@@ -1,0 +1,344 @@
+//! An edition with its own database (docs/editions.md, "An edition with its own database"): its
+//! people sign in there with their own account, and the database itself decides what each may read
+//! or change (the grants their role and the CEO's feature flags give them). This file is the door:
+//! connecting over TLS, signing in, the first password changed before anything opens, and the login
+//! kept in the keyring. The CEO's door (Google, then the CEO key) arrives through the same sign-in.
+//!
+//! ```text
+//!  edition.rs DbDoor (host, port, name, ca)   built in; never a user or password
+//!        |
+//!  sign_in(email, password) --TLS--> MySQL checks the password itself
+//!        |  members row: role, must_change, active
+//!        v
+//!  must_change? -> change_password (ALTER USER CURRENT_USER(), always allowed)
+//!  the login -> keyring "edition-login"; sign out forgets it
+//! ```
+//!
+//! Proven on DigitalOcean's managed MySQL 8.4 (Dec 11 2026, 20/20): per-person users, per-table
+//! grants, ACCOUNT LOCK. PASSWORD EXPIRE is not used: an expired account refuses the client's own
+//! first statement, so `members.must_change` asks for the new password instead.
+
+use mysql::prelude::Queryable;
+use mysql::{Conn, OptsBuilder, SslOpts};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use crate::edition::DbDoor;
+
+/// MySQL's own longest user name.
+pub const MOST_NAME: usize = 32;
+/// Wrong passwords in a row before the app waits.
+pub const MOST_TRIES: u32 = 5;
+/// How long it waits then.
+pub const WAIT: Duration = Duration::from_secs(60);
+/// The shortest password a person may choose.
+pub const LEAST_PASSWORD: usize = 10;
+
+/// The three roles, each with its own dashboard.
+pub const ROLES: [&str; 3] = ["ceo", "bizdev", "staff"];
+
+// ---------- pure ----------
+
+/// The sign-in name for what a person types: their email (lower-case) when it fits MySQL's 32
+/// characters, or the short name the CEO gave them. Only letters, digits and `. _ @ + -`.
+pub fn sign_in_name(typed: &str) -> Result<String, String> {
+    let name = typed.trim().to_lowercase();
+    if name.is_empty() {
+        return Err("Type your email.".into());
+    }
+    if name.chars().count() > MOST_NAME {
+        return Err("That email is longer than a sign-in name may be: use the short sign-in name your CEO gave you.".into());
+    }
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || "._@+-".contains(c)) {
+        return Err("A sign-in name holds only letters, digits and . _ @ + -".into());
+    }
+    Ok(name)
+}
+
+/// A password a person chooses: long enough, with a letter and a digit, never their sign-in name.
+pub fn password_ok(name: &str, password: &str) -> Result<(), String> {
+    if password.chars().count() < LEAST_PASSWORD {
+        return Err(format!("A password needs at least {LEAST_PASSWORD} characters."));
+    }
+    if !password.chars().any(|c| c.is_alphabetic()) || !password.chars().any(|c| c.is_ascii_digit()) {
+        return Err("A password needs a letter and a digit.".into());
+    }
+    if password.to_lowercase().contains(&name.to_lowercase()) {
+        return Err("A password may not hold your sign-in name.".into());
+    }
+    Ok(())
+}
+
+/// What the database's refusal means, in a sentence (MySQL's error codes).
+pub fn words_for(code: Option<u16>, text: &str) -> String {
+    match code {
+        Some(1045) => "The email or password is not right.".into(),
+        Some(3118) => "Your account is switched off. Ask your CEO.".into(),
+        Some(1049) => "The company's database is not there yet. Ask your CEO.".into(),
+        Some(1142) | Some(1044) | Some(1227) => "Your account may not do that. Ask your CEO.".into(),
+        Some(1146) => "The company's database is not set up yet: it is made at the unlock.".into(),
+        _ if text.contains("timed out") || text.contains("10060") || text.contains("refused") || text.contains("resolve") => {
+            "The company's database could not be reached. Check the internet, or ask your CEO whether this place may reach it.".into()
+        }
+        _ if text.to_lowercase().contains("certificate") || text.contains("tls") || text.contains("TLS") => {
+            "The company's database did not prove who it is, so Castle did not send your password.".into()
+        }
+        _ => "The company's database could not be reached.".into(),
+    }
+}
+
+/// The MySQL error code inside a mysql crate error, when there is one.
+fn code_of(e: &mysql::Error) -> Option<u16> {
+    match e {
+        mysql::Error::MySqlError(m) => Some(m.code),
+        _ => None,
+    }
+}
+
+fn sentence(e: mysql::Error) -> String {
+    words_for(code_of(&e), &e.to_string())
+}
+
+/// A person's row in `members`, as sign-in reads it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub sign_in: String,
+    pub full_name: String,
+    pub role: String,
+    pub must_change: bool,
+    pub active: bool,
+}
+
+/// The role as the dashboards know it: one of ROLES, else the least (staff).
+pub fn role_of(raw: &str) -> &'static str {
+    ROLES.iter().find(|r| r.eq_ignore_ascii_case(raw.trim())).copied().unwrap_or("staff")
+}
+
+/// Wrong tries in a row, and when the wait began. Pure: the caller keeps it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Tries {
+    pub wrong: u32,
+    pub since: Option<Instant>,
+}
+
+impl Tries {
+    /// How long is left to wait before another try, if any.
+    pub fn wait_left(&self, now: Instant) -> Option<Duration> {
+        let since = self.since?;
+        let gone = now.saturating_duration_since(since);
+        (self.wrong >= MOST_TRIES && gone < WAIT).then(|| WAIT - gone)
+    }
+
+    /// After a try: a wrong password counts, anything else starts again.
+    pub fn after(self, wrong_password: bool, now: Instant) -> Tries {
+        if !wrong_password {
+            return Tries::default();
+        }
+        let wrong = if self.wait_left(now).is_none() && self.wrong >= MOST_TRIES { 1 } else { self.wrong + 1 };
+        Tries { wrong, since: if wrong >= MOST_TRIES { Some(now) } else { self.since } }
+    }
+}
+
+/// The login kept in the keyring.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Login {
+    pub user: String,
+    pub password: String,
+}
+
+// ---------- the connection ----------
+
+/// Where the edition's CA is written for the TLS check (the mysql crate reads it from a file).
+fn ca_file(folder: &Path, ca: &str) -> Result<PathBuf, String> {
+    let file = folder.join("edition-db-ca.pem");
+    crate::oneshot::write_if_changed(&file, ca);
+    if file.is_file() {
+        Ok(file)
+    } else {
+        Err("The company database's certificate could not be kept.".into())
+    }
+}
+
+/// One connection as one person, over TLS, to the edition's own database.
+pub fn connect(door: &DbDoor, settings_folder: &Path, user: &str, password: &str) -> Result<Conn, String> {
+    let mut ssl = SslOpts::default();
+    if let Some(ca) = door.ca {
+        ssl = ssl.with_root_cert_path(Some(ca_file(settings_folder, ca)?));
+    }
+    let opts = OptsBuilder::new()
+        .ip_or_hostname(Some(door.host.to_string()))
+        .tcp_port(door.port())
+        .user(Some(user.to_string()))
+        .pass(Some(password.to_string()))
+        .db_name(Some(door.name.to_string()))
+        .ssl_opts(Some(ssl))
+        .tcp_connect_timeout(Some(Duration::from_secs(10)))
+        .read_timeout(Some(Duration::from_secs(30)))
+        .write_timeout(Some(Duration::from_secs(30)));
+    Conn::new(opts).map_err(sentence)
+}
+
+/// The signed-in person's own row.
+fn member_of(conn: &mut Conn, user: &str) -> Result<Member, String> {
+    let row: Option<(String, String, String, u8, u8)> = conn
+        .exec_first("SELECT sign_in, full_name, role, must_change, active FROM members WHERE sign_in = ?", (user,))
+        .map_err(sentence)?;
+    let (sign_in, full_name, role, must_change, active) = row.ok_or("Your account is not on the company's list. Ask your CEO.")?;
+    Ok(Member { sign_in, full_name, role: role_of(&role).to_string(), must_change: must_change != 0, active: active != 0 })
+}
+
+// ---------- the commands ----------
+
+/// What the page hears after a sign-in.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedIn {
+    pub member: Member,
+}
+
+static TRIES: Mutex<Tries> = Mutex::new(Tries { wrong: 0, since: None });
+
+fn door() -> Result<&'static DbDoor, String> {
+    crate::edition::current().db.as_ref().ok_or_else(|| "This Castle has no company database.".to_string())
+}
+
+/// Signs in with an email (or short name) and password: the database checks them, the person's
+/// row says their role, and the login is kept for the next start.
+pub fn sign_in_with(settings_folder: &Path, typed: &str, password: &str) -> Result<SignedIn, String> {
+    let door = door()?;
+    if let Some(left) = TRIES.lock().unwrap().wait_left(Instant::now()) {
+        return Err(format!("Too many wrong passwords. Try again in {} seconds.", left.as_secs().max(1)));
+    }
+    let user = sign_in_name(typed)?;
+    let tried = connect(door, settings_folder, &user, password);
+    let wrong = matches!(&tried, Err(words) if words == &words_for(Some(1045), ""));
+    {
+        let mut tries = TRIES.lock().unwrap();
+        *tries = tries.after(wrong, Instant::now());
+    }
+    let mut conn = tried?;
+    let member = member_of(&mut conn, &user)?;
+    if !member.active {
+        return Err(words_for(Some(3118), ""));
+    }
+    let login = serde_json::to_string(&Login { user, password: password.to_string() }).map_err(|_| "The sign-in could not be kept.".to_string())?;
+    crate::key::edition_login_save(&login)?;
+    Ok(SignedIn { member })
+}
+
+/// The kept login, signed in again (a start of Castle, the gate's re-check).
+pub fn signed_in(settings_folder: &Path) -> Result<Option<SignedIn>, String> {
+    let Some(kept) = crate::key::edition_login_load() else { return Ok(None) };
+    let Ok(login) = serde_json::from_str::<Login>(&kept) else { return Ok(None) };
+    let mut conn = connect(door()?, settings_folder, &login.user, &login.password)?;
+    Ok(Some(SignedIn { member: member_of(&mut conn, &login.user)? }))
+}
+
+/// The person's own new password: checked, set by `ALTER USER CURRENT_USER()` (every account may),
+/// `must_change` cleared, and the kept login updated.
+pub fn change_password_with(settings_folder: &Path, new_password: &str) -> Result<SignedIn, String> {
+    let kept = crate::key::edition_login_load().ok_or("Sign in first.")?;
+    let login: Login = serde_json::from_str(&kept).map_err(|_| "Sign in first.".to_string())?;
+    password_ok(&login.user, new_password)?;
+    let mut conn = connect(door()?, settings_folder, &login.user, &login.password)?;
+    conn.exec_drop("ALTER USER CURRENT_USER() IDENTIFIED BY ?", (new_password,)).map_err(sentence)?;
+    conn.exec_drop("UPDATE members SET must_change = 0 WHERE sign_in = ?", (&login.user,)).map_err(sentence)?;
+    let next = serde_json::to_string(&Login { user: login.user.clone(), password: new_password.to_string() }).map_err(|_| "The new password could not be kept.".to_string())?;
+    crate::key::edition_login_save(&next)?;
+    Ok(SignedIn { member: member_of(&mut conn, &login.user)? })
+}
+
+#[tauri::command]
+pub async fn edition_db_sign_in(email: String, password: String, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<SignedIn, String> {
+    let folder = store.folder();
+    tauri::async_runtime::spawn_blocking(move || sign_in_with(&folder, &email, &password))
+        .await
+        .map_err(|_| "The sign-in stopped halfway. Try again.".to_string())?
+}
+
+#[tauri::command]
+pub async fn edition_db_status(store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<Option<SignedIn>, String> {
+    let folder = store.folder();
+    tauri::async_runtime::spawn_blocking(move || signed_in(&folder))
+        .await
+        .map_err(|_| "The sign-in could not be read. Try again.".to_string())?
+}
+
+#[tauri::command]
+pub async fn edition_db_change_password(password: String, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<SignedIn, String> {
+    let folder = store.folder();
+    tauri::async_runtime::spawn_blocking(move || change_password_with(&folder, &password))
+        .await
+        .map_err(|_| "The password could not be changed. Try again.".to_string())?
+}
+
+#[tauri::command]
+pub fn edition_db_sign_out() -> Result<(), String> {
+    crate::key::edition_login_forget()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sign_in_name_is_the_email_when_it_fits_and_never_anything_else() {
+        assert_eq!(sign_in_name("  Aina@Example.com ").unwrap(), "aina@example.com");
+        assert_eq!(sign_in_name("aina.k").unwrap(), "aina.k");
+        assert!(sign_in_name("").is_err());
+        assert!(sign_in_name("a-very-long-name-for-a-person@some-company.example").unwrap_err().contains("short sign-in name"));
+        assert!(sign_in_name("aina'@x.com").is_err(), "a quote never reaches a statement");
+        assert!(sign_in_name("ai na@x.com").is_err());
+    }
+
+    #[test]
+    fn a_chosen_password_is_long_mixed_and_never_the_name() {
+        assert!(password_ok("aina", "short1").is_err());
+        assert!(password_ok("aina", "onlyletterslong").is_err());
+        assert!(password_ok("aina", "1234567890123").is_err());
+        assert!(password_ok("aina", "Aina2026-garden").unwrap_err().contains("sign-in name"));
+        assert!(password_ok("aina", "blue-river-42x").is_ok());
+    }
+
+    #[test]
+    fn each_refusal_is_a_sentence_a_person_understands() {
+        assert_eq!(words_for(Some(1045), ""), "The email or password is not right.");
+        assert!(words_for(Some(3118), "").contains("switched off"));
+        assert!(words_for(Some(1142), "").contains("may not do that"));
+        assert!(words_for(None, "connection timed out").contains("could not be reached"));
+        assert!(words_for(None, "invalid peer certificate").contains("did not prove who it is"));
+    }
+
+    #[test]
+    fn a_role_is_one_of_three_and_an_unknown_one_is_the_least() {
+        assert_eq!(role_of("CEO"), "ceo");
+        assert_eq!(role_of(" bizdev "), "bizdev");
+        assert_eq!(role_of("owner"), "staff");
+    }
+
+    #[test]
+    fn five_wrong_passwords_make_it_wait_a_minute_and_a_right_one_starts_again() {
+        let t0 = Instant::now();
+        let mut tries = Tries::default();
+        for _ in 0..4 {
+            tries = tries.after(true, t0);
+        }
+        assert_eq!(tries.wait_left(t0), None, "four is not yet a wait");
+        tries = tries.after(true, t0);
+        assert_eq!(tries.wait_left(t0), Some(WAIT));
+        assert!(tries.wait_left(t0 + Duration::from_secs(30)).is_some());
+        assert_eq!(tries.wait_left(t0 + WAIT), None, "after a minute it may try again");
+        assert_eq!(tries.after(true, t0 + WAIT).wrong, 1, "a wrong try after the wait counts from one");
+        assert_eq!(tries.after(false, t0), Tries::default(), "a right password starts again");
+    }
+
+    #[test]
+    fn a_kept_login_reads_back() {
+        let login = Login { user: "aina@example.com".into(), password: "blue-river-42x".into() };
+        let text = serde_json::to_string(&login).unwrap();
+        assert_eq!(serde_json::from_str::<Login>(&text).unwrap(), login);
+    }
+}
