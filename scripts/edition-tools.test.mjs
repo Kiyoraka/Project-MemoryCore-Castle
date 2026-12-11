@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { BRAND_FILE, brandProblem, checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
+import { BRAND_FILE, KNOWN_ROOMS, brandProblem, checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const demo = {
   slug: 'demo',
@@ -115,14 +115,39 @@ describe('an edition with its own database', () => {
   })
 
   it('takes a host, a port and a database name, and nothing else', () => {
-    expect(checkDoor(door)).toEqual({ ...door, ca: null })
-    expect(checkDoor({ ...door, host: 'DB.Example.COM', port: '3306' })).toEqual({ host: 'db.example.com', port: 3306, name: 'edition', ca: null })
+    expect(checkDoor(door)).toEqual({ ...door, ca: null, tls: true, rooms: null })
+    expect(checkDoor({ ...door, host: 'DB.Example.COM', port: '3306' })).toEqual({ host: 'db.example.com', port: 3306, name: 'edition', ca: null, tls: true, rooms: null })
     const pem = '-----BEGIN CERTIFICATE-----\nMIIEQTCCAqmgAwIBAgIUQ0FfAkE=\n-----END CERTIFICATE-----\n'
     expect(checkDoor({ ...door, ca: pem }).ca).toBe(pem.trim())
     expect(() => checkDoor({ ...door, ca: 'not a certificate' })).toThrow(/ca: the PEM text/)
-    expect(() => checkDoor({ ...door, password: 'x' })).toThrow(/only host, port, name and ca/)
+    expect(() => checkDoor({ ...door, password: 'x' })).toThrow(/only host, port, name, ca, tls and rooms/)
     expect(() => checkDoor({ ...door, user: 'doadmin' })).toThrow(/not user/)
     expect(() => checkDoor({ host: 'bad host', port: 0, name: 'a-b' })).toThrow(/host:[\s\S]*port:[\s\S]*name:/)
+  })
+
+  it('may name only the rooms the edition ships, always with HOME', () => {
+    expect(checkDoor({ rooms: ['chat', 'company', 'chat'] })).toEqual({ host: null, port: null, name: null, ca: null, tls: null, rooms: ['home', 'chat', 'company'] })
+    expect(() => checkDoor({ rooms: ['chat', 'casino'] })).toThrow(/not Castle's rooms \(casino\)/)
+    expect(() => checkDoor({ rooms: [] })).toThrow(/rooms: a list/)
+    expect(() => checkDoor({})).toThrow(/names nothing/)
+    expect(() => checkDoor({ ca: 'x' })).toThrow(/belong with a host/)
+    const env = editionEnv(checkEdition(demo), feedUrl('demo'), '', checkDoor({ rooms: ['chat', 'scriptorium'] }))
+    expect(env.CASTLE_EDITION_ROOMS).toBe('home,chat,scriptorium')
+    expect('CASTLE_EDITION_DB_HOST' in env).toBe(false)
+  })
+
+  it('goes without TLS only for a database on this PC', () => {
+    const local = checkDoor({ host: 'localhost', port: 3306, name: 'demo_db', tls: false })
+    expect(local.tls).toBe(false)
+    expect(editionEnv(checkEdition(demo), feedUrl('demo'), '', local).CASTLE_EDITION_DB_TLS).toBe('0')
+    expect(() => checkDoor({ ...door, tls: false })).toThrow(/only a database on this PC/)
+    expect('CASTLE_EDITION_DB_TLS' in editionEnv(checkEdition(demo), feedUrl('demo'), '', checkDoor(door))).toBe(false)
+  })
+
+  it('knows the same rooms as the core', () => {
+    const settings = readFileSync('src-tauri/src/settings.rs', 'utf8')
+    const core = JSON.parse(settings.match(/pub const ROOMS: \[&str; \d+\] = (\[[^\]]*\]);/)[1])
+    expect(KNOWN_ROOMS.filter((r) => !['home', 'company'].includes(r)).sort()).toEqual([...core].sort())
   })
 
   it('passes the door to the build only when there is one', () => {

@@ -45,20 +45,50 @@ export function doorFile(definition) {
   return String(definition).replace(/\.json$/i, '') + '.door.json'
 }
 
-/** The database door ({ host, port, name, ca? }), checked: its values, or throws with every problem named.
- *  `ca` is the database's own public certificate (DigitalOcean signs with its own CA), PEM text. Anything
- *  else in the file (a user, a password) is refused, so a secret never reaches a build. */
+// Castle's own rooms an edition may ship (settings.rs ROOMS, kept in step by a test), with HOME and COMPANY.
+export const KNOWN_ROOMS = ['home', 'company', 'widgets', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'appearance', 'studio', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music']
+
+/** The edition's own door file ({ host, port, name, ca?, tls?, rooms? }), checked: its values, or throws
+ *  with every problem named.
+ *  - host, port and name (all three, or none): where its people sign in, an edition with its own database.
+ *    `ca` is the database's own public certificate (DigitalOcean signs with its own CA), PEM text; `tls`
+ *    false only for a database on this PC (a demo). No user or password, ever: any other key is refused.
+ *  - rooms: the rooms this edition ships (nobody can open another), from KNOWN_ROOMS. */
 export function checkDoor(d) {
   const problems = []
-  if (!HOST.test(d?.host ?? '')) problems.push('host: a host name like db-mysql-sgp1-12345-do-user-1-0.k.db.ondigitalocean.com')
-  const port = Number(d?.port)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('port: 1 to 65535')
-  if (!DB_NAME.test(d?.name ?? '')) problems.push('name: the database, 1 to 64 of A-Z, a-z, 0-9 and _')
-  if (d?.ca != null && !CERT.test(String(d.ca).trim())) problems.push('ca: the PEM text of one or more certificates (-----BEGIN CERTIFICATE----- ...)')
-  const extra = Object.keys(d ?? {}).filter((k) => !['host', 'port', 'name', 'ca'].includes(k))
-  if (extra.length) problems.push(`only host, port, name and ca belong here (not ${extra.join(', ')})`)
-  if (problems.length) throw new Error(`The database door cannot be used:\n- ${problems.join('\n- ')}`)
-  return { host: d.host.toLowerCase(), port, name: d.name, ca: d.ca == null ? null : String(d.ca).trim() }
+  const hasDb = ['host', 'port', 'name'].some((k) => d?.[k] != null && d[k] !== '')
+  if (hasDb) {
+    if (!HOST.test(d?.host ?? '')) problems.push('host: a host name like db-mysql-sgp1-12345-do-user-1-0.k.db.ondigitalocean.com')
+    const port = Number(d?.port)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('port: 1 to 65535')
+    if (!DB_NAME.test(d?.name ?? '')) problems.push('name: the database, 1 to 64 of A-Z, a-z, 0-9 and _')
+    if (d?.ca != null && !CERT.test(String(d.ca).trim())) problems.push('ca: the PEM text of one or more certificates (-----BEGIN CERTIFICATE----- ...)')
+    if (d?.tls != null && typeof d.tls !== 'boolean') problems.push('tls: true or false')
+    if (d?.tls === false && !['localhost', '127.0.0.1'].includes(String(d?.host).toLowerCase())) problems.push('tls: only a database on this PC (localhost) may go without it')
+  } else if (d?.ca != null || d?.tls != null) {
+    problems.push('ca and tls belong with a host, port and name')
+  }
+  let rooms = null
+  if (d?.rooms != null) {
+    if (!Array.isArray(d.rooms) || !d.rooms.length) problems.push('rooms: a list of room ids')
+    else {
+      const unknown = d.rooms.filter((r) => !KNOWN_ROOMS.includes(r))
+      if (unknown.length) problems.push(`rooms: not Castle's rooms (${unknown.join(', ')})`)
+      rooms = [...new Set(['home', ...d.rooms])]
+    }
+  }
+  if (!hasDb && d?.rooms == null) problems.push('the door names nothing: a host, port and name, or rooms')
+  const extra = Object.keys(d ?? {}).filter((k) => !['host', 'port', 'name', 'ca', 'tls', 'rooms'].includes(k))
+  if (extra.length) problems.push(`only host, port, name, ca, tls and rooms belong here (not ${extra.join(', ')})`)
+  if (problems.length) throw new Error(`The edition's door cannot be used:\n- ${problems.join('\n- ')}`)
+  return {
+    host: hasDb ? d.host.toLowerCase() : null,
+    port: hasDb ? Number(d.port) : null,
+    name: hasDb ? d.name : null,
+    ca: hasDb && d.ca != null ? String(d.ca).trim() : null,
+    tls: hasDb ? d.tls !== false : null,
+    rooms,
+  }
 }
 
 // The edition's own update feed, through the Portfolio (it redirects to the edition's latest.json).
@@ -79,8 +109,10 @@ export function editionEnv(e, feed, theme = '', door = null) {
     CASTLE_EDITION_SCHEME: e.urlScheme,
     CASTLE_EDITION_FEED: feed,
     CASTLE_EDITION_COLOURS: colours,
-    ...(door ? { CASTLE_EDITION_DB_HOST: door.host, CASTLE_EDITION_DB_PORT: String(door.port), CASTLE_EDITION_DB_NAME: door.name } : {}),
-    ...(door?.ca ? { CASTLE_EDITION_DB_CA: door.ca } : {}),
+    ...(door?.host ? { CASTLE_EDITION_DB_HOST: door.host, CASTLE_EDITION_DB_PORT: String(door.port), CASTLE_EDITION_DB_NAME: door.name } : {}),
+    ...(door?.host && door.ca ? { CASTLE_EDITION_DB_CA: door.ca } : {}),
+    ...(door?.host && door.tls === false ? { CASTLE_EDITION_DB_TLS: '0' } : {}),
+    ...(door?.rooms ? { CASTLE_EDITION_ROOMS: door.rooms.join(',') } : {}),
   }
 }
 

@@ -50,7 +50,8 @@ const feed = feedUrl(edition.slug)
 console.log(`Edition ${edition.productName} (${edition.slug}) - feed ${feed}`)
 // an edition with its own database: the door beside the definition (the Keep never writes it)
 const door = existsSync(resolve(doorFile(file))) ? checkDoor(JSON.parse(readFileSync(resolve(doorFile(file)), 'utf8'))) : null
-if (door) console.log(`Database door: ${door.host}:${door.port}/${door.name}`)
+if (door?.host) console.log(`Database door: ${door.host}:${door.port}/${door.name}${door.tls === false ? " (no TLS: this PC only)" : ""}`)
+if (door?.rooms) console.log(`Rooms it ships: ${door.rooms.join(", ")}`)
 
 // 2. its icons
 let icons = []
