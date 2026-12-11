@@ -47,7 +47,8 @@ pub fn block_ads(view: &tauri::Webview, label: String) {
     #[cfg(windows)]
     let _ = view.with_webview(move |platform| {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
-            ICoreWebView2_2, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            ICoreWebView2_2, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
         };
         use windows::core::{Interface, HSTRING, PWSTR};
         // SAFETY: the live page's own engine, used on the window's thread inside with_webview
@@ -70,7 +71,15 @@ pub fn block_ads(view: &tauri::Webview, label: String) {
                 let mut raw = PWSTR::null();
                 args.Request()?.Uri(&mut raw)?;
                 let uri = webview2_com::take_pwstr(raw);
-                if crate::browser_ads::judge(&label, &uri) {
+                // what the engine says the request is for: a beacon and a pixel are how a tracker reports
+                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+                let kind = match args.ResourceContext(&mut context) {
+                    Ok(()) if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => crate::browser_ads::Kind::Ping,
+                    Ok(()) if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => crate::browser_ads::Kind::Image,
+                    Ok(()) if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => crate::browser_ads::Kind::Document,
+                    _ => crate::browser_ads::Kind::Other,
+                };
+                if crate::browser_ads::judge(&label, &uri, kind) {
                     let refused = env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked by Castle"), &HSTRING::new())?;
                     args.SetResponse(&refused)?;
                 }

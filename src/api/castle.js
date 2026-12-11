@@ -293,9 +293,9 @@ export const comfyStart = () => invoke('comfy_start')
 // comfyFree asks ComfyUI to unload its models (it keeps running); comfyStop ends only a ComfyUI Castle started. Both -> the same status.
 export const comfyFree = () => invoke('comfy_free')
 export const comfyStop = () => invoke('comfy_stop')
-// the browser's ad blocking -> { on, hosts, updated, blocked, problem }; Update list fetches it now
+// the browser's ad blocking -> { on, learned, watched, blocked }; Forget clears what Castle learned
 export const browserAdsState = () => invoke('browser_ads_state')
-export const browserAdsUpdate = () => invoke('browser_ads_update')
+export const browserAdsForget = () => invoke('browser_ads_forget')
 // A file picker: kind 'workflow' (a .json) or 'start' (.bat, .cmd, .sh); null when the member closes it.
 export const comfyChooseFile = (kind) => invoke('comfy_choose_file', { kind })
 // Reads the saved workflow and lists what Castle's words could go into (the Import list):

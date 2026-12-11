@@ -53,6 +53,8 @@ export const SETTINGS_DEFAULTS = {
   browserRemember: true,
   browserRestore: true,
   browserBlockAds: false,
+  browserAdsBlock: [],
+  browserAdsAllow: [],
   browserPrivateRemember: false,
   browserProfileRead: true,
   browserNewTab: 'shortcuts',

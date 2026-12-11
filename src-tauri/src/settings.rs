@@ -525,9 +525,12 @@ pub struct Settings {
     /// The companion checks the sites opened in the browser (visits kept, a new sign-in page asked about)
     /// without the Sentinel's helper. Off until the member says yes.
     pub browser_site_check: bool,
-    /// The browser refuses what a page pulls in from known ad, tracker and adult hosts
-    /// (browser_ads.rs, Windows). Off until the member switches it on.
+    /// The browser refuses the ads and trackers a page pulls in from other sites, by Castle's own
+    /// rules and what it learns here (browser_ads.rs, Windows). Off until the member switches it on.
     pub browser_block_ads: bool,
+    /// The member's own lists for it: hosts always refused, and hosts never refused.
+    pub browser_ads_block: Vec<String>,
+    pub browser_ads_allow: Vec<String>,
     /// What a new tab in the BROWSER window shows: one of BROWSER_NEW_TABS.
     pub browser_new_tab: String,
     /// Where the browser opens: one of BROWSER_OPENS - `window` its own window beside Castle,
@@ -861,6 +864,8 @@ impl Default for Settings {
             browser_welcome: BTreeMap::new(),
             browser_site_check: false,
             browser_block_ads: false,
+            browser_ads_block: Vec::new(),
+            browser_ads_allow: Vec::new(),
             browser_new_tab: "shortcuts".into(),
             browser_opens: "window".into(),
             scriptorium_layout: "classic".into(),
@@ -903,6 +908,9 @@ impl Settings {
     pub fn normalized(mut self) -> Self {
         if !["12h", "24h"].contains(&self.clock_format.as_str()) { self.clock_format = "24h".into(); }
         if !["all", "named"].contains(&self.alert_when.as_str()) { self.alert_when = "all".into(); }
+        // the browser's own lists: hosts only, each once
+        self.browser_ads_block = crate::browser_ads::own_list(&self.browser_ads_block);
+        self.browser_ads_allow = crate::browser_ads::own_list(&self.browser_ads_allow);
         // any id is kept (a member's own sound file is chosen by name); only an empty or absurd one resets
         self.alerts.retain(|id, _| !id.is_empty() && id.len() <= 40);
         while self.alerts.len() > 40 {
@@ -1675,6 +1683,8 @@ mod tests {
             browser_welcome: BTreeMap::from([("history".to_string(), "yes".to_string())]),
             browser_site_check: true,
             browser_block_ads: true,
+            browser_ads_block: vec!["widgets.example.net".into()],
+            browser_ads_allow: vec!["ads.partner.example".into()],
             browser_new_tab: "blank".into(),
             browser_opens: "castle".into(),
             scriptorium_layout: "studio".into(),

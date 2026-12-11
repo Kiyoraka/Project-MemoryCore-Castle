@@ -300,7 +300,7 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
     }
     settings::save(&store.path, &settings).map_err(|_| "The settings could not be saved.".to_string())?;
     *store.startup_note.lock().unwrap() = startup::sync(&app, settings.start_with_windows);
-    browser_ads::set_on(settings.browser_block_ads);
+    browser_ads::apply(settings.browser_block_ads, &settings.browser_ads_block, &settings.browser_ads_allow);
     *store.current.lock().unwrap() = settings;
     if changed_automations{automations::health::interrupt(&app);}
     *store.warning.lock().unwrap() = None;
@@ -613,7 +613,7 @@ pub fn run() {
             comfy::power::comfy_free,
             comfy::power::comfy_stop,
             browser_ads::browser_ads_state,
-            browser_ads::browser_ads_update,
+            browser_ads::browser_ads_forget,
             comfy::comfy_choose_file,
             comfy::comfy_scan,
             comfy::comfy_bind,
