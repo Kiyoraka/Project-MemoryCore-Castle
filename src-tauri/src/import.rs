@@ -340,7 +340,24 @@ pub fn reminder_line(item: &str, open: bool) -> Option<ReminderRow> {
         (Some(a), Some(b)) if b > a + 2 => head[a + 2..b].trim(),
         _ => head.split(" (").next().unwrap_or(head).trim().trim_matches('*').trim(),
     };
-    (!title.is_empty()).then(|| ReminderRow { title: title.to_string(), due, detail: detail.to_string(), open })
+    (!title.is_empty()).then(|| {
+        let (title, detail) = fit_title(title, detail);
+        ReminderRow { title, due, detail, open }
+    })
+}
+
+/// The reminders table keeps a title in 255 characters, and a longer one stopped the whole move
+/// ("Moving a reminder did not work"). It is cut there with "…" and said in full at the start of
+/// the detail, so nothing is lost.
+const TITLE_ROOM: usize = 255;
+
+fn fit_title(title: &str, detail: &str) -> (String, String) {
+    if title.chars().count() <= TITLE_ROOM {
+        return (title.to_string(), detail.to_string());
+    }
+    let cut: String = title.chars().take(TITLE_ROOM - 1).collect();
+    let full = if detail.is_empty() { title.to_string() } else { format!("{title}: {detail}") };
+    (format!("{}…", cut.trim_end()), full)
 }
 
 /// A reminder item's own box: "[ ] Call" -> (open, "Call"), "[x] Call" / "[X] Call" -> (done,
@@ -704,6 +721,19 @@ pub fn move_out(conn: &mut Conn, folder: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reminder_with_a_very_long_title_still_fits_and_loses_nothing() {
+        let long = "é".repeat(300);
+        let row = reminder_line(&format!("**{long}** (by 2026-11-10): call them"), true).unwrap();
+        assert_eq!(row.title.chars().count(), 255);
+        assert!(row.title.ends_with('…'));
+        assert_eq!(row.detail, format!("{long}: call them"));
+        assert_eq!(row.due.as_deref(), Some("2026-11-10"));
+        // an ordinary title is left exactly as it was
+        let row = reminder_line("**Call** (by 2026-11-10): the clinic", true).unwrap();
+        assert_eq!((row.title.as_str(), row.detail.as_str()), ("Call", "the clinic"));
+    }
 
     fn fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(name)
