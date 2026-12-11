@@ -1,4 +1,4 @@
-// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c] [--dev] [--pack <folder>]...
+// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--features a,b,c] [--dev] [--pack <folder>]...
 //
 // Tries a client edition in a developer build before it is built for real (his word, Dec 5 2026: "I
 // need to test the izwan so when i gate to him, it has no problem"). It runs the dev Castle as that
@@ -7,16 +7,17 @@
 // (entitlement.rs CASTLE_EDITION_PREVIEW, honoured only by a developer build), so no Portfolio account
 // is needed. The edition's themes are copied in while it runs and taken out when it ends - tauri runs as
 // a child process, so this script outlives it and always cleans up, and any edition- folder an earlier
-// run left behind is taken out first. Its Rust is built in its own folder (src-tauri/target-try), so the
-// public dev build is not rebuilt each time. --dev walks straight in: the edition's own settings borrow
+// run left behind is taken out first; --brand's wordmark (src/brand/edition-wordmark.png) goes the same
+// way. Its Rust is built in its own folder (src-tauri/target-try), so the public dev build is not
+// rebuilt each time. --dev walks straight in: the edition's own settings borrow
 // the developer's Castle's memory folder, companion app and names, and its setup is skipped (devSettings).
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { checkDoor, checkEdition, defaultEditionTheme, devSettings, doorFile, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
+import { BRAND_FILE, brandProblem, checkDoor, checkEdition, defaultEditionTheme, devSettings, doorFile, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -24,11 +25,11 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const file = args.find((a, i) => !a.startsWith('--') && !['--themes', '--theme', '--features', '--pack'].includes(args[i - 1]))
+const file = args.find((a, i) => !a.startsWith('--') && !['--themes', '--theme', '--brand', '--features', '--pack'].includes(args[i - 1]))
 // --pack <folder>, as many as wanted: the debug build installs each at start (packs.rs CASTLE_TRY_PACKS)
 const packs = args.flatMap((a, i) => (a === '--pack' && args[i + 1] ? [resolve(args[i + 1])] : []))
 if (!file) {
-  console.error('Usage: node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--features a,b,c] [--dev]')
+  console.error('Usage: node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--features a,b,c] [--dev]')
   process.exit(2)
 }
 
@@ -36,6 +37,16 @@ const edition = checkEdition(JSON.parse(readFileSync(resolve(file), 'utf8')))
 const features = tryFeatures(flag('--features'))
 // an edition with its own database: the door beside the definition, when there is one
 const door = existsSync(resolve(doorFile(file))) ? checkDoor(JSON.parse(readFileSync(resolve(doorFile(file)), 'utf8'))) : null
+
+// the edition's wordmark, checked before anything is copied
+const brand = args.includes('--brand') ? flag('--brand') : undefined
+if (args.includes('--brand')) {
+  const problem = brandProblem(brand, !!brand && existsSync(resolve(brand)))
+  if (problem) {
+    console.error(problem)
+    process.exit(2)
+  }
+}
 
 // the edition's themes, copied in for this run only
 const themesFrom = flag('--themes')
@@ -58,6 +69,19 @@ for (const folder of folders) {
   writeFileSync(join(to, 'theme.json'), JSON.stringify({ ...manifest, id }, null, 2) + '\n')
 }
 
+// the wordmark, copied in for this run only; any an earlier run left is taken out first
+const brandRoot = join(root, 'src', 'brand')
+const takeBrandOut = () => {
+  if (!existsSync(brandRoot)) return
+  for (const f of readdirSync(brandRoot)) if (f.startsWith('edition-')) rmSync(join(brandRoot, f), { recursive: true, force: true })
+}
+takeBrandOut()
+process.on('exit', takeBrandOut)
+if (brand) {
+  mkdirSync(brandRoot, { recursive: true })
+  copyFileSync(resolve(brand), join(root, BRAND_FILE))
+}
+
 // --dev: the edition's own settings borrow the developer's memory folder, companion app and names
 if (args.includes('--dev')) {
   const appData = process.env.APPDATA ?? ''
@@ -72,7 +96,7 @@ if (args.includes('--dev')) {
 
 // the values both halves read: Vite takes the VITE_ one, the Rust build the CASTLE_ ones
 Object.assign(process.env, tryEnv(edition, feedUrl(edition.slug), theme, features, packs, door))
-console.log(`Trying ${edition.productName} (${edition.slug}) with ${features.join(', ')}${theme ? `; themes ${folders.map(editionThemeId).join(', ')}, default ${theme}` : ''}`)
+console.log(`Trying ${edition.productName} (${edition.slug}) with ${features.join(', ')}${theme ? `; themes ${folders.map(editionThemeId).join(', ')}, default ${theme}` : ''}${brand ? `; wordmark ${resolve(brand)}` : ''}`)
 
 const server = await createServer({ root })
 await server.listen()
@@ -85,6 +109,7 @@ const child = spawn('npx', ['tauri', 'dev', '--config', process.platform === 'wi
 const finish = async (code) => {
   await server.close().catch(() => {})
   takeThemesOut()
+  takeBrandOut()
   rmSync(configFile, { force: true })
   process.exit(code ?? 0)
 }

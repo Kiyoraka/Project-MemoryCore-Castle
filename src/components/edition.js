@@ -20,8 +20,18 @@ export function loadEdition() {
   return asked
 }
 
+/** The wordmark's URL from what import.meta.glob found in src/brand/: '' when there is none (the public Castle). */
+export function wordmarkOf(pictures) {
+  const url = Object.values(pictures ?? {})[0]
+  return typeof url === 'string' ? url : ''
+}
+
+// A client edition's wordmark, shown in the top bar in place of "MEMORYCORE <word>". The picture is
+// copied in only while scripts/edition-build.mjs or edition-try.mjs runs (--brand); without it this is ''.
+export const wordmark = wordmarkOf(import.meta.glob('../brand/edition-wordmark.png', { eager: true, query: '?url', import: 'default' }))
+
 /** The words after MEMORYCORE in the top bar: "" for the public Castle, "IZWAN" for "MemoryCore Castle Izwan",
- *  "STARIIX" for an edition named without "Castle" ("MemoryCore StarIIX"). */
+ *  "DEMO" for an edition named without "Castle" ("MemoryCore Demo"). */
 export function titleSuffix(info) {
   if (!info || info.public) return ''
   const rest = info.name.replace(/^MemoryCore(\s+Castle)?\s*/i, '').trim()

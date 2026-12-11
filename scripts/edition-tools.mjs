@@ -40,7 +40,7 @@ const HOST = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-
 const DB_NAME = /^[A-Za-z0-9_]{1,64}$/
 const CERT = /^(-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----\s*)+$/
 
-/** The door file that sits beside an edition's definition (`x/stariix.json` -> `x/stariix.door.json`). Pure. */
+/** The door file that sits beside an edition's definition (`x/demo.json` -> `x/demo.door.json`). Pure. */
 export function doorFile(definition) {
   return String(definition).replace(/\.json$/i, '') + '.door.json'
 }
@@ -129,6 +129,18 @@ export function defaultEditionTheme(folders, named = '') {
     return wanted
   }
   return ids[0] ?? null
+}
+
+// The edition's wordmark: one picture shown in the top bar in place of "MEMORYCORE <word>".
+// It is copied here for one build or try only, and taken out again (ignored).
+export const BRAND_FILE = 'src/brand/edition-wordmark.png'
+
+/** Why the --brand file cannot be the wordmark, in one sentence; '' when it can. */
+export function brandProblem(file, exists) {
+  if (!file) return 'The --brand flag needs a picture: --brand <wordmark.png>.'
+  if (!/\.png$/i.test(file)) return `The wordmark ${file} is not a .png picture.`
+  if (!exists) return `There is no wordmark at ${file}.`
+  return ''
 }
 
 // Trying an edition in a developer build (scripts/edition-try.mjs): its features stand in for the account's

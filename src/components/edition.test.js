@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../api/castle.js', () => ({ editionInfo: vi.fn(async () => ({ slug: 'izwan', name: 'MemoryCore Castle Izwan', public: false, gate: true, colours: '#1d2433,#c9a24b' })) }))
 
-import { PUBLIC_EDITION, canResearch, edition, editionColours, hasDatabaseDoor, hasFeature, loadEdition, titleSuffix } from './edition.js'
+import { PUBLIC_EDITION, canResearch, edition, editionColours, hasDatabaseDoor, hasFeature, loadEdition, titleSuffix, wordmark, wordmarkOf } from './edition.js'
 
 describe('the edition', () => {
   it('is the public Castle until the core answers, then the build it is', async () => {
@@ -50,5 +50,14 @@ describe('the database door', () => {
     expect(hasDatabaseDoor({ ...PUBLIC_EDITION, public: false, gate: true, door: 'portfolio' })).toBe(false)
     expect(hasDatabaseDoor({ ...PUBLIC_EDITION, public: false, gate: true, door: 'database' })).toBe(true)
     expect(hasDatabaseDoor(null)).toBe(false)
+  })
+})
+
+describe('the wordmark', () => {
+  it('is the picture found, or none for the public Castle', () => {
+    expect(wordmarkOf({})).toBe('')
+    expect(wordmarkOf(undefined)).toBe('')
+    expect(wordmarkOf({ '../brand/edition-wordmark.png': '/assets/edition-wordmark-1a2b.png' })).toBe('/assets/edition-wordmark-1a2b.png')
+    expect(wordmark).toBe('')
   })
 })
