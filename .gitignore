@@ -49,5 +49,8 @@ src-tauri/icons-edition/
 # a client edition's themes, copied in only while scripts/edition-build.mjs builds it
 src/themes/edition-*/
 
+# a client edition's wordmark, copied in only while scripts/edition-build.mjs or edition-try.mjs runs
+src/brand/edition-*
+
 # a tried edition's own Rust build (scripts/edition-try.mjs)
 src-tauri/target-try/

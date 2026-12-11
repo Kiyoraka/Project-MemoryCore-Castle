@@ -7,7 +7,7 @@ import { neighbourOf } from './taborder.js'
 import { layoutForKey, layoutHint } from './windowkeys.js'
 import { castleWindowLayout, getSettings, onWindowLayoutChanged } from '../api/castle.js'
 import { isMac } from '../platform.js'
-import { edition, loadEdition } from './edition.js'
+import { edition, loadEdition, wordmark } from './edition.js'
 import { castleName, titleWord, userType, watchUserType } from './usertype.js'
 
 const moveHint = isMac ? 'Drag to move this tab, or ⌥← / ⌥→' : 'Drag to move this tab, or Alt+← / Alt+→'
@@ -156,7 +156,8 @@ onBeforeUnmount(() => {
 <template>
   <!-- the bar's empty space moves the window (the free layout); tabs and buttons keep their clicks -->
   <header class="top-bar" data-tauri-drag-region>
-    <span class="title" data-tauri-drag-region><span class="gem">◆</span> MEMORYCORE {{ titleWord({ edition, userType, castleName }) }}<span v-if="version" class="version" :title="`${edition.name} ${version}`">v{{ version }}</span></span>
+    <!-- a client edition's own wordmark takes the place of the gem and the words -->
+    <span class="title" data-tauri-drag-region><img v-if="wordmark" class="wordmark" :src="wordmark" :alt="edition.name" draggable="false" data-tauri-drag-region><template v-else><span class="gem">◆</span> MEMORYCORE {{ titleWord({ edition, userType, castleName }) }}</template><span v-if="version" class="version" :title="`${edition.name} ${version}`">v{{ version }}</span></span>
     <nav class="tabs" :class="{ sorting: dragging }">
       <button
         v-for="tab in tabs"
@@ -243,6 +244,14 @@ onBeforeUnmount(() => {
   font-size: 13px;
   letter-spacing: 0.2em;
   white-space: nowrap;
+}
+
+.wordmark {
+  height: 18px;
+  width: auto;
+  vertical-align: middle;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .gem {

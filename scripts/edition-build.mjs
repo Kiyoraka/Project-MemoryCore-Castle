@@ -1,4 +1,4 @@
-// node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--base <https folder>] [--dry]
+// node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--base <https folder>] [--dry]
 //
 // Builds one client edition of Castle (docs/editions.md). The edition file has the shape the
 // Portfolio's private door returns ({ slug, productName, identifier, urlScheme, colors }); it is
@@ -9,6 +9,7 @@
 //  2. makes its icons from --icon             (src-tauri/icons-edition/, ignored)
 //  3. writes the overlay                      (src-tauri/tauri.edition.conf.json, ignored)
 //  3b. copies its own themes in, from --themes (src/themes/edition-<folder>/, ignored, removed after)
+//  3c. copies its wordmark in, from --brand    (src/brand/edition-wordmark.png, ignored, removed after)
 //  4. builds the official way with its values (CASTLE_OFFICIAL + CASTLE_EDITION_*)
 //  5. puts the installer, its .sig and latest.json in release-out/editions/<slug>/
 //
@@ -16,13 +17,14 @@
 // Portfolio's storage); without it latest.json is not written. --dry stops after step 3.
 // --themes is the edition's folder of themes (one sub-folder per theme, each with its theme.json), kept in
 // the private build repo; --theme names the default one (else the first by name). THEME then lists only them.
+// --brand is the edition's wordmark, a .png the top bar shows in place of "MEMORYCORE <word>".
 // The signing key comes from TAURI_SIGNING_PRIVATE_KEY (and _PASSWORD), as for the public release.
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assetName, changelogSection, latestJson, versionOf } from './release-tools.mjs'
-import { checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
+import { BRAND_FILE, brandProblem, checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const tauri = join(root, 'src-tauri')
@@ -31,9 +33,9 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const file = args.find((a, i) => !a.startsWith('--') && !['--icon', '--base', '--themes', '--theme'].includes(args[i - 1]))
+const file = args.find((a, i) => !a.startsWith('--') && !['--icon', '--base', '--themes', '--theme', '--brand'].includes(args[i - 1]))
 if (!file) {
-  console.error('Usage: node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--base <https folder>] [--dry]')
+  console.error('Usage: node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--base <https folder>] [--dry]')
   process.exit(2)
 }
 
@@ -80,9 +82,19 @@ if (badTheme) {
   console.error(`The theme folder "${badTheme}" needs a plain name: 2 to 40 of a-z, 0-9 and -.`)
   process.exit(2)
 }
+// 3c. its wordmark: checked now, copied in only for a real build (below)
+const brand = args.includes('--brand') ? flag('--brand') : undefined
+if (args.includes('--brand')) {
+  const problem = brandProblem(brand, !!brand && existsSync(resolve(brand)))
+  if (problem) {
+    console.error(problem)
+    process.exit(2)
+  }
+}
 const defaultTheme = themeFolders.length ? defaultEditionTheme(themeFolders, flag('--theme') ?? '') : ''
 const env = { ...editionEnv(edition, feed, defaultTheme, door), CASTLE_OFFICIAL: '1' }
 if (themeFolders.length) console.log(`Themes: ${themeFolders.map(editionThemeId).join(', ')} (default ${defaultTheme})`)
+if (brand) console.log(`Wordmark: ${resolve(brand)} (copied to ${BRAND_FILE} for the build)`)
 console.log(`Overlay written: ${overlayFile}`)
 if (args.includes('--dry')) {
   for (const [k, v] of Object.entries(env)) console.log(`${k}=${v}`)
@@ -105,6 +117,19 @@ for (const folder of themeFolders) {
   copied.push(to)
   const manifest = JSON.parse(readFileSync(join(to, 'theme.json'), 'utf8'))
   writeFileSync(join(to, 'theme.json'), JSON.stringify({ ...manifest, id }, null, 2) + '\n')
+}
+
+// 3c. the wordmark goes in for this build only too, and any an earlier run left is taken out first
+const brandRoot = join(root, 'src', 'brand')
+const takeBrandOut = () => {
+  if (!existsSync(brandRoot)) return
+  for (const f of readdirSync(brandRoot)) if (f.startsWith('edition-')) rmSync(join(brandRoot, f), { recursive: true, force: true })
+}
+takeBrandOut()
+process.on('exit', takeBrandOut)
+if (brand) {
+  mkdirSync(brandRoot, { recursive: true })
+  copyFileSync(resolve(brand), join(root, BRAND_FILE))
 }
 
 // 4. the build

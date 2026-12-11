@@ -131,6 +131,18 @@ export function defaultEditionTheme(folders, named = '') {
   return ids[0] ?? null
 }
 
+// The edition's wordmark: one picture shown in the top bar in place of "MEMORYCORE <word>".
+// It is copied here for one build or try only, and taken out again (ignored).
+export const BRAND_FILE = 'src/brand/edition-wordmark.png'
+
+/** Why the --brand file cannot be the wordmark, in one sentence; '' when it can. */
+export function brandProblem(file, exists) {
+  if (!file) return 'The --brand flag needs a picture: --brand <wordmark.png>.'
+  if (!/\.png$/i.test(file)) return `The wordmark ${file} is not a .png picture.`
+  if (!exists) return `There is no wordmark at ${file}.`
+  return ''
+}
+
 // Trying an edition in a developer build (scripts/edition-try.mjs): its features stand in for the account's
 // answer (entitlement.rs CASTLE_EDITION_PREVIEW), so it opens without the Portfolio.
 export const TRY_FEATURES = ['theme', 'library', 'scriptorium', 'diary']

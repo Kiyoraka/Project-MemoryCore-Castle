@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
+import { BRAND_FILE, brandProblem, checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl, devSettings, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const demo = {
   slug: 'demo',
@@ -136,5 +136,16 @@ describe('an edition with its own database', () => {
     expect('CASTLE_EDITION_DB_CA' in env).toBe(false)
     const pem = '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----'
     expect(editionEnv(checkEdition(demo), feedUrl('demo'), '', checkDoor({ ...door, ca: pem })).CASTLE_EDITION_DB_CA).toBe(pem)
+  })
+})
+
+describe('the wordmark', () => {
+  it('is a .png that is there, copied to one place the build ignores', () => {
+    expect(BRAND_FILE).toBe('src/brand/edition-wordmark.png')
+    expect(brandProblem('C:/brand/wordmark.png', true)).toBe('')
+    expect(brandProblem('C:/brand/WORDMARK.PNG', true)).toBe('')
+    expect(brandProblem('C:/brand/wordmark.svg', true)).toMatch(/not a \.png/)
+    expect(brandProblem('C:/brand/wordmark.png', false)).toMatch(/no wordmark/)
+    expect(brandProblem(undefined, false)).toMatch(/needs a picture/)
   })
 })
