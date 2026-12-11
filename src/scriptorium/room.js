@@ -161,12 +161,23 @@ export function pageLabel(page, count, word = 'Page') {
   return n ? `${word} ${clampPage(page, n) + 1} of ${n}` : `No ${word.toLowerCase()}s`
 }
 
+/** The editor's own describe (slide_count, sheets, active_sheet, page_count ...) from the door's answer,
+ *  which wraps it: { kind, pages, editable, document: {...}, commands, doc, editor } (Bus::door). The
+ *  wrapper's own keys stay readable; the editor's win where both name one (#123). A describe that is
+ *  not wrapped is read as it is. */
+export function describedDoc(describe) {
+  const d = parseJson(describe)
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return {}
+  const inner = d.document
+  return inner && typeof inner === 'object' && !Array.isArray(inner) ? { ...d, ...inner } : d
+}
+
 /** How the page area moves between pages, read from the editor and its describe:
  *   Ledger  { kind: 'sheets', count, tabs: [{ index, name }] }   a hidden sheet keeps its place, no tab
  *   Stage   { kind: 'slides', count, aspect }                    the thumbnail strip
  *   Scroll, Folio (and the rest)  { kind: 'pages', count }       page up and down, "Page N of M" */
 export function pageNav(editor, describe) {
-  const d = parseJson(describe) ?? {}
+  const d = describedDoc(describe)
   const kind = editorOf(editor).id
   const whole = (v) => Math.max(0, Math.floor(Number(v) || 0))
   const known = (v) => v !== null && v !== undefined && Number.isFinite(Number(v))
