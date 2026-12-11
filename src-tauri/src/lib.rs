@@ -2,6 +2,7 @@
 //! (Claude Code or Codex) inside their MemoryCore folder.
 
 mod appearance;
+mod env_view;
 mod appearance_db;
 mod library_db;
 mod my_tech;
@@ -951,6 +952,8 @@ pub fn run() {
             setup::setup_found_keys,
             setup::setup_import_keys,
             takeover::takeover_found,
+            env_view::env_lists,
+            env_view::env_value,
             takeover::takeover_bring,
             backup::backup_status,
             backup::backup_create,
