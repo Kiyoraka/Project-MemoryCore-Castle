@@ -125,6 +125,8 @@ mod edition_unlock;
 mod outreach;
 #[allow(dead_code)] // pure parts first; their commands come in Phase 88
 mod signals;
+#[allow(dead_code)] // pure parts first; the copy at Save diary comes in Phase 89
+mod memory_copy;
 mod entitlement;
 mod roomread;
 mod room_window;
