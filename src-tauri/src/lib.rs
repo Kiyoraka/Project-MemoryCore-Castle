@@ -1,6 +1,7 @@
 //! MemoryCore Castle: a full-screen desktop that hosts the member's own AI CLI
 //! (Claude Code or Codex) inside their MemoryCore folder.
 
+mod agents;
 mod appearance;
 mod env_view;
 mod appearance_db;
