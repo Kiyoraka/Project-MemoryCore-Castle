@@ -1,5 +1,5 @@
 <script setup>
-// HOME's USAGE card: the five-hour and weekly limits of Claude Code and Codex, side by side. Castle
+// HOME's USAGE card: the five-hour and weekly limits of Claude Code, Codex and Antigravity. Castle
 // asks the CLIs at most every five minutes; the card is switched on or off in WIDGETS.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { cliUsage } from '../../api/castle.js'
@@ -46,12 +46,15 @@ onBeforeUnmount(() => clearInterval(timer))
       <p class="name">{{ u.label }}<span v-if="u.card.stale" class="stale">{{ u.card.stale }}</span></p>
       <div class="bars">
         <p v-if="u.card.message" class="empty">{{ u.card.message }}</p>
-        <div v-for="b in u.card.bars" :key="b.label" class="bar-row" :class="b.level" role="meter" :aria-label="`${u.label} ${b.label}`" :aria-valuenow="b.percent" aria-valuemin="0" aria-valuemax="100" :title="b.note">
-          <span class="label">{{ b.label.startsWith('Week') ? 'Wk' : b.label }}</span>
+        <template v-for="(b, i) in u.card.bars" :key="`${i}-${b.label}`">
+        <p v-if="b.caption" class="caption">{{ b.caption }}</p>
+        <div class="bar-row" :class="b.level" role="meter" :aria-label="`${u.label} ${b.label}`" :aria-valuenow="b.percent" aria-valuemin="0" aria-valuemax="100" :title="b.note">
+          <span class="label">{{ b.short }}</span>
           <span class="track"><span class="fill" :style="{ width: `${Math.min(100, b.percent)}%` }" /></span>
           <span class="percent">{{ b.percent }}%</span>
           <span class="note">{{ b.note }}</span>
         </div>
+        </template>
       </div>
     </div>
   </section>
@@ -97,6 +100,15 @@ h3 {
 }
 .empty {
   margin: 0;
+}
+.caption {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .bar-row {
   display: grid;

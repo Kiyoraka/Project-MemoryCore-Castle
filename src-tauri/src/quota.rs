@@ -16,6 +16,11 @@
 //! session files are read instead: they carry the limits Codex was last told (`token_count` lines
 //! with `rate_limits`), though Codex Desktop writes `null` there. Codex with an API key has no
 //! weekly limit: it is billed per use, and the card says so.
+//!
+//! Antigravity (`agy`, the Gemini provider): `agy -p /usage`, which the CLI answers from its own
+//! account without asking a model, run in an empty folder of its own. Two pools (Gemini; Claude and
+//! GPT), each with a week and five hours, printed as the share LEFT. A plan without five hours, on
+//! any CLI, simply has no five-hour bar.
 
 use crate::settings::{Cli, SettingsStore};
 use crate::transcript::codex;
@@ -78,19 +83,11 @@ fn quota(cli: &str, used: f64, resets_at: Option<i64>) -> Quota {
     Quota { cli: cli.into(), left_percent: (100.0 - used).clamp(0.0, 100.0), resets_at, what: "weekly limit".into() }
 }
 
-/// Claude Code's usage answer -> the tightest weekly limit (the one with the least left).
+/// Claude Code's usage answer -> the crystal's week: the whole plan's, or the tightest when the
+/// answer has model limits only.
 pub fn parse_claude(answer: &Value) -> Option<Quota> {
-    let none = Vec::new();
-    let weekly = answer
-        .get("limits")
-        .and_then(Value::as_array)
-        .unwrap_or(&none)
-        .iter()
-        .filter(|l| l.get("group").and_then(Value::as_str) == Some("weekly"))
-        .filter_map(|l| Some((l.get("percent")?.as_f64()?, l.get("resets_at").and_then(Value::as_str).and_then(iso_ms))))
-        .max_by(|a, b| a.0.total_cmp(&b.0));
-    if let Some((used, resets)) = weekly {
-        return Some(quota("claude", used, resets));
+    if let Some((used, limit)) = main_week(answer) {
+        return Some(quota("claude", used, limit.get("resets_at").and_then(Value::as_str).and_then(iso_ms)));
     }
     let week = answer.get("seven_day")?;
     Some(quota("claude", week.get("utilization")?.as_f64()?, week.get("resets_at").and_then(Value::as_str).and_then(iso_ms)))
@@ -430,6 +427,14 @@ fn cached<T: Clone>(slot: &Mutex<Option<(Instant, T)>>, read: impl FnOnce() -> T
 
 // ---- HOME's USAGE card: both CLIs, the five-hour window and the week ----------------------------
 
+/// A window with its own label on the card.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NamedWindow {
+    pub label: String,
+    pub window: Window,
+}
+
 /// One limit window: how much of it is used, and when it starts over.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -451,39 +456,66 @@ pub struct CliUsage {
     pub cli: String,
     pub label: String,
     /// "ok", "signed_out", "not_installed", "api_key" (Codex billed per use), "not_measured" (a
-    /// provider whose limits Castle cannot read: Gemini, Grok) or "unknown".
+    /// provider whose limits Castle cannot read: Grok) or "unknown".
     pub status: String,
     pub five_hour: Option<Window>,
     pub weekly: Option<Window>,
-    /// The model a tighter weekly limit belongs to ("Opus"), when it is not the overall one.
+    /// The model `weekly` belongs to ("Opus"), only when the answer had no whole-plan week to show.
     pub weekly_model: Option<String>,
+    /// More bars after the five hours and the week: each model's own week ("Week · Fable"), or
+    /// another pool of the same CLI ("Claude and GPT · Week" in Antigravity).
+    pub more: Vec<NamedWindow>,
     /// When these numbers were last reported, in milliseconds since 1970. Codex only reports
     /// them while it is being used, so its numbers can be hours old.
     pub observed_at: Option<i64>,
 }
 
 fn usage(cli: Cli, status: &str) -> CliUsage {
-    CliUsage { cli: cli.id().into(), label: cli.label().into(), status: status.into(), five_hour: None, weekly: None, weekly_model: None, observed_at: None }
+    CliUsage { cli: cli.id().into(), label: cli.label().into(), status: status.into(), five_hour: None, weekly: None, weekly_model: None, more: Vec::new(), observed_at: None }
 }
 
-/// Claude Code's usage answer -> its five-hour window and its tightest weekly limit.
+/// A weekly limit's name for its bar ("Fable"); None for the whole plan's week. A limit counts as
+/// the whole plan's only when it carries no scope at all (`{}` or none).
+fn limit_model(limit: &Value) -> Option<String> {
+    let scope = limit.get("scope").filter(|s| s.as_object().is_some_and(|o| !o.is_empty()))?;
+    let model = scope.get("model");
+    let named = ["/display_name", "/name", "/id"].iter().find_map(|p| model.and_then(|m| m.pointer(p)).and_then(Value::as_str));
+    Some(named.map_or_else(|| limit.get("kind").and_then(Value::as_str).unwrap_or("scoped").to_string(), str::to_string))
+}
+
+/// The answer's weekly limits: (used, the limit).
+fn weekly_limits(answer: &Value) -> Vec<(f64, &Value)> {
+    let Some(limits) = answer.get("limits").and_then(Value::as_array) else { return Vec::new() };
+    limits.iter().filter(|l| l.get("group").and_then(Value::as_str) == Some("weekly")).filter_map(|l| Some((l.get("percent")?.as_f64()?, l))).collect()
+}
+
+/// The week the card's Week bar and the crystal show: the whole plan's when the answer has one, else
+/// the tightest (an answer with model limits only).
+fn main_week(answer: &Value) -> Option<(f64, &Value)> {
+    let weekly = weekly_limits(answer);
+    weekly.iter().copied().find(|(_, l)| limit_model(l).is_none()).or_else(|| weekly.iter().copied().max_by(|a, b| a.0.total_cmp(&b.0)))
+}
+
+/// Claude Code's usage answer -> its five hours (when the plan has them), the whole week, and each
+/// model's own week on a bar of its own.
 pub fn parse_claude_usage(answer: &Value, now: i64) -> CliUsage {
     let mut out = usage(Cli::Claude, "ok");
     out.observed_at = Some(now);
     let resets = |l: &Value| l.get("resets_at").and_then(Value::as_str).and_then(iso_ms);
     if let Some(limits) = answer.get("limits").and_then(Value::as_array) {
+        // "five_hour" until late 2026, "session" since; a plan without five hours has neither
         out.five_hour = limits
             .iter()
-            .find(|l| l.get("kind").and_then(Value::as_str) == Some("five_hour"))
+            .find(|l| matches!(l.get("kind").and_then(Value::as_str), Some("five_hour" | "session")))
             .and_then(|l| Some(window(l.get("percent")?.as_f64()?, resets(l))));
-        let tightest = limits
-            .iter()
-            .filter(|l| l.get("group").and_then(Value::as_str) == Some("weekly"))
-            .filter_map(|l| Some((l.get("percent")?.as_f64()?, l)))
-            .max_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((used, l)) = tightest {
-            out.weekly = Some(window(used, resets(l)));
-            out.weekly_model = l.pointer("/scope/model/display_name").and_then(Value::as_str).map(str::to_string);
+        if let Some((used, main)) = main_week(answer) {
+            out.weekly = Some(window(used, resets(main)));
+            out.weekly_model = limit_model(main);
+            out.more = weekly_limits(answer)
+                .into_iter()
+                .filter(|(_, l)| !std::ptr::eq(*l, main))
+                .filter_map(|(used, l)| Some(NamedWindow { label: format!("Week · {}", limit_model(l)?), window: window(used, resets(l)) }))
+                .collect();
         }
     }
     let older = |key: &str| answer.get(key).filter(|w| !w.is_null()).and_then(|w| Some(window(w.get("utilization")?.as_f64()?, resets(w))));
@@ -494,6 +526,58 @@ pub fn parse_claude_usage(answer: &Value, now: i64) -> CliUsage {
         out.weekly = older("seven_day");
     }
     if out.five_hour.is_none() && out.weekly.is_none() {
+        out.status = "unknown".into();
+    }
+    out
+}
+
+/// Antigravity's `/usage` print: tab-separated rows of pool, limit, percent LEFT, reset time (UTC,
+/// empty or "(no reset time)" for an untouched pool). The first pool (Gemini, Antigravity's own) is
+/// the row's five hours and week; every other pool gets bars of its own ("Claude and GPT · Week").
+pub fn parse_agy_usage(text: &str, now: i64) -> CliUsage {
+    let mut out = usage(Cli::Gemini, "ok");
+    out.observed_at = Some(now);
+    // pool name ("Claude and GPT", its " Models" taken off) -> (five hours, week), in the order they came
+    let mut pools: Vec<(String, Option<Window>, Option<Window>)> = Vec::new();
+    for line in text.lines() {
+        let cells: Vec<&str> = line.split('\t').map(str::trim).collect();
+        let (Some(pool), Some(limit), Some(left)) = (cells.first(), cells.get(1), cells.get(2)) else { continue };
+        let Some(left) = left.strip_suffix('%').and_then(|n| n.trim().parse::<f64>().ok()) else { continue };
+        let lower = limit.to_lowercase();
+        let five = lower.contains("five hour");
+        if !five && !lower.contains("week") {
+            continue;
+        }
+        let name = pool.strip_suffix(" Models").or_else(|| pool.strip_suffix(" models")).unwrap_or(pool).to_string();
+        let w = window(100.0 - left, cells.get(3).and_then(|t| iso_ms(t)));
+        let at = match pools.iter().position(|(p, _, _)| p.eq_ignore_ascii_case(&name)) {
+            Some(at) => at,
+            None => {
+                pools.push((name, None, None));
+                pools.len() - 1
+            }
+        };
+        if five {
+            pools[at].1 = Some(w);
+        } else {
+            pools[at].2 = Some(w);
+        }
+    }
+    // Antigravity's own pool (Gemini) leads, wherever it was printed
+    if let Some(at) = pools.iter().position(|(p, _, _)| p.to_lowercase().starts_with("gemini")) {
+        let gemini = pools.remove(at);
+        pools.insert(0, gemini);
+    }
+    let mut pools = pools.into_iter();
+    match pools.next() {
+        Some((_, five, week)) => (out.five_hour, out.weekly) = (five, week),
+        None => out.status = "unknown".into(),
+    }
+    for (name, five, week) in pools {
+        out.more.extend(five.map(|window| NamedWindow { label: format!("{name} · 5h"), window }));
+        out.more.extend(week.map(|window| NamedWindow { label: format!("{name} · Week"), window }));
+    }
+    if out.five_hour.is_none() && out.weekly.is_none() && out.more.is_empty() {
         out.status = "unknown".into();
     }
     out
@@ -540,11 +624,80 @@ fn codex_usage() -> CliUsage {
 /// usage endpoint is asked at most once every five minutes for the two.
 static CODEX: Mutex<Option<(Instant, CliUsage)>> = Mutex::new(None);
 
-/// Whether Castle can read a provider's limits: Claude Code and Codex report them, Gemini and Grok do not.
+/// Antigravity's reading, kept five minutes like Codex's.
+static AGY: Mutex<Option<(Instant, CliUsage)>> = Mutex::new(None);
+
+/// The member's own empty folder agy runs in: per user (Windows' temp folder is; on a Mac or Linux
+/// it sits in the home folder, not the shared /tmp), and refused unless it is a real, empty folder.
+fn agy_quiet_folder() -> Option<PathBuf> {
+    let folder = if cfg!(windows) { std::env::temp_dir() } else { crate::env::home_dir()?.join(".cache") }.join("memorycore-castle-agy-usage");
+    std::fs::create_dir_all(&folder).ok()?;
+    let real = std::fs::symlink_metadata(&folder).ok()?.is_dir();
+    let empty = std::fs::read_dir(&folder).ok()?.next().is_none();
+    (real && empty).then_some(folder)
+}
+
+/// Asks `agy -p /usage`, which the CLI answers itself (no model is asked). It runs in an empty folder
+/// of its own: an agy started in a project reads that project's instructions, and the memory folder
+/// must never be one. Hidden, no input; agy stops itself after 20 seconds and Castle stops it at 30.
+fn agy_reading() -> CliUsage {
+    let Some(agy) = crate::env::find_on_path(Cli::Gemini.command()) else { return usage(Cli::Gemini, "not_installed") };
+    let Some(quiet) = agy_quiet_folder() else { return usage(Cli::Gemini, "unknown") };
+    let mut command = std::process::Command::new(agy);
+    command
+        .args(["-p", "/usage", "--print-timeout", "20s"])
+        .current_dir(&quiet)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // no console window
+    }
+    let Ok(mut child) = command.spawn() else { return usage(Cli::Gemini, "unknown") };
+    // the print is small; read it on a thread so a hung agy can still be stopped
+    let mut out = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(out) = out.as_mut() {
+            let _ = std::io::Read::read_to_string(out, &mut text);
+        }
+        text
+    });
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let finished = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let text = reader.join().unwrap_or_default();
+    match finished {
+        Some(status) if status.success() => parse_agy_usage(&text, now_ms()),
+        _ => usage(Cli::Gemini, "unknown"),
+    }
+}
+
+fn agy_usage() -> CliUsage {
+    if crate::env::find_on_path(Cli::Gemini.command()).is_none() {
+        return usage(Cli::Gemini, "not_installed");
+    }
+    cached(&AGY, agy_reading)
+}
+
+/// Whether the card shows a provider: Claude Code and Codex always; Antigravity when it is installed
+/// (its `/usage` says its limits); Grok never, as Castle cannot read its limits.
 fn measured(cli: Cli) -> bool {
     match cli {
         Cli::Claude | Cli::Codex => true,
-        Cli::Gemini | Cli::Grok => false,
+        Cli::Gemini => crate::env::find_on_path(Cli::Gemini.command()).is_some(),
+        Cli::Grok => false,
     }
 }
 
@@ -554,7 +707,7 @@ fn usage_rows(chosen: Cli) -> Vec<Cli> {
     Cli::ALL.into_iter().filter(|&cli| measured(cli) || cli == chosen).collect()
 }
 
-/// The five-hour and weekly limits of Claude Code and Codex, in the card's order, asked at most
+/// The five-hour and weekly limits of Claude Code, Codex and Antigravity, in the card's order, asked at most
 /// every five minutes. The card itself is switched on or off in WIDGETS; off, neither CLI is asked.
 #[tauri::command]
 pub async fn cli_usage(store: State<'_, SettingsStore>) -> Result<Vec<CliUsage>, String> {
@@ -562,14 +715,21 @@ pub async fn cli_usage(store: State<'_, SettingsStore>) -> Result<Vec<CliUsage>,
     // the card switched off asks neither CLI
     let wanted = if settings.show_usage_card { usage_rows(settings.cli) } else { Vec::new() };
     tauri::async_runtime::spawn_blocking(move || {
-        wanted
-            .into_iter()
-            .map(|cli| match cli {
-                Cli::Claude => claude_usage(),
-                Cli::Codex => codex_usage(),
-                Cli::Gemini | Cli::Grok => usage(cli, "not_measured"),
-            })
-            .collect::<Vec<_>>()
+        // asked side by side: a slow agy never holds back the other bars
+        std::thread::scope(|scope| {
+            let asks: Vec<_> = wanted
+                .into_iter()
+                .map(|cli| {
+                    scope.spawn(move || match cli {
+                        Cli::Claude => claude_usage(),
+                        Cli::Codex => codex_usage(),
+                        Cli::Gemini => agy_usage(),
+                        Cli::Grok => usage(cli, "not_measured"),
+                    })
+                })
+                .collect();
+            asks.into_iter().filter_map(|ask| ask.join().ok()).collect::<Vec<_>>()
+        })
     })
     .await
     .map_err(|_| "Usage check stopped.".to_string())
@@ -582,7 +742,8 @@ pub async fn cli_quota(store: State<'_, SettingsStore>) -> Result<Option<Quota>,
     let answer = tauri::async_runtime::spawn_blocking(move || match cli {
         Cli::Claude => claude_quota(),
         Cli::Codex => codex_quota(),
-        Cli::Gemini | Cli::Grok => None,
+        Cli::Gemini => agy_usage().weekly.map(|w| quota("gemini", w.used_percent, w.resets_at)),
+        Cli::Grok => None,
     })
     .await
     .unwrap_or(None);
@@ -606,7 +767,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_gives_the_tightest_weekly_limit() {
+    fn claude_glows_with_the_whole_week() {
         let answer: Value = serde_json::from_str(
             r#"{"limits":[
                 {"group":"weekly","kind":"weekly_all","percent":28.0,"resets_at":"2026-11-12T21:00:00+00:00"},
@@ -616,8 +777,21 @@ mod tests {
         )
         .unwrap();
         let q = parse_claude(&answer).unwrap();
-        assert_eq!(q.left_percent, 38.5);
-        assert_eq!(q.resets_at, iso_ms("2026-11-13T05:00:00Z"));
+        assert_eq!(q.left_percent, 72.0, "the whole week, not one model's share of it");
+        assert_eq!(q.resets_at, iso_ms("2026-11-12T21:00:00+00:00"));
+        // with no whole-week limit in the answer, the tightest one still speaks
+        let scoped_only: Value = serde_json::from_str(
+            r#"{"limits":[
+                {"group":"weekly","kind":"weekly_model","percent":20.0,"scope":{"model":{"display_name":"Sonnet"}}},
+                {"group":"weekly","kind":"weekly_model","percent":61.5,"scope":{"model":{"display_name":"Opus"}}},
+                {"group":"weekly","kind":"weekly_model","percent":40.0,"scope":{"model":{"id":"claude-fable"}}}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(parse_claude(&scoped_only).unwrap().left_percent, 38.5, "the tightest, wherever it stands");
+        let u = parse_claude_usage(&scoped_only, 0);
+        assert_eq!((u.weekly.unwrap().used_percent, u.weekly_model.as_deref()), (61.5, Some("Opus")));
+        assert_eq!(u.more.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["Week · Sonnet", "Week · claude-fable"], "a model named by id only is still a model's week");
         let old: Value = serde_json::from_str(r#"{"seven_day":{"utilization":12.0,"resets_at":"2026-11-12T21:00:00.5+00:00"}}"#).unwrap();
         assert_eq!(parse_claude(&old).unwrap().left_percent, 88.0);
         assert!(parse_claude(&serde_json::json!({})).is_none());
@@ -748,7 +922,7 @@ mod tests {
     }
 
     #[test]
-    fn claude_usage_reads_five_hours_and_the_tightest_week() {
+    fn claude_usage_reads_five_hours_the_whole_week_and_each_models_week() {
         let answer: Value = serde_json::from_str(
             r#"{"limits":[
                 {"group":"weekly","kind":"weekly_all","percent":28.0,"resets_at":"2026-11-12T21:00:00+00:00"},
@@ -760,9 +934,59 @@ mod tests {
         let u = parse_claude_usage(&answer, 5);
         assert_eq!(u.status, "ok");
         assert_eq!(u.five_hour, Some(Window { used_percent: 90.0, resets_at: iso_ms("2026-11-11T08:00:00Z") }));
-        assert_eq!(u.weekly.as_ref().unwrap().used_percent, 61.5);
-        assert_eq!(u.weekly_model.as_deref(), Some("Opus"));
+        assert_eq!(u.weekly.as_ref().unwrap().used_percent, 28.0, "Week is the whole plan's");
+        assert_eq!(u.weekly_model, None);
+        assert_eq!(u.more, vec![NamedWindow { label: "Week · Opus".into(), window: Window { used_percent: 61.5, resets_at: iso_ms("2026-11-13T05:00:00Z") } }]);
         assert_eq!(u.observed_at, Some(5));
+    }
+
+    #[test]
+    fn claude_usage_reads_the_answer_as_it_comes_now() {
+        // Dec 10 2026: the five hours come as kind "session", and Fable has a week of its own
+        let answer: Value = serde_json::from_str(
+            r#"{"limits":[
+                {"group":"session","kind":"session","scope":{},"percent":0,"resets_at":"2026-12-10T15:50:00.156209+00:00"},
+                {"group":"weekly","kind":"weekly_all","scope":{},"percent":80,"resets_at":"2026-12-11T01:00:00.156233+00:00"},
+                {"group":"weekly","kind":"weekly_scoped","scope":{"model":{"display_name":"Fable"}},"percent":100,"resets_at":"2026-12-11T01:00:00.156391+00:00"}
+            ],"five_hour":null,"seven_day":{"utilization":80.0,"resets_at":"2026-12-11T01:00:00.156233+00:00"}}"#,
+        )
+        .unwrap();
+        let u = parse_claude_usage(&answer, 9);
+        assert_eq!(u.five_hour.unwrap().used_percent, 0.0);
+        assert_eq!(u.weekly.unwrap().used_percent, 80.0);
+        assert_eq!(u.more.len(), 1);
+        assert_eq!((u.more[0].label.as_str(), u.more[0].window.used_percent), ("Week · Fable", 100.0));
+        assert_eq!(parse_claude(&answer).unwrap().left_percent, 20.0);
+    }
+
+    #[test]
+    fn a_plan_without_five_hours_shows_only_its_week() {
+        let answer: Value = serde_json::from_str(r#"{"limits":[{"group":"weekly","kind":"weekly_all","percent":12}],"five_hour":null}"#).unwrap();
+        let u = parse_claude_usage(&answer, 0);
+        assert_eq!((u.status.as_str(), u.five_hour, u.weekly.unwrap().used_percent), ("ok", None, 12.0));
+    }
+
+    #[test]
+    fn antigravity_usage_reads_both_pools() {
+        let text = "Gemini Models\tWeekly Limit Remaining\t53%\t2026-12-14T00:14:15Z\nGemini Models\tFive Hour Limit Remaining\t73%\t2026-12-10T15:02:46Z\nClaude and GPT models\tWeekly Limit Remaining\t100%\t\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t(no reset time)\nsome other line\n";
+        let u = parse_agy_usage(text, 3);
+        assert_eq!((u.cli.as_str(), u.status.as_str(), u.observed_at), ("gemini", "ok", Some(3)));
+        assert_eq!(u.five_hour, Some(Window { used_percent: 27.0, resets_at: iso_ms("2026-12-10T15:02:46Z") }));
+        assert_eq!(u.weekly, Some(Window { used_percent: 47.0, resets_at: iso_ms("2026-12-14T00:14:15Z") }));
+        assert_eq!(
+            u.more,
+            vec![
+                NamedWindow { label: "Claude and GPT · 5h".into(), window: Window { used_percent: 0.0, resets_at: None } },
+                NamedWindow { label: "Claude and GPT · Week".into(), window: Window { used_percent: 0.0, resets_at: None } },
+            ]
+        );
+        // the Gemini pool leads whatever the order, an unknown row starts no pool, and one pool is one pool
+        let shuffled = "Notice\tSomething else\t5%\t\nClaude and GPT models\tWeekly Limit Remaining\t90%\t\nClaude and GPT Models\tFive Hour Limit Remaining\t80%\t\nGemini Models\tWeekly Limit Remaining\t53%\t\n";
+        let u = parse_agy_usage(shuffled, 0);
+        assert_eq!((u.five_hour, u.weekly.map(|w| w.used_percent)), (None, Some(47.0)));
+        assert_eq!(u.more.iter().map(|m| (m.label.as_str(), m.window.used_percent)).collect::<Vec<_>>(), [("Claude and GPT · 5h", 20.0), ("Claude and GPT · Week", 10.0)]);
+        assert_eq!(parse_agy_usage("", 0).status, "unknown");
+        assert_eq!(parse_agy_usage("Error: not signed in\n", 0).status, "unknown");
     }
 
     #[test]
@@ -881,8 +1105,9 @@ mod tests {
     #[test]
     #[ignore]
     fn live_cli_usage() {
-        for u in [claude_usage(), codex_usage()] {
-            println!("{} {} 5h {:?} week {:?} model {:?}", u.cli, u.status, u.five_hour.map(|w| w.used_percent), u.weekly.map(|w| w.used_percent), u.weekly_model);
+        for u in [claude_usage(), codex_usage(), agy_usage()] {
+            let more: Vec<String> = u.more.iter().map(|m| format!("{} {}", m.label, m.window.used_percent)).collect();
+            println!("{} {} 5h {:?} week {:?} model {:?} more {more:?}", u.cli, u.status, u.five_hour.map(|w| w.used_percent), u.weekly.map(|w| w.used_percent), u.weekly_model);
         }
     }
 
