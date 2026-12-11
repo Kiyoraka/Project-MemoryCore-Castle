@@ -18,7 +18,8 @@ import ImageViewer from './ImageViewer.vue'
 import PlanViewer from './PlanViewer.vue'
 import TableSheet from './TableSheet.vue'
 import { worldSignals } from '../world3d/signals.js'
-import { readsClaudeScreen, readsCodexAsk } from './providers.js'
+import { readsClaudeScreen, readsCodexAsk, readsCodexBox } from './providers.js'
+import { codexBoxHolds } from './codexbox.js'
 import { awaitingAnswer, busyFlags, chatBusyKey, heldBusy, reportBusy } from './busy.js'
 
 // CHAT: a session as a conversation between two people. This file reads the session's record and
@@ -457,6 +458,9 @@ async function send(text) {
 const LANDING_MS = 3000
 
 async function promptHolds(text) {
+  // Codex: its box read from the Log's drawn screen (the core's copy of the screen is the raw stream,
+  // which Codex patches cell by cell)
+  if (readsCodexBox(props.cli)) return codexBoxHolds(props.readScreen(30), text)
   if (!isClaude.value) return false
   try {
     return await chatPromptHolds(props.room, text)

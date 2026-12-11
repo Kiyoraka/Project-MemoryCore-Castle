@@ -44,6 +44,11 @@ export function readsCodexAsk(cli) {
   return cli === 'codex'
 }
 
+/** Chat reads Codex's input box on the Log screen, to see a message that did not leave it. */
+export function readsCodexBox(cli) {
+  return cli === 'codex'
+}
+
 /** The provider draws pictures by itself on its own plan, so no OpenAI key is asked for. */
 export function drawsItself(cli) {
   return cli === 'codex'
