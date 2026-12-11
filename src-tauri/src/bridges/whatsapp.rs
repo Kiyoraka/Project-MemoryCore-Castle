@@ -364,7 +364,7 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, m: IncomingMessag
             Who::Me => {
                 // the AUTOMATIONS message trigger only looks at the approved chat itself; a member recognised by number alone is answered as before
                 if settings.whatsapp_bridge_chat_id.as_deref() == Some(chat_id.as_str()) && !crate::automations::triggers::incoming(&app, "whatsapp", &chat_id, &m.id, &text) { return; }
-                let reply = crate::bridges::send_and_await(&app, &store, &text, REPLY_TIMEOUT).unwrap_or_else(|problem| problem);
+                let reply = crate::bridges::send_and_await(&app, &store, &text, REPLY_TIMEOUT, Some(("whatsapp", &chat_id))).unwrap_or_else(|problem| problem);
                 if let Some(id) = send(&client, &chat_id, &reply) {
                     crate::bridges::reactions::remember(&app, "whatsapp", &id, &reply);
                 }

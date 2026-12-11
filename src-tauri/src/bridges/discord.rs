@@ -128,7 +128,7 @@ fn handle(app: &AppHandle, token: &str, channel_id: String, text: String, name: 
         match approved {
             Some(id) if id == channel_id => {
                 if !crate::automations::triggers::incoming(&app, "discord", &channel_id, &event, &text) { return; }
-                let reply = crate::bridges::send_and_await(&app, &store, &text, REPLY_TIMEOUT).unwrap_or_else(|problem| problem);
+                let reply = crate::bridges::send_and_await(&app, &store, &text, REPLY_TIMEOUT, Some(("discord", &channel_id))).unwrap_or_else(|problem| problem);
                 if let Ok(Some(id)) = send_message(&client, &token, &channel_id, &reply) {
                     crate::bridges::reactions::remember(&app, "discord", &id, &reply);
                 }

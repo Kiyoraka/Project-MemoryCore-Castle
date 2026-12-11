@@ -159,7 +159,7 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, chat
     match approved {
         Some(id) if id == chat_id => {
             if !crate::automations::triggers::incoming(app, "telegram", &chat_id.to_string(), &event, &text) { return Ok(()); }
-            let reply = crate::bridges::send_and_await(app, &store, &text, REPLY_TIMEOUT).unwrap_or_else(|problem| problem);
+            let reply = crate::bridges::send_and_await(app, &store, &text, REPLY_TIMEOUT, Some(("telegram", &chat_id.to_string()))).unwrap_or_else(|problem| problem);
             if let Some(id) = send_message(client, token, chat_id, &reply)? {
                 crate::bridges::reactions::remember(app, "telegram", &id.to_string(), &reply);
             }
