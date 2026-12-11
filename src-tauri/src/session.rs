@@ -223,8 +223,10 @@ pub fn fallback_args(fallback: Option<&crate::model_pick::Fallback>) -> Vec<Stri
 
 /// The companion's agents for a Claude Code session Castle starts: such a session leaves the
 /// member's personal setup out, `~/.claude/agents` with it, so the agents kept in the memory
-/// database are handed over as `--agents <file>` (agents.rs), when the member switched them on. A
-/// database that does not answer never stops the session: it starts without them.
+/// database are handed over as a plugin folder, `--plugin-dir <folder>` (agents.rs), when the member
+/// switched them on. Not `--agents <file>`: Claude Code takes a file there only with `-p`, and a
+/// session started that way stops at once. A database that does not answer never stops the
+/// session: it starts without them.
 pub fn agents_args(store: &SettingsStore, settings: &Settings) -> Vec<String> {
     if settings.cli != Cli::Claude {
         return Vec::new();
@@ -233,11 +235,17 @@ pub fn agents_args(store: &SettingsStore, settings: &Settings) -> Vec<String> {
     if !crate::setup::has_database(&memory) {
         return Vec::new();
     }
-    let file = store.folder().join("agents.json");
-    match crate::memdb::open_for(&memory).and_then(|mut conn| crate::agents::session_file(&mut conn, &file)) {
-        Ok(Some(_)) => vec!["--agents".to_string(), file.display().to_string()],
+    let folder = agents_plugin_folder(store);
+    match crate::memdb::open_for(&memory).and_then(|mut conn| crate::agents::session_plugin(&mut conn, &folder)) {
+        Ok(Some(_)) => vec!["--plugin-dir".to_string(), folder.display().to_string()],
         _ => Vec::new(),
     }
+}
+
+/// Where the agents plugin for Castle's own sessions is written: Castle's settings folder, never
+/// the memory folder or `~/.claude`.
+pub fn agents_plugin_folder(store: &SettingsStore) -> PathBuf {
+    store.folder().join("agents-plugin")
 }
 
 /// The member's launch switches (Settings > Companion), Claude Code only. They go before the
@@ -995,7 +1003,7 @@ mod tests {
         assert!(agents_args(&store, &Settings { memory_folder: Some(memory.clone()), cli: Cli::Codex, ..Settings::default() }).is_empty());
         assert!(agents_args(&store, &Settings { memory_folder: None, ..Settings::default() }).is_empty());
         assert!(agents_args(&store, &Settings { memory_folder: Some(memory), ..Settings::default() }).is_empty(), "a memory folder without a database");
-        assert!(!store.folder().join("agents.json").exists());
+        assert!(!agents_plugin_folder(&store).exists());
     }
 
     #[test]
