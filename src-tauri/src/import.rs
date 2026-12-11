@@ -148,7 +148,8 @@ fn relative(folder: &Path, path: &Path) -> String {
 }
 
 fn is_md(path: &Path) -> bool {
-    path.is_file() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    // the name first: only a page named .md is worth asking the disk about
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("md")) && path.is_file()
 }
 
 /// "diary-2.md" before "diary-10.md": the text before the last number, then the number.
@@ -165,10 +166,26 @@ fn sorted(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Every markdown page under `dir`, each folder's entries in natural order. A dot folder and
+/// node_modules never hold a companion's pages, and a memory kept beside code projects has
+/// millions of files in them, so they are not opened: looking through them took minutes at every
+/// start. What an entry is comes from the folder's own listing; only a link is followed.
 fn md_under(dir: &Path, out: &mut Vec<PathBuf>) {
-    for path in sorted(dir) {
-        if path.is_dir() {
-            md_under(&path, out);
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut found: Vec<(PathBuf, bool)> = entries
+        .flatten()
+        .map(|e| {
+            let is_dir = e.file_type().is_ok_and(|kind| kind.is_dir() || (kind.is_symlink() && e.path().is_dir()));
+            (e.path(), is_dir)
+        })
+        .collect();
+    found.sort_by_key(|(p, _)| natural_key(&p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+    for (path, is_dir) in found {
+        if is_dir {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if !name.starts_with('.') && name != "node_modules" {
+                md_under(&path, out);
+            }
         } else if is_md(&path) {
             out.push(path);
         }
@@ -733,6 +750,32 @@ mod tests {
         // an ordinary title is left exactly as it was
         let row = reminder_line("**Call** (by 2026-11-10): the clinic", true).unwrap();
         assert_eq!((row.title.as_str(), row.detail.as_str()), ("Call", "the clinic"));
+    }
+
+    #[test]
+    fn the_pages_under_a_folder_leave_out_code_folders() {
+        let root = std::env::temp_dir().join(format!("castle-import-md-under-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let page = |dir: &Path, name: &str| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "x\n").unwrap();
+        };
+        let projects = root.join("projects");
+        page(&projects, "project-list.md");
+        page(&projects.join("active"), "page-10.md");
+        page(&projects.join("active"), "page-2.md");
+        page(&projects.join("active"), "notes.txt"); // not markdown
+        // a page far down is still a page: there is no depth limit
+        page(&projects.join("app").join("docs").join("a").join("b").join("c").join("d").join("e"), "deep.md");
+        // code folders are never opened
+        page(&projects.join("app").join("node_modules").join("pkg"), "README.md");
+        page(&projects.join("app").join(".git"), "description.md");
+        page(&projects.join(".cache").join("x"), "y.md");
+        let mut found = Vec::new();
+        md_under(&projects, &mut found);
+        let names: Vec<String> = found.iter().map(|p| relative(&root, p)).collect();
+        assert_eq!(names, vec!["projects/active/page-2.md", "projects/active/page-10.md", "projects/app/docs/a/b/c/d/e/deep.md", "projects/project-list.md"]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     fn fixture(name: &str) -> PathBuf {
