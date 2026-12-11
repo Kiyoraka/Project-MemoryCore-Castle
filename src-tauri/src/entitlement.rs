@@ -79,7 +79,7 @@ pub fn open_for(answer: Option<&Entitlement>, edition: &Edition, room: &str, now
 
 /// What a fresh answer means for this edition: keep it (the account is this edition's), or why
 /// not. Pure, tested.
-/// The rooms an edition with its own database opens once its person signs in (edition_db.rs): the whole
+/// The rooms an edition with its own database opens once its person signs in (its company features, a special edition's build only): the whole
 /// Castle - every core room and window tile - with the COMPANY room's dashboard by their role.
 pub fn database_rooms() -> Vec<String> {
     crate::settings::ROOMS.iter().chain(crate::settings::WINDOW_TILES.iter()).map(|r| r.to_string()).collect()
@@ -277,8 +277,10 @@ pub async fn entitlement_now() -> EntitlementView {
         let edition = crate::edition::current();
         // an edition with its own database asks that database, never the Portfolio, about its people
         if edition.db.is_some() {
+            // the company features (private, a special edition's build only) check the kept login again
+            #[cfg(feature = "company")]
             if let Some(folder) = crate::settings::disk_folder() {
-                crate::edition_db::recheck(&folder);
+                crate::company::recheck(&folder);
             }
             return view(edition, kept().as_ref(), None, now());
         }

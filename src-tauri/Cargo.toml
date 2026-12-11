@@ -18,6 +18,8 @@ protoc-bin-vendored = "3"
 [features]
 # official release builds only (scripts/release.ps1): the signed self-updater
 official = ["dep:tauri-plugin-updater"]
+# a special edition built with its private company features (scripts/edition-build.mjs --company)
+company = []
 
 [dependencies]
 # DEV > Phone: the Android emulator's gRPC channel (screen frames, touches, keys)

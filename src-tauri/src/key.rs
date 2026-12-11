@@ -160,32 +160,40 @@ pub fn keep_db_root(password: &str) -> Result<(), String> {
     save_as(DB_ROOT, password)
 }
 
-/// An edition with its own database (edition_db.rs): the signed-in person's login ({user, password}
+/// An edition with its own database (its company features, a special edition's build only): the signed-in person's login ({user, password}
 /// as JSON), and the CEO key that their Google sign-in unlocks on this PC. Kept by Windows like the
 /// keys, never listed in Settings, never sent to the page.
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 const EDITION_LOGIN: &str = "edition-login";
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 const EDITION_CEO_KEY: &str = "edition-ceo-key";
 
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 pub fn edition_login_load() -> Option<String> {
     load_as(EDITION_LOGIN)
 }
 
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 pub fn edition_login_save(login: &str) -> Result<(), String> {
     save_as(EDITION_LOGIN, login)
 }
 
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 pub fn edition_login_forget() -> Result<(), String> {
     forget_as(EDITION_LOGIN)
 }
 
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 pub fn edition_ceo_key_load() -> Option<String> {
     load_as(EDITION_CEO_KEY)
 }
 
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 pub fn edition_ceo_key_save(key: &str) -> Result<(), String> {
     save_as(EDITION_CEO_KEY, key)
 }
 
+#[cfg_attr(not(feature = "company"), allow(dead_code))] // used by a special edition's company features
 pub fn edition_ceo_key_forget() -> Result<(), String> {
     forget_as(EDITION_CEO_KEY)
 }

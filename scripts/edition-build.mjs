@@ -1,4 +1,4 @@
-// node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--base <https folder>] [--dry]
+// node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--company <folder>] [--base <https folder>] [--dry]
 //
 // Builds one client edition of Castle (docs/editions.md). The edition file has the shape the
 // Portfolio's private door returns ({ slug, productName, identifier, urlScheme, colors }); it is
@@ -24,6 +24,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assetName, changelogSection, latestJson, versionOf } from './release-tools.mjs'
+import { bringCompanyIn, takeCompanyOut, withCompany } from './company-overlay.mjs'
 import { BRAND_FILE, brandProblem, checkDoor, checkEdition, defaultEditionTheme, doorFile, editionDownloadUrl, editionEnv, editionOverlay, editionThemeId, feedUrl } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -33,7 +34,7 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const file = args.find((a, i) => !a.startsWith('--') && !['--icon', '--base', '--themes', '--theme', '--brand'].includes(args[i - 1]))
+const file = args.find((a, i) => !a.startsWith('--') && !['--icon', '--base', '--themes', '--theme', '--brand', '--company'].includes(args[i - 1]))
 if (!file) {
   console.error('Usage: node scripts/edition-build.mjs <edition.json> [--icon <square.png>] [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--base <https folder>] [--dry]')
   process.exit(2)
@@ -133,8 +134,13 @@ if (brand) {
   copyFileSync(resolve(brand), join(root, BRAND_FILE))
 }
 
+// 3d. a special edition's company features (private), copied in for this build only
+const company = args.includes('--company') ? bringCompanyIn(root, flag('--company')) : (takeCompanyOut(root), null)
+process.on('exit', () => takeCompanyOut(root))
+if (company) console.log(`Company features: ${company} (built with --features company)`)
+
 // 4. the build
-run('npx', ['tauri', 'build', '--features', 'official', '--config', '"src-tauri/tauri.edition.conf.json"'], env)
+run('npx', ['tauri', 'build', '--features', company ? withCompany('official') : 'official', '--config', '"src-tauri/tauri.edition.conf.json"'], env)
 
 // 5. the files
 const version = versionOf(readFileSync(join(root, 'package.json'), 'utf8'))

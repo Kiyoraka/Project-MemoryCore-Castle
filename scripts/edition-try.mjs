@@ -1,4 +1,4 @@
-// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--features a,b,c] [--dev] [--pack <folder>]...
+// node scripts/edition-try.mjs <edition.json> [--themes <folder> [--theme <name>]] [--brand <wordmark.png>] [--company <folder>] [--features a,b,c] [--dev] [--pack <folder>]...
 //
 // Tries a client edition in a developer build before it is built for real (his word, Dec 5 2026: "I
 // need to test the izwan so when i gate to him, it has no problem"). It runs the dev Castle as that
@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
+import { bringCompanyIn, takeCompanyOut } from './company-overlay.mjs'
 import { BRAND_FILE, brandProblem, checkDoor, checkEdition, defaultEditionTheme, devSettings, doorFile, editionThemeId, feedUrl, tryConfig, tryEnv, tryFeatures } from './edition-tools.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -25,7 +26,7 @@ const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
 }
-const file = args.find((a, i) => !a.startsWith('--') && !['--themes', '--theme', '--brand', '--features', '--pack'].includes(args[i - 1]))
+const file = args.find((a, i) => !a.startsWith('--') && !['--themes', '--theme', '--brand', '--company', '--features', '--pack'].includes(args[i - 1]))
 // --pack <folder>, as many as wanted: the debug build installs each at start (packs.rs CASTLE_TRY_PACKS)
 const packs = args.flatMap((a, i) => (a === '--pack' && args[i + 1] ? [resolve(args[i + 1])] : []))
 if (!file) {
@@ -82,6 +83,10 @@ if (brand) {
   copyFileSync(resolve(brand), join(root, BRAND_FILE))
 }
 
+// a special edition's company features (private): copied in for this run only, built with --features company
+const company = args.includes('--company') ? bringCompanyIn(root, flag('--company')) : (takeCompanyOut(root), null)
+process.on('exit', () => takeCompanyOut(root))
+
 // --dev: the edition's own settings borrow the developer's memory folder, companion app and names
 if (args.includes('--dev')) {
   const appData = process.env.APPDATA ?? ''
@@ -96,7 +101,7 @@ if (args.includes('--dev')) {
 
 // the values both halves read: Vite takes the VITE_ one, the Rust build the CASTLE_ ones
 Object.assign(process.env, tryEnv(edition, feedUrl(edition.slug), theme, features, packs, door))
-console.log(`Trying ${edition.productName} (${edition.slug}) with ${features.join(', ')}${theme ? `; themes ${folders.map(editionThemeId).join(', ')}, default ${theme}` : ''}${brand ? `; wordmark ${resolve(brand)}` : ''}`)
+console.log(`Trying ${edition.productName} (${edition.slug}) with ${features.join(', ')}${theme ? `; themes ${folders.map(editionThemeId).join(', ')}, default ${theme}` : ''}${brand ? `; wordmark ${resolve(brand)}` : ''}${company ? `; company features from ${company}` : ''}`)
 
 const server = await createServer({ root })
 await server.listen()
@@ -105,11 +110,12 @@ const base = JSON.parse(readFileSync(join(root, 'src-tauri', 'tauri.conf.json'),
 const configFile = join(tmpdir(), `castle-try-${edition.slug}-${process.pid}.json`)
 writeFileSync(configFile, JSON.stringify(tryConfig(edition, base, server.resolvedUrls.local[0])))
 // tauri as a child: when it ends (the window closed, Ctrl+C, a failed build) this script is still here
-const child = spawn('npx', ['tauri', 'dev', '--config', process.platform === 'win32' ? `"${configFile}"` : configFile], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', env: process.env })
+const child = spawn('npx', ['tauri', 'dev', ...(company ? ['--features', 'company'] : []), '--config', process.platform === 'win32' ? `"${configFile}"` : configFile], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', env: process.env })
 const finish = async (code) => {
   await server.close().catch(() => {})
   takeThemesOut()
   takeBrandOut()
+  takeCompanyOut(root)
   rmSync(configFile, { force: true })
   process.exit(code ?? 0)
 }

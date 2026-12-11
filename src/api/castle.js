@@ -480,17 +480,6 @@ export const memberSignIn = () => invoke('member_sign_in').then(memberChanged)
 export const memberSignInCancel = () => invoke('member_sign_in_cancel')
 export const memberStatus = () => invoke('member_status')
 export const memberSignOut = () => invoke('member_sign_out').then(memberChanged)
-// An edition with its own database (edition_db.rs): its people sign in there; its CEO through Google
-// and the CEO key. Each answers { member: { signIn, fullName, role, mustChange, active } }.
-export const editionDbSignIn = (email, password) => invoke('edition_db_sign_in', { email, password }).then(memberChanged)
-export const editionDbStatus = () => invoke('edition_db_status')
-export const editionDbChangePassword = (password) => invoke('edition_db_change_password', { password }).then(memberChanged)
-export const editionDbCeoSignIn = (key = null) => invoke('edition_db_ceo_sign_in', { key }).then(memberChanged)
-export const editionDbSignOut = () => invoke('edition_db_sign_out').then(memberChanged)
-// The founder's unlock (edition_unlock.rs): the database's admin login is used once and never kept;
-// answers { ceoKey, ceoSignIn, applied }, the CEO key shown once. recover gives the CEO a new key.
-export const editionUnlock = ({ adminUser, adminPassword, ceoEmail = '', ceoName = '', ceoShortName = '', recover = false }) =>
-  invoke('edition_unlock', { adminUser, adminPassword, ceoEmail, ceoName, ceoShortName, recover })
 // Knowledge as Currency, Stage 1: GitHub's sign-in opens in the browser (the Library reads the card
 // again when the window gets focus); unlink answers with the card. Points already written stay.
 export const memberGithubLink = () => invoke('member_github_link')
