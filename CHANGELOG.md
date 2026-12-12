@@ -4,6 +4,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- A `/compact` you type in a DEV tab now carries on by itself as soon as it finishes: Castle reads the session's record instead of waiting for the screen to settle.
 - CHAT, DEV, STORY and STUDIO can each move into a window of their own, for a second screen, and come back (thanks, SherlockianAsh).
 - Settings > Data > Environment lists this computer's environment variables, names only until you press Show (thanks, SherlockianAsh).
 - USAGE shows your plan's whole week, each model's own week beside it, and Antigravity's pools (thanks, SherlockianAsh).

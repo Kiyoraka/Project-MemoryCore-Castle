@@ -234,6 +234,108 @@ pub enum Action {
     Clear,
 }
 
+/// A compact that finished, read from the session's record: the boundary line's own id and when it was written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Boundary {
+    pub id: String,
+    /// Unix seconds; none when the line carries no readable time.
+    pub at: Option<u64>,
+}
+
+/// A record's ISO time (`2026-12-11T10:59:02.123Z`) as unix seconds. Pure.
+pub fn unix_of(iso: &str) -> Option<u64> {
+    chrono::DateTime::parse_from_rfc3339(iso).ok().and_then(|t| u64::try_from(t.timestamp()).ok())
+}
+
+/// The local-command lines a `/compact` writes as user lines: they tell nothing of a turn.
+const LOCAL_TAGS: [&str; 5] = ["<command-name>", "<command-message>", "<local-command-stdout>", "<local-command-stderr>", "<local-command-caveat>"];
+
+/// Whether a record line tells anything after a compact: a boundary, a real user or assistant line, or a turn's
+/// end. The compact's own lines (its summary, the caveat, the `/compact` command lines), every non-turn line
+/// (attachments, mode lines, data-flow records) and sidechains tell nothing. Pure.
+fn tells(line: &str) -> bool {
+    if line.trim().is_empty() || line.contains("\"isSidechain\":true") {
+        return false;
+    }
+    if line.contains("\"subtype\":\"compact_boundary\"") || line.contains("\"subtype\":\"turn_duration\"") {
+        return true;
+    }
+    if line.contains("\"type\":\"user\"") {
+        if line.contains("\"isCompactSummary\":true") || line.contains("\"isMeta\":true") {
+            return false;
+        }
+        let local = serde_json::from_str::<serde_json::Value>(line)
+            .ok()
+            .is_some_and(|v| v.pointer("/message/content").and_then(|c| c.as_str()).is_some_and(|c| LOCAL_TAGS.iter().any(|t| c.trim_start().starts_with(t))));
+        return !local;
+    }
+    line.contains("\"type\":\"assistant\"")
+}
+
+/// The hand compact that has just finished, from the end of the session's record (pure): walking back past the
+/// compact's own lines, the first line that tells anything must be a `compact_boundary` whose trigger is
+/// `manual`. A turn's end, a reply, the member's line or an automatic compact (which carries itself on) give none.
+pub fn record_compact<'a>(lines: impl DoubleEndedIterator<Item = &'a str>) -> Option<Boundary> {
+    for line in lines.rev() {
+        if !tells(line) {
+            continue;
+        }
+        if !line.contains("\"subtype\":\"compact_boundary\"") || !line.contains("\"trigger\":\"manual\"") {
+            return None;
+        }
+        let v: serde_json::Value = serde_json::from_str(line).ok()?;
+        let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+        let at = text("timestamp").and_then(|t| unix_of(&t));
+        let id = text("uuid").or_else(|| text("timestamp"))?;
+        return Some(Boundary { id, at });
+    }
+    None
+}
+
+/// Whether a boundary belongs to this tab's own session (pure): one written before the tab started is a resumed
+/// session's old compact, never answered.
+pub fn boundary_is_new(b: &Boundary, tab_started: u64) -> bool {
+    b.at.is_none_or(|at| at >= tab_started)
+}
+
+/// How much of a record's end is read: a compact writes up to about 324 KB after its boundary.
+const RECORD_TAIL: u64 = 2 * 1024 * 1024;
+
+/// The last `RECORD_TAIL` of a record, whole lines only.
+fn record_tail(path: &std::path::Path) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(size.saturating_sub(RECORD_TAIL))).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    Some(if size > RECORD_TAIL { text.split_once('\n').map_or(String::new(), |(_, rest)| rest.to_string()) } else { text })
+}
+
+/// The watch's look at one DEV tab's record: read again only when the file changed (its path and modified time).
+#[derive(Debug, Default)]
+struct RecordLook {
+    last: Option<(std::path::PathBuf, SystemTime)>,
+    found: Option<Boundary>,
+}
+
+impl RecordLook {
+    /// The finished hand compact of the Claude Code session running in `folder` since `since`, if its record says so.
+    fn look(&mut self, folder: &std::path::Path, since: SystemTime) -> Option<Boundary> {
+        use crate::transcript::claude;
+        let name = claude::project_folder_name(folder.display().to_string().trim_end_matches(['\\', '/']));
+        let record = claude::newest_record(&claude::projects_root()?.join(name), since)?;
+        let modified = std::fs::metadata(&record).and_then(|m| m.modified()).ok()?;
+        if self.last.as_ref() != Some(&(record.clone(), modified)) {
+            self.found = record_tail(&record).and_then(|text| record_compact(text.lines()));
+            self.last = Some((record, modified));
+        }
+        let started = since.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        self.found.clone().filter(|b| boundary_is_new(b, started))
+    }
+}
+
 /// One tab's watch.
 #[derive(Debug, Clone, Default)]
 pub struct Tab {
@@ -246,6 +348,10 @@ pub struct Tab {
     pub idle: Option<(u64, u64)>,
     /// The tail of the hand compact already carried on, so one compact is answered once.
     pub answered: Option<u64>,
+    /// The record's compact boundary already answered, so one compact is answered once.
+    pub boundary: Option<String>,
+    /// When `continue` was last typed (unix seconds): a boundary written before it was already carried on.
+    pub last_continue: Option<u64>,
 }
 
 impl Tab {
@@ -290,13 +396,51 @@ impl Tab {
     }
 }
 
-/// One reading of a tab's screen at `now` (unix seconds): moves its watch on and says what to do. Pure.
+/// One reading of a tab's screen at `now` (unix seconds), the screen alone: `step_full` with no record. Pure.
+#[cfg(test)]
 pub fn step(tab: &mut Tab, screen_plain: &str, now: u64) -> Action {
+    step_full(tab, screen_plain, now, None)
+}
+
+/// Whether a boundary read from the record is still to be carried on (pure): not the one already answered, and
+/// written after the last `continue` typed (the screen's path may have carried it on first).
+fn unanswered(tab: &Tab, boundary: Option<&Boundary>) -> bool {
+    let Some(b) = boundary else { return false };
+    let after_last = match (b.at, tab.last_continue) {
+        (Some(at), Some(c)) => at > c,
+        _ => true,
+    };
+    tab.boundary.as_deref() != Some(b.id.as_str()) && after_last
+}
+
+impl Tab {
+    /// `continue` is typed now: the boundary it answers (if one was read) is remembered.
+    fn carry_on(&mut self, boundary: Option<&Boundary>, now: u64) -> Action {
+        if let Some(b) = boundary {
+            self.boundary = Some(b.id.clone());
+        }
+        self.last_continue = Some(now);
+        self.idle = None;
+        self.state = State::Resumed;
+        Action::Continue
+    }
+}
+
+/// One reading of a tab at `now` (unix seconds): its screen, and the compact its record says just finished
+/// (S-1211-7, his word Dec 11 2026 7:03 PM: "after running compact, it doesn't restart itself after finish
+/// compact ... on the terminal dev"). The screen is the terminal's raw stream, where the files read back and the
+/// redrawn box push the compact's line out of sight; the record's `compact_boundary` is the compact's own word
+/// that it finished. Moves the watch on and says what to do. Pure.
+pub fn step_full(tab: &mut Tab, screen_plain: &str, now: u64, boundary: Option<&Boundary>) -> Action {
     match tab.state {
         State::Watching | State::Resumed => {
             if stuck(screen_plain) {
                 tab.idle = None;
                 return tab.stuck(now);
+            }
+            // a compact the record says just finished (the member's own /compact): carried on at once, once
+            if unanswered(tab, boundary) {
+                return tab.carry_on(boundary, now);
             }
             // a tab asking for a fresh start is still waiting: its gave-up line stays until it moves on
             let asking = asks_fresh(screen_plain);
@@ -316,8 +460,7 @@ pub fn step(tab: &mut Tab, screen_plain: &str, now: u64) -> Action {
             // a compact Castle did not type (the member's own /compact): carried on once the screen is still
             if tab.state == State::Watching && compacted_recently(screen_plain) {
                 if tab.settled(screen_plain, now) {
-                    tab.state = State::Resumed;
-                    return Action::Continue;
+                    return tab.carry_on(boundary, now);
                 }
             } else {
                 tab.idle = None;
@@ -325,9 +468,8 @@ pub fn step(tab: &mut Tab, screen_plain: &str, now: u64) -> Action {
             Action::Nothing
         }
         State::Compacting { since } => {
-            if compact_finished(screen_plain) {
-                tab.state = State::Resumed;
-                return Action::Continue;
+            if compact_finished(screen_plain) || unanswered(tab, boundary) {
+                return tab.carry_on(boundary, now);
             }
             let waited = now.saturating_sub(since);
             if stuck(screen_plain) && !compacting(screen_plain) && waited >= SETTLE {
@@ -375,7 +517,7 @@ pub fn home_starts_fresh(screen_plain: &str, session: u64, tried: Option<u64>) -
 /// is never compacted, it starts fresh.
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut tabs: HashMap<usize, (u64, Tab)> = HashMap::new();
+        let mut tabs: HashMap<usize, (u64, Tab, RecordLook)> = HashMap::new();
         let mut home_tried: Option<u64> = None;
         loop {
             std::thread::sleep(EVERY);
@@ -391,16 +533,19 @@ pub fn start(app: AppHandle) {
             }
             let hosts = app.state::<DevHosts>();
             for (slot, host) in hosts.0.iter().enumerate() {
-                let (Some((id, _)), Some(screen)) = (host.started(), claude_screen(host)) else {
+                let (Some((id, since)), Some(screen)) = (host.started(), claude_screen(host)) else {
                     tabs.remove(&slot);
                     continue;
                 };
-                let entry = tabs.entry(slot).or_insert_with(|| (id, Tab::default()));
+                let entry = tabs.entry(slot).or_insert_with(|| (id, Tab::default(), RecordLook::default()));
                 if entry.0 != id {
-                    *entry = (id, Tab::default());
+                    *entry = (id, Tab::default(), RecordLook::default());
                     tell(&app, Some(slot), "");
                 }
-                match step(&mut entry.1, &screen, now_secs()) {
+                // the compact the tab's record says just finished, read only when the record changed
+                let folder = crate::dev::folder_of(&app.state::<crate::settings::SettingsStore>().get(), slot).ok();
+                let boundary = folder.as_deref().and_then(|f| entry.2.look(f, since));
+                match step_full(&mut entry.1, &screen, now_secs(), boundary.as_ref()) {
                     Action::Compact => {
                         let _ = host.knock("/compact");
                     }
@@ -419,6 +564,67 @@ pub fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const BOUNDARY: &str = r#"{"parentUuid":null,"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","level":"info","compactMetadata":{"trigger":"manual","preTokens":846276},"uuid":"b-1","timestamp":"2026-12-11T10:59:02.123Z"}"#;
+    // the lines a real hand compact writes after its boundary (this tab's own record, Dec 11 2026)
+    const AFTER: [&str; 7] = [
+        r#"{"type":"data-flow-records","records":[]}"#,
+        r#"{"parentUuid":"a","isSidechain":false,"type":"user","message":{"role":"user","content":"This session is being continued from a previous conversation..."},"isVisibleInTranscriptOnly":true,"isCompactSummary":true}"#,
+        r#"{"parentUuid":"b","isSidechain":false,"type":"user","message":{"role":"user","content":"<local-command-caveat>The command below was run directly</local-command-caveat>"},"isMeta":true}"#,
+        r#"{"parentUuid":"c","isSidechain":false,"type":"user","message":{"role":"user","content":"<command-name>/compact</command-name>\n<command-message>compact</command-message>"}}"#,
+        r#"{"parentUuid":"d","isSidechain":false,"type":"user","message":{"role":"user","content":"<local-command-stdout>Compacted (ctrl+o to see full summary)</local-command-stdout>"}}"#,
+        r#"{"type":"attachment","attachment":{"type":"compact_file_reference"}}"#,
+        r#"{"type":"permission-mode","permissionMode":"default"}"#,
+    ];
+    const T0: u64 = 1_796_986_742; // 2026-12-11T10:59:02Z
+
+    fn record(extra: &[&str]) -> String {
+        let mut lines = vec![r#"{"type":"assistant","message":{"content":"before"}}"#, BOUNDARY];
+        lines.extend(AFTER);
+        lines.extend(extra);
+        lines.join("\n")
+    }
+
+    #[test]
+    fn her_record_says_a_hand_compact_just_finished() {
+        assert_eq!(unix_of("2026-12-11T10:59:02.123Z"), Some(T0));
+        assert_eq!(unix_of("nonsense"), None);
+        let done = record(&[]);
+        assert_eq!(record_compact(done.lines()), Some(Boundary { id: "b-1".into(), at: Some(T0) }));
+        let side = record(&[r#"{"isSidechain":true,"type":"assistant","message":{"content":"x"}}"#]);
+        assert!(record_compact(side.lines()).is_some(), "a sidechain line is passed over");
+        for after in [
+            r#"{"parentUuid":"e","isSidechain":false,"type":"user","message":{"role":"user","content":"continue"}}"#,
+            r#"{"parentUuid":"f","isSidechain":false,"type":"assistant","message":{"content":"Konbanwa"}}"#,
+            r#"{"type":"system","subtype":"turn_duration","durationMs":5}"#,
+        ] {
+            assert_eq!(record_compact(record(&[after]).lines()), None, "a turn after the compact: {after}");
+        }
+        let auto = record(&[]).replace("\"trigger\":\"manual\"", "\"trigger\":\"auto\"");
+        assert_eq!(record_compact(auto.lines()), None, "an automatic compact carries itself on");
+        assert_eq!(record_compact(r#"{"type":"assistant","message":{"content":"x"}}"#.lines()), None);
+        let b = Boundary { id: "b-1".into(), at: Some(T0) };
+        assert!(boundary_is_new(&b, T0 - 60) && !boundary_is_new(&b, T0 + 60), "an older session's compact is never answered");
+    }
+
+    #[test]
+    fn a_hand_compact_read_from_her_record_is_carried_on_once() {
+        let screen = plain("lots of redraws\r\n\u{2570}\u{2500}\u{256f}\r\n> \r\n  status line\r\n  ? for shortcuts\r\n");
+        assert!(!compacted_recently(&screen), "the screen alone cannot see this compact");
+        let b = Boundary { id: "b-1".into(), at: Some(T0) };
+        let mut tab = Tab::default();
+        assert_eq!(step_full(&mut tab, &screen, T0 + 15, Some(&b)), Action::Continue);
+        assert_eq!(tab.state, State::Resumed);
+        assert_eq!(step_full(&mut tab, &screen, T0 + 30, Some(&b)), Action::Nothing, "one compact is answered once");
+        let b2 = Boundary { id: "b-2".into(), at: Some(T0 + 600) };
+        assert_eq!(step_full(&mut tab, &screen, T0 + 615, Some(&b2)), Action::Continue, "a later compact is answered too");
+        // Castle's own /compact: its line never reaches the screen's end, the record says it finished
+        let mut own = Tab { state: State::Compacting { since: T0 - 80 }, ..Tab::default() };
+        assert_eq!(step_full(&mut own, &screen, T0 + 15, Some(&b)), Action::Continue);
+        // the screen carried it on first: the same boundary, written before that continue, is not typed again
+        let mut seen = Tab { last_continue: Some(T0 + 40), ..Tab::default() };
+        assert_eq!(step_full(&mut seen, &screen, T0 + 55, Some(&b)), Action::Nothing);
+    }
 
     const TOO_LONG: &str = "\x1b[2K\x1b[1G  \x1b[38;5;246m⎿\x1b[39m  \x1b[31mPrompt is too long\x1b[0m\r\n";
     const LIMIT: &str = "\x1b[2K\x1b[31mContext limit reached · /compact or /clear to continue · auto-compact is off\x1b[0m\r\n";
