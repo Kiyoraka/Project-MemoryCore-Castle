@@ -243,9 +243,105 @@ pub fn home_reminder_done(id: u64, done: bool, store: tauri::State<crate::settin
     reminder_set_done(&mut conn, id, done).map(|_| ())
 }
 
+/// A reminder typed on HOME's TODAY card: its title (trimmed, at most 200 characters) and an optional
+/// due day. Pure: what is kept, or why not.
+pub fn reminder_typed(title: &str, due: Option<&str>) -> Result<(String, Option<String>), String> {
+    let title: String = title.trim().chars().take(200).collect();
+    if title.is_empty() {
+        return Err("Type what to be reminded of.".into());
+    }
+    let due = due.map(str::trim).filter(|d| !d.is_empty());
+    if let Some(d) = due {
+        if !crate::door::is_date(d) {
+            return Err(format!("{d} is not a date like 2026-11-10."));
+        }
+    }
+    Ok((title, due.map(str::to_string)))
+}
+
+/// HOME's TODAY card: a reminder the member types themselves (a member's report, Dec 12 2026), saved the
+/// way `castle-memory reminder add` saves one, at the end of the list.
+#[tauri::command]
+pub fn home_reminder_add(title: String, due: Option<String>, store: tauri::State<crate::settings::SettingsStore>) -> Result<(), String> {
+    let (title, due) = reminder_typed(&title, due.as_deref())?;
+    let folder = store.get().memory_folder.ok_or("No memory folder is set.")?;
+    let mut conn = source(Path::new(&folder)).ok_or("This memory is not in the database, so add the reminder to main/reminders.md.")?;
+    conn.exec_drop(
+        "INSERT INTO reminders (title, due_date, detail, position) SELECT ?, ?, '', COALESCE(MAX(position), 0) + 1 FROM reminders",
+        (title, due),
+    )
+    .map_err(|_| "The reminder could not be saved.".to_string())
+}
+
+/// One note on HOME's Notes card.
+#[derive(Debug, Clone, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    pub id: u64,
+    pub body: String,
+    pub updated: String,
+}
+
+/// A note as typed: trimmed, at most 2,000 characters, never empty. Pure.
+pub fn note_typed(body: &str) -> Result<String, String> {
+    let body: String = body.trim().chars().take(2000).collect();
+    if body.is_empty() { Err("A note needs some words.".into()) } else { Ok(body) }
+}
+
+fn notes_conn(store: &crate::settings::SettingsStore) -> Result<Conn, String> {
+    let folder = store.get().memory_folder.ok_or("No memory folder is set.")?;
+    source(Path::new(&folder)).ok_or_else(|| "Notes need the memory database.".to_string())
+}
+
+fn notes_of(conn: &mut Conn) -> Result<Vec<Note>, String> {
+    let rows: Vec<(u64, String, String)> = conn
+        .query("SELECT id, body, DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s') FROM notes ORDER BY updated_at DESC, id DESC LIMIT 200")
+        .map_err(|_| "The notes could not be read.".to_string())?;
+    Ok(rows.into_iter().map(|(id, body, updated)| Note { id, body, updated }).collect())
+}
+
+/// HOME's Notes card: the member's own notes, newest first.
+#[tauri::command]
+pub fn home_notes(store: tauri::State<crate::settings::SettingsStore>) -> Result<Vec<Note>, String> {
+    notes_of(&mut notes_conn(&store)?)
+}
+
+/// Saves a note: a new one (no id) or the member's edit of one. Answers the notes again.
+#[tauri::command]
+pub fn home_note_save(id: Option<u64>, body: String, store: tauri::State<crate::settings::SettingsStore>) -> Result<Vec<Note>, String> {
+    let body = note_typed(&body)?;
+    let mut conn = notes_conn(&store)?;
+    match id {
+        Some(id) => conn.exec_drop("UPDATE notes SET body = ? WHERE id = ?", (&body, id)),
+        None => conn.exec_drop("INSERT INTO notes (body) VALUES (?)", (&body,)),
+    }
+    .map_err(|_| "The note could not be saved.".to_string())?;
+    notes_of(&mut conn)
+}
+
+/// Deletes one note. Answers the notes again.
+#[tauri::command]
+pub fn home_note_delete(id: u64, store: tauri::State<crate::settings::SettingsStore>) -> Result<Vec<Note>, String> {
+    let mut conn = notes_conn(&store)?;
+    conn.exec_drop("DELETE FROM notes WHERE id = ?", (id,)).map_err(|_| "The note could not be deleted.".to_string())?;
+    notes_of(&mut conn)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_reminder_and_note_are_kept_trimmed_and_never_empty() {
+        assert_eq!(reminder_typed("  Call the bank ", Some("2026-12-14")), Ok(("Call the bank".into(), Some("2026-12-14".into()))));
+        assert_eq!(reminder_typed("Pay", Some(" ")), Ok(("Pay".into(), None)));
+        assert!(reminder_typed("   ", None).is_err());
+        assert!(reminder_typed("Pay", Some("tomorrow")).is_err());
+        assert_eq!(reminder_typed(&"x".repeat(300), None).unwrap().0.chars().count(), 200);
+        assert_eq!(note_typed("  milk, eggs  "), Ok("milk, eggs".into()));
+        assert!(note_typed(" \n ").is_err());
+        assert_eq!(note_typed(&"y".repeat(3000)).unwrap().chars().count(), 2000);
+    }
 
     #[test]
     fn a_database_page_path_names_its_kind_and_row() {

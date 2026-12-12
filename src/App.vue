@@ -397,7 +397,7 @@ const savedKeys = ref([])
 // The widgets HOME draws: switched on, placed by the theme (all but the clock and the gauges),
 // and for a credit widget, its key saved.
 // clock, gauges, Sweep and weather show even when a theme names no place for them (Sweep and weather then take their own)
-const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'disks', 'sentinel', 'automations', 'calendar', 'company']
+const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'disks', 'sentinel', 'automations', 'calendar', 'company', 'notes']
 const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' } }
 const shownWidgets = computed(() =>
   [...(CompanyCard ? ['company'] : []), ...WIDGETS.map((w) => w.id)].filter(
@@ -1275,6 +1275,9 @@ body {
   max-height: none;
   flex: 1 1 auto;
   min-height: 0;
+  /* on HOME the list fills its card: a wheel at the list's end goes on to the grid, so the cards
+     below HOME can be reached (a member's report, Dec 12 2026) */
+  overscroll-behavior: auto;
 }
 
 .grid-guide {

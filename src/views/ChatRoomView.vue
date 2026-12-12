@@ -17,7 +17,7 @@ import HelpTip from '../components/HelpTip.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from 'vue'
 import { rememberLibraryOpened, rememberedLibraryOpened, roomSteps } from '../components/roomsteps.js'
 import { listen } from '@tauri-apps/api/event'
-import { choosePicture, getSettings, keyStatus, memberSignIn, memberSignInCancel, memberSignOut, memberStatus, onOpenChatRoom, openUrl, roomAvatar, roomBacklog, roomCompanionIn, roomFaceSet, roomFile, roomLog, roomMe, roomMine, roomPost, roomPresence, roomReact, roomReset, roomRooms, roomSeen, roomVisible, saveSettings } from '../api/castle.js'
+import { choosePicture, getSettings, keyStatus, memberSignIn, memberSignInCancel, memberSignOut, memberStatus, onOpenChatRoom, openUrl, roomAvatar, roomBacklog, roomCompanionIn, roomFaceSet, roomFile, roomLog, roomMe, roomMine, roomPost, roomPresence, roomReact, roomReset, roomRooms, roomSeen, roomTurnAgain, roomVisible, saveSettings } from '../api/castle.js'
 import { DEFAULT_ROOM, canPostIn, landingRoom, newerLines, openRooms, rememberRoom, rememberedRoom, roomClosedRefusal, roomInfo, roomKey, roomOf, roomTabs } from '../components/chatrooms.js'
 import { avatarLoader, currentAvatar, fileLoader, datedLines, initial, isMine, replyingLine, roomFeatures, roomMembers, roomPresenceState, speakerPresentation, ticks, toggleReaction } from '../components/roomchat.js'
 import { roomCompanionRefresh, roomNameSet, setupApply } from '../api/castle.js'
@@ -338,6 +338,19 @@ async function loadLog() {
   } catch {
     // nothing yet
   }
+}
+
+// Answer again (a member's report, Dec 12 2026): the companion takes its turn here once more, reading the
+// room's newest lines again; the minute between turns still holds, so it may come a little later
+const againNote = ref('')
+async function answerAgain() {
+  try {
+    await roomTurnAgain(current.value)
+    againNote.value = `${props.companion} will answer again in a moment.`
+  } catch (e) {
+    againNote.value = String(e?.message ?? e)
+  }
+  setTimeout(() => (againNote.value = ''), 8000)
 }
 
 async function setMode(next) {
@@ -772,6 +785,8 @@ watch(() => props.visible, (on) => {
           </ul>
         </div>
         <div class="profile-footer">
+          <button type="button" :title="`${companion} reads this room's newest lines again and answers, even if no line named it`" @click="answerAgain">Answer again</button>
+          <p v-if="againNote" class="hint" role="status">{{ againNote }}</p>
           <button type="button" :title="`${companion}'s turns in the room, raw`" @click="logOpen = true">Log</button>
           <button @click="signOut">Sign out</button>
         </div>

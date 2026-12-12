@@ -4,6 +4,9 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- HOME scrolls to every card: a wheel over the TODAY or PROJECTS list goes on to HOME once the list reaches its end.
+- TODAY has **+ Add** to type a reminder yourself, and a new **Notes** card keeps short notes you write, edit and delete.
+- The chat room's side panel has **Answer again**: your companion reads the room's newest lines again and answers.
 - A `/compact` you type in a DEV tab now carries on by itself as soon as it finishes: Castle reads the session's record instead of waiting for the screen to settle.
 - CHAT, DEV, STORY and STUDIO can each move into a window of their own, for a second screen, and come back (thanks, SherlockianAsh).
 - Settings > Data > Environment lists this computer's environment variables, names only until you press Show (thanks, SherlockianAsh).

@@ -12,7 +12,7 @@ const R = 10
 // The cards. side: L = text widgets, R = readouts. cap = widgets per page. home = the widgets that
 // belong to the card, in order (widget ids from Castle's widgetplaces.js).
 export const FLEX = {
-  LOUT: { side: 'L', cap: 1, home: ['today', 'calendar'] },
+  LOUT: { side: 'L', cap: 1, home: ['today', 'notes', 'calendar'] },
   LIN: { side: 'L', cap: 1, home: ['automations', 'projects', 'diary'] },
   LCOL: { side: 'L', cap: 2, home: ['sentinel', 'growth', 'backup', 'database'] },
   LBOT: { side: 'L', cap: 1, home: ['weather'] },

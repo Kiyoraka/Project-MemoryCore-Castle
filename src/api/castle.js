@@ -253,6 +253,11 @@ export const memoryFeatures = () => invoke('memory_features')
 export const memoryHome = (today) => invoke('memory_home', { today })
 // HOME's TODAY card: tick a reminder (done = true) or Undo it (done = false). Database memories only.
 export const homeReminderDone = (id, done) => invoke('home_reminder_done', { id, done })
+export const homeReminderAdd = (title, due = null) => invoke('home_reminder_add', { title, due })
+// HOME's Notes card: [{ id, body, updated }], newest first; save and delete answer the notes again
+export const homeNotes = () => invoke('home_notes')
+export const homeNoteSave = (id, body) => invoke('home_note_save', { id, body })
+export const homeNoteDelete = (id) => invoke('home_note_delete', { id })
 // A room's shelves (room: diary | projects | library) -> [{ name, pages: [{ title, file, date }] }]
 export const memoryShelves = (room) => invoke('memory_shelves', { room })
 // LIBRARY: the member's own books (memory database) and the Spiral Library (the Portfolio, read-only)
@@ -561,6 +566,8 @@ export const roomReset = () => invoke('room_reset')
 export const roomReconnect = () => invoke('room_reconnect')
 // the companion's room turns and its public card
 export const roomLog = () => invoke('room_log')
+// Answer again: the companion takes its turn in that room once more, reading its newest lines again
+export const roomTurnAgain = (room) => invoke('room_turn_again', { room })
 export const roomPicturesStatus = () => invoke('room_pictures_status')
 export const roomVoicesStatus = () => invoke('room_voices_status')
 export const roomShelf = () => invoke('room_shelf')

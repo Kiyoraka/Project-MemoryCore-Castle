@@ -357,6 +357,11 @@ describe('HOME scrolling (#123)', () => {
     expect(css.slice(0, css.indexOf('}'))).not.toMatch(/overscroll-behavior:\s*contain/)
   })
 
+  it("lets TODAY's and PROJECTS' lists pass a wheel at their end on to the grid", () => {
+    const css = app.slice(app.indexOf('.home .widget-grid .widget-slot > .widget.card ul.scroll {'))
+    expect(css.slice(0, css.indexOf('}'))).toMatch(/overscroll-behavior:\s*auto/)
+  })
+
   it('hands a wheel turned between the cards on to the grid', () => {
     expect(app).toMatch(/class="home"[^>]*@wheel\.passive="onHomeWheel"/)
     expect(app).toMatch(/ref="gridEl"[^>]*class="widget-grid"|class="widget-grid"[^>]*ref="gridEl"/)

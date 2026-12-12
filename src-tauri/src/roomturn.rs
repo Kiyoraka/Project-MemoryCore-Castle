@@ -65,11 +65,34 @@ struct Turns {
     workspace: bool,
     /// each room's cursor and floor, by room key
     rooms: HashMap<String, RoomTurns>,
+    /// rooms where the member pressed Answer again: the next turn there reads the newest lines again
+    /// and answers without the wake check
+    again: Vec<String>,
 }
 
 impl Turns {
     fn room(&mut self, key: &str) -> &mut RoomTurns {
         self.rooms.entry(key.to_string()).or_default()
+    }
+
+    /// The member pressed Answer again in `room`: its newest lines are read again (as a first turn
+    /// there reads them), the AI-only brake is let go (a person asked), and a turn is owed that
+    /// answers without the wake check. The minute between turns still holds.
+    fn ask_again(&mut self, room: &str) {
+        let state = self.room(room);
+        state.cursor = None;
+        state.said_since_person = 0;
+        if !self.again.iter().any(|r| r == room) {
+            self.again.push(room.to_string());
+        }
+        self.owe(room);
+    }
+
+    /// Whether this turn in `room` was asked for by Answer again (asked once, then forgotten).
+    fn take_again(&mut self, room: &str) -> bool {
+        let asked = self.again.iter().any(|r| r == room);
+        self.again.retain(|r| r != room);
+        asked
     }
 
     /// A turn is owed in `room` (once: a room already waiting keeps its place).
@@ -562,6 +585,7 @@ fn take_turn(app: &AppHandle, owed_in: &str) {
     let companion = settings.companion_label();
     let ai_room = Room::new(&base, &ai_key).in_room(Some(room));
     let cursor = with_turns(|t| t.room(room).cursor);
+    let asked_again = with_turns(|t| t.take_again(room));
     let answer = match ai_room.lines(cursor, 0) {
         Ok(a) => a,
         Err(r) => {
@@ -588,7 +612,7 @@ fn take_turn(app: &AppHandle, owed_in: &str) {
     let link = settings.memory_folder.as_ref().filter(|_| settings.link_on).map(|m| crate::link::link_folder(Path::new(m)));
     let replies = link.as_ref().filter(|_| workspace_here).map(|l| crate::link::waiting(l, "room")).unwrap_or_default();
     // a person's line always wakes her at any count; an AI's only while the count is under the cap
-    if replies.is_empty() && !lines.iter().any(|l| should_wake(l, &mode, &companion, &member_name, &own_ids, said_since_person)) {
+    if !asked_again && replies.is_empty() && !lines.iter().any(|l| should_wake(l, &mode, &companion, &member_name, &own_ids, said_since_person)) {
         return;
     }
     let mine = my_line_ids(&store);
@@ -745,6 +769,28 @@ pub fn workspace_waiting(app: &AppHandle) {
     }
 }
 
+/// Answer again (a member's report, Dec 12 2026: "sometimes our agent doesn't reply ... a button inside
+/// the chat room that can trigger our agent again"): the companion takes its turn in `room` once more,
+/// reading the room's newest lines again, whether or not a line named it. The minute between turns and
+/// the room's own quiet rule still hold.
+#[tauri::command]
+pub fn room_turn_again(room: String, app: AppHandle) -> Result<(), String> {
+    let settings = app.state::<SettingsStore>().get();
+    if !settings.room_on("chat") {
+        return Err("The chat room is off in Settings.".into());
+    }
+    if settings.room_companion_mode == "off" {
+        return Err("Your companion is set to stay quiet in the room (Settings > Chat room).".into());
+    }
+    if key::load("room-companion").is_none() {
+        return Err("Your companion has no room key yet: open its room card and let it join first.".into());
+    }
+    let room = crate::chatroom::room_key(&room).ok_or("That room is not known.")?;
+    with_turns(|t| t.ask_again(room));
+    try_turn(&app);
+    Ok(())
+}
+
 /// The companion's turns, raw, for the LOG tab (the newest part).
 #[tauri::command]
 pub fn room_log(store: State<SettingsStore>) -> String {
@@ -771,6 +817,21 @@ pub fn room_card_save(text: String, store: State<SettingsStore>) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answer_again_reads_the_newest_lines_again_and_owes_one_turn_without_the_wake_check() {
+        let mut t = Turns::default();
+        t.room("banquet").cursor = Some(42);
+        t.room("banquet").said_since_person = 3;
+        t.ask_again("banquet");
+        t.ask_again("banquet");
+        assert_eq!(t.room("banquet").cursor, None, "the newest lines are read again");
+        assert_eq!(t.room("banquet").said_since_person, 0, "a person asked: the AI-only brake lets go");
+        assert_eq!(t.owed, vec!["banquet".to_string()], "one turn owed, however often it is pressed");
+        assert!(t.take_again("banquet"), "that turn answers without the wake check");
+        assert!(!t.take_again("banquet"), "only once");
+        assert!(!t.take_again("lounge"));
+    }
     use serde_json::json;
 
     fn line(id: u64, name: &str, kind: &str, text: &str) -> Value {

@@ -2,13 +2,13 @@
 // One card component for HOME's memory widgets, so every card shares one look: TODAY,
 // PROJECTS, DIARY, GROWTH, BACKUP and DATABASE. Each shows a friendly empty line when the member's
 // memory has nothing there yet (a fresh MemoryCore), never an error.
-import { computed, reactive, ref } from 'vue'
-import { homeReminderDone } from '../../api/castle.js'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { homeNoteDelete, homeNoteSave, homeNotes, homeReminderAdd, homeReminderDone } from '../../api/castle.js'
 import { card as databaseCard } from '../database.js'
 import { cardCount, cardItems, ticker } from './homecards.js'
 
 const props = defineProps({
-  kind: { type: String, required: true }, // today | projects | diary | growth | backup | database
+  kind: { type: String, required: true }, // today | projects | diary | growth | backup | database | notes
   data: { type: Object, default: null }, // HomeData from memory_home
   backup: { type: Object, default: null }, // BackupStatus
   database: { type: Object, default: null }, // { engine, memory } from db_status and db_memory
@@ -27,8 +27,54 @@ async function untick(id) {
 }
 const db = computed(() => databaseCard(props.database?.engine ?? null, props.database?.memory ?? null))
 
-const TITLES = { today: 'TODAY', projects: 'PROJECTS', diary: 'DIARY', growth: 'GROWTH', backup: 'BACKUP', database: 'DATABASE' }
-const ICONS = { today: '▦', projects: '▤', diary: '❒', growth: '↗', backup: '⇪', database: '⛁' }
+// TODAY: a reminder the member types themselves (a member's report, Dec 12 2026)
+const adding = ref(false)
+const newTitle = ref('')
+const newDue = ref('')
+const addError = ref('')
+async function addReminder() {
+  addError.value = ''
+  try {
+    await homeReminderAdd(newTitle.value, newDue.value || null)
+    newTitle.value = ''
+    newDue.value = ''
+    adding.value = false
+    emit('changed')
+  } catch (e) {
+    addError.value = String(e?.message ?? e)
+  }
+}
+
+// NOTES: short notes the member types, edits and deletes (database memories only)
+const notes = ref([])
+const notesError = ref('')
+const draft = ref('')
+const editing = ref(null) // { id, body }
+async function notesDo(call) {
+  notesError.value = ''
+  try {
+    notes.value = (await call()) ?? []
+    return true
+  } catch (e) {
+    notesError.value = String(e?.message ?? e)
+    return false
+  }
+}
+async function addNote() {
+  if (await notesDo(() => homeNoteSave(null, draft.value))) draft.value = ''
+}
+async function saveEdit() {
+  if (await notesDo(() => homeNoteSave(editing.value.id, editing.value.body))) editing.value = null
+}
+function removeNote(id) {
+  notesDo(() => homeNoteDelete(id))
+}
+onMounted(() => {
+  if (props.kind === 'notes') notesDo(homeNotes)
+})
+
+const TITLES = { today: 'TODAY', projects: 'PROJECTS', diary: 'DIARY', growth: 'GROWTH', backup: 'BACKUP', database: 'DATABASE', notes: 'NOTES' }
+const ICONS = { today: '▦', projects: '▤', diary: '❒', growth: '↗', backup: '⇪', database: '⛁', notes: '✎' }
 
 function ago(iso) {
   if (!iso) return 'never'
@@ -63,7 +109,37 @@ function due(date) {
         </li>
       </ul>
       <p v-if="tickError" class="tick-error">{{ tickError }}</p>
-      <p v-else class="empty">{{ data?.features?.reminders ? 'Nothing open - a calm day.' : 'Ask your companion to remind you of something.' }}</p>
+      <p v-else-if="!data?.reminders?.length && !adding" class="empty">Nothing open - a calm day.</p>
+      <form v-if="adding" class="add" @submit.prevent="addReminder">
+        <input v-model="newTitle" type="text" maxlength="200" placeholder="Remind me to…" aria-label="Reminder" />
+        <input v-model="newDue" type="date" aria-label="Due day (optional)" />
+        <button type="submit" :disabled="!newTitle.trim()">Add</button>
+        <button type="button" class="undo" @click="adding = false">Cancel</button>
+      </form>
+      <button v-else type="button" class="add-open" @click="adding = true">+ Add</button>
+      <p v-if="addError" class="tick-error">{{ addError }}</p>
+    </template>
+
+    <template v-else-if="kind === 'notes'">
+      <form class="add" @submit.prevent="addNote">
+        <textarea v-model="draft" rows="2" maxlength="2000" placeholder="Write a note…" aria-label="New note" @keydown.ctrl.enter.prevent="addNote"></textarea>
+        <button type="submit" :disabled="!draft.trim()">Add</button>
+      </form>
+      <p v-if="notesError" class="tick-error">{{ notesError }}</p>
+      <ul v-if="notes.length" class="scroll notes">
+        <li v-for="n in notes" :key="n.id">
+          <template v-if="editing?.id === n.id">
+            <textarea v-model="editing.body" rows="2" maxlength="2000" aria-label="Edit note" @keydown.ctrl.enter.prevent="saveEdit"></textarea>
+            <button type="button" @click="saveEdit">Save</button>
+            <button type="button" class="undo" @click="editing = null">Cancel</button>
+          </template>
+          <template v-else>
+            <span class="text note-text" title="Click to edit" @click="editing = { id: n.id, body: n.body }">{{ n.body }}</span>
+            <button type="button" class="undo" :aria-label="`Delete note: ${n.body}`" @click="removeNote(n.id)">✕</button>
+          </template>
+        </li>
+      </ul>
+      <p v-else-if="!notesError" class="empty">No notes yet.</p>
     </template>
 
     <template v-else-if="kind === 'projects'">
@@ -114,6 +190,50 @@ function due(date) {
 </template>
 
 <style scoped>
+.add {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  align-items: flex-start;
+}
+.add input[type='text'],
+.add textarea {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  resize: vertical;
+}
+.add input[type='date'] {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+.add-open {
+  margin-top: 8px;
+  background: transparent;
+  border: 1px dashed var(--line);
+  color: var(--text-dim);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.add-open:hover {
+  color: var(--text);
+}
+.notes li {
+  align-items: flex-start;
+}
+.note-text {
+  white-space: pre-wrap;
+  cursor: text;
+}
 .card {
   padding: 14px 18px;
   box-sizing: border-box;

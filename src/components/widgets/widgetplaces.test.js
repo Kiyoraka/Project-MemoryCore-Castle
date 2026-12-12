@@ -17,7 +17,7 @@ describe('the close button in a widget corner', () => {
 describe('HOME widgets as the member arranges them', () => {
   it('lists every widget the themes place', () => {
     expect(WIDGETS.map((w) => w.id)).toEqual([
-      'clock', 'gauges', 'weather', 'disks', 'sentinel', 'automations', 'calendar', 'sweep', 'usage', 'today', 'projects', 'diary', 'growth', 'backup', 'database',
+      'clock', 'gauges', 'weather', 'disks', 'sentinel', 'automations', 'calendar', 'sweep', 'usage', 'today', 'notes', 'projects', 'diary', 'growth', 'backup', 'database',
       'credit-openai', 'credit-seedance', 'credit-suno', 'credit-elevenlabs',
     ])
   })
