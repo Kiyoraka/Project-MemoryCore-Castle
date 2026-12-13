@@ -55,7 +55,7 @@ pub const SEATS: [Seat; 9] = [
 pub fn efforts(cli: Cli) -> &'static [&'static str] {
     match cli {
         Cli::Claude => &["low", "medium", "high", "xhigh", "max"],
-        Cli::Codex => &["minimal", "low", "medium", "high", "xhigh"],
+        Cli::Codex => &["minimal", "low", "medium", "high", "xhigh", "max"],
         Cli::Gemini | Cli::Grok => &[],
     }
 }
@@ -171,8 +171,9 @@ fn info(id: &str, name: &str) -> ModelInfo {
 pub fn aliases(cli: Cli) -> Vec<ModelInfo> {
     match cli {
         Cli::Claude => vec![info("opus", "Opus"), info("sonnet", "Sonnet"), info("haiku", "Haiku")],
-        Cli::Codex => vec![info("gpt-5.5", "gpt-5.5"), info("gpt-5.5-mini", "gpt-5.5-mini")],
-        Cli::Gemini | Cli::Grok => Vec::new(),
+        // Codex: none - a made-up name is one the member's account may refuse; with no list read,
+        // Codex starts on its own default
+        Cli::Codex | Cli::Gemini | Cli::Grok => Vec::new(),
     }
 }
 
@@ -223,16 +224,54 @@ pub fn codex_config_model(config: &str) -> Option<String> {
         .filter(|m| crate::oneshot::clean_model(m).is_some())
 }
 
-/// Codex keeps no list of its own: the model its config names comes first, then the names it takes.
-fn codex_models() -> Vec<ModelInfo> {
+/// Pure: the models a `codex debug models` answer lists for the member (visibility `list`, in its
+/// order, by their display names), and the efforts any of them takes, in Castle's own order.
+pub fn codex_catalog(answer: &serde_json::Value) -> (Vec<ModelInfo>, Vec<&'static str>) {
+    let listed: Vec<&serde_json::Value> = answer["models"].as_array().map(|all| all.iter().filter(|m| m["visibility"].as_str() == Some("list")).collect()).unwrap_or_default();
+    let models = listed
+        .iter()
+        .filter_map(|m| {
+            let id = m["slug"].as_str().filter(|s| crate::oneshot::clean_model(s).is_some())?;
+            Some(info(id, m["display_name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(id)))
+        })
+        .collect();
+    let taken: Vec<&str> = listed.iter().flat_map(|m| m["supported_reasoning_levels"].as_array().into_iter().flatten()).filter_map(|l| l["effort"].as_str()).collect();
+    let efforts = efforts(Cli::Codex).iter().copied().filter(|e| taken.contains(e)).collect();
+    (models, efforts)
+}
+
+/// What Codex's catalog says when it is Codex's own built-in list rather than the member's: an older
+/// Codex cannot read OpenAI's newer answer, so it falls back to names the account may refuse.
+pub fn codex_list_is_stale(stderr: &str) -> bool {
+    stderr.contains("failed to refresh available models")
+}
+
+/// The line the Codex tab shows when the member's own list could not be read.
+pub const CODEX_TOO_OLD: &str = "Codex could not read your account's models; it is older than OpenAI's server. Update Codex to see the right list.";
+
+/// The member's own Codex models, read from their Codex itself (`codex debug models`, with their own
+/// sign-in), the model their config names first; the efforts those models take; and a line when the
+/// list is not the member's.
+fn codex_models() -> (Vec<ModelInfo>, Vec<&'static str>, Option<String>) {
     let config = crate::env::home_dir().map(|h| h.join(".codex").join("config.toml")).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     let mut out: Vec<ModelInfo> = codex_config_model(&config).map(|m| info(&m, &m)).into_iter().collect();
-    for a in aliases(Cli::Codex) {
-        if !out.iter().any(|m| m.id == a.id) {
-            out.push(a);
+    let Some(program) = crate::env::find_on_path(Cli::Codex.command()) else {
+        return (out, efforts(Cli::Codex).to_vec(), Some("Codex is not installed on this computer.".into()));
+    };
+    let answer = crate::setup::run_cli(&program, &["debug", "models"], std::time::Duration::from_secs(15));
+    let read = answer.as_ref().filter(|o| o.status.success()).and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok());
+    let Some(read) = read else {
+        return (out, efforts(Cli::Codex).to_vec(), Some(CODEX_TOO_OLD.into()));
+    };
+    let (models, taken) = codex_catalog(&read);
+    for m in models {
+        if !out.iter().any(|o| o.id == m.id) {
+            out.push(m);
         }
     }
-    out
+    let stale = answer.as_ref().is_some_and(|o| codex_list_is_stale(&String::from_utf8_lossy(&o.stderr)));
+    let efforts = if taken.is_empty() { efforts(Cli::Codex).to_vec() } else { taken };
+    (out, efforts, stale.then(|| CODEX_TOO_OLD.to_string()))
 }
 
 /// One seat as a tab shows it.
@@ -259,17 +298,20 @@ pub struct Tab {
 }
 
 pub fn tab(settings: &Settings, cli: Cli, fetch: bool) -> Tab {
-    let (models, fetched, problem) = match cli {
+    let (models, fetched, problem, taken) = match cli {
         Cli::Claude if fetch => match claude_models() {
-            Ok(m) => (m, true, None),
-            Err(why) => (aliases(cli), false, Some(format!("{why} The catalog shows Opus, Sonnet and Haiku."))),
+            Ok(m) => (m, true, None, efforts(cli).to_vec()),
+            Err(why) => (aliases(cli), false, Some(format!("{why} The catalog shows Opus, Sonnet and Haiku.")), efforts(cli).to_vec()),
         },
-        Cli::Claude => (aliases(cli), false, None),
-        Cli::Codex => (codex_models(), true, None),
-        Cli::Gemini | Cli::Grok => (Vec::new(), false, None),
+        Cli::Claude => (aliases(cli), false, None, efforts(cli).to_vec()),
+        Cli::Codex => {
+            let (models, taken, problem) = codex_models();
+            (models, problem.is_none(), problem, taken)
+        }
+        Cli::Gemini | Cli::Grok => (Vec::new(), false, None, Vec::new()),
     };
     let seats = visible(settings).into_iter().map(|s| SeatView { id: s.id, label: s.label, choice: choice_for(settings, cli, s.id) }).collect();
-    Tab { cli: cli.id(), fetched, problem, models, efforts: efforts(cli).to_vec(), seats, fixed: matches!(cli, Cli::Gemini | Cli::Grok) }
+    Tab { cli: cli.id(), fetched, problem, models, efforts: taken, seats, fixed: matches!(cli, Cli::Gemini | Cli::Grok) }
 }
 
 /// Settings > Models: one tab's models and seats (Refresh fetches the Claude list again).
@@ -319,8 +361,9 @@ mod tests {
 
     #[test]
     fn a_word_the_cli_does_not_take_is_never_passed() {
-        let c = SeatChoice { model: Some("--dangerously".into()), effort: Some("max".into()) };
-        assert_eq!(args(Cli::Codex, &c), Vec::<String>::new(), "a flag in the model and Claude's max on Codex both drop");
+        // Codex takes max since OpenAI's catalog offers it (Dec 14 2026); "ultra" no CLI takes
+        let c = SeatChoice { model: Some("--dangerously".into()), effort: Some("ultra".into()) };
+        assert_eq!(args(Cli::Codex, &c), Vec::<String>::new(), "a flag in the model and a word Codex does not take both drop");
     }
 
     #[test]
@@ -357,6 +400,39 @@ mod tests {
         assert_eq!((list[0].name.as_str(), list[0].rank), ("Sonnet 5.5", 3));
         assert_eq!((list[1].name.as_str(), list[1].rank), ("claude-new-1", 0));
         assert_eq!(aliases(Cli::Claude).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["opus", "sonnet", "haiku"]);
+    }
+
+    #[test]
+    fn codex_s_own_catalog_lists_the_members_models_and_their_efforts() {
+        // the shape `codex debug models` printed on his PC, Dec 14 2026 (cut to what Castle reads)
+        let level = |e: &str| serde_json::json!({ "effort": e, "description": "" });
+        let model = |slug: &str, name: &str, vis: &str, levels: &[&str]| serde_json::json!({ "slug": slug, "display_name": name, "visibility": vis, "supported_reasoning_levels": levels.iter().map(|e| level(e)).collect::<Vec<_>>() });
+        let answer = serde_json::json!({ "models": [
+            model("gpt-5.5", "GPT-5.5", "list", &["low", "medium", "high", "xhigh"]),
+            model("gpt-5.4", "gpt-5.4", "list", &["low", "medium", "high", "xhigh"]),
+            model("gpt-5.4-mini", "GPT-5.4-Mini", "list", &["low", "medium", "high"]),
+            model("gpt-5.3-codex", "gpt-5.3-codex", "list", &["low", "medium", "high", "xhigh"]),
+            model("gpt-5.2", "gpt-5.2", "list", &["low", "medium", "high"]),
+            model("codex-auto-review", "Codex Auto Review", "hide", &["low", "max"]),
+        ]});
+        let (models, efforts) = codex_catalog(&answer);
+        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.3-codex", "gpt-5.2"], "the hidden one is left out");
+        assert_eq!(models[2].name, "GPT-5.4-Mini");
+        assert_eq!(efforts, vec!["low", "medium", "high", "xhigh"], "a hidden model's max is not offered");
+        // a newer catalog with max: offered, and a seat may keep it
+        let newer = serde_json::json!({ "models": [model("gpt-5.6", "GPT-5.6", "list", &["low", "high", "max", "none"])] });
+        assert_eq!(codex_catalog(&newer).1, vec!["low", "high", "max"], "Castle's own order, an effort it does not take left out");
+        assert_eq!(clean_effort(Cli::Codex, Some("max")).as_deref(), Some("max"));
+        // a slug that could carry a flag is never listed; nothing at all reads as empty
+        assert!(codex_catalog(&serde_json::json!({ "models": [model("--yolo", "x", "list", &[])] })).0.is_empty());
+        assert_eq!(codex_catalog(&serde_json::json!({})), (Vec::new(), Vec::new()));
+        assert!(aliases(Cli::Codex).is_empty(), "no made-up Codex model names");
+    }
+
+    #[test]
+    fn an_old_codex_says_its_list_is_not_the_members() {
+        assert!(codex_list_is_stale("2026-12-13T17:37:09Z ERROR codex_models_manager::manager: failed to refresh available models: stream disconnected"));
+        assert!(!codex_list_is_stale(""));
     }
 
     #[test]

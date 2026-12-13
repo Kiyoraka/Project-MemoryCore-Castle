@@ -266,8 +266,11 @@ pub fn block_text(folder: &Path, companion: &str, member: &str, loaded: bool) ->
     Ok(block)
 }
 
-/// Runs a program with no console window and a time limit; its first output line.
-fn first_line(program: &Path, args: &[&str], limit: Duration) -> Option<String> {
+/// Runs a program (a CLI's .cmd launcher through cmd) with no console window, no input and a time
+/// limit; its whole output, or None when it could not start or ran past the limit. Both pipes are
+/// read while it runs, so a long answer (Codex's model catalog) never fills a pipe and stalls it.
+pub(crate) fn run_cli(program: &Path, args: &[&str], limit: Duration) -> Option<std::process::Output> {
+    use std::io::Read;
     let is_script = program.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
     // platform: windows-only - a .cmd / .bat launcher exists only on Windows
     let mut command = if is_script {
@@ -277,25 +280,41 @@ fn first_line(program: &Path, args: &[&str], limit: Duration) -> Option<String> 
     } else {
         Command::new(program)
     };
-    command.args(args).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    command.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
     let mut child = command.spawn().ok()?;
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    };
+    let stdout = drain(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let stderr = drain(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let started = std::time::Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(100)),
             _ => {
                 let _ = child.kill();
                 return None;
             }
         }
-    }
-    let output = child.wait_with_output().ok()?;
+    };
+    Some(std::process::Output { status, stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
+}
+
+/// Runs a program with no console window and a time limit; its first output line.
+fn first_line(program: &Path, args: &[&str], limit: Duration) -> Option<String> {
+    let output = run_cli(program, args, limit)?;
     String::from_utf8_lossy(&output.stdout).lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_string)
 }
 

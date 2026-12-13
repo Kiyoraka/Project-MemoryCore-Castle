@@ -4,7 +4,8 @@
 // The member's own Claude list is fetched with Refresh; the aliases show when it cannot be.
 import { computed, onMounted, ref, watch } from 'vue'
 import GlassSelect from '../../components/GlassSelect.vue'
-import { getSettings, modelSeatSet, modelTab } from '../../api/castle.js'
+import { listen } from '@tauri-apps/api/event'
+import { SETUP_INSTALL_EVENT, getSettings, modelSeatSet, modelTab, setupInstallCli } from '../../api/castle.js'
 import { CLI_TABS, EFFORT_WORDS, dots, firstTab, listLine, modelOptions } from './models.js'
 
 const active = ref('claude')
@@ -36,6 +37,28 @@ async function set(seat, patch) {
     problem.value = String(reason)
   }
 }
+// An old Codex cannot read the member's own list (model_seats.rs CODEX_TOO_OLD): Castle's one-click
+// install puts the newest Codex in its place (npm), each line of npm shown, then the list is read again.
+const updating = ref(false)
+const updateLine = ref('')
+async function updateCodex() {
+  updating.value = true
+  updateLine.value = ''
+  problem.value = ''
+  const stop = await listen(SETUP_INSTALL_EVENT, (e) => {
+    if (e.payload?.cli === 'codex') updateLine.value = String(e.payload.line ?? '').slice(0, 90)
+  }).catch(() => () => {})
+  try {
+    const check = await setupInstallCli('codex')
+    updateLine.value = check?.version ? `Codex is now ${check.version}.` : 'Codex is updated.'
+    await load('codex', true)
+  } catch (reason) {
+    problem.value = String(reason?.message ?? reason)
+  } finally {
+    stop()
+    updating.value = false
+  }
+}
 watch(active, (cli) => {
   if (!tabs.value[cli]) load(cli)
 })
@@ -53,8 +76,12 @@ onMounted(async () => {
         <button v-for="t in CLI_TABS" :key="t.id" role="tab" :aria-selected="active === t.id" :class="{ on: active === t.id }" @click="active = t.id">{{ t.label }}</button>
       </div>
       <span class="models-line">{{ listLine(tab) }}</span>
-      <button v-if="active === 'claude'" type="button" :disabled="busy" @click="load('claude', true)">{{ busy ? 'Fetching…' : 'Refresh' }}</button>
+      <button v-if="active === 'claude' || active === 'codex'" type="button" :disabled="busy || updating" @click="load(active, true)">{{ busy ? 'Fetching…' : 'Refresh' }}</button>
     </div>
+    <p v-if="active === 'codex' && tab?.problem" class="update-line">
+      <button type="button" :disabled="updating || busy" @click="updateCodex">{{ updating ? 'Updating Codex…' : 'Update Codex' }}</button>
+      <span v-if="updateLine">{{ updateLine }}</span>
+    </p>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
     <div v-if="tab" class="models-body">
@@ -215,5 +242,16 @@ onMounted(async () => {
 .problem {
   color: #ffb4b4;
   opacity: 1;
+}
+.update-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.update-line span {
+  opacity: 0.75;
 }
 </style>
