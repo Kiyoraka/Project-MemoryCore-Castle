@@ -4,6 +4,14 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-14
+
+- Settings > Models lists every Codex model your account has, read from your own Codex. When Codex is too old to read the list, it says so, with **Update Codex** beside it.
+- Codex starts on the first model your account has when you have not chosen one, never a built-in default your account may refuse, and it offers the new ultra effort.
+- `/clear` (and Codex's `/new`) in Chat starts it empty, as in the Log. The earlier talk stays kept as your companion's memory.
+- When Claude Code asks you something in the Log (a choice menu), Chat says so: open LOG and answer with the arrow keys and Enter.
+- `castle-memory` runs from cmd: the tools folder reaches the session without Windows' `\\?\` prefix.
+- Settings and the first setup never wait on "Checking…" for more than 20 seconds, and Castle's log says how long a check took.
 - HOME scrolls to every card: a wheel over the TODAY or PROJECTS list goes on to HOME once the list reaches its end.
 - TODAY has **+ Add** to type a reminder yourself, and a new **Notes** card keeps short notes you write, edit and delete.
 - The chat room's side panel has **Answer again**: your companion reads the room's newest lines again and answers.

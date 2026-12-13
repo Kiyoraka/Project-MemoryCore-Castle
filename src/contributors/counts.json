@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-08T15:13:01.542Z",
-  "merged": 101,
+  "at": "2026-12-13T18:58:47.601Z",
+  "merged": 124,
   "people": [
     {
       "login": "Brian-C69",
@@ -24,6 +24,18 @@
         "Widgets on a grid that never overlaps - Snap to grid, cell sizes, old layouts moved over",
         "The companion is told where a picture it makes is kept",
         "TODAY and PROJECTS show every item and scroll; tick a reminder from HOME"
+      ]
+    },
+    {
+      "login": "SherlockianAsh",
+      "merged": 23,
+      "built": [
+        "DEV's database dump keeps binary bytes and reads views right",
+        "A double click on Close session types `save project` once, and closes once",
+        "Stage shows every slide in its strip, Ledger its sheet tabs (#123, item 3)",
+        "HOME scrolls down to the widgets below again (#123, item 1)",
+        "Grey an ignored file in DEV's FILES whatever script its name is in",
+        "Read a SQL comment in DEV's Database panel as the server does"
       ]
     },
     {
