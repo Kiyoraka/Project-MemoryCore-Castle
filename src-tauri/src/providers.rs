@@ -833,6 +833,8 @@ fn run_image_with_program(
     // Codex's own default for `exec` is read-only, which could never save the picture; the memory
     // folder (where the output must be) is the one place it may write.
     command.args(["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-c", "forced_login_method=chatgpt", "-c", "model_provider=openai"]);
+    // the member's own first Codex model, never Codex's built-in default their account may not have
+    command.args(crate::model_seats::codex_default_args());
     for reference in &job.references {
         command.arg("--image").arg(reference);
     }

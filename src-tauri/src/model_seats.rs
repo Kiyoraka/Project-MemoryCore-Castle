@@ -55,7 +55,7 @@ pub const SEATS: [Seat; 9] = [
 pub fn efforts(cli: Cli) -> &'static [&'static str] {
     match cli {
         Cli::Claude => &["low", "medium", "high", "xhigh", "max"],
-        Cli::Codex => &["minimal", "low", "medium", "high", "xhigh", "max"],
+        Cli::Codex => &["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
         Cli::Gemini | Cli::Grok => &[],
     }
 }
@@ -91,7 +91,13 @@ fn clean_effort(cli: Cli, effort: Option<&str>) -> Option<String> {
 /// The flags one seat's choice gives its CLI. A model that could carry another flag is dropped
 /// (oneshot::clean_model); so is an effort the CLI does not take.
 pub fn args(cli: Cli, choice: &SeatChoice) -> Vec<String> {
-    let mut out = crate::oneshot::model_args(cli, choice.model.as_deref());
+    // Codex with nothing chosen: the first model of the member's own list, never Codex's built-in
+    // default, which their account may not have (gpt-5.5 was refused on his login, Dec 14 2026)
+    let model = match (cli, choice.model.as_deref()) {
+        (Cli::Codex, None) => codex_first_model(),
+        (_, m) => m.map(str::to_string),
+    };
+    let mut out = crate::oneshot::model_args(cli, model.as_deref());
     if let Some(e) = clean_effort(cli, choice.effort.as_deref()) {
         match cli {
             Cli::Claude => out.extend(["--effort".to_string(), e]),
@@ -274,6 +280,39 @@ fn codex_models() -> (Vec<ModelInfo>, Vec<&'static str>, Option<String>) {
     (out, efforts, stale.then(|| CODEX_TOO_OLD.to_string()))
 }
 
+/// Pure: the model a Codex start takes when the member chose none - the first of their own list (the
+/// config's model leads it), or none when no list could be read.
+pub fn first_listed(models: &[ModelInfo]) -> Option<String> {
+    models.first().map(|m| m.id.clone())
+}
+
+/// How long a read of the member's Codex list is kept before it is read again.
+const CODEX_FIRST_KEPT: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The member's own first Codex model, read from their Codex (about a second) and kept ten minutes so
+/// the starts that follow are not slowed. Never read in tests: no Codex is started there.
+pub fn codex_first_model() -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    static KEPT: std::sync::Mutex<Option<(std::time::Instant, Option<String>)>> = std::sync::Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, model)) = kept.as_ref() {
+        if at.elapsed() < CODEX_FIRST_KEPT {
+            return model.clone();
+        }
+    }
+    let model = first_listed(&codex_models().0);
+    *kept = Some((std::time::Instant::now(), model.clone()));
+    model
+}
+
+/// The model flag for a Codex start that has no seat (a DEV tab, reading a picture, drawing): the
+/// member's own first model, or nothing when none could be read.
+pub fn codex_default_args() -> Vec<String> {
+    crate::oneshot::model_args(Cli::Codex, codex_first_model().as_deref())
+}
+
 /// One seat as a tab shows it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -361,8 +400,8 @@ mod tests {
 
     #[test]
     fn a_word_the_cli_does_not_take_is_never_passed() {
-        // Codex takes max since OpenAI's catalog offers it (Dec 14 2026); "ultra" no CLI takes
-        let c = SeatChoice { model: Some("--dangerously".into()), effort: Some("ultra".into()) };
+        // Codex takes max, ultra and persistent since OpenAI's catalog offers them (Dec 14 2026); "turbo" no CLI takes
+        let c = SeatChoice { model: Some("--dangerously".into()), effort: Some("turbo".into()) };
         assert_eq!(args(Cli::Codex, &c), Vec::<String>::new(), "a flag in the model and a word Codex does not take both drop");
     }
 
@@ -427,6 +466,29 @@ mod tests {
         assert!(codex_catalog(&serde_json::json!({ "models": [model("--yolo", "x", "list", &[])] })).0.is_empty());
         assert_eq!(codex_catalog(&serde_json::json!({})), (Vec::new(), Vec::new()));
         assert!(aliases(Cli::Codex).is_empty(), "no made-up Codex model names");
+    }
+
+    #[test]
+    fn codex_starts_on_the_first_model_of_the_members_own_list() {
+        // his account's catalog from Codex 0.177.4, Dec 14 2026: gpt-5.5 is not on it
+        let model = |slug: &str, vis: &str, levels: &[&str]| serde_json::json!({ "slug": slug, "display_name": slug, "visibility": vis, "supported_reasoning_levels": levels.iter().map(|e| serde_json::json!({ "effort": e })).collect::<Vec<_>>() });
+        let answer = serde_json::json!({ "models": [
+            model("gpt-6.3-astra", "list", &["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]),
+            model("gpt-6.2-sol", "list", &["low", "high", "max", "ultra"]),
+            model("gpt-reserve", "hide", &["low"]),
+            model("gpt-6-luna", "list", &["low", "max"]),
+            model("gpt-5.6-sol", "hide", &["low"]),
+        ]});
+        let (models, efforts) = codex_catalog(&answer);
+        assert_eq!(models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]);
+        assert_eq!(efforts, vec!["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
+        assert_eq!(first_listed(&models).as_deref(), Some("gpt-6.3-astra"));
+        assert_eq!(first_listed(&[]), None);
+        // a chosen model still wins, and the new efforts are passed on
+        let c = SeatChoice { model: Some("gpt-6-luna".into()), effort: Some("ultra".into()) };
+        assert_eq!(args(Cli::Codex, &c), vec!["-m", "gpt-6-luna", "-c", "model_reasoning_effort=ultra"]);
+        // in tests no Codex is read, so nothing chosen passes nothing
+        assert!(codex_default_args().is_empty());
     }
 
     #[test]

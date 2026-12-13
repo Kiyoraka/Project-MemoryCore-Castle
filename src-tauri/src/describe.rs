@@ -101,7 +101,7 @@ pub fn ask_openai_with(base: &str, key: &str, data_url: &str, instruction: &str)
 /// The Codex way's arguments: read-only, the picture attached, the last message written to `out`,
 /// the instruction on stdin.
 pub fn codex_args(picture: &Path, out: &Path) -> Vec<String> {
-    vec![
+    let mut args = vec![
         "exec".into(),
         "--skip-git-repo-check".into(),
         "--sandbox".into(),
@@ -110,12 +110,11 @@ pub fn codex_args(picture: &Path, out: &Path) -> Vec<String> {
         "forced_login_method=chatgpt".into(),
         "-c".into(),
         "model_provider=openai".into(),
-        "--image".into(),
-        picture.display().to_string(),
-        "--output-last-message".into(),
-        out.display().to_string(),
-        "-".into(),
-    ]
+    ];
+    // the member's own first Codex model, never Codex's built-in default their account may not have
+    args.extend(crate::model_seats::codex_default_args());
+    args.extend(["--image".into(), picture.display().to_string(), "--output-last-message".into(), out.display().to_string(), "-".into()]);
+    args
 }
 
 /// The Codex way: one `codex exec` in a folder of its own, like a room turn; the chat is untouched.
