@@ -243,7 +243,7 @@ pub fn chat_media(
     let chat = pick(Room::named(room.as_deref()), &main_chat, &story_chat, &smith_chat, &scribe_chat, &music_chat);
     let allowed = chat.was_shown(&path)
         || member.0.lock().unwrap().contains(&path)
-        || crate::providers::history(&store, Room::named(room.as_deref())).iter().any(|e| e.path.as_ref() == Some(&path) || e.pictures.contains(&path));
+        || crate::providers::history_all(&store, Room::named(room.as_deref())).iter().any(|e| e.path.as_ref() == Some(&path) || e.pictures.contains(&path));
     if !allowed {
         return Err("That file is not one Chat has shown this session.".into());
     }
@@ -281,7 +281,7 @@ pub fn chat_media_stream(
 ) -> Result<(), String> {
     let chat = pick(Room::named(room.as_deref()), &main_chat, &story_chat, &smith_chat, &scribe_chat, &music_chat);
     let allowed = chat.was_shown(&path)
-        || crate::providers::history(&store, Room::named(room.as_deref())).iter().any(|e| e.path.as_ref() == Some(&path));
+        || crate::providers::history_all(&store, Room::named(room.as_deref())).iter().any(|e| e.path.as_ref() == Some(&path));
     if !allowed {
         return Err("That file is not one Chat has shown this session.".into());
     }

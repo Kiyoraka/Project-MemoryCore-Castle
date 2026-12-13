@@ -27,6 +27,15 @@ pub struct Switch {
 struct Journal {
     version: u32,
     entries: Vec<ChatEntry>,
+    /// Where the talk Chat shows begins: set by a /clear (or Codex's /new) sent from Chat. The
+    /// entries before it stay kept (the handoff to another CLI carries them); only Chat leaves them out.
+    #[serde(default)]
+    shown_from: usize,
+}
+
+/// A message that clears the conversation: `/clear` (Claude Code, Codex) or `/new` (Codex), alone.
+pub fn is_clear_word(text: &str) -> bool {
+    matches!(text.trim().to_lowercase().as_str(), "/clear" | "/new")
 }
 static HISTORY_WRITE: Mutex<()> = Mutex::new(());
 
@@ -53,10 +62,51 @@ fn journal_file(store: &SettingsStore, room: Room) -> PathBuf {
         })
 }
 
+/// The talk Chat shows: everything since the last clear.
 pub fn history(store: &SettingsStore, room: Room) -> Vec<ChatEntry> {
+    let journal = read_journal(store, room).unwrap_or_default();
+    let mut entries = shown(journal);
+    // the clear itself is not a bubble of the new talk
+    entries.retain(|e| !castle_wrote(e) && !(e.role == "member" && is_clear_word(&e.text)));
+    entries
+}
+
+/// Every kept entry, from before a clear too (a picture from earlier talk may still be opened).
+pub fn history_all(store: &SettingsStore, room: Room) -> Vec<ChatEntry> {
     let mut entries = read_history(store, room).unwrap_or_default();
     entries.retain(|e| !castle_wrote(e));
     entries
+}
+
+/// Pure: the entries from where Chat's shown talk begins.
+fn shown(journal: Journal) -> Vec<ChatEntry> {
+    let from = journal.shown_from.min(journal.entries.len());
+    journal.entries.into_iter().skip(from).collect()
+}
+
+/// A clear was sent from Chat: the shown talk begins after everything kept so far.
+pub fn start_shown_from_now(store: &SettingsStore, room: Room) -> Result<(), String> {
+    let _write = HISTORY_WRITE.lock().unwrap();
+    let mut journal = read_journal(store, room)?;
+    journal.version = 1;
+    journal.shown_from = journal.entries.len();
+    write_journal(store, room, &journal)
+}
+
+fn read_journal(store: &SettingsStore, room: Room) -> Result<Journal, String> {
+    match std::fs::read(journal_file(store, room)) {
+        Ok(bytes) => serde_json::from_slice::<Journal>(&bytes).map_err(|_| "Conversation history is damaged; it has been preserved for recovery.".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Journal::default()),
+        Err(_) => Err("Conversation history could not be read.".into()),
+    }
+}
+
+fn write_journal(store: &SettingsStore, room: Room, journal: &Journal) -> Result<(), String> {
+    let file = journal_file(store, room);
+    std::fs::create_dir_all(file.parent().unwrap()).map_err(|_| "Conversation folder could not be created.")?;
+    let pending = file.with_extension("pending");
+    std::fs::write(&pending, serde_json::to_vec(journal).map_err(|_| "Conversation could not be encoded.")?).map_err(|_| "Conversation could not be saved.")?;
+    std::fs::rename(pending, file).map_err(|_| "Conversation could not be published.".into())
 }
 
 /// A line Castle typed into the session itself (the wake greeting, a provider handoff), not the
@@ -67,15 +117,7 @@ pub(crate) fn castle_wrote(entry: &ChatEntry) -> bool {
 }
 
 fn read_history(store: &SettingsStore, room: Room) -> Result<Vec<ChatEntry>, String> {
-    match std::fs::read(journal_file(store, room)) {
-        Ok(bytes) => serde_json::from_slice::<Journal>(&bytes)
-            .map(|j| j.entries)
-            .map_err(|_| {
-                "Conversation history is damaged; it has been preserved for recovery.".into()
-            }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(_) => Err("Conversation history could not be read.".into()),
-    }
+    read_journal(store, room).map(|j| j.entries)
 }
 
 pub fn remember(
@@ -89,26 +131,16 @@ pub fn remember(
         return Ok(());
     }
     let _write = HISTORY_WRITE.lock().unwrap();
-    let mut journal = Journal {
-        version: 1,
-        entries: read_history(store, room)?,
-    };
+    // the whole journal, so where Chat's shown talk begins is carried over, never reset by a write
+    let mut journal = read_journal(store, room)?;
+    journal.version = 1;
     for entry in entries {
         entry.id = format!("{}-{generation}-{}", provider.command(), entry.id);
         if !journal.entries.iter().any(|e| e.id == entry.id) {
             journal.entries.push(entry.clone());
         }
     }
-    let file = journal_file(store, room);
-    std::fs::create_dir_all(file.parent().unwrap())
-        .map_err(|_| "Conversation folder could not be created.")?;
-    let pending = file.with_extension("pending");
-    std::fs::write(
-        &pending,
-        serde_json::to_vec(&journal).map_err(|_| "Conversation could not be encoded.")?,
-    )
-    .map_err(|_| "Conversation could not be saved.")?;
-    std::fs::rename(pending, file).map_err(|_| "Conversation could not be published.".into())
+    write_journal(store, room, &journal)
 }
 
 /// What Castle types into a freshly switched session. It lands in the conversation record like
@@ -1396,6 +1428,35 @@ mod tests {
             state: None,
         }
     }
+    #[test]
+    fn a_clear_starts_chats_talk_after_it_and_keeps_everything_before() {
+        for word in ["/clear", "/new", " /CLEAR ", "/New\n"] {
+            assert!(is_clear_word(word), "{word:?}");
+        }
+        for not in ["/clearer", "please /clear", "/compact", "", "new"] {
+            assert!(!is_clear_word(not), "{not:?}");
+        }
+        let root = temp("clear");
+        let store = SettingsStore::open(&root);
+        store.current.lock().unwrap().memory_folder = Some("memory-clear".into());
+        remember(&store, Room::Main, Cli::Codex, 1, &mut [entry("a"), entry("b"), entry("c")]).unwrap();
+        start_shown_from_now(&store, Room::Main).unwrap();
+        let mut clear = entry("clear");
+        clear.text = "/clear".into();
+        remember(&store, Room::Main, Cli::Codex, 1, &mut [clear, entry("d"), entry("e")]).unwrap();
+        // Chat shows the talk after the clear, never the clear itself; the next write kept the mark
+        assert_eq!(history(&store, Room::Main).iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), vec!["codex-1-d", "codex-1-e"]);
+        // the handoff and the media check still have everything
+        assert_eq!(read_history(&store, Room::Main).unwrap().len(), 6);
+        assert_eq!(history_all(&store, Room::Main).len(), 6);
+        // a journal written before the mark existed shows everything
+        let old: Journal = serde_json::from_str(r#"{"version":1,"entries":[]}"#).unwrap();
+        assert_eq!(old.shown_from, 0);
+        // a mark past the end (a hand-trimmed file) shows nothing rather than failing
+        assert!(shown(Journal { version: 1, entries: vec![entry("x")], shown_from: 9 }).is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn journal_deduplicates_preserves_attachments_and_separates_rooms_and_memories() {
         let root = temp("journal");

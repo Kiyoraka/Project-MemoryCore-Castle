@@ -66,3 +66,11 @@ describe("the member's message ticks", () => {
     expect(stillSending(list, bubble.id)).toBe(false)
   })
 })
+
+describe('clearsChat', async () => {
+  const { clearsChat } = await import('./ticks.js')
+  it('takes /clear and /new alone, any case, and nothing else', () => {
+    for (const word of ['/clear', '/new', ' /CLEAR ', '/New\n']) expect(clearsChat(word)).toBe(true)
+    for (const not of ['/clearer', 'please /clear', '/compact', '', null, 'new']) expect(clearsChat(not)).toBe(false)
+  })
+})

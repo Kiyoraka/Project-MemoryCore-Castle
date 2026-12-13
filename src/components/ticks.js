@@ -48,6 +48,12 @@ export function mergeEntries(list, incoming) {
 }
 
 // A full reload: the companion's record again, with the member's just-sent messages it does not hold yet kept at the end.
+// A message that clears the conversation (providers.rs is_clear_word): /clear (Claude Code, Codex)
+// or /new (Codex), alone. Chat starts empty after it, as the Log does.
+export function clearsChat(text) {
+  return ['/clear', '/new'].includes(String(text ?? '').trim().toLowerCase())
+}
+
 export function resetEntries(old, incoming) {
   const merged = mergeEntries([], incoming)
   const held = new Set(merged.filter((m) => m.role === 'member').map((m) => norm(m.text)))

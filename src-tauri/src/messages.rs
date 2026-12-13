@@ -87,6 +87,12 @@ fn send_main(app: &AppHandle, text: &str) -> Result<(), String> {
     let host = &app.state::<MainHost>().0;
     let session = host.started().map(|(id, _)| id);
     host.write(paste(text).as_bytes())?;
+    // a /clear (or Codex's /new) starts Chat empty, as in the Log; the talk before stays kept
+    if crate::providers::is_clear_word(text) {
+        if let Err(error) = crate::providers::start_shown_from_now(&app.state::<SettingsStore>(), crate::session::Room::Main) {
+            eprintln!("MemoryCore Castle: {error}");
+        }
+    }
     let delay = enter_delay(text);
     let app = app.clone();
     std::thread::spawn(move || {

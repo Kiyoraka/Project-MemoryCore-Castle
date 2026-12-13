@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { chatHistory, chatMediaOpen, devState, chatPlanFile, chatPoll, chatPromptHolds, claudeVoice, getSettings, onPhoneReaction, phoneReactions, queuedMessageAction, queuedMessages, sendMessage } from '../api/castle.js'
-import { clearNotSent, localSend, markNotSent, mergeEntries, resetEntries, stillSending } from './ticks.js'
+import { clearNotSent, clearsChat, localSend, markNotSent, mergeEntries, resetEntries, stillSending } from './ticks.js'
 import { isMicShortcut, micOffer, voiceMic } from './voicehold.js'
 import { isMac } from '../platform.js'
 import { isOwnAnswer, newestForm, readChoices, tellOf, withRecord } from './choices.js'
@@ -437,6 +437,9 @@ async function send(text) {
   try {
     // the member's bubble at once, one grey tick until the companion's record holds it
     if (sent.queued) pendingMessages.value = await queuedMessages()
+    // a clear sent at once starts Chat empty now: Codex writes its new conversation only at the
+    // first message, so the next reset could be far off (providers.rs keeps the talk before)
+    else if (!props.room && clearsChat(text)) entries.value = []
     else {
       const bubble = localSend(text)
       entries.value = [...entries.value, bubble]
