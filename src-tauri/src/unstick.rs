@@ -156,6 +156,30 @@ fn marks(screen_plain: &str) -> (Option<usize>, Option<usize>, Option<usize>) {
     (last(is_stuck_line), last(is_compacting_line), last(is_compacted_line))
 }
 
+/// True when the end of the screen is one of Claude Code's own choice menus ("Teach auto mode about
+/// your environment?", a trust or update question): its footer `enter to confirm · esc to cancel` among
+/// the last lines, with a numbered choice marked `❯` above it. Such a menu takes only the arrow keys, a
+/// number, Enter or Esc, so anything typed in Chat goes into it and does nothing. Pure.
+pub fn asks_choice(screen_plain: &str) -> bool {
+    let lines = tail_lines(screen_plain, TAIL_LINES);
+    let Some(footer) = lines.iter().rposition(|line| {
+        let low = line.to_lowercase();
+        low.contains("enter to confirm") && low.contains("esc to cancel")
+    }) else {
+        return false;
+    };
+    let choice = |line: &&str| {
+        let rest = line.trim_start().trim_start_matches(['❯', '>']).trim_start();
+        line.trim_start().starts_with(['❯', '>']) && rest.split_once('.').is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    };
+    lines.len() - footer <= 2 && lines[..footer].iter().any(choice)
+}
+
+/// The home chat's line while the session waits on one of Claude Code's menus in the Log.
+pub fn choice_line(companion: &str) -> String {
+    format!("{companion} is asking you something in the Log: open LOG and answer with the arrow keys and Enter.")
+}
+
 /// True when a stuck line is among the last lines and no compact, running or done, came after it. Pure.
 pub fn stuck(screen_plain: &str) -> bool {
     let (stuck, compacting, compacted) = marks(screen_plain);
@@ -519,10 +543,19 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut tabs: HashMap<usize, (u64, Tab, RecordLook)> = HashMap::new();
         let mut home_tried: Option<u64> = None;
+        let mut home_asks = false;
         loop {
             std::thread::sleep(EVERY);
             let main = &app.state::<crate::session::MainHost>().0;
-            if let (Some((id, _)), Some(screen)) = (main.started(), claude_screen(main)) {
+            let screen = claude_screen(main);
+            // one of Claude Code's menus waits in the Log: said once in the home chat, cleared when it is gone
+            let asks = screen.as_deref().is_some_and(asks_choice);
+            if asks != home_asks {
+                home_asks = asks;
+                let companion = app.state::<crate::settings::SettingsStore>().get().companion_name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Your companion".into());
+                tell(&app, None, if asks { choice_line(&companion) } else { String::new() }.as_str());
+            }
+            if let (Some((id, _)), Some(screen)) = (main.started(), screen) {
                 if home_starts_fresh(&screen, id, home_tried) {
                     home_tried = Some(id);
                     let app = app.clone();
@@ -860,5 +893,25 @@ mod tests {
         assert_eq!(tab.compacts, vec![0, 1, 2]);
         // the member moves the tab on: its gave-up line is cleared
         assert_eq!(step(&mut tab, &screen(&["> a new word\r\n", BOX]), 70), Action::Clear);
+    }
+
+    #[test]
+    fn claude_codes_own_menu_in_the_log_is_seen_and_nothing_else() {
+        // the home Log as his screenshot showed it, Dec 14 2026 12:31 AM
+        let menu = plain(
+            "✻ Churned for 25s · done 0:25\r\n\r\n────────\r\n❯ \r\n────────\r\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent\r\n\
+             ────────\r\n Teach auto mode about your environment?\r\n\r\n Auto mode works better when it knows your environment. Takes\r\n about a minute.\r\n\r\n\
+             ❯ 1. Yes\r\n   2. Not now\r\n   3. Don't show again\r\n\r\n enter to confirm · esc to cancel\r\n",
+        );
+        assert!(asks_choice(&menu));
+        // a finished turn waiting at its prompt is not a menu
+        let resting = plain("✻ Churned for 25s · done 0:25\r\n────────\r\n❯ \r\n────────\r\n  ⏵⏵ auto mode on (shift+tab to cycle)\r\n");
+        assert!(!asks_choice(&resting));
+        // the footer far up the screen, the talk gone on after it, is not a menu now
+        let after = format!("{menu}{}", "❯ 1. a numbered line she wrote\r\nmore talk\r\n".repeat(3));
+        assert!(!asks_choice(&plain(&after)));
+        // the footer alone, with no numbered choice above it, is not taken for one
+        assert!(!asks_choice(&plain("some text\r\n enter to confirm · esc to cancel\r\n")));
+        assert_eq!(choice_line("Shana"), "Shana is asking you something in the Log: open LOG and answer with the arrow keys and Enter.");
     }
 }

@@ -27,7 +27,15 @@ export const chooseFolder = (title) => invoke('choose_folder', { title })
 export const setupInspect = (folder) => invoke('setup_inspect', { folder })
 export const setupCreate = (folder) => invoke('setup_create', { folder })
 // -> { cli, label, installed, version, signedIn, installCommand, signInHint, canInstall, installPage }
-export const setupCheckCli = (cli) => invoke('setup_check_cli', { cli })
+// At most CHECK_LIMIT_MS: Settings and the first setup never sit on "Checking…" for good; Castle's
+// log keeps the check's start and end lines (setup.rs) for what happened.
+export const CHECK_LIMIT_MS = 20_000
+export const withinLimit = (work, ms, words) => {
+  let timer
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(words)), ms) })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+export const setupCheckCli = (cli) => withinLimit(invoke('setup_check_cli', { cli }), CHECK_LIMIT_MS, "The check took too long. Castle's log has the details.")
 // one click installs Claude Code or Codex with npm -> the fresh check; each npm line comes on the event
 export const setupInstallCli = (cli) => invoke('setup_install_cli', { cli })
 export const SETUP_INSTALL_EVENT = 'setup-install-progress'

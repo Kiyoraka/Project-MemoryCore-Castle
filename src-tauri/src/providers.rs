@@ -1169,6 +1169,7 @@ pub fn provider_switch_cancel(control: State<Control>) -> Result<(), String> {
 
 #[tauri::command]
 pub fn provider_switch(target: Cli, control: State<Control>) -> Result<Switch, String> {
+    eprintln!("MemoryCore Castle: a switch to {} was asked", target.label());
     if crate::env::find_on_path(target.command()).is_none() {
         return Err(format!(
             "{} is not installed. Install it, then refresh providers.",
@@ -1294,6 +1295,7 @@ pub fn start(app: &AppHandle) {
             Ok(())
         })();
         state.target = None;
+        eprintln!("MemoryCore Castle: the switch to {} {}", target.label(), match &result { Ok(()) => "is done".to_string(), Err(e) => format!("failed: {e}") });
         match result {
             Ok(()) => {
                 state.phase = "ready".into();

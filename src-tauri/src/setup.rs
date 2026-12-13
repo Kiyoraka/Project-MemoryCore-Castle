@@ -675,9 +675,14 @@ pub async fn setup_create(folder: String) -> Result<FolderState, String> {
 
 #[tauri::command]
 pub async fn setup_check_cli(cli: Cli) -> Result<CliCheck, String> {
-    tauri::async_runtime::spawn_blocking(move || check_cli(cli))
+    // a line at each end in Castle's log, so a check that never comes back shows where it stopped
+    eprintln!("MemoryCore Castle: checking {} (installed, version, sign-in)", cli.label());
+    let started = std::time::Instant::now();
+    let check = tauri::async_runtime::spawn_blocking(move || check_cli(cli))
         .await
-        .map_err(|_| "The check stopped unexpectedly.".to_string())
+        .map_err(|_| "The check stopped unexpectedly.".to_string());
+    eprintln!("MemoryCore Castle: the check of {} took {} ms", cli.label(), started.elapsed().as_millis());
+    check
 }
 
 /// One click installs the member's app (Claude Code or Codex) with npm; each line of npm's output

@@ -226,11 +226,13 @@ pub fn session_env(cli: Cli, key: &dyn Fn(&str) -> Option<String>, tools: &Path,
 fn session_env_using(cli: Cli, key: &dyn Fn(&str) -> Option<String>, tools: &Path, own_node: Option<(&Path, NodePlace)>) -> Vec<(String, String)> {
     let mut vars = vec![
         ("CASTLE_CLI".to_string(), cli.command().to_string()),
-        ("CASTLE_TOOLS".to_string(), tools.display().to_string()),
+        // without the `\\?\` prefix Windows gives the resource folder: cmd refuses that form, so
+        // `castle-memory.cmd` called through it failed until the companion stripped it by hand
+        ("CASTLE_TOOLS".to_string(), crate::tree::plain_path(tools)),
     ];
     // castle-memory (in the tools folder) starts this same program with --memory
     if let Ok(exe) = std::env::current_exe() {
-        vars.push(("CASTLE_EXE".into(), exe.display().to_string()));
+        vars.push(("CASTLE_EXE".into(), crate::tree::plain_path(&exe)));
     }
     // macOS and Linux: `castle-memory` is a script among the tools, so the tools go first on PATH
     // (and the script must be runnable; an installer may not keep that bit)
@@ -401,6 +403,13 @@ mod tests {
         assert_eq!(get(&vars, "CASTLE_IMAGE"), Some("openai"));
         assert_eq!(get(&vars, "ARK_API_KEY"), None);
         assert_eq!(get(&vars, "CASTLE_TOOLS"), Some("C:\\tools"));
+    }
+
+    #[test]
+    fn the_tools_folder_goes_over_without_the_verbatim_prefix() {
+        let vars = session_env_using(Cli::Claude, &keys(&[]), Path::new(r"\\?\C:\Program Files\MemoryCore Castle\tools"), None);
+        assert_eq!(get(&vars, "CASTLE_TOOLS"), Some(r"C:\Program Files\MemoryCore Castle\tools"));
+        assert!(get(&vars, "CASTLE_EXE").is_some_and(|exe| !exe.starts_with(r"\\?\")));
     }
 
     #[test]
