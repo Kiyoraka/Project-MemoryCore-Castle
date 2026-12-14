@@ -34,7 +34,7 @@ const CASTLE_OPTIONS: &[(&str, &str)] = &[
     ("--continue", "Castle picks the conversation up itself (Settings > Companion > When HOME wakes)"),
     ("-c", "Castle picks the conversation up itself (Settings > Companion > When HOME wakes)"),
     ("--session-id", "Castle names the session itself"),
-    ("--agents", "Claude Code reads an agents file only with -p, and the session would stop at once"),
+    ("--agents", "Castle hands your kept agents over itself (castle-memory agent on), and an agents file here would stop the session at once"),
 ];
 
 /// Variable names Castle sets or takes away itself.
