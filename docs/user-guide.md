@@ -94,6 +94,8 @@ The panel on the left belongs to your companion. When the session is not running
 
 **Two launch switches.** A session Castle keeps to your companion leaves your own Claude Code setup out, so two things you may have set for yourself never reach it. **Settings > Companion** brings them back, both off to begin with and for Claude Code only, from the next wake, in HOME and in every DEV tab: **Skip permission prompts** lets your companion run every tool without asking first, and **Claude in Chrome** lets it use your Chrome through its extension. With prompts skipped nothing is checked before a command runs or a file is changed or removed, and a web page, a project file or a tool's answer your companion reads can carry instructions of its own: turn it on only on a machine and projects you trust.
 
+**Your own startup.** Anything else you rely on in a terminal reaches a session Castle starts only when you write it in **Settings > Companion > Your own startup** (Claude Code only, from the next wake, in HOME and in every DEV tab). **Startup arguments** takes one per line, handed to Claude Code exactly as written, never split at its spaces: an option and its value go on two lines (`--add-dir` on one, the folder on the next). **Session variables** takes `NAME=value`, one per line. **A new session gets** shows what HOME and a DEV tab will really start with: the permission mode and where it comes from, the arguments, and the names of your variables and of the Claude Code ones a session inherits from where Castle was started, never their values. Saving takes a second press, because it changes how every session starts. Some lines are refused, with the reason shown: the options Castle decides itself (which conversation is picked up, whether your own setup is read), the variables Castle sets itself, and any name that looks like a key (ending `_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`), because these are kept as plain text and keys belong in **Settings > Connect > Keys**. At most 32 of each.
+
 If Castle cannot start the session, the panel says why in one sentence and offers the fix:
 
 | What the panel says | What to do |
@@ -227,7 +229,7 @@ Once your memory is in the database (Settings > Database > **Move in**), your wo
 - **MUSIC STUDIO**: albums and songs, with the parts you approved;
 - **PAINT** and **PHOTO** documents;
 - the words behind each picture, video, song and voice line (its prompt or lyrics), with the file's size and fingerprint;
-- your companion's **subagents** (Claude Code's agents), when you keep them there: `castle-memory agent import --dir <folder>` and `agent list | show | save | remove`. Their older words are kept. With `castle-memory agent on`, Castle writes each one to `~/.claude/agents` at start and after every change, so a session in any folder can call them; a file there that Castle did not write is never touched. Off to begin with (`agent off` stops it).
+- your companion's **subagents** (Claude Code's agents), when you keep them there: `castle-memory agent import --dir <folder>` and `agent list | show | save | remove`. Their older words are kept. With `castle-memory agent on`, Castle writes each one to `~/.claude/agents` at start and after every change, so a session in any folder can call them; a file there that Castle did not write is never touched. The sessions Castle starts itself, HOME and every DEV tab, get them too, handed over as a small plugin in Castle's own settings folder, where they show as `castle:<name>` (for example `castle:tanuki`). Off to begin with (`agent off` stops it).
 
 What stays a file: the pictures, audio and video themselves, your `.env`, Castle's block in CLAUDE.md and AGENTS.md, each skill's short note, and WORLD's worlds (a world's folder is what its 3D helper and My tech read).
 
@@ -1222,7 +1224,7 @@ and a page can never reach Castle itself.
 
 **Its settings** fold out under BROWSER in **Settings › Rooms › Look**: press the small arrow beside BROWSER
 in the Top bar list (pinning BROWSER opens it too). Everything about the browser is there: where it
-opens, Remember sign-ins, bringing your tabs back, what MY PROFILE may read, private browsing, where chat links open, the new
+opens, Remember sign-ins, blocking ads, bringing your tabs back, what MY PROFILE may read, private browsing, where chat links open, the new
 tab, saved passwords, bringing things from Chrome, and clearing the browsing data.
 
 ### Its own window or inside Castle
@@ -1458,6 +1460,25 @@ Browsing** (its **Test** says whether Google accepts it). Castle then keeps Goog
 computer as short codes and checks each address here. Only when an address matches does Castle ask
 Google, and then only with a short hash of it, never the address itself. Without a key, the other
 guards still run.
+
+### Blocking ads
+
+**Settings › Rooms › Look › BROWSER > Block ads** (off to begin with, on Windows only) refuses some of
+what a page pulls in from **other sites**, before it leaves your computer: an address shaped like an
+ad or a tracker, any site on your own **Always block** list, and sites Castle learns here. Castle
+learns a site when it reports back from three of the sites you open (a beacon, or a small picture
+that carries the address of the page it is on) and you never open it as a page yourself, so a video
+site or a sign-in you use is never learned away. The page you opened and everything from its own
+site are never touched, so an ad a site serves from itself still shows. When a page you need stops
+working, put the site it needs on **Always allow**: that list passes before every rule. Under the
+switch Castle says how many sites it learned and how many requests it refused since it opened, and
+names the learned ones.
+
+What it learns is kept on this computer only, in `learned.json` in Castle's own data folder: the
+other sites by name, and the sites you opened only as salted hashes, never their names. **Forget**
+empties it. Castle fetches no list from anyone and sends nothing anywhere for this, so it blocks much
+less than a blocker built on a list, least of all on the first day, while it has learned nothing yet.
+It applies to pages opened after you switch it on.
 
 ## 22. Worldsmith
 
