@@ -40,6 +40,58 @@ pub fn harden(view: &tauri::Webview) {
     let _ = view;
 }
 
+/// Asks the page's engine to show Castle every request the page makes (its frames and workers
+/// too), and refuses those browser_ads says no to before they leave. Windows only (WebView2); a
+/// page opened while blocking was off is never watched, so it costs nothing.
+pub fn block_ads(view: &tauri::Webview, label: String) {
+    #[cfg(windows)]
+    let _ = view.with_webview(move |platform| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_2, ICoreWebView2_22, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        };
+        use windows::core::{Interface, HSTRING, PWSTR};
+        // SAFETY: the live page's own engine, used on the window's thread inside with_webview
+        unsafe {
+            let Ok(core) = platform.controller().CoreWebView2() else { return };
+            let Ok(env) = core.cast::<ICoreWebView2_2>().and_then(|c| c.Environment()) else { return };
+            let every = HSTRING::from("*");
+            // the newer call also shows what frames and workers ask for, where most ads load
+            let watched = match core.cast::<ICoreWebView2_22>() {
+                Ok(core22) => core22.AddWebResourceRequestedFilterWithRequestSourceKinds(&every, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL),
+                Err(_) => core.AddWebResourceRequestedFilter(&every, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL),
+            };
+            if watched.is_err() {
+                eprintln!("MemoryCore Castle: browser: ad blocking could not watch a page");
+                return;
+            }
+            let mut token = Default::default();
+            let handler = webview2_com::WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut raw = PWSTR::null();
+                args.Request()?.Uri(&mut raw)?;
+                let uri = webview2_com::take_pwstr(raw);
+                // what the engine says the request is for: a beacon and a pixel are how a tracker reports
+                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+                let kind = match args.ResourceContext(&mut context) {
+                    Ok(()) if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => crate::browser_ads::Kind::Ping,
+                    Ok(()) if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => crate::browser_ads::Kind::Image,
+                    Ok(()) if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => crate::browser_ads::Kind::Document,
+                    _ => crate::browser_ads::Kind::Other,
+                };
+                if crate::browser_ads::judge(&label, &uri, kind) {
+                    let refused = env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked by Castle"), &HSTRING::new())?;
+                    args.SetResponse(&refused)?;
+                }
+                Ok(())
+            }));
+            let _ = core.add_WebResourceRequested(&handler, &mut token);
+        }
+    });
+    #[cfg(not(windows))]
+    let _ = (view, label);
+}
+
 /// Gives a page a user agent, live, and reloads it so the site serves the layout for it: `Some` a
 /// phone's, `None` the engine's own again. The page is not rebuilt, so its sign-ins stay.
 pub fn set_user_agent(view: &tauri::Webview, label: String, ua: Option<&'static str>) {
@@ -123,6 +175,7 @@ static OWN_AGENTS: std::sync::Mutex<std::collections::BTreeMap<String, String>> 
 
 /// A closed page's kept agent goes with it.
 pub fn forget(label: &str) {
+    crate::browser_ads::forget(label);
     #[cfg(windows)]
     OWN_AGENTS.lock().unwrap().remove(label);
     #[cfg(not(windows))]
