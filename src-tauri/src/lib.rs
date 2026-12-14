@@ -57,6 +57,7 @@ mod git;
 mod import;
 mod install_check;
 mod key;
+mod launch;
 mod link;
 mod memdb;
 mod market;
@@ -799,6 +800,8 @@ macro_rules! castle_handlers {
                 world::world_music,
                 world::world_identify,
                 session::claude_voice,
+                launch::launch_preview,
+                launch::launch_check,
                 quota::cli_quota,
                 quota::cli_usage,
                 rooms::room_removal,
