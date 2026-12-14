@@ -253,6 +253,8 @@ pub fn launch_switch_args(settings: &Settings) -> Vec<String> {
     if settings.claude_chrome {
         args.push("--chrome".to_string());
     }
+    // the member's own arguments (Settings > Companion), after the switches
+    args.extend(crate::launch::own_arguments(settings));
     args
 }
 
@@ -644,7 +646,9 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     let (Some(folder), Some(program), true) = (room.folder(&settings), program, ready.ready) else {
         return Err(ready.message);
     };
-    let mut vars = env::session_env(settings.cli, &|name| key::load(name), &tools_folder(app), env::NodePlace::First);
+    // the member's own variables first: whatever Castle sets after them wins
+    let mut vars = crate::launch::own_variables(&settings);
+    vars.extend(env::session_env(settings.cli, &|name| key::load(name), &tools_folder(app), env::NodePlace::First));
     // the drawing styles (standard appearance, turnarounds, try-on) ship beside the tools
     if let Ok(dir) = app.path().resource_dir() {
         vars.push(("CASTLE_STYLES".into(), dir.join("styles").display().to_string()));
@@ -724,7 +728,13 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
             _ => greeting,
         }
     });
-    if let Some(prompt) = &prompt { args.push(prompt.clone()); }
+    if let Some(prompt) = &prompt {
+        // one of the member's own arguments may take several values and would swallow the greeting
+        if crate::launch::prompt_needs_separator(&settings) {
+            args.push("--".to_string());
+        }
+        args.push(prompt.clone());
+    }
     let started = host.start(
         pty::launch_command(&program, &folder, &vars, &args),
         cols.max(20),
@@ -1004,6 +1014,9 @@ mod tests {
         let on = Settings { claude_skip_permissions: true, claude_chrome: true, ..Settings::default() };
         assert_eq!(launch_switch_args(&on), vec!["--dangerously-skip-permissions", "--chrome"]);
         assert_eq!(launch_switch_args(&Settings { claude_chrome: true, ..Settings::default() }), vec!["--chrome"]);
+        let own = Settings { claude_chrome: true, claude_arguments: vec!["--add-dir".into(), "D:/x y".into()], ..Settings::default() };
+        assert_eq!(launch_switch_args(&own), vec!["--chrome", "--add-dir", "D:/x y"], "the member's own arguments follow the switches");
+        assert!(launch_switch_args(&Settings { cli: Cli::Codex, ..own }).is_empty());
         for cli in [Cli::Codex, Cli::Gemini, Cli::Grok] {
             assert!(launch_switch_args(&Settings { cli, ..on.clone() }).is_empty(), "{cli:?} has neither flag");
         }

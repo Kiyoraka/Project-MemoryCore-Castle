@@ -9,6 +9,7 @@ import SettingSwitch from '../../components/settings/SettingSwitch.vue'
 import SettingChoice from '../../components/settings/SettingChoice.vue'
 import SettingText from '../../components/settings/SettingText.vue'
 import SettingPill from '../../components/settings/SettingPill.vue'
+import LaunchPane from './LaunchPane.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
 import { providerSwitch, roomCompanionRefresh, avatarClear, avatarGet, avatarSet, chooseFolder, choosePicture, openUrl, setupApply, setupCheckCli, setupInspect, setupInstallCli, SETUP_INSTALL_EVENT, voiceStudioStatus } from '../../api/castle.js'
 import { listen } from '@tauri-apps/api/event'
@@ -201,6 +202,8 @@ onMounted(async () => {
       <SettingSwitch :model-value="valueOf(settings, 'claudeChrome')" label="Claude in Chrome" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('claude-chrome', { claudeChrome: on })" />
     </SettingRow>
   </SettingGroup>
+
+  <LaunchPane />
 
   <SettingGroup id="names" title="Name and picture" tip="Names already written in your memory files stay as they are - ask your companion to update the memory if you rename.">
     <SettingRow id="companion-name" label="Companion's name">
