@@ -8,7 +8,8 @@
 //!   compact's line is near the end and the screen has stayed still for 30 seconds, `continue` is typed
 //!   once. A screen that changes (the member typing) gets nothing; one compact is answered once.
 //! - A DEV tab that stops by itself near the end of its context to ask for a fresh start ends its turn
-//!   with the one line `ALICE ASKS: FRESH START` (dev_tabs.rs tells it so). When that line stands alone
+//!   with one line: its companion's name in capitals, then `ASKS: FRESH START` (dev_tabs.rs tells it so;
+//!   the Keep's `ALICE ASKS: FRESH START` is read from any tab). When that line stands alone
 //!   among the last lines and the screen has stayed still for 30 seconds, the tab is compacted and then
 //!   `continue` is typed, within the same cap. A tab still writing is never interrupted; one ask is
 //!   answered once (the Keep's S-1128-19, his word Nov 28 2026; ported as S-1128-20).
@@ -131,13 +132,36 @@ fn is_stuck_line(line: &str) -> bool {
         || (words.contains("api error") && words.contains("prompt is too long"))
 }
 
-/// The line a DEV tab writes when it stops by itself to ask for a fresh start: one contract with the Keep.
+/// The line a DEV tab writes when it stops by itself to ask for a fresh start, as the Keep words it. It is
+/// still read from any tab, so a tab told the older words is carried on too.
 pub const FRESH_LINE: &str = "ALICE ASKS: FRESH START";
+/// What follows the companion's name in that line.
+const FRESH_ASK: &str = " ASKS: FRESH START";
+/// A longer name than this is not put in the line; the Keep's words are used instead.
+const FRESH_NAME_MAX: usize = 40;
 
-/// The line is the fresh-start ask and nothing else (a bullet or prompt mark before it is allowed), so a
-/// sentence or a line of code that merely mentions it is not taken for it.
+/// The line a DEV tab of this companion is told to write: her own name in capitals, then the ask
+/// (`LYRA ASKS: FRESH START`). A name with no letter or digit, or a very long one, gets the Keep's words. Pure.
+pub fn fresh_line(companion: &str) -> String {
+    let name = companion.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
+    let name = name.trim_matches(|c: char| !c.is_alphanumeric());
+    if name.is_empty() || name.chars().count() > FRESH_NAME_MAX || name.contains('`') {
+        return FRESH_LINE.to_string();
+    }
+    format!("{name}{FRESH_ASK}")
+}
+
+/// The line is the fresh-start ask and nothing else (a bullet or prompt mark before it is allowed): the
+/// Keep's words in any case, or a name in capitals and then the ask. A sentence or a line of code that
+/// merely mentions it has small letters before the ask, so it is not taken for it.
 fn is_fresh_line(line: &str) -> bool {
-    words(line) == FRESH_LINE.to_lowercase()
+    if words(line) == FRESH_LINE.to_lowercase() {
+        return true;
+    }
+    let line = line.trim_matches(|c: char| !c.is_alphanumeric());
+    line.strip_suffix(FRESH_ASK).is_some_and(|name| {
+        name.chars().any(char::is_alphanumeric) && name.chars().count() <= FRESH_NAME_MAX && !name.chars().any(char::is_lowercase)
+    })
 }
 
 fn is_compacting_line(line: &str) -> bool {
@@ -837,6 +861,21 @@ mod tests {
         assert!(is_fresh_line("  alice asks: fresh start."));
         assert!(!is_fresh_line("  42 + if line.contains(\"ALICE ASKS: FRESH START\") {"));
         assert!(!is_fresh_line("● When I am done I write ALICE ASKS: FRESH START"));
+        // the companion's own name in capitals is the same ask; the Keep's words still are
+        assert_eq!(fresh_line("Lyra"), "LYRA ASKS: FRESH START");
+        assert_eq!(fresh_line("  Lyra  of the Vale "), "LYRA OF THE VALE ASKS: FRESH START");
+        assert_eq!(fresh_line("芽衣"), "芽衣 ASKS: FRESH START");
+        assert_eq!(fresh_line(""), FRESH_LINE);
+        assert_eq!(fresh_line("★★"), FRESH_LINE);
+        assert_eq!(fresh_line(&"a".repeat(41)), FRESH_LINE);
+        for name in ["Lyra", "Lyra of the Vale", "芽衣", "★Nova★", "Alice"] {
+            assert!(is_fresh_line(&format!("● {}", fresh_line(name))), "{name}");
+        }
+        assert!(asks_fresh(&screen(&["● Task 3 sealed.\r\n", "\x1b[1m●\x1b[0m LYRA ASKS: FRESH START\r\n", BOX])));
+        assert!(!is_fresh_line("● When I am done I write LYRA ASKS: FRESH START"));
+        assert!(!is_fresh_line("  42 + if line.contains(\"LYRA ASKS: FRESH START\") {"));
+        assert!(!is_fresh_line("● ASKS: FRESH START"));
+        assert!(!is_fresh_line("● Lyra asks: fresh start"));
         assert!(asks_fresh(&screen(&["● Task 3 sealed.\r\n", FRESH, BOX])));
         // far up the screen, or a compact after it, is not an ask
         let mut parts = vec![FRESH];
