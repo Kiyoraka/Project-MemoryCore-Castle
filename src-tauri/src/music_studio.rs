@@ -80,6 +80,8 @@ pub fn prepare(memory: &Path, companion: &str, member: &str) -> Result<PathBuf, 
     std::fs::create_dir_all(folder.join("results")).map_err(|_| "The music studio folder could not be created.".to_string())?;
     let _ = std::fs::create_dir_all(memory.join(SONG_SHELF));
     let rules = RULES.replace("{{AI_NAME}}", companion.trim()).replace("{{USER_NAME}}", member.trim());
+    // the member's decrees bind in this room too, above its rules (decrees.rs)
+    let rules = crate::decrees::ahead(&crate::decrees::for_folder(memory), &rules);
     for name in crate::setup::INSTRUCTION_FILES {
         let path = folder.join(name);
         let text = std::fs::read_to_string(&path).unwrap_or_default();

@@ -77,3 +77,36 @@ export function starPositions(stars, w, h) {
   })
   return list.map((s) => out.get(s.key))
 }
+
+// ---------- the member's decrees (decrees.rs) ----------
+
+/** The most decrees that bind at once (decrees.rs ACTIVE_MAX), and how long one may be. */
+export const DECREES_MAX = 12
+export const DECREE_WORDS_MAX = 400
+
+/** The decrees in two lists, each by number: the ones that bind, then the lifted ones. */
+export function decreeLists(decrees) {
+  const all = [...(decrees ?? [])].sort((a, b) => a.number - b.number)
+  return { binding: all.filter((d) => d.status === 'active'), lifted: all.filter((d) => d.status === 'lifted') }
+}
+
+/** A decree's words as they will be kept: one line, collapsed spaces, at most 400 characters. */
+export function decreeWords(text) {
+  return String(text ?? '').split(/\s+/).filter(Boolean).join(' ').slice(0, DECREE_WORDS_MAX).trim()
+}
+
+/** The day field: empty, or a real day written YYYY-MM-DD. */
+export function decreeDayOk(text) {
+  const t = String(text ?? '').trim()
+  if (!t) return true
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t)
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const date = new Date(Date.UTC(y, mo - 1, d))
+  return y >= 1000 && date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d
+}
+
+/** "said 2026-08-16 · changed 2026-12-17 10:40" */
+export function decreeNote(d) {
+  return [d.saidOn ? `said ${d.saidOn}` : '', d.updatedAt ? `changed ${d.updatedAt}` : ''].filter(Boolean).join(' · ')
+}
