@@ -185,6 +185,8 @@ pub(super) fn prepare_room(name: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&folder).map_err(|_| "The officer's room could not be made.".to_string())?;
     let name: String = name.chars().filter(|c| !c.is_control() && !"{}«»".contains(*c)).take(40).collect();
     let rules = RULES.replace("{{AI_NAME}}", if name.trim().is_empty() { "the companion" } else { name.trim() });
+    // the member's decrees bind on patrol too, above the officer's rules (decrees.rs)
+    let rules = crate::decrees::ahead(&crate::decrees::for_settings(&crate::settings::from_disk().unwrap_or_default()), &rules);
     for file in std::iter::once("rules.md").chain(crate::setup::INSTRUCTION_FILES) {
         crate::oneshot::write_if_changed(&folder.join(file), &rules);
     }

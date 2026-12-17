@@ -511,7 +511,9 @@ pub fn compose_body(files: &[(String, String)], engine: &str, session_file: &str
 
 /// The memory body from the database, or None when nothing has moved in. The traits are read so
 /// that their own failure (a wake before the traits table exists) never costs the rest.
-fn memory_body(conn: &mut impl Queryable) -> Result<Option<String>, String> {
+/// `with_decrees`: the member's decrees first (`castle-memory boot`); a boot file leaves them out,
+/// because HOME and DEV put them above everything else in it themselves.
+fn memory_body(conn: &mut impl Queryable, with_decrees: bool) -> Result<Option<String>, String> {
     let files: Vec<(String, String)> = conn
         .query("SELECT path, body FROM memory_files WHERE boot_order IS NOT NULL ORDER BY boot_order, path")
         .map_err(sql("Reading the memory"))?;
@@ -524,7 +526,9 @@ fn memory_body(conn: &mut impl Queryable) -> Result<Option<String>, String> {
     }
     let file = if session.is_empty() { String::new() } else { session_file(conn)?.unwrap_or_default() };
     let engine = crate::traits::engine_for_wake(conn);
-    let mut body = compose_body(&files, &engine, &file, &session);
+    // her person's decrees come first, above the files (decrees.rs); none, or no table yet, is nothing
+    let mut body = if with_decrees { crate::decrees::for_wake(conn) } else { String::new() };
+    body.push_str(&compose_body(&files, &engine, &file, &session));
     // today's mood, when the day has one (mood.rs); a table not made yet is simply no mood
     if let Some(mood) = crate::mood::today(conn).ok().flatten() {
         body.push_str(&mood_block(&mood));
@@ -560,7 +564,7 @@ Let it flavour how you speak - subtly, the wrapper and never the content. It is 
 
 /// Everything the companion reads at the start of a session, in order, as one text.
 pub fn boot(conn: &mut impl Queryable) -> Result<String, String> {
-    let Some(body) = memory_body(conn)? else {
+    let Some(body) = memory_body(conn, true)? else {
         return Ok("MEMORY BOOT: this memory has not been moved into the database yet. Read `master-memory.md` and follow it.".into());
     };
     Ok(format!(
@@ -575,7 +579,7 @@ pub fn boot(conn: &mut impl Queryable) -> Result<String, String> {
 /// The memory as Castle hands it to the companion when it wakes her: the same body in the same
 /// order as `boot`, with a header written for a system prompt. None when nothing has moved in.
 pub fn boot_prompt(conn: &mut impl Queryable, memory: &Path) -> Result<Option<String>, String> {
-    let Some(body) = memory_body(conn)? else { return Ok(None) };
+    let Some(body) = memory_body(conn, false)? else { return Ok(None) };
     let pictures = memory.join(crate::studio::PICTURE_SHELF).display().to_string();
     Ok(Some(prompt_text(&body, &pictures)))
 }

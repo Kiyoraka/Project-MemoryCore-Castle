@@ -46,6 +46,7 @@ mod dev_new;
 mod dev_tabs;
 mod door;
 mod door_plan;
+mod door_decree;
 mod door_trait;
 mod door_look;
 mod door_library;
@@ -166,6 +167,7 @@ mod calendar;
 mod castle_skills;
 mod finance;
 mod fresh_start;
+mod decrees;
 mod describe;
 mod market_shop;
 mod keeper;
@@ -941,6 +943,9 @@ macro_rules! castle_handlers {
                 emotion::db_trait_save,
                 emotion::db_trait_activate,
                 emotion::db_trait_retire,
+                emotion::db_decrees,
+                emotion::db_decree_save,
+                emotion::db_decree_status,
                 emotion::emotion_propose,
                 profile::profile_read,
                 profile::profile_month,

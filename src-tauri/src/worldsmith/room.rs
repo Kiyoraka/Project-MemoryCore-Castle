@@ -31,6 +31,8 @@ pub fn prepare(memory: &Path, companion: &str, member: &str) -> Result<PathBuf, 
     let folder = memory.join(WORLDSMITH_FOLDER);
     std::fs::create_dir_all(&folder).map_err(|_| "The worldsmith folder could not be created.".to_string())?;
     let rules = RULES.replace("{{AI_NAME}}", companion.trim()).replace("{{USER_NAME}}", member.trim());
+    // the member's decrees bind in this room too, above its rules (decrees.rs)
+    let rules = crate::decrees::ahead(&crate::decrees::for_folder(memory), &rules);
     for name in crate::setup::INSTRUCTION_FILES {
         let path = folder.join(name);
         let text = std::fs::read_to_string(&path).unwrap_or_default();

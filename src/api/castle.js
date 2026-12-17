@@ -657,6 +657,13 @@ export const dbTraitSave = (draft, number = null, origin = null) => invoke('db_t
 export const dbTraitActivate = (number) => invoke('db_trait_activate', { number })
 // a trait she lives is retired; a proposal is let go
 export const dbTraitRetire = (number) => invoke('db_trait_retire', { number })
+// The member's decrees (PROFILE): their own standing rules for the companion, read above everything
+// at every wake. A decree: { number, words, reason, saidOn, status: 'active'|'lifted', updatedAt }.
+export const dbDecrees = () => invoke('db_decrees')
+// draft = { words, reason, saidOn }; number given = new words for that decree, else a new one
+export const dbDecreeSave = (draft, number = null) => invoke('db_decree_save', { draft, number })
+// bind false = lift it (kept, no longer binding); true = it binds again
+export const dbDecreeStatus = (number, bind) => invoke('db_decree_status', { number, bind })
 // kind 'diary' (her recent diary) or 'idea' (the member's words) -> [{ name, line, body, audience, why }]; nothing is kept
 export const emotionPropose = (kind, idea = null) => invoke('emotion_propose', { kind, idea })
 // MY PROFILE, the member's own readings. -> { ready, timeline: [{ month, mbti, headline: [{ grp, label, score }] }],

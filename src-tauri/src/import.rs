@@ -67,6 +67,8 @@ pub struct Bundle {
     pub skipped: Vec<String>,
     /// the emotion engine's file (emotion/traits.md), by path
     pub traits: Option<String>,
+    /// the member's decrees (decrees/decrees.md), by path
+    pub decrees: Option<String>,
     /// MY PROFILE's readings (profile/readings.json), by path
     pub profile: Option<String>,
     /// the approved plans written out by moving back to files (plans/*.md with the header), by path
@@ -249,7 +251,7 @@ fn git_ignored(folder: &Path, rels: &[String]) -> Vec<String> {
 
 /// Every file a collector may take, relative: what the folder's git is asked about.
 fn candidates(folder: &Path) -> Vec<String> {
-    let mut files = vec![folder.join("master-memory.md"), folder.join(crate::traits::MARKDOWN_FILE), folder.join(crate::profile::EXPORT_FILE)];
+    let mut files = vec![folder.join("master-memory.md"), folder.join(crate::traits::MARKDOWN_FILE), folder.join(crate::decrees::MARKDOWN_FILE), folder.join(crate::profile::EXPORT_FILE)];
     for dir in ["main", "daily-diary", "projects", "plans"] {
         md_under(&folder.join(dir), &mut files);
     }
@@ -540,6 +542,10 @@ pub fn collect(folder: &Path) -> Bundle {
     if traits.is_file() && bundle.take(folder, &traits) {
         bundle.traits = Some(crate::traits::MARKDOWN_FILE.to_string());
     }
+    let decrees = folder.join(crate::decrees::MARKDOWN_FILE);
+    if decrees.is_file() && bundle.take(folder, &decrees) {
+        bundle.decrees = Some(crate::decrees::MARKDOWN_FILE.to_string());
+    }
     let profile = folder.join(crate::profile::EXPORT_FILE);
     if profile.is_file() && bundle.take(folder, &profile) {
         bundle.profile = Some(crate::profile::EXPORT_FILE.to_string());
@@ -627,6 +633,10 @@ pub fn load(conn: &mut Conn, bundle: &Bundle) -> Result<(), String> {
     if let Some(path) = &bundle.traits {
         let traits = crate::traits::from_markdown(bundle.body_of(path).unwrap_or_default());
         crate::traits::load_all(&mut tx, &traits).map_err(|_| "The traits could not be kept, so nothing was changed.".to_string())?;
+    }
+    if let Some(path) = &bundle.decrees {
+        let decrees = crate::decrees::from_markdown(bundle.body_of(path).unwrap_or_default());
+        crate::decrees::load_all(&mut tx, &decrees).map_err(|_| "Your decrees could not be kept, so nothing was changed.".to_string())?;
     }
     if let Some(path) = &bundle.profile {
         for reading in crate::profile::from_json(bundle.body_of(path).unwrap_or_default()) {
@@ -1323,6 +1333,11 @@ mod tests {
         let shy = crate::traits::TraitDraft { name: Some("Shy".into()), line: Some("flustered, then glad".into()), audience: Some("owner".into()), ..Default::default() };
         crate::traits::add(&mut conn, &shy, "companion", "proposed").unwrap();
         let traits_before = crate::traits::list(&mut conn, None).unwrap();
+        // the member's decrees travel too: out as decrees/decrees.md, back in with their numbers
+        crate::decrees::add(&mut conn, &crate::decrees::DecreeDraft { words: Some("Ask before deleting.".into()), reason: Some("a lost folder".into()), said_on: Some("2026-08-16".into()) }).unwrap();
+        crate::decrees::add(&mut conn, &crate::decrees::DecreeDraft { words: Some("Answer in English.".into()), ..Default::default() }).unwrap();
+        crate::decrees::lift(&mut conn, 2).unwrap();
+        let decrees_before = crate::decrees::list(&mut conn, None).unwrap();
 
         // the way back: the memory is files again, the database is empty, and it can move in again
         crate::memdb::write_env(&root, &access).unwrap();
@@ -1337,6 +1352,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(root.join("main/relationship-memory.md")).unwrap(), "# Rin\nlikes coffee now\n");
         assert!(crate::setup::inspect(&root).is_memorycore && crate::setup::inspect(&root).entry_file.is_some());
         assert!(std::fs::read_to_string(root.join(crate::traits::MARKDOWN_FILE)).unwrap().contains("## Trait 1 - Gentle Curiosity"));
+        assert!(std::fs::read_to_string(root.join(crate::decrees::MARKDOWN_FILE)).unwrap().contains("## Decree 1\n- Status: active\n- Said on: 2026-08-16\n"));
         let left: Vec<String> = conn.query("SHOW TABLES").unwrap();
         assert!(left.is_empty());
         assert!(crate::store::source(&root).is_none());
@@ -1349,6 +1365,9 @@ mod tests {
         let strip = |v: Vec<crate::traits::Trait>| v.into_iter().map(|t| crate::traits::Trait { updated_at: String::new(), ..t }).collect::<Vec<_>>();
         assert_eq!(strip(traits_again), strip(traits_before));
         assert!(!root.join(crate::traits::MARKDOWN_FILE).exists(), "the traits file is in the database now");
+        let unstamp = |v: Vec<crate::decrees::Decree>| v.into_iter().map(|d| crate::decrees::Decree { updated_at: String::new(), ..d }).collect::<Vec<_>>();
+        assert_eq!(unstamp(crate::decrees::list(&mut conn, None).unwrap()), unstamp(decrees_before));
+        assert!(!root.join(crate::decrees::MARKDOWN_FILE).exists(), "the decrees file is in the database now");
 
         std::fs::remove_dir_all(&root).unwrap();
         let mut root_conn = mysql::Conn::new(mysql::Opts::from(

@@ -163,6 +163,38 @@ pub async fn db_trait_retire(app: AppHandle, number: u32) -> Result<(), String> 
     .map_err(|_| "Saving the trait stopped.".to_string())?
 }
 
+/// The member's decrees, for PROFILE.
+#[tauri::command]
+pub async fn db_decrees(app: AppHandle) -> Result<Vec<crate::decrees::Decree>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::decrees::list(&mut open(&app.state::<SettingsStore>())?, None)).await.map_err(|_| "Reading the decrees stopped.".to_string())?
+}
+
+/// A new decree, binding at once, or new words for one (`number` given). Only the member reaches
+/// this: the companion's door has no verb that writes a decree.
+#[tauri::command]
+pub async fn db_decree_save(app: AppHandle, number: Option<u32>, draft: crate::decrees::DecreeDraft) -> Result<crate::decrees::Decree, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = open(&app.state::<SettingsStore>())?;
+        match number {
+            Some(n) => crate::decrees::set(&mut conn, n, &draft),
+            None => crate::decrees::add(&mut conn, &draft),
+        }
+    })
+    .await
+    .map_err(|_| "Saving the decree stopped.".to_string())?
+}
+
+/// Lift a decree (kept, no longer binding), or let a lifted one bind again (`bind` true).
+#[tauri::command]
+pub async fn db_decree_status(app: AppHandle, number: u32, bind: bool) -> Result<crate::decrees::Decree, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = open(&app.state::<SettingsStore>())?;
+        if bind { crate::decrees::restore(&mut conn, number) } else { crate::decrees::lift(&mut conn, number) }
+    })
+    .await
+    .map_err(|_| "Saving the decree stopped.".to_string())?
+}
+
 /// Asks the member's own CLI for proposals: `kind` "diary" (the recent diary pages) or "idea"
 /// (the member's own words). Nothing is kept.
 #[tauri::command]
