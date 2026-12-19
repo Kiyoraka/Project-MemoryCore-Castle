@@ -442,7 +442,9 @@ fn scan_host(host: &str, port: u16) -> Result<Vec<String>, String> {
 }
 
 fn trust_keys(lines: &[String]) -> Result<(), String> {
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).ok_or("Castle could not find your home folder.")?;
+    // ssh reads known_hosts from the home folder: USERPROFILE on Windows, HOME on macOS and Linux
+    let home = if cfg!(windows) { std::env::var_os("USERPROFILE") } else { std::env::var_os("HOME") };
+    let home = home.ok_or("Castle could not find your home folder.")?;
     let folder = std::path::PathBuf::from(home).join(".ssh");
     std::fs::create_dir_all(&folder).map_err(|_| "Castle could not write your known_hosts file.".to_string())?;
     let file = folder.join("known_hosts");
