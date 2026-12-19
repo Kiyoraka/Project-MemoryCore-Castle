@@ -1,0 +1,450 @@
+/* The node's page: glass panels over a soft coloured backdrop. A theme is a set of colours on <html data-theme>. */
+
+:root, :root[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #060b1e;
+  --orb-a: rgba(76, 110, 245, 0.42);
+  --orb-b: rgba(151, 71, 255, 0.30);
+  --orb-c: rgba(32, 201, 201, 0.20);
+  --glass: rgba(18, 28, 66, 0.52);
+  --glass-strong: rgba(20, 32, 76, 0.72);
+  --field: rgba(4, 9, 28, 0.55);
+  --line: rgba(170, 200, 255, 0.22);
+  --shine: rgba(255, 255, 255, 0.10);
+  --text: #eef3ff;
+  --text-dim: #a9b9de;
+  --accent: #8fb8ff;
+  --accent-ink: #06122e;
+  --mine: linear-gradient(135deg, #3d6fe0, #6a57e6);
+  --mine-ink: #ffffff;
+  --her: rgba(255, 255, 255, 0.08);
+  --code: rgba(0, 0, 0, 0.34);
+  --hover: rgba(160, 195, 255, 0.14);
+  --good: #7fe3b4;
+  --bad: #ff9aa8;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.38);
+}
+
+:root[data-theme="dawn"] {
+  color-scheme: light;
+  --bg: #eef2fb;
+  --orb-a: rgba(255, 190, 150, 0.60);
+  --orb-b: rgba(160, 190, 255, 0.65);
+  --orb-c: rgba(255, 170, 210, 0.42);
+  --glass: rgba(255, 255, 255, 0.52);
+  --glass-strong: rgba(255, 255, 255, 0.78);
+  --field: rgba(255, 255, 255, 0.72);
+  --line: rgba(40, 70, 130, 0.16);
+  --shine: rgba(255, 255, 255, 0.75);
+  --text: #1c2a44;
+  --text-dim: #51627f;
+  --accent: #2f62d8;
+  --accent-ink: #ffffff;
+  --mine: linear-gradient(135deg, #3b74e6, #5a5fe0);
+  --mine-ink: #ffffff;
+  --her: rgba(255, 255, 255, 0.72);
+  --code: rgba(28, 42, 68, 0.08);
+  --hover: rgba(47, 98, 216, 0.10);
+  --good: #17855a;
+  --bad: #c2314a;
+  --shadow: 0 18px 44px rgba(60, 80, 130, 0.18);
+}
+
+:root[data-theme="sakura"] {
+  color-scheme: dark;
+  --bg: #1c0f24;
+  --orb-a: rgba(255, 120, 170, 0.40);
+  --orb-b: rgba(160, 100, 255, 0.34);
+  --orb-c: rgba(255, 180, 120, 0.20);
+  --glass: rgba(58, 28, 68, 0.50);
+  --glass-strong: rgba(64, 30, 76, 0.72);
+  --field: rgba(24, 10, 32, 0.55);
+  --line: rgba(255, 190, 220, 0.24);
+  --shine: rgba(255, 255, 255, 0.10);
+  --text: #fff0f6;
+  --text-dim: #e0b9cd;
+  --accent: #ffa3c7;
+  --accent-ink: #3a0d24;
+  --mine: linear-gradient(135deg, #e0559a, #9a55e0);
+  --mine-ink: #ffffff;
+  --her: rgba(255, 255, 255, 0.09);
+  --code: rgba(0, 0, 0, 0.32);
+  --hover: rgba(255, 170, 205, 0.15);
+  --good: #8fe3b8;
+  --bad: #ffb0a0;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.40);
+}
+
+:root[data-theme="forest"] {
+  color-scheme: dark;
+  --bg: #071a16;
+  --orb-a: rgba(40, 190, 140, 0.34);
+  --orb-b: rgba(60, 130, 220, 0.28);
+  --orb-c: rgba(210, 200, 90, 0.16);
+  --glass: rgba(16, 52, 44, 0.52);
+  --glass-strong: rgba(16, 58, 48, 0.74);
+  --field: rgba(3, 18, 14, 0.55);
+  --line: rgba(170, 240, 210, 0.22);
+  --shine: rgba(255, 255, 255, 0.09);
+  --text: #edfff7;
+  --text-dim: #a8cfc0;
+  --accent: #7fe3b4;
+  --accent-ink: #04241a;
+  --mine: linear-gradient(135deg, #1f9f78, #2b7fc0);
+  --mine-ink: #ffffff;
+  --her: rgba(255, 255, 255, 0.08);
+  --code: rgba(0, 0, 0, 0.34);
+  --hover: rgba(140, 235, 195, 0.14);
+  --good: #9ff0c8;
+  --bad: #ffa6a6;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.40);
+}
+
+/* The Castle theme this node was pointed at: Castle's own variables (--background, --panel-background,
+   --text, --accent ...) are set on the root by the page; the page's names are mapped onto them here. */
+:root[data-theme="castle"] {
+  color-scheme: dark;
+  --bg: var(--background, #050b1f);
+  --orb-a: color-mix(in srgb, var(--accent) 34%, transparent);
+  --orb-b: color-mix(in srgb, var(--accent) 16%, transparent);
+  --orb-c: transparent;
+  --glass: var(--panel-background, rgba(18, 28, 66, 0.52));
+  --glass-strong: var(--bar-background, rgba(20, 32, 76, 0.72));
+  --field: var(--widget-background, rgba(4, 9, 28, 0.55));
+  --shine: rgba(255, 255, 255, 0.10);
+  --accent-ink: #0b1020;
+  --mine: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 62%, var(--bg)));
+  --mine-ink: var(--accent-ink);
+  --her: var(--widget-background, rgba(255, 255, 255, 0.08));
+  --code: rgba(0, 0, 0, 0.34);
+  --good: #7fe3b4;
+  --bad: #ff9aa8;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.38);
+}
+:root[data-theme="castle"][data-light] {
+  color-scheme: light;
+  --shine: rgba(255, 255, 255, 0.7);
+  --code: rgba(0, 0, 0, 0.08);
+  --good: #17855a;
+  --bad: #c2314a;
+  --shadow: 0 18px 44px rgba(60, 80, 130, 0.18);
+}
+/* Its wallpaper, under a thin veil of the theme's own background so the glass stays readable. */
+:root[data-theme="castle"].wall body {
+  background:
+    linear-gradient(color-mix(in srgb, var(--bg) 20%, transparent), color-mix(in srgb, var(--bg) 20%, transparent)),
+    var(--wallpaper) var(--wallpaper-position, center) / cover no-repeat fixed,
+    var(--bg);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+body {
+  display: flow-root; /* the key prompt's top margin stays inside, so no scroll bar */
+  color: var(--text);
+  font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  background:
+    radial-gradient(60vmax 60vmax at 8% 4%, var(--orb-a), transparent 62%),
+    radial-gradient(55vmax 55vmax at 96% 12%, var(--orb-b), transparent 60%),
+    radial-gradient(60vmax 60vmax at 60% 108%, var(--orb-c), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* Glass: see-through, blurred, with a thin bright edge. Where blur is not supported the stronger tint is used. */
+.glass {
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow), inset 0 1px 0 var(--shine);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+  }
+}
+
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease, opacity 0.15s ease;
+}
+button:hover { filter: brightness(1.06); }
+button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.quiet { background: var(--her); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+button.quiet:hover { background: var(--hover); filter: none; }
+button.quiet[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+button.link { background: none; color: var(--accent); padding: 0; border-radius: 4px; text-decoration: underline; font-weight: 500; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.dim { color: var(--text-dim); font-size: 13px; }
+.problem { color: var(--bad); margin: 0; min-height: 1.2em; }
+.problem.bar { margin: 0 18px; padding: 8px 14px; border-radius: 12px; background: var(--her); border: 1px solid var(--line); }
+
+/* The key prompt */
+.gate {
+  width: min(400px, calc(100vw - 32px));
+  margin: 16vh auto 0;
+  padding: 30px;
+  display: grid;
+  gap: 14px;
+}
+.gate h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
+.gate p { margin: 0; color: var(--text-dim); }
+.gate input, .composer textarea {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 11px 14px;
+}
+.gate input::placeholder, .composer textarea::placeholder { color: var(--text-dim); opacity: 0.8; }
+
+/* Two floating panels */
+.app { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; height: 100dvh; padding: 14px; }
+.side { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.side-head { padding: 18px 18px 14px; display: flex; align-items: center; gap: 12px; }
+.side-head .names { display: grid; min-width: 0; }
+.side-head strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side section { padding: 8px 12px 4px; min-height: 0; }
+.side section.grow { flex: 1; overflow-y: auto; }
+.side h2 { margin: 0 6px 8px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dim); font-weight: 600; }
+.side-foot button.quiet { white-space: nowrap; padding: 8px 13px; font-size: 13px; }
+.side-foot { padding: 12px 14px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); }
+.list { display: grid; gap: 6px; }
+.list .none { color: var(--text-dim); font-size: 13px; padding: 4px 6px; margin: 0; }
+
+.avatar {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--mine-ink);
+  background: var(--mine);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1px 10px;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  background: var(--her);
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-weight: 500;
+}
+.row:hover { background: var(--hover); filter: none; }
+.row.open { border-color: var(--accent); background: var(--hover); }
+.row > span:nth-child(2), .row small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-dim); opacity: 0.45; }
+.row .dot.on { background: var(--good); opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 22%, transparent); }
+.row .plus { color: var(--accent); font-weight: 700; font-size: 18px; line-height: 1; }
+.row small { grid-column: 2; color: var(--text-dim); font-size: 12px; font-weight: 400; }
+
+/* The theme picker: one round swatch per theme */
+.themes { display: flex; gap: 6px; }
+.themes button { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
+.themes button[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+.themes [data-theme="night"] { background: linear-gradient(135deg, #3d6fe0, #101a44); }
+.themes [data-theme="dawn"] { background: linear-gradient(135deg, #ffd9c2, #b9cdff); }
+.themes [data-theme="sakura"] { background: linear-gradient(135deg, #ff8fbf, #6b3fa8); }
+.themes [data-theme="forest"] { background: linear-gradient(135deg, #46c79a, #0f4a5c); }
+
+/* The conversation */
+.room { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.room-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.room-head .title { flex: 1; min-width: 0; display: grid; }
+.room-head .title strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-head button { padding: 7px 14px; }
+.menu { display: none; padding: 6px 11px; }
+
+.chat { flex: 1; overflow-y: auto; padding: 22px 18px 10px; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.messages { display: flex; flex-direction: column; gap: 12px; max-width: 880px; margin: 0 auto; }
+.empty {
+  max-width: 440px;
+  margin: 14vh auto 0;
+  padding: 26px;
+  text-align: center;
+  color: var(--text-dim);
+  border: 1px dashed var(--line);
+  border-radius: 22px;
+}
+.empty strong { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
+.hint { color: var(--text-dim); text-align: center; margin: 16px auto 0; max-width: 440px; }
+.hint.lost { color: var(--text); max-width: 520px; }
+.question {
+  max-width: 560px; margin: 16px auto 0; padding: 16px 18px;
+  border: 1px solid var(--accent); border-radius: 20px;
+  background: var(--widget-background); backdrop-filter: blur(var(--glass-blur));
+}
+.q-head { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.q-lines p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.q-lines p:first-child { font-weight: 600; }
+.q-choices { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.q-choices button { text-align: left; justify-content: flex-start; background: var(--her); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+.q-choices button:hover { background: var(--hover); filter: none; }
+/* The choice the terminal's marker stands on: Enter there would pick it. */
+.q-choices button.marked { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.q-foot { margin: 10px 0 0; font-size: 12px; color: var(--text-dim); }
+
+.turn { display: flex; gap: 10px; align-items: flex-end; max-width: 86%; }
+.turn.me { align-self: flex-end; }
+.turn.her { align-self: flex-start; }
+.msg {
+  padding: 10px 15px;
+  border-radius: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  animation: rise 0.18s ease both;
+}
+.turn.me .msg { background: var(--mine); color: var(--mine-ink); border-bottom-right-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18); }
+.turn.her .msg { background: var(--her); border: 1px solid var(--line); border-bottom-left-radius: 6px; box-shadow: inset 0 1px 0 var(--shine); }
+.msg code { font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; font-size: 13px; background: var(--code); padding: 1px 6px; border-radius: 6px; }
+.msg pre {
+  margin: 8px 0 2px;
+  padding: 10px 12px;
+  background: var(--code);
+  border-radius: 12px;
+  overflow-x: auto;
+  font: 13px/1.45 "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  white-space: pre;
+}
+.msg > :first-child, .box > .box-title + * { margin-top: 0; }
+.msg > :last-child, .box > :last-child { margin-bottom: 0; }
+.msg .para { margin: 0 0 8px; }
+.msg ul, .msg ol { margin: 4px 0 8px; padding-left: 22px; white-space: normal; }
+.msg ul ul, .msg ol ol { margin: 2px 0; }
+.msg li { margin: 3px 0; padding-left: 2px; }
+.msg li::marker { color: var(--accent); }
+.msg .h { margin: 12px 0 6px; font-weight: 700; }
+.msg .h1, .msg .h2 { font-size: 16px; }
+.msg .h3, .msg .h4, .msg .h5, .msg .h6 { font-size: 14.5px; }
+.msg .box { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 10px; background: var(--code); }
+.msg .box-title { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; color: var(--accent); }
+.msg .table { margin: 8px 0 4px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; white-space: normal; }
+.msg table { border-collapse: collapse; font-size: 13.5px; min-width: 100%; }
+.msg th, .msg td { padding: 6px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.msg th { font-weight: 600; background: var(--code); }
+.msg tbody tr:last-child td { border-bottom: 0; }
+.msg td + td, .msg th + th { border-left: 1px solid var(--line); }
+.step {
+  align-self: flex-start;
+  margin-left: 44px;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: var(--her);
+  border: 1px solid var(--line);
+  max-width: 78%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.working { max-width: 880px; margin: 12px auto 0; color: var(--text-dim); font-size: 13px; padding-left: 44px; }
+.working span {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s infinite ease-in-out;
+}
+.working span:nth-child(2) { animation-delay: 0.2s; }
+.working span:nth-child(3) { animation-delay: 0.4s; margin-right: 9px; }
+@keyframes pulse { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); } 40% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .working span, .msg { animation: none; }
+  button { transition: none; }
+}
+
+/* The Log: a third panel beside the chat. */
+.app.with-log { grid-template-columns: 300px minmax(0, 1fr) minmax(380px, 44%); }
+.log { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.log-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.log-head .title { flex: 1; min-width: 0; display: grid; }
+.log-head button { padding: 7px 14px; }
+.terminal { flex: 1; min-height: 0; margin: 10px; padding: 10px; background: #05070d; border-radius: 16px; border: 1px solid var(--line); }
+.screen { width: 100%; height: 100%; }
+
+.composer { display: flex; gap: 10px; align-items: flex-end; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); }
+.composer textarea { flex: 1; resize: none; max-height: 180px; overflow-y: hidden; line-height: 1.45; border-radius: 22px; padding: 12px 16px; }
+.composer button { padding: 12px 20px; }
+
+/* Not wide enough for three panels: the Log lies over the chat. */
+@media (max-width: 1180px) {
+  .app.with-log { grid-template-columns: 300px minmax(0, 1fr); }
+  .log { position: fixed; inset: 14px 14px 14px 328px; z-index: 4; background: var(--glass-strong); }
+}
+
+/* A phone: one panel, and the list slides over it. */
+@media (max-width: 760px) {
+  .app, .app.with-log { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  .log { inset: 8px; }
+  .menu { display: inline-block; }
+  .side { position: fixed; inset: 8px 18% 8px 8px; z-index: 5; transform: translateX(-112%); transition: transform 0.2s ease; }
+  .side.shown { transform: none; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45); }
+  .turn { max-width: 94%; }
+  .step { margin-left: 0; max-width: 94%; }
+  .working { padding-left: 4px; }
+}
+
+/* Her face, when the node has one: the letter gives way to the picture. */
+:root.face .avatar {
+  background-image: var(--face);
+  background-size: cover;
+  background-position: center top;
+  color: transparent;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.side-head .avatar { width: 44px; height: 44px; }
+.her { font-weight: inherit; }
+
+/* this machine: processor, memory, disk */
+.side section.vitals { padding: 10px 12px 10px; border-top: 1px solid var(--line); }
+.meter { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin: 0 6px 8px; font-size: 12px; }
+.meter .value { text-align: right; color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meter i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.meter b { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width 0.6s ease; }
+.meter.hot b { background: var(--bad); }
+.vitals p { margin: 2px 6px 0; font-size: 11px; line-height: 1.45; }
+.hw { margin: 0 6px 10px; }
+.hw p { margin: 0 0 2px; font-size: 11.5px; color: var(--text-dim); overflow-wrap: anywhere; }
+.hw p.good { margin-top: 5px; color: var(--accent); font-weight: 600; line-height: 1.4; }
+.busy { margin: 10px 6px 0; font-size: 12px; }
+.busy summary { cursor: pointer; color: var(--text-dim); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 4px; }
+.busy-list { display: grid; gap: 2px; }
+.busy-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.busy-row:hover, .busy-row:focus-visible { background: var(--hover, var(--line)); }
+.busy-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busy-row small { color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.why { margin: 8px 6px 0; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--code); font-size: 12px; }
+.why-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.why-head button { padding: 0 8px; font-size: 16px; line-height: 1.4; }
+.why p { margin: 6px 0; font-size: 12px; color: var(--text); line-height: 1.45; }
+.why dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.why dt { color: var(--text-dim); white-space: nowrap; }
+.why dd { margin: 0; overflow-wrap: anywhere; }

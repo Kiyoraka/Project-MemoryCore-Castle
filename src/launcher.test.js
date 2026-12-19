@@ -3,7 +3,7 @@ import { windowRoom as windowRoomOf } from './launcher.js'
 import { DEFAULT_PINS, FIXED, barPins, GROUPS, HINTS, LAUNCHER_TAB, cleanPins, pinRows, groupRooms, groupOfRoom, groupsOf, headerTabs, initialOf, setPinned, tipDelay, TIP_FIRST_MS, windowRoom } from './launcher.js'
 
 const room = (id, label = id.toUpperCase()) => ({ id, label })
-const all = ['home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'appearance', 'studio', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'browser', 'artifacts', 'worldsmith', 'scriptorium', 'photo', 'music'].map((id) => room(id))
+const all = ['home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'appearance', 'studio', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'browser', 'artifacts', 'worldsmith', 'scriptorium', 'photo', 'music', 'command'].map((id) => room(id))
 const ids = (groups) => groups.flatMap((g) => g.tabs.map((t) => t.id))
 
 describe('the launcher groups', () => {
@@ -55,7 +55,8 @@ describe('window rooms', () => {
   })
   it('SCRIPTORIUM sits in Work, right after DEV, with its hint', () => {
     const work = GROUPS.find((g) => g.id === 'work').rooms
-    expect(work.indexOf('scriptorium')).toBe(work.indexOf('dev') + 1)
+    expect(work.indexOf('command')).toBe(work.indexOf('dev') + 1)
+    expect(work.indexOf('scriptorium')).toBe(work.indexOf('command') + 1)
     expect(HINTS.scriptorium).toBe('Your own documents, sheets, slides and PDFs')
     expect(windowRoom('scriptorium')).toBe(null)
   })

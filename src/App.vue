@@ -46,6 +46,7 @@ import MarketView from './views/MarketView.vue'
 import MessagingView from './views/MessagingView.vue'
 import AutomationsView from './views/AutomationsView.vue'
 import CalendarView from './views/CalendarView.vue'
+import CommandView from './views/CommandView.vue'
 import FinanceView from './views/FinanceView.vue'
 import LauncherView from './views/LauncherView.vue'
 import PackRoom from './packs/PackRoom.vue'
@@ -116,6 +117,7 @@ const allTabs = [
   { id: 'world', label: 'WORLD' },
   { id: 'chat', label: 'CHAT' },
   { id: 'dev', label: 'DEV' },
+  { id: 'command', label: 'COMMAND' },
   { id: 'market', label: 'MARKET' },
   { id: 'messaging', label: 'MESSAGING' },
   { id: 'automations', label: 'AUTOMATIONS' },
@@ -175,7 +177,7 @@ const updateInfo = ref(null)
 // Settings > About > Update by itself (UpdateChip reads what is busy from busy.js itself)
 const updateByItself = ref(false)
 // Rooms that are built; any other room shows its name until its phase lands.
-const BUILT = new Set(['browser', 'launcher', 'home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'studio', 'appearance', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music', ...(CompanyRoom ? ['company'] : [])])
+const BUILT = new Set(['browser', 'launcher', 'home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'studio', 'appearance', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music', 'command', ...(CompanyRoom ? ['company'] : [])])
 // Tabs with something new waiting (the story speaking while the member is elsewhere).
 const marks = ref([])
 const memberName = ref('')
@@ -1112,6 +1114,7 @@ watch(settingsStamp, () => {
       <AutomationsView v-if="active === 'automations'" @settings="openSettings" />
       <LauncherView v-if="active === 'launcher'" ref="launcherView" :search-on-open="launcherSearch" :tabs="tabs" :pins="pins" :badges="badges" :current="active" :arrangement="roomGroups" @open="openRoom" @pin="pinRoom" @close="closeLauncher" />
       <CalendarView v-if="active === 'calendar'" @open="(room) => (active = room)" />
+      <CommandView v-if="active === 'command'" :companion="companion" :cli="cli" :settings-stamp="settingsStamp" :visible="active === 'command'" />
       <FinanceView v-if="active === 'finance'" :companion="companion" />
       <component :is="CompanyRoom" v-if="CompanyRoom && active === 'company'" />
       <PackRoom v-if="isPackRoom(active)" :key="active" :id="packIdOf(active)" @open="(room) => (active = room)" />
