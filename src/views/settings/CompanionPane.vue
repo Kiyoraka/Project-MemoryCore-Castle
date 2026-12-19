@@ -200,6 +200,23 @@ onMounted(async () => {
     >
       <SettingSwitch :model-value="valueOf(settings, 'claudeChrome')" label="Claude in Chrome" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('claude-chrome', { claudeChrome: on })" />
     </SettingRow>
+    <SettingRow
+      id="claude-remote-control"
+      label="Remote Control in HOME"
+      :disabled="settings.cli !== 'claude'"
+      :description="settings.cli === 'claude' ? 'The Claude app on your phone finds HOME, after every Start fresh too.' : 'Only with Claude Code.'"
+      tip="Starts HOME's session with --remote-control and a name, so you can talk to it from the Claude app on your phone or claude.ai without typing /remote-control in the Log. The same name is used again at every wake and after Start fresh, so the phone finds the new session where the old one was. DEV tabs are not shared. Anyone signed in to your Claude account can reach the session, and with Skip permission prompts on it runs tools without asking. It takes effect at the next wake."
+    >
+      <SettingSwitch :model-value="valueOf(settings, 'claudeRemoteControl')" label="Remote Control in HOME" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('claude-remote-control', { claudeRemoteControl: on })" />
+    </SettingRow>
+    <SettingRow
+      v-if="settings.cli === 'claude' && valueOf(settings, 'claudeRemoteControl')"
+      id="claude-remote-control-name"
+      label="Name on the phone"
+      :description="`Empty: ${companionLabel}.`"
+    >
+      <SettingText :model-value="settings.claudeRemoteControlName ?? ''" label="Name on the phone" :maxlength="60" :disabled="locked" @save="(v) => saveRow('claude-remote-control-name', { claudeRemoteControlName: v })" />
+    </SettingRow>
   </SettingGroup>
 
   <SettingGroup id="names" title="Name and picture" tip="Names already written in your memory files stay as they are - ask your companion to update the memory if you rename.">

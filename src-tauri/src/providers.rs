@@ -113,7 +113,7 @@ fn write_journal(store: &SettingsStore, room: Room, journal: &Journal) -> Result
 /// member: Chat never shows it as their bubble.
 pub(crate) fn castle_wrote(entry: &ChatEntry) -> bool {
     let text = entry.text.trim_start();
-    entry.role == "member" && (text.starts_with(crate::session::WAKE_PROMPT) || text.starts_with(HANDOFF_PROMPT))
+    entry.role == "member" && (text.starts_with(crate::session::WAKE_PROMPT) || text.starts_with(HANDOFF_PROMPT) || text.starts_with(crate::phone_fresh::NOTICE_START))
 }
 
 fn read_history(store: &SettingsStore, room: Room) -> Result<Vec<ChatEntry>, String> {
@@ -156,6 +156,7 @@ pub fn handoff(entries: &[ChatEntry], memory: &Path) -> String {
         .filter(|e| matches!(e.role.as_str(), "member" | "companion"))
         .filter(|e| !(e.role == "member" && e.text.trim_start().starts_with(crate::session::WAKE_PROMPT)))
         .filter(|e| !(e.role == "member" && e.text.trim_start().starts_with(HANDOFF_PROMPT)))
+        .filter(|e| !(e.role == "member" && e.text.trim_start().starts_with(crate::phone_fresh::NOTICE_START)))
     {
         if remaining == 0 {
             break;
@@ -1509,6 +1510,19 @@ mod tests {
         let value = handoff(&[wake, real], Path::new("memory"));
         assert!(value.contains("Plan the quarterly invoice."));
         assert!(!value.contains(crate::session::WAKE_PROMPT));
+    }
+
+    #[test]
+    fn the_phones_notice_is_castles_line_never_the_members() {
+        let mut real = entry("real");
+        real.text = "Plan the quarterly invoice.".into();
+        let mut notice = entry("notice");
+        notice.text = crate::phone_fresh::notice(85);
+        assert!(castle_wrote(&notice), "Chat never shows it as the member's bubble");
+        assert!(!castle_wrote(&real));
+        let value = handoff(&[real, notice], Path::new("memory"));
+        assert!(value.contains("Plan the quarterly invoice."));
+        assert!(!value.contains(crate::phone_fresh::NOTICE_START), "a fresh start does not carry it over");
     }
 
     #[test]

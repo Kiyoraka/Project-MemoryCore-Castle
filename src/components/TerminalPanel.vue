@@ -20,6 +20,7 @@ import {
   devWake,
   devWrite,
   freshStart,
+  freshPhoneNotice,
   onDevExit,
   onDevOutput,
   onSessionFull,
@@ -42,7 +43,7 @@ import {
 } from '../api/castle.js'
 import { devRoom, sessionView, tabForSlot } from '../views/dev/devtabs.js'
 import { fullLineFor, noticeKey, noticeWords } from './modelnotice.js'
-import { cardWords, nextCard, notNow, restingFresh, showsCard } from './freshstart.js'
+import { cardWords, nextCard, notNow, restingFresh, showsCard, tellsPhone } from './freshstart.js'
 
 const props = defineProps({
   // Changes whenever Settings saves, so the session status is read again.
@@ -442,7 +443,10 @@ const contextPercent = ref(null)
 const freshState = ref('watching')
 if (isMain) {
   watch([contextPercent, busy, running], () => {
-    freshState.value = nextCard(freshState.value, { percent: contextPercent.value, busy: busy.value, running: running.value })
+    const before = freshState.value
+    freshState.value = nextCard(before, { percent: contextPercent.value, busy: busy.value, running: running.value })
+    // on the phone the card is never seen: the companion says it there (Remote Control in HOME)
+    if (tellsPhone(before, freshState.value)) freshPhoneNotice(Math.round(contextPercent.value)).catch(() => {})
   })
 }
 async function startFresh() {

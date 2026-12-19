@@ -94,6 +94,8 @@ The panel on the left belongs to your companion. When the session is not running
 
 **Two launch switches.** A session Castle keeps to your companion leaves your own Claude Code setup out, so two things you may have set for yourself never reach it. **Settings > Companion** brings them back, both off to begin with and for Claude Code only, from the next wake, in HOME and in every DEV tab: **Skip permission prompts** lets your companion run every tool without asking first, and **Claude in Chrome** lets it use your Chrome through its extension. With prompts skipped nothing is checked before a command runs or a file is changed or removed, and a web page, a project file or a tool's answer your companion reads can carry instructions of its own: turn it on only on a machine and projects you trust.
 
+**Remote Control in HOME.** Also in **Settings > Companion**, off to begin with, Claude Code only: HOME's session starts with Remote Control on, so the Claude app on your phone (or claude.ai) finds it without `/remote-control` typed in the Log. It shows under **Name on the phone**, or your companion's name when that is empty, and the same name comes back at every wake and after **Start fresh**, so the phone finds the new session where the old one was. DEV tabs are never shared. When your companion's memory of the talk gets full (85%, and 95% after **Not now**), Castle also tells your companion, who asks you about a fresh start on the phone; say yes there and Castle presses **Start fresh** for you. Anyone signed in to your Claude account can reach that session.
+
 If Castle cannot start the session, the panel says why in one sentence and offers the fix:
 
 | What the panel says | What to do |

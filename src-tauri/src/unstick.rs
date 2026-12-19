@@ -543,6 +543,8 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut tabs: HashMap<usize, (u64, Tab, RecordLook)> = HashMap::new();
         let mut home_tried: Option<u64> = None;
+        // the session the phone asked to start fresh (phone_fresh.rs), once each
+        let mut home_phone: Option<u64> = None;
         let mut home_asks = false;
         loop {
             std::thread::sleep(EVERY);
@@ -561,6 +563,15 @@ pub fn start(app: AppHandle) {
                     let app = app.clone();
                     std::thread::spawn(move || {
                         let _ = crate::fresh_start::start_fresh(&app, true);
+                    });
+                } else if crate::phone_fresh::on(&app.state::<crate::settings::SettingsStore>().get())
+                    && crate::phone_fresh::acts_on(asks_fresh(&screen), crate::phone_fresh::armed(), id, home_phone)
+                {
+                    // the member said yes on the phone: HOME's own Start fresh, waiting for her turn to end
+                    home_phone = Some(id);
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        let _ = crate::fresh_start::start_fresh(&app, false);
                     });
                 }
             }
