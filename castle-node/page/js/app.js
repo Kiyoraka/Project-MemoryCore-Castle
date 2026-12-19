@@ -406,20 +406,98 @@ function bubble(item) {
   const div = document.createElement('div');
   div.className = 'msg';
   turn.append(div);
-  for (const block of blocks(item.text)) {
+  drawBlocks(div, blocks(item.text));
+  return turn;
+}
+
+function drawBlocks(into, list) {
+  for (const block of list) {
     if (block.code) {
       const pre = document.createElement('pre');
       pre.textContent = block.text;
-      div.append(pre);
-      continue;
-    }
-    for (const span of block.spans) {
-      const node = span.code ? document.createElement('code') : span.bold ? document.createElement('strong') : document.createTextNode(span.text);
-      if (node.nodeType === Node.ELEMENT_NODE) node.textContent = span.text;
-      div.append(node);
+      into.append(pre);
+    } else if (block.table) {
+      into.append(table(block));
+    } else if (block.list) {
+      into.append(listOf(block));
+    } else if (block.heading) {
+      const h = document.createElement('p');
+      h.className = `h h${block.heading}`;
+      appendSpans(h, block.spans);
+      into.append(h);
+    } else if (block.box) {
+      const box = document.createElement('aside');
+      box.className = 'box';
+      const title = document.createElement('p');
+      title.className = 'box-title';
+      title.textContent = `★ ${block.title}`;
+      box.append(title);
+      drawBlocks(box, block.blocks);
+      into.append(box);
+    } else {
+      const p = document.createElement('p');
+      p.className = 'para';
+      appendSpans(p, block.spans);
+      into.append(p);
     }
   }
-  return turn;
+}
+
+/** A list, its items nested by their depth. */
+function listOf(block) {
+  const tag = block.ordered ? 'ol' : 'ul';
+  const root = document.createElement(tag);
+  const open = [root];
+  for (const item of block.items) {
+    while (open.length - 1 < item.depth) {
+      const parent = open[open.length - 1];
+      let host = parent.lastElementChild;
+      if (!host) {
+        host = document.createElement('li');
+        parent.append(host);
+      }
+      const inner = document.createElement(tag);
+      host.append(inner);
+      open.push(inner);
+    }
+    while (open.length - 1 > item.depth) open.pop();
+    const li = document.createElement('li');
+    appendSpans(li, item.spans);
+    open[open.length - 1].append(li);
+  }
+  return root;
+}
+
+function appendSpans(into, spans) {
+  for (const span of spans) {
+    const node = span.code ? document.createElement('code') : span.bold ? document.createElement('strong') : document.createTextNode(span.text);
+    if (node.nodeType === Node.ELEMENT_NODE) node.textContent = span.text;
+    into.append(node);
+  }
+}
+
+/** A markdown table as a real one, in a box that scrolls sideways when it is wider than the bubble. */
+function table(block) {
+  const wrap = document.createElement('div');
+  wrap.className = 'table';
+  const t = document.createElement('table');
+  const width = Math.max(block.head.length, ...block.rows.map((row) => row.length));
+  const line = (cells, tag) => {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < width; c += 1) {
+      const cell = document.createElement(tag);
+      appendSpans(cell, cells[c] ?? []);
+      tr.append(cell);
+    }
+    return tr;
+  };
+  const thead = document.createElement('thead');
+  thead.append(line(block.head, 'th'));
+  const tbody = document.createElement('tbody');
+  for (const row of block.rows) tbody.append(line(row, 'td'));
+  t.append(thead, tbody);
+  wrap.append(t);
+  return wrap;
 }
 
 // ---- the composer: Enter sends, Shift+Enter is a new line -------------------------------------------------------

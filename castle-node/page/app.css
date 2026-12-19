@@ -329,6 +329,24 @@ button.link { background: none; color: var(--accent); padding: 0; border-radius:
   font: 13px/1.45 "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
   white-space: pre;
 }
+.msg > :first-child, .box > .box-title + * { margin-top: 0; }
+.msg > :last-child, .box > :last-child { margin-bottom: 0; }
+.msg .para { margin: 0 0 8px; }
+.msg ul, .msg ol { margin: 4px 0 8px; padding-left: 22px; white-space: normal; }
+.msg ul ul, .msg ol ol { margin: 2px 0; }
+.msg li { margin: 3px 0; padding-left: 2px; }
+.msg li::marker { color: var(--accent); }
+.msg .h { margin: 12px 0 6px; font-weight: 700; }
+.msg .h1, .msg .h2 { font-size: 16px; }
+.msg .h3, .msg .h4, .msg .h5, .msg .h6 { font-size: 14.5px; }
+.msg .box { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 10px; background: var(--code); }
+.msg .box-title { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.04em; color: var(--accent); }
+.msg .table { margin: 8px 0 4px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; white-space: normal; }
+.msg table { border-collapse: collapse; font-size: 13.5px; min-width: 100%; }
+.msg th, .msg td { padding: 6px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.msg th { font-weight: 600; background: var(--code); }
+.msg tbody tr:last-child td { border-bottom: 0; }
+.msg td + td, .msg th + th { border-left: 1px solid var(--line); }
 .step {
   align-self: flex-start;
   margin-left: 44px;

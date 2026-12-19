@@ -78,6 +78,46 @@ test('fences, inline code and bold are read; the rest stays as written', () => {
   ]);
 });
 
+test('a markdown table is read as a table, with the text around it kept', () => {
+  const got = blocks('Room:\n\n| | Used | Free |\n|---|---:|---|\n| **RAM** | `5 GB` | 4.8 |\n| Disk | 9 GB |\n\nafter');
+  assert.deepEqual(got, [
+    { code: false, spans: [{ text: 'Room:' }] },
+    {
+      table: true,
+      head: [[], [{ text: 'Used' }], [{ text: 'Free' }]],
+      rows: [
+        [[{ text: 'RAM', bold: true }], [{ text: '5 GB', code: true }], [{ text: '4.8' }]],
+        [[{ text: 'Disk' }], [{ text: '9 GB' }]],
+      ],
+    },
+    { code: false, spans: [{ text: 'after' }] },
+  ]);
+  // bars without a rule line under the first are not a table
+  assert.deepEqual(blocks('| a | b |\n| c | d |'), [{ code: false, spans: [{ text: '| a | b |\n| c | d |' }] }]);
+});
+
+test('lists, headings and the insight box are read', () => {
+  const text = '## Errors\nToday:\n- **204** from one mailbox\n  - since `Dec 13`\n- 1 other\n\n1. ask GOC\n2. check the host\n\n`★ Insight ─────────`\n- backoff is good\n`─────────────────`\nend';
+  assert.deepEqual(blocks(text), [
+    { heading: 2, spans: [{ text: 'Errors' }] },
+    { code: false, spans: [{ text: 'Today:' }] },
+    {
+      list: true,
+      ordered: false,
+      items: [
+        { depth: 0, spans: [{ text: '204', bold: true }, { text: ' from one mailbox' }] },
+        { depth: 1, spans: [{ text: 'since ' }, { text: 'Dec 13', code: true }] },
+        { depth: 0, spans: [{ text: '1 other' }] },
+      ],
+    },
+    { list: true, ordered: true, items: [{ depth: 0, spans: [{ text: 'ask GOC' }] }, { depth: 0, spans: [{ text: 'check the host' }] }] },
+    { box: true, title: 'Insight', blocks: [{ list: true, ordered: false, items: [{ depth: 0, spans: [{ text: 'backoff is good' }] }] }] },
+    { code: false, spans: [{ text: 'end' }] },
+  ]);
+  // a box with no closing line is left as written
+  assert.equal(blocks('`★ Insight ─────`\nno end').some((b) => b.box), false);
+});
+
 test('a message is typed as one paste, with Enter apart', () => {
   assert.deepEqual(typed('one\r\ntwo'), { paste: '\x1b[200~one\ntwo\x1b[201~', enter: '\r' });
 });

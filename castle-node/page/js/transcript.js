@@ -96,12 +96,91 @@ export class Conversation {
   }
 }
 
+/** Text as spans { text, code?, bold? }: only `inline code` and **bold** are read. */
+function spansOf(plain) {
+  const spans = [];
+  const pattern = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g;
+  let at = 0;
+  let found;
+  while ((found = pattern.exec(plain))) {
+    if (found.index > at) spans.push({ text: plain.slice(at, found.index) });
+    spans.push(found[1] !== undefined ? { text: found[1], code: true } : { text: found[2], bold: true });
+    at = found.index + found[0].length;
+  }
+  if (at < plain.length) spans.push({ text: plain.slice(at) });
+  return spans;
+}
+
+const ROW = /^\s*\|.*\|\s*$/;
+const RULE = /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?$/;
+
+/** One table line's cells, as spans; a \| inside a cell stays a bar. */
+function cellsOf(line) {
+  const inner = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return inner.split(/(?<!\\)\|/).map((cell) => spansOf(cell.trim().replace(/\\\|/g, '|')));
+}
+
+const ITEM = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
+const HEADING = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
+// Claude Code's insight box: a `★ Insight ─────` line, the text, then a `─────` line.
+const BOX_TOP = /^\s*`?\s*★\s*(.*?)\s*[─━-]{3,}\s*`?\s*$/;
+const BOX_END = /^\s*`?\s*[─━]{5,}\s*`?\s*$/;
+
 /**
- * A message's text as blocks: { code: true, text } for a fenced block, { code: false, spans } otherwise, where a span
- * is { text, code?, bold? }. Only fences, `inline code` and **bold** are read; everything else stays as written.
+ * A message's text as blocks:
+ *   { code: true, text }                         a fenced block
+ *   { table: true, head, rows }                  a markdown table (each cell a list of spans)
+ *   { list: true, ordered, items }               consecutive list lines; an item is { depth, spans }
+ *   { heading: 1..6, spans }                     a # line
+ *   { box: true, title, blocks }                 Claude Code's ★ insight box, its inside as blocks
+ *   { code: false, spans }                       everything else, as written
+ * A span is { text, code?, bold? }. Only these, `inline code` and **bold** are read.
  */
 export function blocks(text) {
   const out = [];
+  const para = (lines) => {
+    const plain = lines.join('\n').replace(/^\n+|\n+$/g, '');
+    if (!plain.trim()) return;
+    const spans = spansOf(plain);
+    if (spans.length) out.push({ code: false, spans });
+  };
+  const prose = (lines) => {
+    let held = [];
+    let list = null;
+    const endList = () => {
+      if (list) out.push(list);
+      list = null;
+    };
+    for (const line of lines) {
+      const item = ITEM.exec(line);
+      const heading = HEADING.exec(line);
+      if (item) {
+        const ordered = /\d/.test(item[2]);
+        if (list && list.ordered !== ordered && item[1].length === 0) endList();
+        if (!list) {
+          para(held);
+          held = [];
+          list = { list: true, ordered, items: [] };
+        }
+        list.items.push({ depth: Math.min(3, Math.floor(item[1].replace(/\t/g, '  ').length / 2)), spans: spansOf(item[3]) });
+      } else if (list && line.trim() && /^\s+\S/.test(line)) {
+        // an indented line under an item carries on that item
+        const last = list.items[list.items.length - 1];
+        last.spans.push({ text: ' ' }, ...spansOf(line.trim()));
+      } else if (heading) {
+        endList();
+        para(held);
+        held = [];
+        out.push({ heading: heading[1].length, spans: spansOf(heading[2]) });
+      } else {
+        if (list && !line.trim()) continue; // a blank line inside a list does not end it yet
+        endList();
+        held.push(line);
+      }
+    }
+    endList();
+    para(held);
+  };
   const pieces = text.split(/```[^\n]*\n?/);
   pieces.forEach((piece, n) => {
     if (n % 2 === 1) {
@@ -109,18 +188,37 @@ export function blocks(text) {
       return;
     }
     if (!piece.trim()) return;
-    const spans = [];
-    const pattern = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g;
-    let at = 0;
-    let found;
-    const plain = piece.replace(/^\n+|\n+$/g, '');
-    while ((found = pattern.exec(plain))) {
-      if (found.index > at) spans.push({ text: plain.slice(at, found.index) });
-      spans.push(found[1] !== undefined ? { text: found[1], code: true } : { text: found[2], bold: true });
-      at = found.index + found[0].length;
+    const lines = piece.split('\n');
+    let held = [];
+    for (let i = 0; i < lines.length; i += 1) {
+      const top = BOX_TOP.exec(lines[i]);
+      if (top) {
+        const close = lines.findIndex((line, at) => at > i && BOX_END.test(line));
+        if (close > 0) {
+          prose(held);
+          held = [];
+          out.push({ box: true, title: top[1] || 'Insight', blocks: blocks(lines.slice(i + 1, close).join('\n')) });
+          i = close;
+          continue;
+        }
+      }
+      if (ROW.test(lines[i]) && RULE.test(lines[i + 1] ?? '')) {
+        prose(held);
+        held = [];
+        const head = cellsOf(lines[i]);
+        const rows = [];
+        i += 2;
+        while (i < lines.length && ROW.test(lines[i])) {
+          rows.push(cellsOf(lines[i]));
+          i += 1;
+        }
+        out.push({ table: true, head, rows });
+        i -= 1;
+        continue;
+      }
+      held.push(lines[i]);
     }
-    if (at < plain.length) spans.push({ text: plain.slice(at) });
-    if (spans.length) out.push({ code: false, spans });
+    prose(held);
   });
   return out;
 }
