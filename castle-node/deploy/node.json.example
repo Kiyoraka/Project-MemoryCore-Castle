@@ -1,0 +1,5 @@
+{
+  "urls": "http://127.0.0.1:5187;http://100.64.0.7:5187",
+  "allowedHosts": ["my-server"],
+  "maxSessions": 1
+}

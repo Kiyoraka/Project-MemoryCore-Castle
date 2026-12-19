@@ -3,6 +3,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { typeLine } from '../components/typeline.js'
 import { devSlotOf, pasted } from '../views/dev/devtabs.js'
+import { nodeRoomOf } from '../views/command/command.js'
 
 export const hideCastle = () => invoke('hide_castle')
 
@@ -102,11 +103,15 @@ export const onProviderChanged = (handler) => listen('provider-changed', handler
 // core keeps one reading place per tab, and a Chat drawn again (its room moved window, or a reload)
 // would otherwise get only what came after the Chat it replaces had read.
 export const chatHistory = (room) => {
+  const onNode = nodeRoomOf(room)
+  if (onNode) return invoke('command_chat_rewind', onNode).then(() => [])
   const slot = devSlotOf(room)
   if (slot === null) return invoke('chat_history', { room })
   return invoke('dev_chat_rewind', { slot }).then(() => [])
 }
 export const sendMessage = (text, room) => {
+  const onNode = nodeRoomOf(room)
+  if (onNode) return typeLine((data) => commandSessionWrite(onNode.node, onNode.session, data), pasted(text)).then(() => ({ queued: false }))
   const slot = devSlotOf(room)
   if (slot === null) return invoke('send_message', { text, room })
   // as typed: one bracketed paste, then Enter after a pause (Codex needs it)
@@ -115,7 +120,7 @@ export const sendMessage = (text, room) => {
 export const queuedMessages = () => invoke('queued_messages')
 export const queuedMessageAction = (id, retry = false) => invoke('queued_message_action', { id, retry })
 // whether the room's Claude Code session still holds the sent words in its input box (messages.rs)
-export const chatPromptHolds = (room, text) => invoke('chat_prompt_holds', { room, text })
+export const chatPromptHolds = (room, text) => (nodeRoomOf(room) ? Promise.resolve(false) : invoke('chat_prompt_holds', { room, text }))
 // `greet`: only the Wake button asks for it - Castle then opens the conversation so the companion greets.
 // `fresh`: the member pressed "Start fresh" - a new talk whatever the start setting says
 export const terminalStart = (cols, rows, room, greet = false, fresh = false) => invoke('terminal_start', { cols, rows, room, greet, fresh })
@@ -224,6 +229,8 @@ export const takeAutoWake = () => invoke('take_auto_wake')
 // Chat: new entries from the session's own record. -> { entries: [{ id, role, text, at, path, pictures, state }], reset, status }
 // A DEV tab's chat is read only while that tab shows (devChatShown); a hidden one answers nothing yet.
 export const chatPoll = (room) => {
+  const onNode = nodeRoomOf(room)
+  if (onNode) return invoke('command_chat_poll', onNode)
   const slot = devSlotOf(room)
   if (slot === null) return invoke('chat_poll', { room })
   return devShownSlots.has(slot) ? devChatPoll(slot) : Promise.reject(new Error('not shown'))
@@ -232,7 +239,10 @@ export const chatPoll = (room) => {
 // (only what that tab's reader showed, or a picture the member dropped), and remembers which tab
 // showed the file so the picture viewer's Open goes to the same door.
 const devMediaSlots = new Map()
+// A conversation on a node names files on that computer: none is opened here.
+const onAnotherComputer = () => Promise.reject(new Error('That file is on the other computer.'))
 export const chatMedia = (path, room) => {
+  if (nodeRoomOf(room)) return onAnotherComputer()
   const slot = devSlotOf(room)
   if (slot === null) return invoke('chat_media', { path, room })
   devMediaSlots.set(path, slot)
@@ -241,6 +251,7 @@ export const chatMedia = (path, room) => {
 // A film or a long sound Chat showed, allowed on the asset protocol so the screen can stream it
 // (convertFileSrc) instead of reading it whole. A DEV tab asks its own door.
 export const chatMediaStream = (path, room) => {
+  if (nodeRoomOf(room)) return onAnotherComputer()
   const slot = devSlotOf(room)
   if (slot === null) return invoke('chat_media_stream', { path, room })
   devMediaSlots.set(path, slot)
@@ -431,6 +442,7 @@ export const myShopSave = (fields, keeperPicture = null, backdrop = null) => inv
 // Opens a file from the memory folder in its own app, or its folder with the file selected. A file a
 // DEV tab's chat showed (by `room`, or remembered from chatMedia) opens through that tab's door.
 export const chatMediaOpen = (path, folder = false, room = undefined) => {
+  if (nodeRoomOf(room)) return onAnotherComputer()
   const slot = devSlotOf(room) ?? devMediaSlots.get(path) ?? null
   if (slot === null) return invoke('media_open', { path, folder })
   return invoke('dev_media_open', { slot, path, folder })
@@ -1087,3 +1099,48 @@ export const inboxKeep = (keys) => invoke('inbox_keep', { keys })
 export const inboxUnread = () => invoke('inbox_unread')
 // -> the Gmail web address of one mail, for openUrl
 export const inboxGmailUrl = (mailbox, messageId) => invoke('inbox_gmail_url', { mailbox, messageId })
+
+// COMMAND: the member's other computers that run a node (nodes.rs). A node's key is kept by Windows
+// and never comes back to the page: a list entry only says whether one is kept.
+// -> [{ id, name, url, hasKey }]
+export const commandNodes = () => invoke('command_nodes')
+export const commandNodeAdd = (name, url, key) => invoke('command_node_add', { name, url, key })
+export const commandNodePair = (name, url, code) => invoke('command_node_pair', { name, url, code })
+// This computer is a node: Castle runs a node here while it is open (this_node.rs)
+export const commandThisNode = () => invoke('command_this_node')
+export const commandThisNodeSet = (on) => invoke('command_this_node_set', { on })
+export const commandThisNodeCode = () => invoke('command_this_node_code')
+export const commandNodeRename = (id, name) => invoke('command_node_rename', { id, name })
+export const commandNodeSetKey = (id, key) => invoke('command_node_set_key', { id, key })
+export const commandNodeRemove = (id) => invoke('command_node_remove', { id })
+// A project on a node: folder empty = the node makes one; cli empty = the node's default tool
+export const commandNodeProjectAdd = (id, name, folder, cli) => invoke('command_node_project_add', { id, name, folder: folder || null, cli: cli || null })
+// her memory on a node: bring home what she saved there, then send what wakes at home
+export const commandNodeMemorySync = (id) => invoke('command_node_memory_sync', { id })
+export const commandNodeMemoryStatus = (id) => invoke('command_node_memory_status', { id })
+// the CLIs on a Linux node, updated over SSH the way each was installed: [{ tool, before, after, how }]
+export const commandNodeUpdateTools = (request) => invoke('command_node_update_tools', { request })
+export const onNodeUpdateStep = (handler) => listen('castle://node-update', (e) => handler(e.payload))
+export const commandNodeProjectRemove = (id, name) => invoke('command_node_project_remove', { id, name })
+// -> { status, sessions, projects, vitals } as the node said them (vitals null on an older node)
+export const commandNodeStatus = (id) => invoke('command_node_status', { id })
+// A conversation on a node: start one in a project, end it, and its Log (state, the screen so far,
+// waking it again, typing, size). Leaving closes Castle's link; the conversation goes on there.
+// mode: 'manual' | 'auto' | 'bypass' (how freely she may act there)
+export const commandSessionStart = (node, project, mode) => invoke('command_session_start', { node, project, mode: mode || null })
+export const commandSessionStop = (node, session) => invoke('command_session_stop', { node, session })
+export const commandSessionState = (node, session) => invoke('command_session_state', { node, session })
+export const commandSessionSnapshot = (node, session) => invoke('command_session_snapshot', { node, session })
+export const commandSessionWake = (node, session, cols, rows) => invoke('command_session_wake', { node, session, cols, rows })
+export const commandSessionWrite = (node, session, data) => invoke('command_session_write', { node, session, data })
+export const commandSessionResize = (node, session, cols, rows) => invoke('command_session_resize', { node, session, cols, rows })
+export const commandSessionLeave = (node, session) => invoke('command_session_leave', { node, session })
+const commandEvent = (node, session) => `${node}-${session}`.replace(/[^0-9A-Za-z-]/g, '')
+export const onCommandOutput = (node, session, handler) => listen(`command-output-${commandEvent(node, session)}`, (event) => handler(event.payload))
+export const onCommandExit = (node, session, handler) => listen(`command-exit-${commandEvent(node, session)}`, (event) => handler(event.payload))
+// Sets a node up on another computer over SSH. request: { name, address, user, port, sudoPassword, ownNetwork } -> the new node
+export const commandNodeSetup = (request) => invoke('command_node_setup', { request })
+// the computer's SSH key, shown to the member before Castle trusts it -> { known, keys: [{ kind, fingerprint }], lines }
+export const commandNodeHostKey = (address, user, port) => invoke('command_node_host_key', { address, user, port })
+// While a setup runs: handler({ step })
+export const onNodeSetupStep = (handler) => listen('castle://node-setup', (event) => handler(event.payload))

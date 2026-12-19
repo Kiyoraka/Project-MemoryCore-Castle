@@ -1,0 +1,43 @@
+# The Castle node as a Linux service: starts at boot, comes back after a crash.
+#
+# Castle's COMMAND room writes this file itself when it sets a node up. By hand:
+#   - The node runs as its own user, castle-node, with no sudo and no SSH keys of its own: a session
+#     on the node can do what that user can do, and nothing more.
+#   - Put the binary at /opt/castle-node/castle-node and node.json in the data folder (see node.json.example).
+#
+# Install (as root):
+#   cp castle-node.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now castle-node
+#   journalctl -u castle-node -f
+
+[Unit]
+Description=Castle node
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=castle-node
+Group=castle-node
+Environment=CASTLE_NODE_DATA=/var/lib/castle-node
+ExecStart=/opt/castle-node/castle-node serve
+# The node listens on its Tailscale address; if Tailscale is not up yet the bind fails, so try again.
+Restart=on-failure
+RestartSec=5
+# A stop is SIGTERM; the node exits cleanly and its sessions end with it.
+KillMode=control-group
+TimeoutStopSec=15
+
+# The service's own folder, made and owned by systemd.
+StateDirectory=castle-node
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+# A ceiling so a runaway session cannot starve the rest of the machine. Not measured yet:
+# set it after watching one real session, then uncomment.
+#MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

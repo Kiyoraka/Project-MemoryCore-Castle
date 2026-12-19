@@ -8,6 +8,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import ChatView from './ChatView.vue'
 import ProfileView from '../views/profile/ProfileView.vue'
 import { isTerminalReply } from './terminalreply.js'
+import { openLink } from './links.js'
 import { isMac, modKey } from '../platform.js'
 import QuickActions from './QuickActions.vue'
 import {
@@ -34,6 +35,13 @@ import {
   onMusicExit,
   onMusicOutput,
   onWakeRequest,
+  commandSessionResize,
+  commandSessionSnapshot,
+  commandSessionState,
+  commandSessionWake,
+  commandSessionWrite,
+  onCommandExit,
+  onCommandOutput,
   takeAutoWake,
   terminalResize,
   terminalStart,
@@ -41,6 +49,7 @@ import {
   terminalWrite,
 } from '../api/castle.js'
 import { devRoom, sessionView, tabForSlot } from '../views/dev/devtabs.js'
+import { nodeRoom } from '../views/command/command.js'
 import { fullLineFor, noticeKey, noticeWords } from './modelnotice.js'
 import { cardWords, nextCard, notNow, restingFresh, showsCard } from './freshstart.js'
 
@@ -58,6 +67,9 @@ const props = defineProps({
   // A DEV tab's slot (0-7): the panel then serves that tab's session, sits inside the tab (no
   // header, quick actions or drag handle) and its CHAT / LOG is chosen by `showLog`.
   devSlot: { type: Number, default: null },
+  // A conversation on another computer (COMMAND): { node, session }. The panel then serves that
+  // conversation over the node's stream, sits inside its card like a DEV tab, and `showLog` chooses.
+  node: { type: Object, default: null },
   // (DEV) the tab is the one showing: its chat is read only then
   shown: { type: Boolean, default: true },
   // (DEV) the Log shows instead of the chat
@@ -69,12 +81,15 @@ const props = defineProps({
 const emit = defineEmits(['settings', 'setup', 'view', 'running', 'state', 'busy', 'context'])
 
 const isDev = props.devSlot !== null && props.devSlot !== undefined
+const isNode = !isDev && !!props.node?.node && !!props.node?.session
+// a DEV tab or a node's conversation: no header, quick actions or drag handle; CHAT / LOG chosen outside
+const embedded = isDev || isNode
 // the companion's own main session: no room (STORY and WORLDSMITH have their own) and no DEV tab
-const isMain = !isDev && !props.room
+const isMain = !embedded && !props.room
 // HOME's panel has a PROFILE tab (the emotion engine); STORY, WORLDSMITH and DEV tabs do not
 const hasProfile = isMain
 // the room Chat reads: a DEV tab's is routed to its own session (see castle.js)
-const chatRoom = isDev ? devRoom(props.devSlot) : props.room
+const chatRoom = isDev ? devRoom(props.devSlot) : isNode ? nodeRoom(props.node.node, props.node.session) : props.room
 
 // The one session this panel serves: the companion's (main or STORY) or a DEV tab's.
 const session = isDev
@@ -92,6 +107,16 @@ const session = isDev
       resize: (cols, rows) => devResize(props.devSlot, cols, rows),
       onOutput: (handler) => onDevOutput(props.devSlot, handler),
       onExit: (handler) => onDevExit(props.devSlot, handler),
+    }
+  : isNode
+  ? {
+      state: () => commandSessionState(props.node.node, props.node.session),
+      snapshot: () => commandSessionSnapshot(props.node.node, props.node.session),
+      start: (cols, rows) => commandSessionWake(props.node.node, props.node.session, cols, rows),
+      write: (data) => commandSessionWrite(props.node.node, props.node.session, data),
+      resize: (cols, rows) => commandSessionResize(props.node.node, props.node.session, cols, rows),
+      onOutput: (handler) => onCommandOutput(props.node.node, props.node.session, handler),
+      onExit: (handler) => onCommandExit(props.node.node, props.node.session, handler),
     }
   : {
       state: () => terminalState(props.room),
@@ -153,7 +178,7 @@ function onDragDrop(event) {
 }
 
 function readView() {
-  if (isDev) return props.showLog ? 'log' : 'chat'
+  if (embedded) return props.showLog ? 'log' : 'chat'
   try {
     const saved = localStorage.getItem(VIEW_KEY)
     if (saved === 'chat' || saved === 'log' || (saved === 'profile' && hasProfile)) return saved
@@ -165,7 +190,7 @@ function readView() {
 
 function setView(next) {
   view.value = next
-  if (isDev) {
+  if (embedded) {
     // the DEV tab's own Log button follows
     emit('view', next)
     return
@@ -318,6 +343,9 @@ onMounted(async () => {
     fontSize: 14,
     lineHeight: 1.15,
     scrollback: 10000,
+    // a link the CLI prints as a terminal link (Claude Code's sign-in page on a new node, for one) opens where
+    // Settings > Rooms > Browser says, like a chat's link; links.js and the core still refuse all but https and this computer
+    linkHandler: { activate: (event, uri) => openLink(uri, { x: event.clientX, y: event.clientY }) },
     theme: {
       background: 'rgba(0, 0, 0, 0)',
       foreground: cssVar('--text'),
@@ -427,6 +455,15 @@ if (isDev) {
   onBeforeUnmount(() => devChatShown(props.devSlot, false))
 }
 
+// COMMAND: the card's Log button chooses CHAT or LOG the same way; the card hears start and end.
+if (isNode) {
+  watch(() => props.showLog, (on) => {
+    if ((view.value === 'log') !== on) view.value = on ? 'log' : 'chat'
+  })
+  watch(() => props.shown, (on) => on && scheduleFit())
+  watch(running, (on) => emit('running', on))
+}
+
 // A session that keeps filling up: the watch's one line for this panel (unstick.rs), cleared by an
 // empty line or the close button. STORY and WORLDSMITH have no such line.
 const fullLine = ref('')
@@ -498,11 +535,11 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
   <section
     ref="panel"
     class="terminal-panel"
-    :class="{ wide: expanded, embedded: isDev }"
-    :style="!isDev && !expanded && width ? { width: width + '%' } : null"
+    :class="{ wide: expanded, embedded }"
+    :style="!embedded && !expanded && width ? { width: width + '%' } : null"
     :aria-label="companion"
   >
-    <div v-if="!isDev" class="header">
+    <div v-if="!embedded" class="header">
       <div v-if="$slots.header && !expanded" class="portrait"><slot name="header" :write="writeToSession" :running="running" :busy="busy" /></div>
       <div class="tabs" role="tablist" aria-label="Chat or log">
         <button role="tab" :aria-selected="view === 'chat'" :class="{ active: view === 'chat' }" @click="setView('chat')">CHAT</button>
@@ -562,20 +599,20 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
     <div v-if="dropping && view !== 'profile'" class="drop-hint">{{ view === 'chat' ? `Drop to share with ${companion}` : 'Drop to type the path into the Log' }}</div>
 
     <div v-if="!running && view !== 'profile'" class="asleep">
-      <p v-if="isDev" class="title">{{ ended ? 'The session in this project ended.' : `${companion} is not working here yet.` }}</p>
+      <p v-if="embedded" class="title">{{ ended ? 'The session in this project ended.' : `${companion} is not working here yet.` }}</p>
       <p v-else class="title">{{ ended ? `${companion}'s session ended.` : `${companion} is resting.` }}</p>
       <p class="message">{{ problem || status.message }}</p>
       <div class="buttons">
-        <button class="primary" :disabled="!status.ready" @click="wake({ greet: true })">Wake {{ companion === 'Your companion' ? 'your companion' : companion }}{{ isDev ? ' here' : '' }}</button>
-        <button v-if="!isDev && restingFresh({ offersFresh, freshRetry }) === 'retry'" :disabled="!status.ready || freshState === 'running'" title="Try the fresh start again: your companion wakes from its memory and carries our latest talk" @click="startFresh">Start fresh</button>
-        <button v-else-if="!isDev && restingFresh({ offersFresh, freshRetry }) === 'new'" :disabled="!status.ready" title="A new talk: your companion wakes from its memory, and what was said but not saved stays in the last one" @click="wake({ greet: true, fresh: true })">Start fresh</button>
+        <button class="primary" :disabled="!status.ready" @click="wake({ greet: true })">Wake {{ companion === 'Your companion' ? 'your companion' : companion }}{{ embedded ? ' here' : '' }}</button>
+        <button v-if="!embedded && restingFresh({ offersFresh, freshRetry }) === 'retry'" :disabled="!status.ready || freshState === 'running'" title="Try the fresh start again: your companion wakes from its memory and carries our latest talk" @click="startFresh">Start fresh</button>
+        <button v-else-if="!embedded && restingFresh({ offersFresh, freshRetry }) === 'new'" :disabled="!status.ready" title="A new talk: your companion wakes from its memory, and what was said but not saved stays in the last one" @click="wake({ greet: true, fresh: true })">Start fresh</button>
         <button v-if="status.fix === 'setup'" @click="emit('setup')">Open setup</button>
         <button v-if="status.fix === 'settings' || status.fix === 'install'" @click="emit('settings')">Settings</button>
       </div>
     </div>
     </div>
 
-    <div v-if="!expanded && !isDev" class="handle" title="Drag to widen" @pointerdown="startDrag"></div>
+    <div v-if="!expanded && !embedded" class="handle" title="Drag to widen" @pointerdown="startDrag"></div>
   </section>
 </template>
 

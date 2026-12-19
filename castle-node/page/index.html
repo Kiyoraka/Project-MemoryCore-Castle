@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>Your companion on this node</title>
+  <link rel="stylesheet" href="/vendor/xterm.css">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/js/theme.js"></script>
+</head>
+<body>
+  <!-- The key prompt: shown until the node accepts a rig key. -->
+  <form id="gate" class="gate glass" hidden autocomplete="off">
+    <h1><b class="her">Your companion</b> on this node</h1>
+    <p>Type this rig's key to come in. It is kept only for this browser tab.</p>
+    <input id="gate-key" type="password" placeholder="Rig key" aria-label="Rig key" autofocus autocomplete="off" spellcheck="false">
+    <button type="submit">Come in</button>
+    <p id="gate-problem" class="problem" role="alert"></p>
+  </form>
+
+  <div id="app" class="app" hidden>
+    <aside id="side" class="side glass">
+      <header class="side-head">
+        <span class="avatar" aria-hidden="true">M</span>
+        <div class="names">
+          <strong id="node-name">This node</strong>
+          <span id="node-state" class="dim"></span>
+        </div>
+      </header>
+      <section>
+        <h2>Start a conversation</h2>
+        <div id="projects" class="list"></div>
+      </section>
+      <section class="grow">
+        <h2>Conversations</h2>
+        <div id="sessions" class="list"></div>
+      </section>
+      <section id="vitals" class="vitals" hidden>
+        <h2>This machine</h2>
+        <div class="meter" id="v-cpu"><span>Processor</span><span class="value"></span><i><b></b></i></div>
+        <div class="meter" id="v-memory"><span>Memory</span><span class="value"></span><i><b></b></i></div>
+        <div class="meter" id="v-swap" hidden><span>Swap</span><span class="value"></span><i><b></b></i></div>
+        <div class="meter" id="v-disk"><span>Disk</span><span class="value"></span><i><b></b></i></div>
+        <p id="v-foot" class="dim"></p>
+      </section>
+      <footer class="side-foot">
+        <button id="leave" type="button" class="quiet">Forget the key</button>
+        <div id="themes" class="themes" role="group" aria-label="Theme">
+          <button type="button" data-theme="night" title="Night" aria-label="Night theme"></button>
+          <button type="button" data-theme="dawn" title="Dawn" aria-label="Dawn theme"></button>
+          <button type="button" data-theme="sakura" title="Sakura" aria-label="Sakura theme"></button>
+          <button type="button" data-theme="forest" title="Forest" aria-label="Forest theme"></button>
+          <button id="castle-theme" type="button" data-theme="castle" title="Castle" aria-label="Castle's theme" hidden></button>
+        </div>
+      </footer>
+    </aside>
+
+    <main class="room glass">
+      <header class="room-head">
+        <button id="menu" type="button" class="quiet menu" aria-label="Conversations">☰</button>
+        <div class="title">
+          <strong id="room-title">No conversation open</strong>
+          <span id="room-state" class="dim"></span>
+        </div>
+        <button id="resume" type="button" hidden>Wake her again</button>
+        <button id="stop" type="button" class="quiet" hidden>End</button>
+        <button id="toggle" type="button" class="quiet" hidden aria-pressed="false">Log</button>
+      </header>
+
+      <p id="problem" class="problem bar" role="alert" hidden></p>
+
+      <section id="chat" class="chat" aria-live="polite">
+        <div id="messages" class="messages"></div>
+        <p id="empty" class="empty"><strong>Talk with <b class="her">Your companion</b></strong>Pick a project on the left to start a conversation, or open one that is already there.</p>
+        <p id="working" class="working" hidden><span></span><span></span><span></span> <b class="her">Your companion</b> is working</p>
+        <p id="hint" class="hint" hidden>Nothing has come back yet. If she is waiting on a question, it is in the <button id="hint-open" type="button" class="link">Log</button>.</p>
+        <section id="question" class="question" hidden aria-live="assertive">
+          <p class="q-head">Her terminal asks you:</p>
+          <div id="q-lines" class="q-lines"></div>
+          <div id="q-choices" class="q-choices"></div>
+          <p class="q-foot">Your pick is typed into her terminal. <button id="q-log" type="button" class="link">See it in the Log</button></p>
+        </section>
+        <p id="lost" class="hint lost" hidden>Her record of this conversation cannot be found, so nothing she says can show here. The CLI may have restarted itself without its id (it happens once, after the first trust question in a new folder). <button id="lost-end" type="button" class="link">End it</button> and start a new one; her answer is still in the <button id="lost-log" type="button" class="link">Log</button>.</p>
+      </section>
+
+      <form id="composer" class="composer" hidden>
+        <textarea id="box" rows="1" placeholder="Write to your companion. Enter sends, Shift+Enter is a new line." aria-label="Message"></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </main>
+
+    <!-- The Log: the session's own terminal, beside the chat. It can be typed into, for a question she asks there. -->
+    <aside id="terminal" class="log glass" hidden aria-label="Log">
+      <header class="log-head">
+        <div class="title">
+          <strong>Log</strong>
+          <span class="dim">Her terminal, live. Click in it to type.</span>
+        </div>
+        <button id="log-close" type="button" class="quiet" aria-label="Close the Log">Close</button>
+      </header>
+      <div class="terminal"><div id="screen" class="screen"></div></div>
+    </aside>
+  </div>
+
+  <script src="/vendor/xterm.js"></script>
+  <script src="/vendor/addon-fit.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

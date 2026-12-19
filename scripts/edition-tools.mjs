@@ -46,7 +46,7 @@ export function doorFile(definition) {
 }
 
 // Castle's own rooms an edition may ship (settings.rs ROOMS, kept in step by a test), with HOME and COMPANY.
-export const KNOWN_ROOMS = ['home', 'company', 'widgets', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'appearance', 'studio', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music']
+export const KNOWN_ROOMS = ['home', 'company', 'widgets', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'appearance', 'studio', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music', 'command']
 
 /** The edition's own door file ({ host, port, name, ca?, tls?, rooms? }), checked: its values, or throws
  *  with every problem named.
