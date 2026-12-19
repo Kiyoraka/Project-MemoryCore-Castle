@@ -38,11 +38,25 @@
       </section>
       <section id="vitals" class="vitals" hidden>
         <h2>This machine</h2>
+        <div id="hw" class="hw" hidden>
+          <p id="hw-cpu"></p>
+          <div id="hw-gpus"></div>
+          <p id="hw-good" class="good"></p>
+        </div>
         <div class="meter" id="v-cpu"><span>Processor</span><span class="value"></span><i><b></b></i></div>
         <div class="meter" id="v-memory"><span>Memory</span><span class="value"></span><i><b></b></i></div>
         <div class="meter" id="v-swap" hidden><span>Swap</span><span class="value"></span><i><b></b></i></div>
         <div class="meter" id="v-disk"><span>Disk</span><span class="value"></span><i><b></b></i></div>
         <p id="v-foot" class="dim"></p>
+        <details id="busy-box" class="busy" hidden open>
+          <summary>Busy now</summary>
+          <div id="busy" class="busy-list"></div>
+        </details>
+        <div id="why" class="why" hidden role="dialog" aria-label="Why it is running">
+          <div class="why-head"><strong id="why-name"></strong><button id="why-close" type="button" class="quiet" aria-label="Close">×</button></div>
+          <p id="why-summary"></p>
+          <dl id="why-lines"></dl>
+        </div>
       </section>
       <footer class="side-foot">
         <button id="leave" type="button" class="quiet">Forget the key</button>

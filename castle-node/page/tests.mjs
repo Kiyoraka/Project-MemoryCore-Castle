@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { luminance, rgbOf, wearable } from './js/castle.js';
+import { busyWords, hardwareLines, whyLines } from './js/machine.js';
 import { blocks, Conversation, inputPieces, LineReader, OffsetTracker, sendsOn, stepText, typed } from './js/transcript.js';
 
 const bytes = (text) => new TextEncoder().encode(text);
@@ -116,6 +117,35 @@ test('lists, headings and the insight box are read', () => {
   ]);
   // a box with no closing line is left as written
   assert.equal(blocks('`★ Insight ─────`\nno end').some((b) => b.box), false);
+});
+
+test('the hardware reads as short lines, and a card without its own memory says so', () => {
+  const got = hardwareLines({
+    processor: 'Intel Pentium N3700', cores: 4, physicalCores: 4, memoryTotalBytes: 8 * 1024 ** 3,
+    gpus: [{ name: 'NVIDIA GeForce RTX 3060', vramBytes: 12 * 1024 ** 3 }, { name: 'Intel HD Graphics', vramBytes: null }],
+    goodFor: 'Local pictures',
+  });
+  assert.equal(got.processor, 'Intel Pentium N3700 · 4 cores · 8.0 GB memory');
+  assert.deepEqual(got.graphics, ['NVIDIA GeForce RTX 3060 · 12.0 GB', 'Intel HD Graphics · shares memory']);
+  assert.equal(hardwareLines({ processor: 'x', cores: 16, physicalCores: 8, memoryTotalBytes: 0, gpus: [], goodFor: '' }).processor, 'x · 8 cores, 16 threads');
+});
+
+test('a busy program and the answer to why it runs read plainly', () => {
+  assert.equal(busyWords({ cpuPercent: 42.4, memoryBytes: 300 * 1024 ** 2 }), '42% · 300 MB');
+  assert.equal(busyWords({ cpuPercent: 1.25, memoryBytes: 1024 }), '1.3% · 1.0 KB');
+  assert.equal(busyWords({ cpuPercent: null, memoryBytes: 2048 }), '2.0 KB');
+  const lines = whyLines({
+    name: 'w3wp.exe', service: null, iisPool: 'iDexPool', memoryBytes: 1024 ** 2, exe: 'C:\\w3wp.exe',
+    startedUtc: '2026-12-19T13:05:09.123+00:00',
+    chain: [{ name: 'svchost.exe', service: 'WAS, W3SVC' }, { name: 'services.exe', service: null }],
+  });
+  assert.deepEqual(lines, [
+    ['IIS app pool', 'iDexPool'],
+    ['Started by', 'services.exe → svchost.exe (WAS, W3SVC) → w3wp.exe'],
+    ['Running since', '2026-12-19 13:05:09 UTC'],
+    ['Program', 'C:\\w3wp.exe'],
+    ['Memory', '1.0 MB'],
+  ]);
 });
 
 test('a message is typed as one paste, with Enter apart', () => {

@@ -87,6 +87,18 @@ export function meters(vitals) {
   return out
 }
 
+// What a card says about a node's hardware: one line of what it is, one of what it is good for
+// (an older node has no /hardware: null).
+export function hardwareLines(hardware) {
+  if (!hardware || typeof hardware !== 'object') return null
+  const cards = (Array.isArray(hardware.gpus) ? hardware.gpus : [])
+    .map((g) => (Number.isFinite(g.vramBytes) ? `${g.name} ${size(g.vramBytes)}` : g.name))
+  const what = [hardware.processor, Number.isFinite(hardware.memoryTotalBytes) && hardware.memoryTotalBytes > 0 ? `${size(hardware.memoryTotalBytes)} memory` : '', ...cards]
+    .filter(Boolean)
+    .join(' · ')
+  return { what, goodFor: typeof hardware.goodFor === 'string' ? hardware.goodFor : '' }
+}
+
 // A meter turns to the warning colour from here.
 export const HIGH = 85
 

@@ -42,7 +42,23 @@ pub struct Reading {
     /// Memory held by everything the node started (its sessions and what they run).
     pub sessions_memory_bytes: u64,
     pub sessions_processes: usize,
+    /// The programs using the most processor, then the most memory: up to six, busiest first.
+    pub busy: Vec<Busy>,
 }
+
+#[derive(Clone, Serialize, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Busy {
+    pub pid: u32,
+    pub name: String,
+    /// Share of the whole machine's processor, 0 to 100; `null` on the first reading.
+    pub cpu_percent: Option<f32>,
+    pub memory_bytes: u64,
+}
+
+/// How many programs the busy list holds, and how many of them are picked for their processor use.
+const BUSY: usize = 6;
+const BUSY_BY_CPU: usize = 3;
 
 struct Reader {
     system: System,
@@ -78,7 +94,7 @@ impl Vitals {
         let system = &mut reader.system;
         system.refresh_cpu_usage();
         system.refresh_memory();
-        system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory().without_tasks());
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory().with_cpu().without_tasks());
 
         let me = sysinfo::get_current_pid().ok();
         let (sessions_memory_bytes, sessions_processes) = me.map(|me| below(system, me)).unwrap_or((0, 0));
@@ -99,11 +115,48 @@ impl Vitals {
             node_memory_bytes: me.and_then(|me| system.process(me)).map(|p| p.memory()),
             sessions_memory_bytes,
             sessions_processes,
+            busy: busiest(system, first),
         };
         reader.read_at = Some(Instant::now());
         reader.last = Some(reading.clone());
         reading
     }
+}
+
+/// Up to six programs: the busiest by processor (when there is a reading to compare with), then by memory.
+fn busiest(system: &System, first: bool) -> Vec<Busy> {
+    let cores = system.cpus().len().max(1) as f32;
+    let all: Vec<Busy> = system
+        .processes()
+        .iter()
+        .filter(|(pid, _)| pid.as_u32() != 0) // Windows' "System Idle Process" is not a program
+        .map(|(pid, p)| Busy {
+            pid: pid.as_u32(),
+            name: p.name().to_string_lossy().to_string(),
+            cpu_percent: (!first).then(|| (p.cpu_usage() / cores).clamp(0.0, 100.0)),
+            memory_bytes: p.memory(),
+        })
+        .collect();
+    pick_busy(all)
+}
+
+/// The pick itself: up to three using at least 1% of the processor, most first, then the rest by memory.
+pub fn pick_busy(mut all: Vec<Busy>) -> Vec<Busy> {
+    let mut out = Vec::new();
+    all.sort_by(|a, b| b.cpu_percent.unwrap_or(0.0).total_cmp(&a.cpu_percent.unwrap_or(0.0)));
+    for busy in all.iter().filter(|b| b.cpu_percent.unwrap_or(0.0) >= 1.0).take(BUSY_BY_CPU) {
+        out.push(busy.clone());
+    }
+    all.sort_by(|a, b| b.memory_bytes.cmp(&a.memory_bytes));
+    for busy in all {
+        if out.len() >= BUSY {
+            break;
+        }
+        if !out.iter().any(|o| o.pid == busy.pid) {
+            out.push(busy);
+        }
+    }
+    out
 }
 
 /// The memory and count of every process started under `root` (not `root` itself).
@@ -167,6 +220,17 @@ mod tests {
         assert!(second.cpu_percent.is_some_and(|p| (0.0..=100.0).contains(&p)));
         let disk = second.disk.expect("the temp folder is on a disk");
         assert!(disk.total_bytes > 0 && disk.free_bytes <= disk.total_bytes);
+    }
+
+    #[test]
+    fn the_busy_list_takes_the_processor_heavy_first_then_memory() {
+        let b = |pid, cpu: f32, mem| Busy { pid, name: format!("p{pid}"), cpu_percent: Some(cpu), memory_bytes: mem };
+        let got = pick_busy(vec![b(1, 0.2, 900), b(2, 40.0, 10), b(3, 5.0, 20), b(4, 0.0, 800), b(5, 2.0, 5), b(6, 1.5, 1), b(7, 0.0, 700), b(8, 0.0, 600)]);
+        let pids: Vec<u32> = got.iter().map(|g| g.pid).collect();
+        assert_eq!(pids, vec![2, 3, 5, 1, 4, 7]);
+        // on the first reading there is no processor figure: memory only
+        let first: Vec<Busy> = vec![Busy { pid: 9, name: "a".into(), cpu_percent: None, memory_bytes: 5 }, Busy { pid: 10, name: "b".into(), cpu_percent: None, memory_bytes: 50 }];
+        assert_eq!(pick_busy(first).iter().map(|g| g.pid).collect::<Vec<_>>(), vec![10, 9]);
     }
 
     #[test]

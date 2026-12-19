@@ -1122,7 +1122,7 @@ export const commandNodeMemoryStatus = (id) => invoke('command_node_memory_statu
 export const commandNodeUpdateTools = (request) => invoke('command_node_update_tools', { request })
 export const onNodeUpdateStep = (handler) => listen('castle://node-update', (e) => handler(e.payload))
 export const commandNodeProjectRemove = (id, name) => invoke('command_node_project_remove', { id, name })
-// -> { status, sessions, projects, vitals } as the node said them (vitals null on an older node)
+// -> { status, sessions, projects, vitals, hardware } as the node said them (vitals and hardware null on an older node)
 export const commandNodeStatus = (id) => invoke('command_node_status', { id })
 // A conversation on a node: start one in a project, end it, and its Log (state, the screen so far,
 // waking it again, typing, size). Leaving closes Castle's link; the conversation goes on there.

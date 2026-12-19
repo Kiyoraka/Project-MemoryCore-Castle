@@ -12,6 +12,7 @@ pub mod auth;
 pub mod autostart;
 pub mod clock;
 pub mod config;
+pub mod hardware;
 pub mod http;
 pub mod install;
 pub mod look;
@@ -30,6 +31,7 @@ pub mod theme;
 pub mod tool;
 pub mod transcript;
 pub mod wake;
+pub mod why;
 
 use std::sync::Arc;
 

@@ -9,12 +9,13 @@ use axum::routing::get;
 use axum::Router;
 
 /// (path, content type, bytes). `index.html` is also served at `/`.
-pub const FILES: [(&str, &str, &[u8]); 9] = [
+pub const FILES: [(&str, &str, &[u8]); 10] = [
     ("/index.html", "text/html; charset=utf-8", include_bytes!("../page/index.html")),
     ("/app.css", "text/css", include_bytes!("../page/app.css")),
     ("/js/app.js", "text/javascript", include_bytes!("../page/js/app.js")),
     ("/js/transcript.js", "text/javascript", include_bytes!("../page/js/transcript.js")),
     ("/js/theme.js", "text/javascript", include_bytes!("../page/js/theme.js")),
+    ("/js/machine.js", "text/javascript", include_bytes!("../page/js/machine.js")),
     ("/js/castle.js", "text/javascript", include_bytes!("../page/js/castle.js")),
     ("/vendor/xterm.js", "text/javascript", include_bytes!("../page/vendor/xterm.js")),
     ("/vendor/xterm.css", "text/css", include_bytes!("../page/vendor/xterm.css")),
