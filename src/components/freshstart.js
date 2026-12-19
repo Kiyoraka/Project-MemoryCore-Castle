@@ -25,6 +25,10 @@ export function notNow(state) {
 
 export const showsCard = (state) => state === 'asking' || state === 'asking-again'
 
+// The card has just started asking (85%, or 95% after Not now): the moment the phone is told too
+// (phone_fresh.rs; Castle sends nothing unless Remote Control in HOME is on).
+export const tellsPhone = (before, after) => showsCard(after) && after !== before
+
 // Her words on the card (first person: the card sits in her own panel).
 export function cardWords(percent) {
   const full = typeof percent === 'number' ? ` (${percent}%)` : ''
