@@ -1,0 +1,79 @@
+# A castle-node-v* tag tests and builds the Castle node (the small program COMMAND sets up on the
+# member's other computers) for Linux x86_64 and Windows x64, with a Windows installer (.msi), and
+# publishes them with their SHA-256 as one GitHub release. Castle fetches only the pinned files of that release (src-tauri/src/node_release.rs).
+name: Castle node
+
+on:
+  push:
+    tags: ['castle-node-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: castle-node
+      # one static file: it runs on any Linux, whatever its C library
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo test --manifest-path castle-node/Cargo.toml
+      - run: cargo build --release --target x86_64-unknown-linux-musl --manifest-path castle-node/Cargo.toml
+      - run: cp castle-node/target/x86_64-unknown-linux-musl/release/castle-node castle-node-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: castle-node-linux-x64
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: castle-node
+      - run: cargo test --manifest-path castle-node/Cargo.toml
+      - run: cargo build --release --manifest-path castle-node/Cargo.toml
+      - run: Copy-Item castle-node/target/release/castle-node.exe castle-node-windows-x64.exe
+        shell: pwsh
+      # The installer for a person to double-click (per user, no admin). WiX 5 is pinned (6 and later carry the
+      # Open Source Maintenance Fee); it is only the build tool: no WiX code goes into the .msi.
+      - name: Installer
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $version = "$env:GITHUB_REF_NAME" -replace '^castle-node-v', ''
+          wix build -arch x64 -d Version=$version -d Bin=castle-node/target/release -d Icon=src-tauri/icons/icon.ico castle-node/installer/castle-node.wxs -o castle-node-windows-x64.msi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            castle-node-windows-x64.exe
+            castle-node-windows-x64.msi
+
+  release:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: SHA-256
+        # lowercase hex, two spaces, the file name (the sha256sum format), one LF
+        run: |
+          for f in castle-node-linux-x64 castle-node-windows-x64.exe castle-node-windows-x64.msi; do sha256sum "$f" > "$f.sha256"; cat "$f.sha256"; done
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" castle-node-linux-x64 castle-node-linux-x64.sha256 castle-node-windows-x64.exe castle-node-windows-x64.exe.sha256 castle-node-windows-x64.msi castle-node-windows-x64.msi.sha256 \
+            --title "Castle node $GITHUB_REF_NAME" \
+            --notes "The Castle node: the small program COMMAND sets up on your other computers (Linux x86_64, Windows x64). On Windows, castle-node-windows-x64.msi installs it for you (no admin) and starts it when you sign in. Castle fetches the program files itself when it sets a node up; check each SHA-256."
