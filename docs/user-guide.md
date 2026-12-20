@@ -589,6 +589,8 @@ If you run [VoiceStudio](https://github.com/debpalash/voicestudio) on this PC, y
 
 ### Drawing with your own ComfyUI (optional)
 
+For video, songs, voice and sound made on your own graphics card as well, see [Making media on your own graphics card](local-media-12gb-gpu.md): one member's tested setup on a 12 GB card, with the times they measured (thanks, arifdev67).
+
 If you run [ComfyUI](https://github.com/comfyanonymous/ComfyUI), a free picture program, on this computer or on another one in your home, Castle can draw STUDIO's pictures with it first: nothing is billed and nothing leaves your network. It is off by default. Turn it on in **Settings > Connect > ComfyUI**; while it is on, the Picture pill reads **ComfyUI**. Switching it on also starts ComfyUI when it is not answering and a start file is set; switching it off leaves a running ComfyUI as it is. The page checks the connection every time you open it.
 
 - **Address**: where ComfyUI listens. Empty means this computer (`http://127.0.0.1:8188`). **Check** says whether it answers and how many checkpoints it has.
@@ -1922,7 +1924,7 @@ At the top of COMMAND, the switch **This computer is a node** (Windows) runs a n
 
 ### Conversations
 
-A node's card shows its processor, memory and disk, its conversations and its projects. **+ Add a project** names a folder there and the tool to use: Claude Code, Codex, Antigravity, Grok, or the node's default. Press a project to start a conversation. Castle asks how much it may do on its own:
+A node's card shows its processor, memory and disk, its conversations and its projects, what the machine is (its processor, memory and each graphics card with its own memory, with one line on what it suits) and which programs are busy; press a busy program to see why it runs (the programs that started it, or its service), never its command line. **+ Add a project** names a folder there and the tool to use: Claude Code, Codex, Antigravity, Grok, or the node's default. Press a project to start a conversation. Castle asks how much it may do on its own:
 
 - **Auto**: the tool's own judgement.
 - **Manual**: it asks you before each step.

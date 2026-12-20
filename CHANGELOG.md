@@ -7,6 +7,11 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - BROWSER can block ads: Settings › Rooms › Look › BROWSER > Block ads refuses ad- and tracker-shaped requests to other sites, your own Always block list, and sites it learns from your browsing here, off to begin with and on Windows only. No list is fetched and nothing is sent, so it blocks less than a list-based blocker (#148, thanks, SherlockianAsh).
 - Fixed: with agents switched on (`castle-memory agent on`), every session Castle started, HOME and DEV tabs alike, stopped at once. The agents now reach those sessions as a small plugin and show as `castle:<name>` (#149, thanks, SherlockianAsh).
 - Settings > Companion > Your own startup: your own startup arguments and session variables for Claude Code, and what a new HOME or DEV session will really get, names only (#150, thanks, SherlockianAsh).
+- A DEV tab that asks for a fresh start now says it in your companion's own name, such as LYRA ASKS: FRESH START (#154, thanks, SherlockianAsh).
+- PROFILE > Your decrees: your own standing rules for your companion, one line each. They bind above everything she reads wherever she wakes, and only you write them; she can read them, never change them (#155, thanks, SherlockianAsh).
+- Settings > Companion > Remote Control in HOME: the Claude app on your phone finds HOME without typing /remote-control, under the same name after every wake and Start fresh, and your companion tells you on the phone when her memory of the talk gets full (#156, thanks, SherlockianAsh).
+- New room COMMAND runs your companion on your other computers, each running the small Castle node: start a conversation there, watch it in Chat and Log, and take your memory with it. A node's card says what the machine is and which programs are busy (#157, #158, thanks, SherlockianAsh).
+- A guide to making pictures, video, songs, voice and sound on your own 12 GB graphics card, from one member's month of real projects (#151, thanks, arifdev67).
 
 ## 0.15.0 - 2026-12-14
 
