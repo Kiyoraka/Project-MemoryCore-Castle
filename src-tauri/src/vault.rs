@@ -160,8 +160,38 @@ pub fn add_bookmark(c: &mut Conn, title: &str, url: &str, folder: &str) -> Resul
     Ok(c.affected_rows() > 0)
 }
 
+/// The most addresses one delete takes (a whole folder at a time).
+pub const REMOVE_MAX: usize = 5000;
+
 pub fn remove_bookmark(c: &mut Conn, url: &str) -> Result<(), String> {
-    c.exec_drop("DELETE FROM browser_bookmarks WHERE url_hash = ?", (url_hash(url),)).map_err(sql("removing a bookmark"))
+    remove_bookmarks(c, &[url.to_string()]).map(|_| ())
+}
+
+/// Deletes bookmarks for good (one, or a folder's at once, at most REMOVE_MAX): each address's hash
+/// goes on the gone list, so a Chrome import never brings it back. The number of rows that went.
+pub fn remove_bookmarks(c: &mut Conn, urls: &[String]) -> Result<usize, String> {
+    if urls.len() > REMOVE_MAX {
+        return Err(format!("At most {REMOVE_MAX} bookmarks go at once."));
+    }
+    let mut gone = 0;
+    for url in urls {
+        let hash = url_hash(url);
+        c.exec_drop("DELETE FROM browser_bookmarks WHERE url_hash = ?", (&hash,)).map_err(sql("removing a bookmark"))?;
+        gone += c.affected_rows() as usize;
+        c.exec_drop("INSERT IGNORE INTO browser_bookmarks_gone (url_hash) VALUES (?)", (&hash,)).map_err(sql("remembering a deleted bookmark"))?;
+    }
+    Ok(gone)
+}
+
+/// Whether the member deleted this address's bookmark (an import skips it).
+pub fn is_gone(c: &mut Conn, url: &str) -> Result<bool, String> {
+    let n: Option<u64> = c.exec_first("SELECT COUNT(*) FROM browser_bookmarks_gone WHERE url_hash = ?", (url_hash(url),)).map_err(sql("reading a deleted bookmark"))?;
+    Ok(n.unwrap_or(0) > 0)
+}
+
+/// The member bookmarked this address again with the star: it is no longer gone.
+pub fn unforget_bookmark(c: &mut Conn, url: &str) -> Result<(), String> {
+    c.exec_drop("DELETE FROM browser_bookmarks_gone WHERE url_hash = ?", (url_hash(url),)).map_err(sql("bookmarking a page again"))
 }
 
 pub fn is_bookmarked(c: &mut Conn, url: &str) -> Result<bool, String> {
@@ -242,6 +272,19 @@ mod tests {
         assert_eq!(bookmarks(&mut c, 12).unwrap()[0].folder, "Work/Docs");
         remove_bookmark(&mut c, "https://example.org/docs").unwrap();
         assert!(!is_bookmarked(&mut c, "https://example.org/docs").unwrap());
+
+        // deleted for good: the gone list holds the hash, and the star takes it off again
+        assert!(is_gone(&mut c, "https://example.org/docs").unwrap());
+        add_bookmark(&mut c, "Drive", "https://pdfdrive.com/", "Library").unwrap();
+        add_bookmark(&mut c, "Open", "https://openlibrary.org/", "Library").unwrap();
+        let urls = vec!["https://pdfdrive.com/".to_string(), "https://openlibrary.org/".to_string(), "https://never.example/".to_string()];
+        assert_eq!(remove_bookmarks(&mut c, &urls).unwrap(), 2, "rows that went");
+        assert!(is_gone(&mut c, "https://openlibrary.org/").unwrap());
+        unforget_bookmark(&mut c, "https://openlibrary.org/").unwrap();
+        assert!(!is_gone(&mut c, "https://openlibrary.org/").unwrap());
+        let kept: Vec<String> = c.query("SELECT url_hash FROM browser_bookmarks_gone").unwrap();
+        assert!(kept.iter().all(|h| h.len() == 64 && !h.contains("pdfdrive")), "hashes only, never an address");
+        assert!(remove_bookmarks(&mut c, &vec![String::new(); REMOVE_MAX + 1]).is_err());
         c.query_drop(format!("DROP DATABASE `{}`", access.name)).unwrap();
     }
 }

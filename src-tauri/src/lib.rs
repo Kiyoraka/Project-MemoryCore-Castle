@@ -499,6 +499,7 @@ macro_rules! castle_handlers {
                 browser_library::browser_new_tab,
                 browser_library::browser_is_bookmarked,
                 browser_library::browser_bookmark_toggle,
+                browser_library::bookmarks_remove_many,
                 browser_library::browser_logins,
                 browser_library::browser_fill,
                 browser_library::vault_add,

@@ -77,13 +77,27 @@ pub async fn browser_bookmark_toggle(app: AppHandle, url: String, title: String)
             vault::remove_bookmark(&mut c, &url)?;
             Ok(false)
         } else {
-            // the star files on the bookmarks bar, as Chrome's and the Keep's do
+            // the star files on the bookmarks bar, as Chrome's and the Keep's do; a page deleted
+            // before and starred again is no longer gone
+            vault::unforget_bookmark(&mut c, &url)?;
             vault::add_bookmark(&mut c, &title, &url, STAR_FOLDER)?;
             Ok(true)
         }
     })
     .await
     .map_err(|_| "The bookmark could not be kept.".to_string())?
+}
+
+/// Deletes bookmarks for good from the bar or a folder (at most vault::REMOVE_MAX): a Chrome import
+/// never brings them back. The number that went.
+#[tauri::command]
+pub async fn bookmarks_remove_many(app: AppHandle, urls: Vec<String>) -> Result<usize, String> {
+    if urls.is_empty() {
+        return Ok(0);
+    }
+    tauri::async_runtime::spawn_blocking(move || vault::remove_bookmarks(&mut conn(&app.state::<SettingsStore>())?, &urls))
+        .await
+        .map_err(|_| "The bookmarks could not be deleted.".to_string())?
 }
 
 /// The saved logins for the page in front (usernames only): the Fill button shows when there are.

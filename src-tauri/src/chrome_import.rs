@@ -218,6 +218,10 @@ pub fn import_bookmarks(c: &mut Conn, profile: &str) -> Result<u32, String> {
     let text = std::fs::read_to_string(&copy.0).map_err(|_| "Chrome's bookmarks could not be read.".to_string())?;
     let mut added = 0;
     for (title, url, folder) in read_bookmarks(&text) {
+        // a bookmark the member deleted stays deleted
+        if vault::is_gone(c, &url).unwrap_or(false) {
+            continue;
+        }
         if vault::add_bookmark(c, &title, &url, &folder).unwrap_or(false) {
             added += 1;
         }
