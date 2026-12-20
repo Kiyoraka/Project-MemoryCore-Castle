@@ -226,8 +226,16 @@ pub async fn chat_plan_file(path: String) -> Result<String, String> {
         .map_err(|_| "The plan file could not be read.".to_string())?
 }
 
+/// Whether the main or a side room's Chat may hand the screen `path`: its reader showed it this
+/// session, the member dropped or pasted it this run, or a kept entry names it (a picture, voice or
+/// film, or a member's message's pictures). One rule for the data URL and the stream alike. Pure.
+pub(crate) fn main_allows(shown: bool, member: &HashSet<String>, history: &[ChatEntry], path: &str) -> bool {
+    shown || member.contains(path) || history.iter().any(|e| e.path.as_deref() == Some(path) || e.pictures.iter().any(|p| p == path))
+}
+
 /// A picture or voice file Chat already showed (the companion's this session, or one the member
-/// shared), as a data URL - never any other path.
+/// shared), as a data URL - never any other path. Only for what needs the pixels in the page (the
+/// markup sheet's canvas); Chat itself shows its files through `chat_media_stream`.
 #[tauri::command]
 pub fn chat_media(
     path: String,
@@ -241,21 +249,24 @@ pub fn chat_media(
     store: State<SettingsStore>,
 ) -> Result<String, String> {
     let chat = pick(Room::named(room.as_deref()), &main_chat, &story_chat, &smith_chat, &scribe_chat, &music_chat);
-    let allowed = chat.was_shown(&path)
-        || member.0.lock().unwrap().contains(&path)
-        || crate::providers::history_all(&store, Room::named(room.as_deref())).iter().any(|e| e.path.as_ref() == Some(&path) || e.pictures.contains(&path));
-    if !allowed {
+    let history = crate::providers::history_all(&store, Room::named(room.as_deref()));
+    if !main_allows(chat.was_shown(&path), &member.0.lock().unwrap(), &history, &path) {
         return Err("That file is not one Chat has shown this session.".into());
     }
     files::data_url(Path::new(&path))
 }
 
-/// Lets the asset protocol serve one film or sound Chat showed, so the screen streams it with
-/// `convertFileSrc` instead of reading it whole into a data URL. Only a file this chat showed, and
-/// only a film or a sound.
+/// What the stream may serve: a picture, a sound or a film, by its name. Pure.
+pub(crate) fn streamable(path: &str) -> bool {
+    transcript::media_kind(path).is_some()
+}
+
+/// Lets the asset protocol serve one picture, sound or film Chat showed, so the screen loads it with
+/// `convertFileSrc` instead of holding it whole in the page as a data URL (a long day of pictures
+/// weighed the Keep's window down that way). Only a file this chat may show, and only media.
 fn allow_stream(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
-    if !matches!(transcript::media_kind(path), Some("video") | Some("voice")) {
-        return Err("Only a film or a sound plays here.".into());
+    if !streamable(path) {
+        return Err("Only a picture, a film or a sound shows here.".into());
     }
     let file = Path::new(path);
     if !file.is_file() {
@@ -266,7 +277,8 @@ fn allow_stream(app: &tauri::AppHandle, path: &str) -> Result<(), String> {
         .map_err(|_| "The file could not be opened for playing.".to_string())
 }
 
-/// A film or a long sound the main or STORY chat showed, made playable (see `allow_stream`).
+/// A picture, sound or film the main chat or a side room's showed, made loadable from its file (see
+/// `allow_stream`), under the same rule as `chat_media`.
 #[tauri::command]
 pub fn chat_media_stream(
     path: String,
@@ -276,19 +288,19 @@ pub fn chat_media_stream(
     smith_chat: State<WorldsmithChat>,
     scribe_chat: State<ScriptoriumChat>,
     music_chat: State<MusicChat>,
+    member: State<MemberPictures>,
     store: State<SettingsStore>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     let chat = pick(Room::named(room.as_deref()), &main_chat, &story_chat, &smith_chat, &scribe_chat, &music_chat);
-    let allowed = chat.was_shown(&path)
-        || crate::providers::history_all(&store, Room::named(room.as_deref())).iter().any(|e| e.path.as_ref() == Some(&path));
-    if !allowed {
+    let history = crate::providers::history_all(&store, Room::named(room.as_deref()));
+    if !main_allows(chat.was_shown(&path), &member.0.lock().unwrap(), &history, &path) {
         return Err("That file is not one Chat has shown this session.".into());
     }
     allow_stream(&app, &path)
 }
 
-/// A film or a long sound a DEV tab's Chat showed, made playable (see `allow_stream`).
+/// A picture, sound or film a DEV tab's Chat showed, made loadable from its file (see `allow_stream`).
 #[tauri::command]
 pub fn dev_chat_media_stream(
     slot: usize,
@@ -393,5 +405,38 @@ mod tests {
         chats[1].clear();
         assert!(dev_allows(&chats, 1, &shot, &none).is_err());
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_stream_takes_pictures_sounds_and_films_only() {
+        for path in [r"C:\a\shot.png", "b.JPG", "c.webp", "voice.m4a", "clip.mp4", "loop.webm"] {
+            assert!(streamable(path), "{path}");
+        }
+        for path in [r"C:\Windows\win.ini", "notes.txt", "run.exe", "no-extension"] {
+            assert!(!streamable(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn the_main_chat_hands_over_what_it_showed_kept_or_the_member_dropped_and_nothing_else() {
+        let none = HashSet::new();
+        let entry = |role: &str, path: Option<&str>, pictures: &[&str]| ChatEntry {
+            id: role.into(),
+            role: role.into(),
+            text: String::new(),
+            at: None,
+            path: path.map(str::to_string),
+            pictures: pictures.iter().map(|p| p.to_string()).collect(),
+            state: None,
+        };
+        let kept = entry("picture", Some(r"C:\shots\sent.png"), &[]);
+        let said = entry("member", None, &[r"C:\shots\mine.jpg"]);
+        let history = [kept, said];
+        assert!(main_allows(true, &none, &[], r"C:\x\shown.png"), "shown this session");
+        assert!(main_allows(false, &none, &history, r"C:\shots\sent.png"), "a kept picture");
+        assert!(main_allows(false, &none, &history, r"C:\shots\mine.jpg"), "a member's message's picture");
+        let dropped = HashSet::from([r"D:\drop.webp".to_string()]);
+        assert!(main_allows(false, &dropped, &[], r"D:\drop.webp"), "dropped this run");
+        assert!(!main_allows(false, &dropped, &history, r"C:\Windows\win.ini"));
     }
 }
