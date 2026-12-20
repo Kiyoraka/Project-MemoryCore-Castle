@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeTraits, audienceOf, profileLookOf, starPositions, traitNote, waitingItems } from './profile.js'
+import { activeTraits, audienceOf, decreeDayOk, decreeLists, decreeNote, decreeWords, DECREE_WORDS_MAX, profileLookOf, starPositions, traitNote, waitingItems } from './profile.js'
 
 const t = (number, name, status = 'active', extra = {}) => ({ number, name, line: `${name} line`, status, audience: 'everyone', origin: 'written', updatedAt: '', ...extra })
 
@@ -62,5 +62,34 @@ describe('the constellation', () => {
   it('handles an empty sky and a single star', () => {
     expect(starPositions([], 600, 400)).toEqual([])
     expect(starPositions([{ key: 'a', name: 'A' }], 600, 400)).toHaveLength(1)
+  })
+})
+
+describe('the decrees on PROFILE', () => {
+  const d = (number, status = 'active', extra = {}) => ({ number, words: `rule ${number}`, reason: null, saidOn: null, status, updatedAt: '', ...extra })
+
+  it('lists the binding decrees by number, then the lifted ones', () => {
+    const { binding, lifted } = decreeLists([d(3), d(1, 'lifted'), d(2), d(5, 'lifted')])
+    expect(binding.map((x) => x.number)).toEqual([2, 3])
+    expect(lifted.map((x) => x.number)).toEqual([1, 5])
+    expect(decreeLists(undefined)).toEqual({ binding: [], lifted: [] })
+  })
+
+  it('keeps the words as one line, cut at the limit', () => {
+    expect(decreeWords('  Never publish\n a page   unless I say so ')).toBe('Never publish a page unless I say so')
+    expect(decreeWords('x'.repeat(500))).toHaveLength(DECREE_WORDS_MAX)
+    expect(decreeWords(null)).toBe('')
+  })
+
+  it('takes an empty day or a real one', () => {
+    expect(decreeDayOk('')).toBe(true)
+    expect(decreeDayOk(' 2026-08-16 ')).toBe(true)
+    expect(decreeDayOk('2028-02-29')).toBe(true)
+    for (const bad of ['2027-02-29', '2026-13-01', '2026-8-16', '16/08/2026', '0999-01-01']) expect(decreeDayOk(bad)).toBe(false)
+  })
+
+  it('says when a decree was said and changed', () => {
+    expect(decreeNote(d(1, 'active', { saidOn: '2026-08-16', updatedAt: '2026-12-17 10:40' }))).toBe('said 2026-08-16 · changed 2026-12-17 10:40')
+    expect(decreeNote(d(1))).toBe('')
   })
 })

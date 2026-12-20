@@ -40,6 +40,7 @@
 //!  castle-memory plan copy [--plan <file.md>] [--folder <dir>]   an approved plan into the project's rows
 //!  castle-memory plan status | plan next | plan show [--id N]    the project folder's open plans
 //!  castle-memory plan mark [--next | --item N] [--state done|carried|flagged] [--note ".."] [--id N]
+//!  castle-memory decree list [--status active|lifted] | decree show --number 2   her person's decrees (read only)
 //!  castle-memory trait list [--status active] | trait show --number 3   her emotion engine
 //!  castle-memory trait propose --name ".." --line ".." [--audience everyone|owner|never] [--why ".."] [--file ..]
 //!  castle-memory trait set --number 3 [--name ..] [--line ..] [--audience ..] [--file ..] | trait retire --number 3
@@ -67,6 +68,7 @@ use crate::memdb;
 use crate::project_tree;
 use crate::mirror;
 use crate::door_plan::{next_line, plan_copy, plan_mark, plan_show, plan_status, project_folder};
+use crate::door_decree::{decree_list, decree_other, decree_show};
 use crate::door_trait::{trait_list, trait_propose, trait_retire, trait_set, trait_show};
 use crate::door_look::{look_item_add, look_item_set, look_json, look_set, look_show};
 use crate::door_library::{library_add, library_list, library_set, library_show};
@@ -274,6 +276,9 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["plan", "next"] => next_line(conn, &project_folder(ask)?),
         ["plan", "mark"] => plan_mark(conn, ask),
         ["plan", "show"] => plan_show(conn, ask),
+        ["decree", "list"] => decree_list(conn, ask),
+        ["decree", "show"] => decree_show(conn, ask),
+        ["decree", ..] => decree_other(),
         ["trait", "list"] => trait_list(conn, ask),
         ["trait", "show"] => trait_show(conn, ask),
         ["trait", "propose"] => trait_propose(conn, ask),
@@ -296,7 +301,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["export"] => export(conn, Path::new(ask.need("to")?)),
         ["dump"] => dump(conn, Path::new(ask.need("to")?)),
         ["restore"] => restore(conn, Path::new(ask.need("from")?)),
-        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, agent, diary, reminder, project, link, plan, trait, mood, heart, look, library, worldsmith, scriptorium, music, export, dump, restore.", words.join(" "))),
+        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, agent, diary, reminder, project, link, plan, trait, decree, mood, heart, look, library, worldsmith, scriptorium, music, export, dump, restore.", words.join(" "))),
     }
 }
 
@@ -1069,6 +1074,11 @@ fn export(conn: &mut Conn, to: &Path) -> Result<String, String> {
     if !traits.is_empty() {
         write(&to.join(crate::traits::MARKDOWN_FILE), &crate::traits::to_markdown(&traits))?;
     }
+    // the member's decrees as they are now, lifted ones too (moving in reads them back)
+    let decrees = crate::decrees::list(conn, None).unwrap_or_default();
+    if !decrees.is_empty() {
+        write(&to.join(crate::decrees::MARKDOWN_FILE), &crate::decrees::to_markdown(&decrees))?;
+    }
     // the member's MY PROFILE readings, every month
     let readings = crate::profile::all(conn).unwrap_or_default();
     if !readings.is_empty() {
@@ -1487,6 +1497,24 @@ mod tests {
         assert!(go(&["trait", "show", "--number", "1"]).unwrap().contains("Why (private): the thank-you"));
         assert!(go(&["trait", "list", "--status", "lived"]).is_err());
         assert!(go(&["trait", "show", "--number", "9"]).is_err());
+        // her person's decrees: she reads them, and has no verb that writes one
+        assert_eq!(go(&["decree", "list"]).unwrap(), "DECREES none yet");
+        let mut own = memdb::open(&access).unwrap();
+        crate::decrees::add(&mut own, &crate::decrees::DecreeDraft { words: Some("Ask before deleting.".into()), reason: Some("a lost folder".into()), said_on: Some("2026-08-16".into()) }).unwrap();
+        assert_eq!(go(&["decree", "list", "--status", "active"]).unwrap(), "DECREE 1 [active] Ask before deleting.");
+        assert!(go(&["decree", "show", "--number", "1"]).unwrap().contains("Said on 2026-08-16 | ") && go(&["decree", "show", "--number", "1"]).unwrap().ends_with("Why: a lost folder"));
+        for verb in ["add", "set", "lift", "restore", "propose"] {
+            assert!(go(&["decree", verb, "--number", "1", "--words", "x"]).unwrap_err().contains("Only your person writes a decree"), "{verb}");
+        }
+        assert_eq!(crate::decrees::list(&mut own, None).unwrap().len(), 1);
+        // castle-memory boot puts them first; the boot file's memory leaves them to HOME and DEV, which put them above everything
+        crate::mirror::save_memory(&mut own, "main/decree-walk.md", "# A walk\nWords.").unwrap();
+        let booted = crate::mirror::boot(&mut own).unwrap();
+        let (decree_at, file_at) = (booted.find("===== your person's decrees =====").unwrap(), booted.find("===== main/decree-walk.md =====").unwrap());
+        assert!(decree_at < file_at && booted.contains("- Decree 1: Ask before deleting."), "{booted}");
+        let prompt = crate::mirror::boot_prompt(&mut own, &folder).unwrap().unwrap();
+        assert!(!prompt.contains("your person's decrees") && prompt.contains("===== main/decree-walk.md ====="));
+        drop(own);
 
         let file = folder.join("backup").join("memory.sql");
         let dumped = go(&["dump", "--to", file.to_str().unwrap()]).unwrap();

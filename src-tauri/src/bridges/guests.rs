@@ -154,6 +154,8 @@ fn prepare(store: &SettingsStore) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&folder).map_err(|_| "the guests' folder could not be made".to_string())?;
     let member = settings.member_name.clone().unwrap_or_else(|| "my person".into());
     let rules = rules(&settings.companion_label(), &member, &card(store, &settings));
+    // the member's decrees bind with a guest too, above the rules; she never quotes them (decrees.rs)
+    let rules = crate::decrees::ahead(&crate::decrees::for_settings(&settings), &rules);
     for name in crate::setup::INSTRUCTION_FILES {
         crate::oneshot::write_if_changed(&folder.join(name), &rules);
     }

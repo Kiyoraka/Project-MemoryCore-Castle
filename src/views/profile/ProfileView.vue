@@ -4,6 +4,7 @@ import { dbTraitActivate, dbTraitRetire, dbTraitSave, dbTraits, emotionPropose, 
 import ModalSheet from '../../components/ModalSheet.vue'
 import HelpTip from '../../components/HelpTip.vue'
 import HeartNow from './HeartNow.vue'
+import ProfileDecrees from './ProfileDecrees.vue'
 import ProfileCards from './ProfileCards.vue'
 import ProfileConstellation from './ProfileConstellation.vue'
 import { activeTraits, AUDIENCES, audienceOf, profileLookOf, traitNote, waitingItems } from './profile.js'
@@ -29,6 +30,7 @@ const busy = ref('') // 'diary' | 'idea' | 'save'
 const writing = ref(false)
 const idea = ref('')
 const open = ref(null) // { item, draft, editing, retireAsked }
+const loads = ref(0) // goes up at each read, so the decrees card reads its rows again too
 
 const lived = computed(() => activeTraits(traits.value))
 const waiting = computed(() => waitingItems(fresh.value, traits.value))
@@ -43,6 +45,7 @@ async function load() {
     traits.value = await dbTraits()
     problem.value = ''
     noDatabase.value = false
+    loads.value++
   } catch (reason) {
     const why = String(reason?.message ?? reason)
     noDatabase.value = /database/i.test(why)
@@ -181,6 +184,7 @@ onMounted(() => props.shown && load())
     </div>
 
     <template v-else>
+      <ProfileDecrees :companion="companion" :stamp="loads" />
       <HeartNow :companion="companion" />
       <ProfileCards
         v-if="look === 'cards'"

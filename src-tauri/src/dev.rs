@@ -156,6 +156,10 @@ fn prepare_boot(store: &SettingsStore, settings: &Settings, slot: usize, project
     if let Some(memory) = &memory {
         text = format!("{text}\n\n{memory}");
     }
+    // the member's decrees bind in every tab: above everything else in it (decrees.rs)
+    if let Some(folder) = &memory_folder {
+        text = crate::decrees::ahead(&crate::decrees::for_folder(folder), &text);
+    }
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, text).ok()?;
     Some((file, memory.is_some()))

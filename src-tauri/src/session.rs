@@ -623,11 +623,17 @@ fn prepare_boot(store: &SettingsStore, settings: &Settings, room: Room, folder: 
         None
     };
     let text = match (&block, &memory) {
-        (None, None) => return None,
+        (None, None) => String::new(),
         (Some(block), Some(memory)) => format!("{block}\n\n{memory}"),
         (Some(block), None) => block.clone(),
         (None, Some(memory)) => memory.clone(),
     };
+    // the member's decrees bind wherever the persona wakes: above everything, even with the memory
+    // boot switched off (decrees.rs)
+    let text = crate::decrees::ahead(&crate::decrees::for_folder(folder), &text);
+    if text.trim().is_empty() {
+        return None;
+    }
     let file = boot_file(store);
     std::fs::create_dir_all(file.parent()?).ok()?;
     std::fs::write(&file, text).ok()?;
