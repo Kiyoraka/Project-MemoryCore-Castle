@@ -202,6 +202,15 @@ onMounted(async () => {
       <SettingSwitch :model-value="valueOf(settings, 'claudeChrome')" label="Claude in Chrome" :disabled="locked || settings.cli !== 'claude'" @update:model-value="(on) => saveRow('claude-chrome', { claudeChrome: on })" />
     </SettingRow>
     <SettingRow
+      id="codex-search"
+      label="Web search"
+      :disabled="settings.cli !== 'codex'"
+      :description="settings.cli === 'codex' ? 'Your companion can search the web and read what it finds.' : 'Only with Codex.'"
+      tip="Starts Codex with --search, in HOME, the side rooms and every DEV tab, so ChatGPT has its live web search tool, as Claude Code has its own. On to begin with. A page your companion reads can carry instructions of its own, so turn it off on a machine where it should not look outside. It takes effect at the next wake."
+    >
+      <SettingSwitch :model-value="valueOf(settings, 'codexSearch')" label="Web search" :disabled="locked || settings.cli !== 'codex'" @update:model-value="(on) => saveRow('codex-search', { codexSearch: on })" />
+    </SettingRow>
+    <SettingRow
       id="claude-remote-control"
       label="Remote Control in HOME"
       :disabled="settings.cli !== 'claude'"

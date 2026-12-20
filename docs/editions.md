@@ -46,7 +46,7 @@ An edition replaces the public Castle on the member's PC, so they never run two.
 
 ## Signing in, and the rooms
 
-An edition opens to its own door: **Sign in with Google**. This is the same Library sign-in members use in the public Castle. The Portfolio then says, on `/api/member/me`, which edition the account belongs to (`edition`) and which rooms it may open (`features`). Castle shows HOME and those rooms, and nothing else. An account of another edition, or of none, is turned away. The last answer keeps the edition open for seven days without the internet (`src-tauri/src/entitlement.rs`).
+An edition opens to its own door: **Sign in with Google**. This is the same Library sign-in members use in the public Castle. The Portfolio then says, on `/api/member/me`, which edition the account belongs to (`edition`) and which rooms it may open (`features`). Castle shows HOME and those rooms, and nothing else. BROWSER and ARTIFACTS open windows, not rooms, but they count the same: an account opens them only when its list holds `browser` or `artifacts`. An account of another edition, or of none, is turned away. The last answer keeps the edition open for seven days without the internet (`src-tauri/src/entitlement.rs`).
 
 ## Features that are not rooms
 

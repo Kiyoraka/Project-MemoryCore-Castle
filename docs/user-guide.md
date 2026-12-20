@@ -99,6 +99,8 @@ The panel on the left belongs to your companion. When the session is not running
 
 **Remote Control in HOME.** Also in **Settings > Companion**, off to begin with, Claude Code only: HOME's session starts with Remote Control on, so the Claude app on your phone (or claude.ai) finds it without `/remote-control` typed in the Log. It shows under **Name on the phone**, or your companion's name when that is empty, and the same name comes back at every wake and after **Start fresh**, so the phone finds the new session where the old one was. DEV tabs are never shared. When your companion's memory of the talk gets full (85%, and 95% after **Not now**), Castle also tells your companion, who asks you about a fresh start on the phone; say yes there and Castle presses **Start fresh** for you. Anyone signed in to your Claude account can reach that session.
 
+**Web search with Codex.** With Codex as your companion app, **Settings > Companion > Web search** gives ChatGPT its live web search in HOME, the side rooms and every DEV tab, so it can look things up as Claude Code does. It is on to begin with and takes effect from the next wake. A page your companion reads can carry instructions of its own: turn it off on a machine where it should not look outside.
+
 If Castle cannot start the session, the panel says why in one sentence and offers the fix:
 
 | What the panel says | What to do |
