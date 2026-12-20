@@ -833,6 +833,7 @@ macro_rules! castle_handlers {
                 downloads::downloads_list,
                 downloads::download_add,
                 torrents::torrent_add,
+                torrents::torrent_choose_file,
                 torrents::torrents_list,
                 torrents::torrent_pause,
                 torrents::torrent_resume,

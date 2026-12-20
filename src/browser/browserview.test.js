@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { barOf, besideSheet, boundsOf, chipTitle, columnsOf, filterLogins, folderAsk, folderUrls } from './browserview.js'
-import { bytesWords, dlCard, dlFilter, dlRing, isVideoLink, timeLeft } from './browserview.js'
+import { bytesWords, dlCard, dlFilter, dlRing, isMagnet, isVideoLink, tCard, timeLeft } from './browserview.js'
 import { ARTIFACTS, chipCount, dangerWords, dragWidths, fillLabel, groupOf, languageLabel, libraryTiles, moveSelection, newTabShortcuts, onScreen, sameLanguage, showTranslateRow, shownAddress, signInHint, singleTabs, siteOf, siteWarning, suggestionGroups, suggestionInput } from './browserview.js'
 
 describe('the new-tab page', () => {
@@ -374,5 +374,36 @@ describe('deleting bookmarks from the bar', () => {
   it('asks before a folder goes, in plain words', () => {
     expect(folderAsk('Library', 24)).toBe('Delete Library and its 24 bookmarks?')
     expect(folderAsk('Work', 1)).toBe('Delete Work and its 1 bookmark?')
+  })
+})
+
+describe('TORRENTS', () => {
+  const hash = '0123456789abcdef0123456789abcdef01234567'
+
+  it('takes a magnet link and nothing else', () => {
+    expect(isMagnet(`magnet:?xt=urn:btih:${hash}&dn=Ubuntu`)).toBe(true)
+    expect(isMagnet(`  magnet:?xt=urn:btih:${hash}  `)).toBe(true)
+    expect(isMagnet('magnet:?dn=no-hash')).toBe(false)
+    expect(isMagnet(`https://example.com/?xt=urn:btih:${hash}`)).toBe(false)
+    expect(isMagnet(`magnet:?xt=urn:btih:${hash} rm`)).toBe(false)
+    expect(isMagnet(`magnet:?xt=urn:btih:${hash}&x=${'a'.repeat(4000)}`)).toBe(false)
+    expect(isMagnet('')).toBe(false)
+    expect(isMagnet(null)).toBe(false)
+  })
+
+  it('draws every state of a card', () => {
+    expect(tCard({ state: 'metadata', size: 0, done: 0 })).toMatchObject({ percent: 0, line: 'Waiting for the file list…', canPause: true })
+    expect(tCard({ state: 'running', size: 1000, done: 560, peers: 38, speed: 4404019 })).toMatchObject({ percent: 56, line: '38 peers · 4.2 MB/s', chip: 'Downloading' })
+    expect(tCard({ state: 'paused', size: 100, done: 35 })).toMatchObject({ percent: 35, canResume: true, colour: 'amber' })
+    expect(tCard({ state: 'checking', size: 100, done: 100 })).toMatchObject({ chip: 'Sentinel checking', colour: 'accent' })
+    expect(tCard({ state: 'clean', size: 2048, done: 2048 })).toMatchObject({ percent: 100, line: '2.0 KB', chip: 'Clean · moved' })
+    expect(tCard({ state: 'held', reasons: ['an .exe inside'] }).chip).toBe('Held: an .exe inside')
+    expect(tCard({ state: 'held' }).chip).toBe('Held: the Sentinel held it')
+    expect(tCard({ state: 'failed' })).toMatchObject({ canResume: true, colour: 'coral' })
+  })
+
+  it("the core's own line wins", () => {
+    expect(tCard({ state: 'failed', line: 'Not enough room on the disk' }).line).toBe('Not enough room on the disk')
+    expect(tCard({ state: 'running', size: 10, done: 1, peers: 2, speed: 0, line: '' }).line).toBe('2 peers · 0 B/s')
   })
 })

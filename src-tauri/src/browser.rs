@@ -342,6 +342,12 @@ fn hold_back(app: &AppHandle, id: u32, danger: browser_tabs::Danger) {
 /// guard knows is dangerous is held back at once; one whose address hashes to a prefix on Google's
 /// lists waits for Google's answer off the window's thread, then is held back or let through once.
 fn guard_navigation(app: &AppHandle, id: u32, to: &Url) -> bool {
+    // a magnet is never a page: TORRENTS takes it, in the tab's own privacy
+    if browser_tabs::is_magnet(to.as_str()) {
+        let private = tabs(app).list.iter().any(|t| t.id == id && t.private);
+        crate::torrents::offer(app, to.as_str(), private);
+        return false;
+    }
     if !browser_tabs::may_load(to.as_str()) {
         return false;
     }
@@ -1007,7 +1013,9 @@ fn on_download(app: &AppHandle, id: u32, private: bool, view: tauri::Webview, ev
             false
         }
         DownloadEvent::Finished { url, success, .. } => {
-            crate::downloads::finish_native(url.as_str(), success);
+            if let Some(card) = crate::downloads::finish_native(url.as_str(), success) {
+                crate::downloads::hand_torrent(app, card);
+            }
             true
         }
         _ => true,
@@ -1023,6 +1031,10 @@ static POPUPS: AtomicU32 = AtomicU32::new(0);
 /// building a window does not wait on itself (wry 0.57).
 /// `opener`: the tab that asked (0 for a sign-in pop-up's own windows, which Block ads never stops).
 fn new_window(app: &AppHandle, opener: u32, to: Url, features: NewWindowFeatures, remember: bool) -> NewWindowResponse {
+    if browser_tabs::is_magnet(to.as_str()) {
+        crate::torrents::offer(app, to.as_str(), !remember);
+        return NewWindowResponse::Deny;
+    }
     let flagged = to.host_str().and_then(crate::site_rules::clean_host).is_some_and(|host| crate::site_rules::local_rules(&host).is_some());
     let asked = features.size().is_some() || features.position().is_some();
     let kind = browser_tabs::new_window_kind(to.as_str(), asked, flagged);
@@ -1087,6 +1099,10 @@ fn popup(app: &AppHandle, to: &Url, features: NewWindowFeatures, remember: bool)
         .title("MemoryCore · Sign in")
         // a pop-up going to a site the guard knows is dangerous goes to a tab instead, where the DANGER screen shows
         .on_navigation(move |to| {
+            if browser_tabs::is_magnet(to.as_str()) {
+                crate::torrents::offer(&guards, to.as_str(), !remember);
+                return false;
+            }
             let held = to.host_str().and_then(crate::site_rules::clean_host).is_some_and(|host| crate::browser_guard::check(to.as_str(), &host).is_some());
             if held {
                 open_later(&guards, to.to_string(), !remember);

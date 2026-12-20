@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { downloadAdd, downloadCancel, downloadOpen, downloadPause, downloadRemove, downloadResume, downloadShow, downloadsList, onDownloadsState, videoAdd, videoFormats, videoFromPage, videoToolGet, videoToolState } from '../api/castle.js'
 import { dlCard, dlFilter, isVideoLink } from './browserview.js'
+import TorrentsTab from './TorrentsTab.vue'
 
 // The downloader (ported from the Alice Keep, browser-downloads-2): a glass panel on the right with the
 // paste field, the category pills, a card per download and the video quality chooser. Every download a
@@ -9,8 +10,12 @@ import { dlCard, dlFilter, isVideoLink } from './browserview.js'
 const props = defineProps({
   // a video page's address handed over by its Download video button, with its tab (for Threads' own video)
   start: { type: Object, default: null },
+  // FILES or TORRENTS (the Keep's torrents-1): the window keeps the choice, and turns it to TORRENTS
+  // when a page hands a torrent over
+  tab: { type: String, default: 'files' },
 })
-const emit = defineEmits(['close'])
+const emit = defineEmits(['close', 'update:tab'])
+const pick = (side) => emit('update:tab', side)
 
 const items = ref([])
 const link = ref(props.start?.url ?? '')
@@ -107,6 +112,13 @@ onBeforeUnmount(() => unlisten?.())
       <button class="close" aria-label="Close" @click="emit('close')">&times;</button>
     </header>
 
+    <nav class="sides" role="tablist" aria-label="Files or torrents">
+      <button role="tab" :aria-selected="tab !== 'torrents'" :class="{ on: tab !== 'torrents' }" @click="pick('files')">FILES</button>
+      <button role="tab" :aria-selected="tab === 'torrents'" :class="{ on: tab === 'torrents' }" @click="pick('torrents')">TORRENTS</button>
+    </nav>
+
+    <TorrentsTab v-if="tab === 'torrents'" />
+    <template v-else>
     <div class="paste">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
       <input v-model="link" spellcheck="false" placeholder="Paste a link (YouTube, Threads or a file)" @keydown.enter="add" />
@@ -180,10 +192,34 @@ onBeforeUnmount(() => unlisten?.())
       <button v-else-if="chooser.page" class="start" @click="pageVideo">Take the page's own video</button>
     </div>
     <small class="terms">For your own videos, ones you have the right to keep, and offline viewing. DRM-protected video is never taken.</small>
+    </template>
   </aside>
 </template>
 
 <style scoped>
+.sides {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  align-self: flex-start;
+}
+.sides button {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.sides button.on {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--text);
+}
 .dl-panel {
   position: absolute;
   z-index: 30;

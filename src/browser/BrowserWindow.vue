@@ -42,6 +42,7 @@ import {
   onBrowserPoppedIn,
   onBrowserState,
   onDownloadsState,
+  onTorrentsOffered,
 } from '../api/castle.js'
 import { isMac } from '../platform.js'
 import GlassSelect from '../components/GlassSelect.vue'
@@ -122,6 +123,8 @@ watch(passwordsOpen, schedule)
 // the downloader: its panel (a pasted link, or a video page's button with its tab), the chip's ring
 const dlOpen = ref(false)
 const dlStart = ref(null)
+// the panel's side: FILES, or TORRENTS when a page handed a torrent over
+const dlTab = ref('files')
 const dlItems = ref([])
 const dlRingAt = computed(() => dlRing(dlItems.value))
 watch(dlOpen, schedule)
@@ -134,8 +137,11 @@ async function openDownloads(start = null) {
   }
   passwordsOpen.value = false
   dlStart.value = start
+  // a video page's own button lands on FILES
+  if (start) dlTab.value = 'files'
   dlOpen.value = true
 }
+let stopTorrents = null
 defineExpose({ openDownloads })
 // a column's x: the tab stays open as a chip, the column goes
 const closeColumn = (id) => act(() => browserUnpane(id))
@@ -419,6 +425,11 @@ onMounted(async () => {
     .then((list) => (dlItems.value = list))
     .catch(() => {})
   stopDownloads = await onDownloadsState((list) => (dlItems.value = list))
+  // a magnet clicked or a .torrent downloaded on a page: the panel opens on TORRENTS
+  stopTorrents = await onTorrentsOffered(() => {
+    dlTab.value = 'torrents'
+    openDownloads()
+  })
   try {
     const view = await getSettings()
     // its own window has no App.vue: it puts on the member's theme itself (inside Castle App.vue has)
@@ -446,6 +457,7 @@ onBeforeUnmount(() => {
   if (props.embedded) browserShow([]).catch(() => {})
   stop?.()
   stopDownloads?.()
+  stopTorrents?.()
   stopPoppedIn?.()
   stopDragEnded?.()
   settleDrag()
@@ -583,7 +595,7 @@ onBeforeUnmount(() => {
     </template>
     <div v-if="edge" class="edge-glow" :class="edge" aria-hidden="true"></div>
     <PasswordsSheet v-if="passwordsOpen" ref="sheetEl" @close="passwordsOpen = false" />
-    <DownloadsSheet v-if="dlOpen" ref="sheetEl" :start="dlStart" @close="dlOpen = false" />
+    <DownloadsSheet v-if="dlOpen" ref="sheetEl" v-model:tab="dlTab" :start="dlStart" @close="dlOpen = false" />
     <slot />
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
   </div>

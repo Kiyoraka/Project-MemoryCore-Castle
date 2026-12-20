@@ -645,6 +645,10 @@ fn run(app: &AppHandle, item: Item) {
     }
     book().lock().unwrap().items.retain(|i| i.state != "removed");
     tell();
+    // a .torrent goes on to TORRENTS
+    if matches!(result, Ok(true)) {
+        hand_torrent(app, item.id);
+    }
     pump(app);
 }
 
@@ -707,14 +711,37 @@ pub fn referer_for(page: &str, file: &str) -> String {
     }
 }
 
+/// A file whose name says it is a `.torrent` (and nothing after it). Pure.
+pub fn is_torrent_file(name: &str) -> bool {
+    name.trim().to_ascii_lowercase().ends_with(".torrent")
+}
+
+/// The largest `.torrent` file handed over to TORRENTS.
+const TORRENT_FILE_MAX: u64 = 20 * 1024 * 1024;
+
+/// A finished `.torrent` download goes to TORRENTS (torrents.rs) and leaves FILES. True when it went.
+pub fn hand_torrent(app: &AppHandle, id: u64) -> bool {
+    let item = book().lock().unwrap().items.iter().find(|i| i.id == id).cloned();
+    let Some(item) = item.filter(|i| i.state == "done" && is_torrent_file(&i.name)) else { return false };
+    let path = PathBuf::from(&item.path);
+    if std::fs::metadata(&path).map(|m| m.len() > TORRENT_FILE_MAX).unwrap_or(true) {
+        return false;
+    }
+    crate::torrents::offer_file(app, &path, item.private);
+    book().lock().unwrap().items.retain(|i| i.id != id);
+    tell();
+    true
+}
+
 /// The webview's own download finished (or failed). The Finished of a try Castle cancelled is ignored,
 /// and a "finished" with no file on disk is a failure, never a done card with nothing behind it.
-pub fn finish_native(url: &str, success: bool) {
+/// The card's id when the file landed.
+pub fn finish_native(url: &str, success: bool) -> Option<u64> {
     {
         let mut cancelled = CANCELLED.lock().unwrap();
         if let Some(at) = cancelled.iter().position(|u| u == url) {
             cancelled.remove(at);
-            return;
+            return None;
         }
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -732,6 +759,7 @@ pub fn finish_native(url: &str, success: bool) {
             }
         });
     }
+    id.filter(|id| book().lock().unwrap().items.iter().any(|i| i.id == *id && i.state == "done"))
 }
 
 /// Castle's fetch was refused: the page downloads it itself, once, into the same folder.
@@ -970,6 +998,12 @@ mod referer_tests {
         assert_eq!(referer_for("https://www.thinkbroadband.com/download", file), "https://www.thinkbroadband.com/download");
         assert_eq!(referer_for("about:blank", file), "");
         assert_eq!(referer_for("", file), "");
+    }
+
+    #[test]
+    fn a_torrent_file_is_known_by_its_name() {
+        assert!(is_torrent_file("Big Buck Bunny.torrent") && is_torrent_file(" UBUNTU.TORRENT "));
+        assert!(!is_torrent_file("film.torrent.exe") && !is_torrent_file("notes.txt"));
     }
 
     #[test]

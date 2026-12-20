@@ -538,6 +538,22 @@ pub async fn torrent_add(app: AppHandle, magnet: Option<String>, file: Option<St
     add(&app, magnet.filter(|m| !m.trim().is_empty()), bytes, false).await
 }
 
+/// Add a .torrent file: the system's own file picker, then the same road. None when nothing was chosen.
+#[tauri::command]
+pub async fn torrent_choose_file(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picker = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || picker.dialog().file().set_title("Choose a .torrent file").add_filter("Torrent", &["torrent"]).blocking_pick_file().and_then(|p| p.into_path().ok()))
+        .await
+        .map_err(|_| "The file picker closed.".to_string())?;
+    let Some(path) = picked else { return Ok(None) };
+    let bytes = std::fs::read(&path).map_err(|_| "That torrent file could not be read.".to_string())?;
+    if bytes.len() > 20 * 1024 * 1024 {
+        return Err("That torrent file is too large to be one.".into());
+    }
+    add(&app, None, Some(bytes), false).await.map(Some)
+}
+
 #[tauri::command]
 pub fn torrents_list(app: AppHandle) -> Vec<TItem> {
     list_now(&app)

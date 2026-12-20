@@ -338,6 +338,11 @@ pub fn new_window_kind(url: &str, asked_features: bool, flagged: bool) -> Window
     }
 }
 
+/// A magnet link (`magnet:?`, any case): never a page; BROWSER hands it to TORRENTS. Pure.
+pub fn is_magnet(url: &str) -> bool {
+    url.get(..8).is_some_and(|head| head.eq_ignore_ascii_case("magnet:?"))
+}
+
 /// An address that names itself a pop-under: its query says `utm_medium=pop`, `popup`, `popunder`,
 /// `pop-under` or `pop_under` (any case), or one of its path segments is exactly `popunder`. Ad
 /// networks mark their own traffic so (Keep S-1202-6). A word inside a longer segment, or anything
@@ -489,6 +494,13 @@ pub fn moved_to(had: Option<&str>, now: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod moved_tests {
     use super::*;
+
+    #[test]
+    fn a_magnet_link_is_handed_over() {
+        assert!(is_magnet("magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c") && is_magnet("MAGNET:?xt=urn:btih:abc"));
+        assert!(!is_magnet("https://example.com/magnet:?x") && !is_magnet("magnet") && !is_magnet("é"));
+        assert!(!may_load("magnet:?xt=urn:btih:abc"), "a magnet is still never a page");
+    }
 
     #[test]
     fn a_pop_under_that_names_itself_is_known() {

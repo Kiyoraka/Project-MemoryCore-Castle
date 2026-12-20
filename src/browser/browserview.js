@@ -312,6 +312,42 @@ export function timeLeft(done, size, speed) {
 const DL_COLOURS = { running: 'mint', queued: 'mint', native: 'mint', paused: 'amber', done: 'gold', failed: 'coral' }
 const DL_ICONS = { Video: 'film', Music: 'note', Documents: 'doc', Programs: 'box', Compressed: 'box', Other: 'file' }
 
+// ---------- TORRENTS (torrents.rs, the Keep's torrents-1) ----------
+
+/** A magnet link Castle takes: `magnet:?` with a BitTorrent hash, one line, at most 4,000 characters. */
+export function isMagnet(text) {
+  const t = String(text ?? '').trim()
+  return t.length <= 4000 && t.startsWith('magnet:?') && t.includes('xt=urn:btih:') && !/\s/.test(t)
+}
+
+// each state's chip and colour, in the downloader's own colours; the Sentinel checking wears the accent
+const T_CHIPS = {
+  metadata: ['Finding the file list', 'mint'],
+  running: ['Downloading', 'mint'],
+  paused: ['Paused', 'amber'],
+  checking: ['Sentinel checking', 'accent'],
+  clean: ['Clean · moved', 'gold'],
+  failed: ['Failed', 'coral'],
+}
+
+/** One torrent's card: its chip and colour, the small line, how far the bar is, and which button shows. */
+export function tCard(t) {
+  const state = t?.state
+  const size = t?.size ?? 0
+  const done = t?.done ?? 0
+  const [chip, colour] = state === 'held' ? [`Held: ${t?.reasons?.[0] ?? 'the Sentinel held it'}`, 'coral'] : (T_CHIPS[state] ?? ['', 'mint'])
+  let percent = size ? Math.min(100, Math.floor((done / size) * 100)) : 0
+  if (state === 'metadata') percent = 0
+  if (state === 'clean' || state === 'held') percent = 100
+  let line = ''
+  if (state === 'metadata') line = 'Waiting for the file list…'
+  else if (state === 'running') line = `${t?.peers ?? 0} peers · ${bytesWords(t?.speed)}/s`
+  else if (state === 'paused') line = `Paused at ${percent}%`
+  else if (state === 'clean') line = size ? bytesWords(size) : ''
+  if (t?.line) line = t.line
+  return { chip, colour, line, percent, canPause: state === 'running' || state === 'metadata', canResume: state === 'paused' || state === 'failed' }
+}
+
 /** One download's card: its icon, bar colour, percent and the small line under the bar. */
 export function dlCard(item) {
   const size = item?.size ?? 0

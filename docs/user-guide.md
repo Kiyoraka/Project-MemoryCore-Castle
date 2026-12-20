@@ -1326,6 +1326,22 @@ ring while something is running) opens its panel beside the pages:
   picture and the sound. For your own videos, ones you have the right to keep, and offline viewing.
   DRM-protected video is never taken.
 - A private tab's downloads are never written to the list.
+
+**Torrents.** The Downloads panel has two sides, **FILES** and **TORRENTS**. Paste a magnet link
+on TORRENTS and press **Add**, or press **File…** for a `.torrent` from this computer. A magnet link
+you click on a page, or a `.torrent` a page downloads, goes there by itself and the panel opens on it.
+Each torrent downloads into its own folder, `Castle Torrents/Quarantine` inside your downloads folder,
+and nothing it brings leaves that folder before the Sentinel has looked: when it finishes, it stops
+at once (Castle never seeds, so nothing is sent back up), the Sentinel reads its file list (a program
+hidden in a film, an album, a font pack or a book, a name that hides its real ending, an empty film),
+opens no archive but notices a password-locked one, and Windows Defender scans the folder. With no
+reason at all it is **clean** and moves to `Castle Torrents/<its name>`; with any reason it is
+**held** in quarantine, and its card says why, with **Open quarantine**. An alert tells you which
+(Settings > Alerts). A disk without room for the rest plus a gigabyte pauses it and says so. A
+torrent goes on after Castle restarts. **Remove** asks first, and deletes only its own quarantine
+folder, never a clean one. Torrents connect directly from this computer; use them only for files you
+have the right to download. On a Mac there is no scanner Castle can ask, so every torrent stays
+held for you to open yourself. A private tab's torrent is never written in Castle's list.
 
 ### Passwords
 
