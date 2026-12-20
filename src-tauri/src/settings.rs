@@ -509,6 +509,9 @@ pub struct Settings {
     pub claude_remote_control: bool,
     /// The name the phone shows; empty means the companion's name (remote_control_name).
     pub claude_remote_control_name: String,
+    /// Codex starts with `--search`, so ChatGPT has its live web search tool in every session Castle
+    /// starts (HOME, the side rooms and DEV tabs); on by default, as Claude Code has its own.
+    pub codex_search: bool,
     /// COMMAND's "This computer is a node": Castle runs a node on this computer while Castle is open (this_node.rs).
     pub this_node: bool,
     /// Settings this Castle does not know (a newer Castle's), kept as they are and written back on
@@ -881,6 +884,7 @@ impl Default for Settings {
             claude_variables: Vec::new(),
             claude_remote_control: false,
             claude_remote_control_name: "".into(),
+            codex_search: true,
             this_node: false,
             unknown: BTreeMap::new(),
             link_open: "castle".into(),
@@ -1708,6 +1712,7 @@ mod tests {
             claude_variables: vec![("MAX_THINKING_TOKENS".into(), "32000".into())],
             claude_remote_control: true,
             claude_remote_control_name: "Mira at home".into(),
+            codex_search: false,
             this_node: true,
             unknown: BTreeMap::from([("aNewerSetting".to_string(), serde_json::json!(1))]),
             link_open: "system".into(),

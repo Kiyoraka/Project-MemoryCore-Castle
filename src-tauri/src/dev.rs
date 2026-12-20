@@ -216,6 +216,7 @@ fn wake(app: &AppHandle, store: &SettingsStore, hosts: &DevHosts, slot: usize, c
     }
     args.extend(session::agents_args(store, &settings));
     args.extend(session::launch_switch_args(&settings));
+    args.extend(session::codex_search_args(&settings));
     let (isolation_args, isolation_vars) = session::isolation_with_status(store, settings.cli, true, &session::tools_folder(app))?;
     args.extend(isolation_args);
     vars.extend(isolation_vars);

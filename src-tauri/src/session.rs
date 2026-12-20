@@ -266,6 +266,16 @@ pub fn launch_switch_args(settings: &Settings) -> Vec<String> {
     args
 }
 
+/// Codex's live web search (Settings > Companion > Web search), Codex only, on by default: without it
+/// ChatGPT has no tool to look anything up. Every session Castle starts takes it. Pure.
+pub fn codex_search_args(settings: &Settings) -> Vec<String> {
+    if settings.cli == Cli::Codex && settings.codex_search {
+        vec!["--search".to_string()]
+    } else {
+        Vec::new()
+    }
+}
+
 /// HOME's Remote Control (Settings > Companion), Claude Code only: `--remote-control <name>`, the
 /// name always given so the flag never takes the wake prompt as its name. Every wake of the main
 /// session goes through here, Start fresh's too, so the phone finds it under the same name. Pure.
@@ -742,6 +752,7 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     args.extend(crate::model_seats::args_for(&settings, room.seat(), fallback.as_ref().map(|f| f.model)));
     args.extend(agents_args(store, &settings));
     args.extend(launch_switch_args(&settings));
+    args.extend(codex_search_args(&settings));
     args.extend(remote_control_args(&settings, room));
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
@@ -1040,6 +1051,16 @@ mod tests {
         assert!(agents_args(&store, &Settings { memory_folder: None, ..Settings::default() }).is_empty());
         assert!(agents_args(&store, &Settings { memory_folder: Some(memory), ..Settings::default() }).is_empty(), "a memory folder without a database");
         assert!(!agents_plugin_folder(&store).exists());
+    }
+
+    #[test]
+    fn codex_searches_the_web_unless_switched_off_and_no_other_app_is_given_the_flag() {
+        let codex = Settings { cli: Cli::Codex, ..Settings::default() };
+        assert_eq!(codex_search_args(&codex), vec!["--search"], "on by default");
+        assert!(codex_search_args(&Settings { codex_search: false, ..codex.clone() }).is_empty(), "switched off");
+        for cli in [Cli::Claude, Cli::Gemini, Cli::Grok] {
+            assert!(codex_search_args(&Settings { cli, ..Settings::default() }).is_empty(), "{cli:?} has its own or none");
+        }
     }
 
     #[test]
