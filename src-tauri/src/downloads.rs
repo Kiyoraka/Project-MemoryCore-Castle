@@ -886,7 +886,7 @@ pub fn download_show(id: u64) -> Result<(), String> {
 }
 
 /// Opens a file (or a folder) with the program the system picks for it.
-fn open_file(path: &Path) -> Result<(), String> {
+pub(crate) fn open_file(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     let started = std::process::Command::new("explorer.exe").arg(path).spawn(); // platform: windows-only
     #[cfg(not(windows))]

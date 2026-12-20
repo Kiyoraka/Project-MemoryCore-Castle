@@ -1,0 +1,674 @@
+//! TORRENTS in BROWSER's Downloads panel, mapped from the Alice Keep's Phase 22 (the Castle's
+//! S-1202-7: a real client, every torrent in quarantine until the Sentinel has looked).
+//!
+//! - **The engine**: one librqbit `Session`, its state (fastresume) in Castle's settings folder, so a
+//!   download goes on after a restart. Every torrent downloads into its own folder under
+//!   `<the member's downloads>/Castle Torrents/Quarantine/<infohash>`.
+//! - **Never seeding**: a torrent that completes leaves the session with its files kept - the upload
+//!   stops and the file handles are let go before the Sentinel looks.
+//! - **The Sentinel's check** (`torrent_check.rs`): its rules on the file list, then the system's own
+//!   scanner. Clean moves the folder to `Castle Torrents/<name>` with Windows' internet mark on every
+//!   file; held stays in quarantine with its reasons. An alert says which (Settings > Alerts).
+//! - **The book**: `torrents.json` keeps what librqbit does not (the name, when it came, the verdict,
+//!   where it went); a private tab's torrent is never written there.
+//! - **Direct**: torrents connect from this computer; the panel says so.
+
+use librqbit::api::TorrentIdOrHash;
+use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
+
+/// The panel's two events: every torrent's card, and "a page handed one over" (the panel turns to TORRENTS).
+pub const STATE_EVENT: &str = "torrents-state";
+pub const OFFERED_EVENT: &str = "torrents-offered";
+const BOOK_FILE: &str = "torrents.json";
+const SESSION_FOLDER: &str = "torrents-session";
+/// The room kept free on the disk beyond the torrent itself.
+pub const ROOM_SPARE: u64 = 1024 * 1024 * 1024;
+/// The longest magnet link taken.
+pub const MAGNET_CAP: usize = 4_000;
+
+// ---------------------------------------------------------------- pure helpers
+
+/// A magnet link the Keep takes (pure): `magnet:?` with a BitTorrent hash (40 hex or 32 base32), one line, at most
+/// 4,000 characters.
+pub fn good_magnet(text: &str) -> bool {
+    let t = text.trim();
+    if t.len() > MAGNET_CAP || t.chars().any(|c| c.is_whitespace() || c.is_control()) || !t.starts_with("magnet:?") {
+        return false;
+    }
+    btih_of(t).is_some()
+}
+
+/// The BitTorrent hash a magnet names, lower case (pure).
+pub fn btih_of(magnet: &str) -> Option<String> {
+    let query = magnet.split_once('?')?.1;
+    query.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        if k != "xt" {
+            return None;
+        }
+        let h = v.strip_prefix("urn:btih:").or_else(|| v.strip_prefix("urn%3Abtih%3A"))?;
+        let ok = (h.len() == 40 && h.chars().all(|c| c.is_ascii_hexdigit())) || (h.len() == 32 && h.chars().all(|c| c.is_ascii_alphanumeric()));
+        ok.then(|| h.to_ascii_lowercase())
+    })
+}
+
+/// A name safe for a Windows folder (pure): no reserved characters, no trailing dots or spaces, at most 120 chars.
+pub fn folder_name(name: &str) -> String {
+    let cleaned: String = name.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
+    let trimmed = cleaned.trim().trim_end_matches(['.', ' ']).chars().take(120).collect::<String>();
+    let reserved = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "LPT1", "LPT2", "LPT3"];
+    if trimmed.is_empty() || reserved.contains(&trimmed.to_ascii_uppercase().as_str()) {
+        "torrent".into()
+    } else {
+        trimmed
+    }
+}
+
+/// Whether the disk has room (pure): the torrent plus a spare gigabyte.
+pub fn room_ok(free: u64, need: u64) -> bool {
+    free >= need.saturating_add(ROOM_SPARE)
+}
+
+/// A card's state (pure): the Sentinel's word wins; then librqbit's state; no size yet means the file list is still coming.
+pub fn state_of(verdict: &str, live: &str, total: u64) -> &'static str {
+    match verdict {
+        "checking" => return "checking",
+        "clean" => return "clean",
+        "held" => return "held",
+        "failed" => return "failed",
+        _ => {}
+    }
+    match live {
+        "error" => "failed",
+        "paused" => "paused",
+        _ if total == 0 => "metadata",
+        _ => "running",
+    }
+}
+
+/// The first free folder for a released torrent: `name`, then `name (2)`, `name (3)` ... (pure over `exists`).
+pub fn free_folder(base: &Path, name: &str, exists: impl Fn(&Path) -> bool) -> PathBuf {
+    let first = base.join(name);
+    if !exists(&first) {
+        return first;
+    }
+    (2..1000).map(|n| base.join(format!("{name} ({n})"))).find(|p| !exists(p)).unwrap_or_else(|| base.join(format!("{name} (new)")))
+}
+
+// ---------------------------------------------------------------- the book
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Entry {
+    /// the info hash, lower-case hex
+    pub id: String,
+    pub name: String,
+    pub added: u64,
+    /// '' while it downloads; then checking, clean, held or failed
+    pub verdict: String,
+    pub reasons: Vec<String>,
+    /// the quarantine folder, or where a clean torrent was moved
+    pub path: String,
+    pub size: u64,
+    #[serde(skip)]
+    pub private: bool,
+    /// a message for the card (no room on the disk ...)
+    #[serde(skip)]
+    pub line: String,
+}
+
+/// One card, as the panel draws it.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TItem {
+    pub id: String,
+    pub name: String,
+    pub state: String,
+    pub size: u64,
+    pub done: u64,
+    pub speed: u64,
+    pub peers: u32,
+    pub reasons: Vec<String>,
+    pub line: String,
+    pub path: String,
+    pub private: bool,
+}
+
+struct Book {
+    entries: Vec<Entry>,
+    folder: PathBuf,
+    quarantine: PathBuf,
+    released: PathBuf,
+}
+
+fn book() -> &'static Mutex<Book> {
+    static B: OnceLock<Mutex<Book>> = OnceLock::new();
+    B.get_or_init(|| Mutex::new(Book { entries: Vec::new(), folder: PathBuf::new(), quarantine: PathBuf::new(), released: PathBuf::new() }))
+}
+
+fn session() -> Option<Arc<Session>> {
+    SESSION.get().cloned()
+}
+
+static SESSION: OnceLock<Arc<Session>> = OnceLock::new();
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn save(b: &Book) {
+    if b.folder.as_os_str().is_empty() {
+        return;
+    }
+    let kept: Vec<&Entry> = b.entries.iter().filter(|e| !e.private).collect();
+    if let Ok(text) = serde_json::to_string_pretty(&kept) {
+        let tmp = b.folder.join(format!("{BOOK_FILE}.tmp"));
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, b.folder.join(BOOK_FILE));
+        }
+    }
+}
+
+fn with_entry<R>(id: &str, f: impl FnOnce(&mut Entry) -> R) -> Option<R> {
+    let mut b = book().lock().unwrap();
+    let r = b.entries.iter_mut().find(|e| e.id == id).map(f);
+    save(&b);
+    r
+}
+
+// ---------------------------------------------------------------- the engine
+
+/// The folders under his downloads folder (the one FILES uses).
+fn folders(app: &AppHandle) -> (PathBuf, PathBuf) {
+    let s = app.state::<crate::settings::SettingsStore>().get();
+    let base = s.downloads_folder.clone().map(PathBuf::from).filter(|p| !p.as_os_str().is_empty()).or_else(|| app.path().download_dir().ok()).unwrap_or_else(|| PathBuf::from("."));
+    let released = base.join("Castle Torrents");
+    (released.join("Quarantine"), released)
+}
+
+/// At Castle's start: the book read, the session made (its torrents carried on), the cards sent every second.
+pub fn start(app: &AppHandle, settings_folder: PathBuf) {
+    let (quarantine, released) = folders(app);
+    let _ = std::fs::create_dir_all(&quarantine);
+    let entries: Vec<Entry> = std::fs::read_to_string(settings_folder.join(BOOK_FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    {
+        let mut b = book().lock().unwrap();
+        b.entries = entries;
+        b.folder = settings_folder.clone();
+        b.quarantine = quarantine.clone();
+        b.released = released;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let opts = SessionOptions {
+            persistence: Some(SessionPersistenceConfig::Json { folder: Some(settings_folder.join(SESSION_FOLDER)) }),
+            fastresume: true,
+            ..Default::default()
+        };
+        match Session::new_with_opts(quarantine, opts).await {
+            Ok(s) => {
+                let _ = SESSION.set(s);
+            }
+            Err(e) => {
+                eprintln!("torrents: the engine did not start: {e:#}");
+                return;
+            }
+        }
+        let mut last = String::new();
+        loop {
+            let cards = list_now(&app);
+            finish_completed(&app);
+            let key = serde_json::to_string(&cards).unwrap_or_default();
+            if key != last {
+                tell(&app, &cards);
+                last = key;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    });
+}
+
+/// The cards to the main window and the browser's own window, as the downloader tells them.
+fn tell(app: &AppHandle, cards: &[TItem]) {
+    let _ = app.emit_to("main", STATE_EVENT, cards);
+    let _ = app.emit_to(crate::browser::UI, STATE_EVENT, cards);
+}
+
+/// A page handed a torrent over: the panel turns to TORRENTS, in either window.
+fn offered(app: &AppHandle, id: &str) {
+    let said = serde_json::json!({ "id": id });
+    let _ = app.emit_to("main", OFFERED_EVENT, &said);
+    let _ = app.emit_to(crate::browser::UI, OFFERED_EVENT, &said);
+}
+
+/// An alert (Settings > Alerts, the torrent source): it stays quiet while BROWSER is on screen.
+fn alert(app: &AppHandle, title: &str, body: &str) {
+    crate::alerts::fire(app, "torrent", title, body);
+}
+
+fn handle_of(id: &str) -> Option<(usize, Arc<ManagedTorrent>)> {
+    let s = session()?;
+    s.with_torrents(|it| {
+        for (n, h) in it {
+            if h.info_hash().as_string() == id {
+                return Some((n, h.clone()));
+            }
+        }
+        None
+    })
+}
+
+fn live_word(state: &TorrentStatsState) -> &'static str {
+    match state {
+        TorrentStatsState::Paused => "paused",
+        TorrentStatsState::Error => "error",
+        TorrentStatsState::Live => "live",
+        _ => "initializing",
+    }
+}
+
+/// Every card: the session's torrents with the book's words, then the book's torrents that left the session.
+fn list_now(app: &AppHandle) -> Vec<TItem> {
+    let mut cards: Vec<TItem> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    if let Some(s) = session() {
+        let handles: Vec<Arc<ManagedTorrent>> = s.with_torrents(|it| it.map(|(_, h)| h.clone()).collect());
+        for h in handles {
+            let id = h.info_hash().as_string();
+            let stats = h.stats();
+            let name = h.name().unwrap_or_default();
+            let entry = {
+                let mut b = book().lock().unwrap();
+                if !b.entries.iter().any(|e| e.id == id) {
+                    let path = b.quarantine.join(&id).display().to_string();
+                    b.entries.push(Entry { id: id.clone(), name: name.clone(), added: now_secs(), path, ..Entry::default() });
+                }
+                let e = b.entries.iter_mut().find(|e| e.id == id).unwrap();
+                if e.name.is_empty() && !name.is_empty() {
+                    e.name = name.clone();
+                }
+                if e.size == 0 && stats.total_bytes > 0 {
+                    e.size = stats.total_bytes;
+                }
+                let e = e.clone();
+                save(&b);
+                e
+            };
+            if stats.total_bytes > 0 && entry.line.is_empty() && !stats.finished {
+                check_room(app, &id, &entry.path, stats.total_bytes.saturating_sub(stats.progress_bytes), &h);
+            }
+            let live = stats.live.as_ref();
+            let speed = live.map(|l| (l.download_speed.mbps * 1024.0 * 1024.0) as u64).unwrap_or(0);
+            let peers = live.map(|l| l.snapshot.peer_stats.live as u32).unwrap_or(0);
+            seen.push(id.clone());
+            cards.push(TItem {
+                id: id.clone(),
+                name: if entry.name.is_empty() { format!("Torrent {}", &id[..8.min(id.len())]) } else { entry.name.clone() },
+                state: state_of(&entry.verdict, live_word(&stats.state), stats.total_bytes).into(),
+                size: stats.total_bytes,
+                done: stats.progress_bytes,
+                speed,
+                peers,
+                reasons: entry.reasons.clone(),
+                line: entry.line.clone(),
+                path: entry.path.clone(),
+                private: entry.private,
+            });
+        }
+    }
+    let b = book().lock().unwrap();
+    for e in b.entries.iter().filter(|e| !seen.contains(&e.id)) {
+        let state = if e.verdict.is_empty() { "failed" } else { state_of(&e.verdict, "", e.size) };
+        cards.push(TItem {
+            id: e.id.clone(),
+            name: e.name.clone(),
+            state: state.into(),
+            size: e.size,
+            done: e.size,
+            reasons: e.reasons.clone(),
+            line: e.line.clone(),
+            path: e.path.clone(),
+            private: e.private,
+            ..TItem::default()
+        });
+    }
+    cards.sort_by_key(|c| std::cmp::Reverse(b.entries.iter().find(|e| e.id == c.id).map(|e| e.added).unwrap_or(0)));
+    cards
+}
+
+/// Free space on the disk that holds this folder (sysinfo; unknown is treated as room).
+fn free_space(path: &Path) -> Option<u64> {
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
+    let target = path.display().to_string().to_ascii_lowercase();
+    disks
+        .iter()
+        .filter(|d| target.starts_with(&d.mount_point().display().to_string().to_ascii_lowercase()))
+        .max_by_key(|d| d.mount_point().as_os_str().len())
+        .map(|d| d.available_space())
+}
+
+fn check_room(app: &AppHandle, id: &str, path: &str, need: u64, h: &Arc<ManagedTorrent>) {
+    if let Some(free) = free_space(Path::new(path)) {
+        if !room_ok(free, need) {
+            with_entry(id, |e| e.line = "Not enough room on the disk - free some space, then press Resume".into());
+            if let Some(s) = session() {
+                let h = h.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = s.pause(&h).await;
+                });
+            }
+            let _ = app;
+        }
+    }
+}
+
+/// A torrent that completed: out of the session (files kept, no seeding), then the Sentinel looks.
+fn finish_completed(app: &AppHandle) {
+    let Some(s) = session() else { return };
+    let done: Vec<(usize, String)> = s.with_torrents(|it| it.filter(|(_, h)| h.stats().finished).map(|(n, h)| (n, h.info_hash().as_string())).collect());
+    for (n, id) in done {
+        let fresh = with_entry(&id, |e| {
+            if e.verdict.is_empty() {
+                e.verdict = "checking".into();
+                true
+            } else {
+                false
+            }
+        })
+        .unwrap_or(false);
+        if !fresh {
+            continue;
+        }
+        let s = s.clone();
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = s.delete(TorrentIdOrHash::Id(n), false).await;
+            let entry = book().lock().unwrap().entries.iter().find(|e| e.id == id).cloned();
+            let Some(entry) = entry else { return };
+            let verdict = tauri::async_runtime::spawn_blocking(move || {
+                let folder = PathBuf::from(&entry.path);
+                (crate::torrent_check::check(&folder, &entry.name), entry)
+            })
+            .await;
+            if let Ok((v, entry)) = verdict {
+                release(&app, &entry, v);
+            }
+        });
+    }
+}
+
+/// The Sentinel's verdict carried out: clean moves the folder out with Windows' mark on every file; held stays put.
+fn release(app: &AppHandle, entry: &Entry, v: crate::torrent_check::Verdict) {
+    let name = if entry.name.is_empty() { entry.id.clone() } else { entry.name.clone() };
+    if !v.clean {
+        let first = v.reasons.first().cloned().unwrap_or_else(|| "the Sentinel held it".into());
+        with_entry(&entry.id, |e| {
+            e.verdict = "held".into();
+            e.reasons = v.reasons.clone();
+        });
+        alert(app, "A torrent is held", &format!("{name} is held in quarantine - {first}"));
+        return;
+    }
+    let released = book().lock().unwrap().released.clone();
+    let target = free_folder(&released, &folder_name(&name), |p| p.exists());
+    let from = PathBuf::from(&entry.path);
+    let moved = std::fs::create_dir_all(&released).and_then(|_| std::fs::rename(&from, &target));
+    match moved {
+        Ok(()) => {
+            mark_all(&target, &entry.id);
+            with_entry(&entry.id, |e| {
+                e.verdict = "clean".into();
+                e.path = target.display().to_string();
+                e.reasons.clear();
+            });
+            alert(app, "A torrent is clean", &format!("{name} is clean - moved to Castle Torrents"));
+        }
+        Err(_) => {
+            with_entry(&entry.id, |e| {
+                e.verdict = "held".into();
+                e.reasons = vec!["clean, but it could not be moved out of quarantine".into()];
+            });
+        }
+    }
+}
+
+/// Windows' mark from the internet on every file of a released torrent.
+fn mark_all(folder: &Path, id: &str) {
+    let source = format!("magnet:?xt=urn:btih:{id}");
+    let mut stack = vec![folder.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                crate::downloads::mark_from_internet(&p, &source, "");
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- adding
+
+async fn add(app: &AppHandle, magnet: Option<String>, bytes: Option<Vec<u8>>, private: bool) -> Result<String, String> {
+    let s = session().ok_or("The torrent engine is still starting - try again in a moment.")?;
+    let quarantine = book().lock().unwrap().quarantine.clone();
+    let (add, id) = match (magnet, bytes) {
+        (Some(m), _) => {
+            let m = m.trim().to_string();
+            if !good_magnet(&m) {
+                return Err("That is not a magnet link Castle can read.".into());
+            }
+            let id = btih_of(&m).unwrap_or_default();
+            (AddTorrent::from_url(m), id)
+        }
+        (None, Some(b)) => {
+            // a .torrent file: its hash first (list only), so it gets its own folder
+            let probe = s
+                .add_torrent(AddTorrent::from_bytes(b.clone()), Some(AddTorrentOptions { list_only: true, ..Default::default() }))
+                .await
+                .map_err(|e| format!("That torrent file could not be read: {e}"))?;
+            let id = match probe {
+                AddTorrentResponse::ListOnly(r) => r.info_hash.as_string(),
+                AddTorrentResponse::AlreadyManaged(_, h) | AddTorrentResponse::Added(_, h) => h.info_hash().as_string(),
+            };
+            (AddTorrent::from_bytes(b), id)
+        }
+        (None, None) => return Err("Paste a magnet link first.".into()),
+    };
+    if id.len() == 40 && handle_of(&id).is_some() {
+        return Ok(id);
+    }
+    let folder = quarantine.join(if id.len() == 40 { id.clone() } else { format!("t{}", now_secs()) });
+    let opts = AddTorrentOptions { output_folder: Some(folder.display().to_string()), overwrite: true, ..Default::default() };
+    let resp = s.add_torrent(add, Some(opts)).await.map_err(|e| format!("The torrent could not start: {e}"))?;
+    let h = resp.into_handle().ok_or("The torrent could not start.")?;
+    let id = h.info_hash().as_string();
+    {
+        let mut b = book().lock().unwrap();
+        b.entries.retain(|e| e.id != id);
+        b.entries.push(Entry { id: id.clone(), name: h.name().unwrap_or_default(), added: now_secs(), path: folder.display().to_string(), private, ..Entry::default() });
+        save(&b);
+    }
+    tell(app, &list_now(app));
+    Ok(id)
+}
+
+/// A magnet a page handed over (its link clicked): added, and the panel turns to TORRENTS.
+pub fn offer(app: &AppHandle, url: &str, private: bool) {
+    let app = app.clone();
+    let url = url.to_string();
+    tauri::async_runtime::spawn(async move {
+        match add(&app, Some(url), None, private).await {
+            Ok(id) => offered(&app, &id),
+            Err(why) => alert(&app, "The torrent did not start", &why),
+        }
+    });
+}
+
+/// A finished `.torrent` download handed over.
+pub fn offer_file(app: &AppHandle, path: &Path, private: bool) {
+    let Ok(bytes) = std::fs::read(path) else { return };
+    if bytes.len() > 20 * 1024 * 1024 {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match add(&app, None, Some(bytes), private).await {
+            Ok(id) => offered(&app, &id),
+            Err(why) => alert(&app, "The torrent did not start", &why),
+        }
+    });
+}
+
+// ---------------------------------------------------------------- the commands
+
+#[tauri::command]
+pub async fn torrent_add(app: AppHandle, magnet: Option<String>, file: Option<String>) -> Result<String, String> {
+    let bytes = match file.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+        Some(f) if f.to_ascii_lowercase().ends_with(".torrent") => Some(std::fs::read(f).map_err(|_| "That torrent file is not there any more.".to_string())?),
+        Some(_) => return Err("Only a .torrent file can be added.".into()),
+        None => None,
+    };
+    add(&app, magnet.filter(|m| !m.trim().is_empty()), bytes, false).await
+}
+
+#[tauri::command]
+pub fn torrents_list(app: AppHandle) -> Vec<TItem> {
+    list_now(&app)
+}
+
+#[tauri::command]
+pub async fn torrent_pause(id: String) -> Result<(), String> {
+    let s = session().ok_or("The torrent engine is still starting.")?;
+    let (_, h) = handle_of(&id).ok_or("That torrent is not running.")?;
+    s.pause(&h).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn torrent_resume(id: String) -> Result<(), String> {
+    let s = session().ok_or("The torrent engine is still starting.")?;
+    let (_, h) = handle_of(&id).ok_or("That torrent is not running.")?;
+    with_entry(&id, |e| e.line.clear());
+    s.unpause(&h).await.map_err(|e| e.to_string())
+}
+
+/// Remove a torrent: out of the session and the book; its files deleted unless he keeps them.
+#[tauri::command]
+pub async fn torrent_remove(app: AppHandle, id: String, keep_files: bool) -> Result<(), String> {
+    if let (Some(s), Some((n, _))) = (session(), handle_of(&id)) {
+        s.delete(TorrentIdOrHash::Id(n), !keep_files).await.map_err(|e| e.to_string())?;
+    } else if !keep_files {
+        // a held or failed torrent already out of the session: its quarantine folder only, never a released one
+        let entry = book().lock().unwrap().entries.iter().find(|e| e.id == id).cloned();
+        if let Some(e) = entry.filter(|e| e.verdict != "clean") {
+            let quarantine = book().lock().unwrap().quarantine.clone();
+            let p = PathBuf::from(&e.path);
+            if p.starts_with(&quarantine) && p != quarantine {
+                let _ = std::fs::remove_dir_all(&p);
+            }
+        }
+    }
+    {
+        let mut b = book().lock().unwrap();
+        b.entries.retain(|e| e.id != id);
+        save(&b);
+    }
+    tell(&app, &list_now(&app));
+    Ok(())
+}
+
+/// Open quarantine / Show in folder: the torrent's own folder, in Explorer or the Finder.
+#[tauri::command]
+pub fn torrent_open_folder(id: String) -> Result<(), String> {
+    let path = book().lock().unwrap().entries.iter().find(|e| e.id == id).map(|e| e.path.clone()).ok_or("That torrent is not in the list.")?;
+    let p = PathBuf::from(&path);
+    let target = if p.exists() { p } else { book().lock().unwrap().quarantine.clone() };
+    crate::downloads::open_file(&target).map_err(|_| "The folder could not be opened.".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BBB: &str = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Fexplodie.org%3A6969";
+
+    #[test]
+    fn a_magnet_link_is_read_strictly() {
+        assert!(good_magnet(BBB));
+        assert_eq!(btih_of(BBB).as_deref(), Some("dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c"));
+        assert!(good_magnet("magnet:?xt=urn:btih:MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"), "a base32 hash");
+        assert!(!good_magnet("magnet:?dn=no+hash"));
+        assert!(!good_magnet("https://example.com/a.torrent"));
+        assert!(!good_magnet(&format!("{BBB} rm")), "no spaces");
+        assert!(!good_magnet(&format!("{BBB}&x={}", "a".repeat(4100))), "too long");
+        assert!(!good_magnet("magnet:?xt=urn:btih:zz8255ecdc7ca55fb0bbf81323d87062db1f6d1c"), "not hex");
+    }
+
+    #[test]
+    fn a_folder_name_is_safe_for_windows() {
+        assert_eq!(folder_name("Big Buck Bunny"), "Big Buck Bunny");
+        assert_eq!(folder_name("a/b:c*?"), "a_b_c__");
+        assert_eq!(folder_name("  name.. "), "name");
+        assert_eq!(folder_name("CON"), "torrent");
+        assert_eq!(folder_name(""), "torrent");
+        assert_eq!(folder_name(&"x".repeat(300)).len(), 120);
+    }
+
+    #[test]
+    fn the_state_follows_the_guard_then_the_engine() {
+        assert_eq!(state_of("", "initializing", 0), "metadata");
+        assert_eq!(state_of("", "live", 0), "metadata");
+        assert_eq!(state_of("", "live", 5_000), "running");
+        assert_eq!(state_of("", "paused", 5_000), "paused");
+        assert_eq!(state_of("", "error", 5_000), "failed");
+        assert_eq!(state_of("checking", "live", 5_000), "checking");
+        assert_eq!(state_of("held", "", 5_000), "held");
+        assert_eq!(state_of("clean", "", 5_000), "clean");
+    }
+
+    #[test]
+    fn the_disk_keeps_a_spare_gigabyte() {
+        assert!(room_ok(5 * ROOM_SPARE, 2 * ROOM_SPARE));
+        assert!(!room_ok(ROOM_SPARE, 100));
+        assert!(room_ok(ROOM_SPARE + 100, 100));
+    }
+
+    #[test]
+    fn a_released_folder_never_overwrites() {
+        let base = Path::new("D:/Downloads/Castle Torrents");
+        let taken = [base.join("Film"), base.join("Film (2)")];
+        assert_eq!(free_folder(base, "Film", |p| taken.contains(&p.to_path_buf())), base.join("Film (3)"));
+        assert_eq!(free_folder(base, "Other", |p| taken.contains(&p.to_path_buf())), base.join("Other"));
+    }
+
+    /// Run by hand once: `cargo test torrents::tests::big_buck_bunny_downloads -- --ignored --nocapture`.
+    /// Big Buck Bunny is the Blender Foundation's open film (Creative Commons).
+    #[test]
+    #[ignore]
+    fn big_buck_bunny_downloads() {
+        tauri::async_runtime::block_on(async {
+            let dir = std::env::temp_dir().join(format!("castle-torrent-test-{}", now_secs()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let s = Session::new_with_opts(dir.clone(), SessionOptions { persistence: None, ..Default::default() }).await.unwrap();
+            let h = s.add_torrent(AddTorrent::from_url(BBB), None).await.unwrap().into_handle().unwrap();
+            for _ in 0..120 {
+                let st = h.stats();
+                eprintln!("{} / {} bytes, finished {}", st.progress_bytes, st.total_bytes, st.finished);
+                if st.progress_bytes > 0 {
+                    s.pause(&h).await.unwrap();
+                    assert!(matches!(h.stats().state, TorrentStatsState::Paused));
+                    s.unpause(&h).await.unwrap();
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            assert!(h.stats().total_bytes > 0, "the file list arrived");
+        });
+    }
+}

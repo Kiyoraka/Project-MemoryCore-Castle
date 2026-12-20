@@ -106,6 +106,8 @@ mod bridges;
 mod browser;
 mod browser_ads;
 mod browser_watch;
+mod torrent_check;
+mod torrents;
 mod browser_out;
 mod browser_session;
 mod browser_library;
@@ -830,6 +832,12 @@ macro_rules! castle_handlers {
                 browser::browser_clear,
                 downloads::downloads_list,
                 downloads::download_add,
+                torrents::torrent_add,
+                torrents::torrents_list,
+                torrents::torrent_pause,
+                torrents::torrent_resume,
+                torrents::torrent_remove,
+                torrents::torrent_open_folder,
                 downloads::download_pause,
                 downloads::download_resume,
                 downloads::download_cancel,
@@ -1184,6 +1192,7 @@ pub fn run() {
             browser_session::start(app.handle());
             // the browser's downloads list, from the settings folder
             downloads::start(app.handle(), config.clone());
+            torrents::start(app.handle(), config.clone());
             let at_sign_in = startup::is_sign_in_launch(std::env::args());
             app.manage(Launch { at_sign_in });
             app.manage(AutoWake(std::sync::Mutex::new(startup::should_auto_wake(
