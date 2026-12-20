@@ -456,11 +456,11 @@ mod tests {
     };
 
     #[test]
-    fn the_thirteen_accounts_are_the_listed_keys_and_the_three_hidden_ones() {
+    fn the_fourteen_accounts_are_the_listed_keys_and_the_three_hidden_ones() {
         let mut expected: Vec<&str> = crate::key::KEYS.iter().map(|(name, _)| *name).collect();
         expected.extend(["ruler-seal", "db-root", "browser-vault"]);
         assert_eq!(accounts(), expected);
-        assert_eq!(accounts().len(), 13);
+        assert_eq!(accounts().len(), 14);
     }
 
     #[test]

@@ -57,7 +57,7 @@ onBeforeUnmount(() => unlisten?.())
     <button class="go" @click="add">Add</button>
     <button class="go quiet" title="Add a .torrent file from this computer" @click="chooseFile">File…</button>
   </div>
-  <p class="direct" title="For files you have the right to download.">Torrents connect directly from this computer. Each one waits in quarantine until the Sentinel has looked, and none is ever shared back.</p>
+  <p class="direct" title="For files you have the right to download.">Torrents connect directly from this computer, even while the browser's VPN is on. Each one waits in quarantine until the Sentinel has looked, and none is ever shared back.</p>
   <p v-if="problem" class="problem">{{ problem }}</p>
 
   <div class="cards">

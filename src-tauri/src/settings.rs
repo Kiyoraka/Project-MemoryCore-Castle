@@ -543,6 +543,12 @@ pub struct Settings {
     /// The browser refuses the ads and trackers a page pulls in from other sites, by Castle's own
     /// rules and what it learns here (browser_ads.rs, Windows). Off until the member switches it on.
     pub browser_block_ads: bool,
+    /// The member's own SoftEther server for BROWSER's VPN (browser_vpn.rs): its address, port, hub
+    /// and user; its password is in the Credential Manager. Empty until the member writes one.
+    pub browser_vpn_host: String,
+    pub browser_vpn_port: u16,
+    pub browser_vpn_hub: String,
+    pub browser_vpn_user: String,
     /// The member's own lists for it: hosts always refused, and hosts never refused.
     pub browser_ads_block: Vec<String>,
     pub browser_ads_allow: Vec<String>,
@@ -895,6 +901,10 @@ impl Default for Settings {
             browser_welcome: BTreeMap::new(),
             browser_site_check: false,
             browser_block_ads: false,
+            browser_vpn_host: "".into(),
+            browser_vpn_port: 443,
+            browser_vpn_hub: "VPN".into(),
+            browser_vpn_user: "".into(),
             browser_ads_block: Vec::new(),
             browser_ads_allow: Vec::new(),
             browser_new_tab: "shortcuts".into(),
@@ -1723,6 +1733,10 @@ mod tests {
             browser_welcome: BTreeMap::from([("history".to_string(), "yes".to_string())]),
             browser_site_check: true,
             browser_block_ads: true,
+            browser_vpn_host: "vpn.example.org".into(),
+            browser_vpn_port: 5555,
+            browser_vpn_hub: "HOME".into(),
+            browser_vpn_user: "rin".into(),
             browser_ads_block: vec!["widgets.example.net".into()],
             browser_ads_allow: vec!["ads.partner.example".into()],
             browser_new_tab: "blank".into(),

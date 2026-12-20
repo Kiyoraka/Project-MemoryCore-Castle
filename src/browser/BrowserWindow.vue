@@ -42,6 +42,7 @@ import {
   onBrowserPoppedIn,
   onBrowserState,
   onDownloadsState,
+  browserVpnState,
   onTorrentsOffered,
 } from '../api/castle.js'
 import { isMac } from '../platform.js'
@@ -53,6 +54,7 @@ import PasswordsSheet from './PasswordsSheet.vue'
 import { HOME, besideSheet, boundsOf, chipCount, chipTitle, columnsOf, dlRing, dragPast, dragWidths, groupOf, homeView, libraryTiles, nearEdge, newTabShortcuts, onScreen, outChips, signInHint, singleTabs } from './browserview.js'
 import { wearTheme } from './theme.js'
 import BookmarksBar from './BookmarksBar.vue'
+import VpnSheet from './VpnSheet.vue'
 import { STEPS, doneLine, offeredStep, stepNumber, stepWords } from './browser_welcome.js'
 
 // inside Castle: a room of the main window; `visible` is false while another room or a sheet is in front
@@ -128,6 +130,17 @@ const dlTab = ref('files')
 const dlItems = ref([])
 const dlRingAt = computed(() => dlRing(dlItems.value))
 watch(dlOpen, schedule)
+// BROWSER's VPN panel, and the chip's word (on, waiting or off)
+const vpnOpen = ref(false)
+const vpnState = ref(null)
+watch(vpnOpen, schedule)
+// one panel at a time beside the pages
+watch(passwordsOpen, (on) => on && (vpnOpen.value = false))
+function openVpn() {
+  passwordsOpen.value = false
+  dlOpen.value = false
+  vpnOpen.value = !vpnOpen.value
+}
 let stopDownloads = null
 async function openDownloads(start = null) {
   // already open with another start: opened afresh, so the sheet reads the new one
@@ -136,6 +149,7 @@ async function openDownloads(start = null) {
     await nextTick()
   }
   passwordsOpen.value = false
+  vpnOpen.value = false
   dlStart.value = start
   // a video page's own button lands on FILES
   if (start) dlTab.value = 'files'
@@ -425,6 +439,9 @@ onMounted(async () => {
     .then((list) => (dlItems.value = list))
     .catch(() => {})
   stopDownloads = await onDownloadsState((list) => (dlItems.value = list))
+  browserVpnState()
+    .then((v) => (vpnState.value = v))
+    .catch(() => {})
   // a magnet clicked or a .torrent downloaded on a page: the panel opens on TORRENTS
   stopTorrents = await onTorrentsOffered(() => {
     dlTab.value = 'torrents'
@@ -495,6 +512,7 @@ onBeforeUnmount(() => {
       <button class="chip plus" aria-label="New tab" :title="`New tab (${isMac ? '⌘' : 'Ctrl+'}T)`" @click="add">+</button>
       <button class="chip private-new" :title="`New private tab (${isMac ? '⌘⇧' : 'Ctrl+Shift+'}T) - keeps nothing`" @click="addPrivate"><svg class="mask" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 9c0-1.1.9-2 2-2h16a2 2 0 0 1 2 2v1.5c0 3-2.4 5.5-5.4 5.5-1.8 0-3-1-3.6-2.4-.6 1.4-1.8 2.4-3.6 2.4C4.4 16 2 13.5 2 10.5zm5 1.2a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zm10 0a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z" /></svg> Private</button>
       <button class="chip key" title="Passwords - sealed on this PC" @click="passwordsOpen = !passwordsOpen"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M17 6l3 3M15 8l2 2" /></svg> Passwords</button>
+      <button class="chip key" :class="{ lit: vpnState?.connected, waiting: ['connecting', 'dropped'].includes(vpnState?.doing) }" title="VPN - only the browser uses it" @click="openVpn">VPN{{ vpnState?.connected ? ' on' : '' }}</button>
       <button class="chip key dl" :class="{ busy: dlRingAt !== null }" title="Downloads" @click="dlOpen ? (dlOpen = false) : openDownloads()">
         <span v-if="dlRingAt !== null" class="ring" :style="{ background: `conic-gradient(#7ee0b4 ${dlRingAt * 3.6}deg, rgba(255,255,255,0.15) 0)` }" aria-hidden="true"></span>
         <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 19h14" /></svg>
@@ -596,6 +614,7 @@ onBeforeUnmount(() => {
     <div v-if="edge" class="edge-glow" :class="edge" aria-hidden="true"></div>
     <PasswordsSheet v-if="passwordsOpen" ref="sheetEl" @close="passwordsOpen = false" />
     <DownloadsSheet v-if="dlOpen" ref="sheetEl" v-model:tab="dlTab" :start="dlStart" @close="dlOpen = false" />
+    <VpnSheet v-if="vpnOpen" ref="sheetEl" @close="vpnOpen = false" @state="vpnState = $event" />
     <slot />
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
   </div>
@@ -1158,6 +1177,14 @@ onBeforeUnmount(() => {
   border-color: rgba(168, 120, 255, 0.7);
   background: rgba(120, 80, 220, 0.3);
   cursor: pointer;
+}
+.chip.key.lit {
+  border-color: rgba(126, 224, 180, 0.7);
+  color: #7ee0b4;
+}
+.chip.key.waiting {
+  border-color: rgba(245, 180, 82, 0.7);
+  color: #f5b452;
 }
 .chip.key {
   gap: 6px;

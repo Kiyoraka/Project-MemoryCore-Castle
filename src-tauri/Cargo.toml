@@ -28,6 +28,8 @@ prost = "0.13"
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 # BROWSER's TORRENTS (torrents.rs): a real client on rustls, without its own HTTP API
 librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
+# BROWSER's VPN proxy binds its sockets to the VPN adapter (browser_proxy.rs)
+socket2 = "0.6"
 tauri = { version = "2", features = ["tray-icon", "image-png", "protocol-asset", "unstable"] }
 serde = { version = "1", features = ["derive"] }
 # the browser window keeps sign-in cookies between runs (same version Tauri already uses)

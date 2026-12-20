@@ -1339,7 +1339,8 @@ reason at all it is **clean** and moves to `Castle Torrents/<its name>`; with an
 **held** in quarantine, and its card says why, with **Open quarantine**. An alert tells you which
 (Settings > Alerts). A disk without room for the rest plus a gigabyte pauses it and says so. A
 torrent goes on after Castle restarts. **Remove** asks first, and deletes only its own quarantine
-folder, never a clean one. Torrents connect directly from this computer; use them only for files you
+folder, never a clean one. Torrents connect directly from this computer, even while the browser's
+VPN is on (much of a torrent's traffic cannot go through it); use them only for files you
 have the right to download. On a Mac there is no scanner Castle can ask, so every torrent stays
 held for you to open yourself. A private tab's torrent is never written in Castle's list.
 
@@ -1488,6 +1489,25 @@ Browsing** (its **Test** says whether Google accepts it). Castle then keeps Goog
 computer as short codes and checks each address here. Only when an address matches does Castle ask
 Google, and then only with a short hash of it, never the address itself. Without a key, the other
 guards still run.
+
+### A VPN only for the browser
+
+The **VPN** chip beside **Passwords** and **Downloads** opens a panel for a VPN that only Castle's
+browser uses (Windows only): the rest of this computer, Castle's own connections and torrents stay
+on your own line. It runs on **your own SoftEther server**, through the free **SoftEther VPN
+Client** you install from softether.org. Castle never offers a list of strangers' servers.
+
+1. Install SoftEther VPN Client, then open the panel: **Set up** makes Castle's own adapter (one
+   admin prompt). Windows is told never to send the computer's own traffic through it.
+2. Write your server's address, port, hub and user, and its password, and press **Keep**. The
+   password goes into Windows Credential Manager and is given only to SoftEther on this computer.
+3. **Switch the VPN on.** The chip says **VPN on** while it is.
+
+Every page goes through a small proxy Castle runs on this computer from the moment it opens, so the
+switch never reloads a tab: with the VPN off it connects straight out, with it on it leaves only
+through the VPN, and while the VPN is connecting or has dropped the pages wait rather than slip back
+onto your own line. Switch it off to go back. The browser's video calls cannot reveal your own address
+around it either.
 
 ### Blocking ads
 

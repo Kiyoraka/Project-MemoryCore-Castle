@@ -106,6 +106,8 @@ mod bridges;
 mod browser;
 mod browser_ads;
 mod browser_watch;
+mod browser_proxy;
+mod browser_vpn;
 mod torrent_check;
 mod torrents;
 mod browser_out;
@@ -833,6 +835,11 @@ macro_rules! castle_handlers {
                 downloads::downloads_list,
                 downloads::download_add,
                 torrents::torrent_add,
+                browser_vpn::browser_vpn_state,
+                browser_vpn::browser_vpn_server,
+                browser_vpn::browser_vpn_setup,
+                browser_vpn::browser_vpn_connect,
+                browser_vpn::browser_vpn_disconnect,
                 torrents::torrent_choose_file,
                 torrents::torrents_list,
                 torrents::torrent_pause,
@@ -1194,6 +1201,9 @@ pub fn run() {
             // the browser's downloads list, from the settings folder
             downloads::start(app.handle(), config.clone());
             torrents::start(app.handle(), config.clone());
+            // BROWSER's road: its local proxy is up before the first page, so the VPN switch never rebuilds a tab (Windows)
+            #[cfg(windows)]
+            browser_proxy::start();
             let at_sign_in = startup::is_sign_in_launch(std::env::args());
             app.manage(Launch { at_sign_in });
             app.manage(AutoWake(std::sync::Mutex::new(startup::should_auto_wake(

@@ -386,6 +386,15 @@ fn guard_navigation(app: &AppHandle, id: u32, to: &Url) -> bool {
     false
 }
 
+/// The pages' browser arguments while Castle's own proxy runs (browser_proxy.rs, Windows): the proxy,
+/// with wry's default *without* `msSmartScreenProtection`, so the engine's own phishing warning stays
+/// on (browser_native::harden), one set for every page and pop-up (WebView2 takes one set per
+/// profile). None when the proxy is not running: the pages are built with no arguments, as before.
+fn page_args() -> Option<String> {
+    let proxy = crate::browser_proxy::browser_args();
+    (!proxy.is_empty()).then(|| format!("--disable-features=msWebOOUI,msPdfOOUI{proxy}"))
+}
+
 // ---------- Block ads' watch on pop-unders (browser_watch.rs) ----------
 
 /// The site of an address, as Block ads names sites; None for a page that is not on the web.
@@ -965,6 +974,9 @@ fn add_page(app: &AppHandle, window: &Window, id: u32, url: &str) -> Result<(), 
     if let Ok(folder) = app.path().app_local_data_dir() {
         builder = builder.data_directory(folder.join("browser-pages"));
     }
+    if let Some(args) = page_args() {
+        builder = builder.additional_browser_args(&args);
+    }
     // macOS: the kept store for a page that keeps; a private page gets WebKit's own store that keeps nothing
     #[cfg(target_os = "macos")]
     if remember {
@@ -1131,6 +1143,9 @@ fn popup(app: &AppHandle, to: &Url, features: NewWindowFeatures, remember: bool)
         builder = builder.incognito(!remember);
         if let Ok(folder) = app.path().app_local_data_dir() {
             builder = builder.data_directory(folder.join("browser-pages"));
+        }
+        if let Some(args) = page_args() {
+            builder = builder.additional_browser_args(&args);
         }
     }
     if let Some(window) = host(app) {
@@ -1672,11 +1687,16 @@ mod tests {
 
     #[test]
     fn the_pages_keep_the_engines_own_phishing_warning() {
-        // a second set of browser arguments on the pages' store would be ignored by WebView2, and
-        // the main window's switch that turns SmartScreen off must never reach the pages
+        // a second set of browser arguments on the pages' store would be ignored by WebView2, so every
+        // page and pop-up takes the one set page_args() gives, and the main window's switch that turns
+        // SmartScreen off never reaches the pages
         let source = include_str!("browser.rs");
         let needle = concat!(".additional_", "browser_args(");
-        assert!(!source.contains(needle), "the pages are built with no browser arguments of their own");
+        let calls = source.matches(needle).count();
+        let ours = source.matches(concat!(".additional_", "browser_args(&args)")).count();
+        assert_eq!((calls, ours), (2, 2), "the pages and the pop-up, both from page_args()");
+        let made = concat!("msPdfOOUI", "{proxy}");
+        assert!(source.contains(made) && !source.contains(concat!("msSmartScreen", "Protection{proxy}")), "SmartScreen stays on for the pages");
         assert!(source.contains("crate::browser_native::harden(&view)"), "every page has its warning switched on");
     }
 

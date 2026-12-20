@@ -9,7 +9,7 @@ use serde::Serialize;
 pub(crate) const SERVICE: &str = crate::edition::CURRENT.identifier;
 
 /// Every key Castle can keep: (account, label shown in Settings).
-pub const KEYS: [(&str, &str); 10] = [
+pub const KEYS: [(&str, &str); 11] = [
     ("openai", "ChatGPT (OpenAI)"),
     ("seedance", "Seedance"),
     ("suno", "Suno"),
@@ -23,6 +23,8 @@ pub const KEYS: [(&str, &str); 10] = [
     // the member's own Discord bot, for MemoryCore in your pocket (MESSAGING)
     ("discord-bridge", "Discord bot token"),
     ("automation-http", "Automation HTTP authentication"),
+    // the password of the member's own SoftEther server, for BROWSER's VPN (browser_vpn.rs)
+    ("browser-vpn", "Browser VPN password"),
     // the member's own Google Safe Browsing key, for the browser's DANGER screen (browser_safe.rs)
     ("google-safe-browsing", "Google Safe Browsing"),
 ];
@@ -425,7 +427,8 @@ mod tests {
         assert!(save("not-a-key", "x").is_err());
         assert!(load("not-a-key").is_none());
         assert!(save("openai", "   ").is_err());
-        assert_eq!(statuses().len(), 10);
+        assert_eq!(statuses().len(), 11);
+        assert!(known(crate::browser_vpn::PASSWORD_KEY).is_ok(), "the browser VPN's password is one Castle keeps");
         assert!(known("automation-http").is_ok());
         assert!(known(crate::browser_safe::KEY).is_ok(), "the browser's Google key is one Castle keeps");
     }

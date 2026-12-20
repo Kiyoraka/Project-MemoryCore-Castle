@@ -23,6 +23,7 @@ const shownKeys = computed(() => keys.value.filter((k) => k.name !== 'member' &&
 // the hint beside a key, when it needs one
 const KEY_TIPS = {
   openai: 'APPEARANCE and STUDIO draw on your ChatGPT plan whenever Codex is signed in with ChatGPT on this computer, whichever CLI your companion thinks with; otherwise with this key. The key is never given to Codex.',
+  'browser-vpn': "The password of your own SoftEther server, for BROWSER's VPN. Write the server's address, hub and user in BROWSER's VPN panel. Kept in the Credential Manager, and only ever given to SoftEther on this computer.",
   'google-safe-browsing':
     "Lets the browser check pages against Google's lists of phishing and malware sites and raise its DANGER screen. Free from the Google Cloud console: make a project, enable the Safe Browsing API, then create an API key. Google's lists are kept on this computer; only a short hash of an address is ever sent, never the address.",
 }
