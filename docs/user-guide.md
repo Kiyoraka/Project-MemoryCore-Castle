@@ -1490,6 +1490,20 @@ empties it. Castle fetches no list from anyone and sends nothing anywhere for th
 less than a blocker built on a list, least of all on the first day, while it has learned nothing yet.
 It applies to pages opened after you switch it on.
 
+**Pop-ups and pop-unders.** While Block ads is on, one click opens at most one window: a second
+window to another site from the same page within a second and a half is the same click's ad, and it
+never opens. An address that names itself a pop-under (ad networks mark their own traffic so) never
+opens either. A window another site opened, and a move to another site you did not type, are
+watched for six seconds, with every site they bounce through. Close such a window at once, or go
+straight Back from such a move, and Castle counts it against each of those sites: a site's second
+time teaches Block ads to refuse it, and the first time your companion is asked one short question
+about the first site of the chain (its name, the page it came from and the tab's title, nothing
+more), and its "ad" teaches all of them. **This was an ad** in the toolbar (only while Block ads is
+on) teaches at once every site the tab passed through and closes it. The sites you sign in with
+(Google, YouTube, Microsoft, Apple, GitHub, PayPal, Facebook, WhatsApp, Claude), what you always
+allow, the page it came from and the site you typed are never learned. What it learns this way joins
+the learned list, and **Forget** empties it too.
+
 ## 22. Worldsmith
 
 **WORLDSMITH** (in APPS, under Create) is your game modding room, for **your own offline single-player

@@ -338,6 +338,18 @@ pub fn new_window_kind(url: &str, asked_features: bool, flagged: bool) -> Window
     }
 }
 
+/// An address that names itself a pop-under: its query says `utm_medium=pop`, `popup`, `popunder`,
+/// `pop-under` or `pop_under` (any case), or one of its path segments is exactly `popunder`. Ad
+/// networks mark their own traffic so (Keep S-1202-6). A word inside a longer segment, or anything
+/// after `#`, does not count. Pure.
+pub fn popunder_marked(url: &str) -> bool {
+    let Ok(parsed) = tauri::Url::parse(url) else { return false };
+    let marks = ["pop", "popup", "popunder", "pop-under", "pop_under"];
+    let in_query = parsed.query_pairs().any(|(name, value)| name.eq_ignore_ascii_case("utm_medium") && marks.iter().any(|m| value.eq_ignore_ascii_case(m)));
+    let in_path = parsed.path_segments().is_some_and(|mut parts| parts.any(|part| part.eq_ignore_ascii_case("popunder")));
+    in_query || in_path
+}
+
 /// A number in a title that is a count, not a year or a big figure: 1 to 9999, never 1900 to 2100.
 fn count_of(digits: &str) -> Option<u32> {
     if digits.is_empty() || digits.len() > 4 || !digits.chars().all(|c| c.is_ascii_digit()) {
@@ -477,6 +489,27 @@ pub fn moved_to(had: Option<&str>, now: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod moved_tests {
     use super::*;
+
+    #[test]
+    fn a_pop_under_that_names_itself_is_known() {
+        for marked in [
+            "https://toptrade-my.com/vibe-trading?utm_source=adsterra&utm_medium=popunder&utm_campaign=my-tfx-pu-dsk-e58&utm_term=01a",
+            "https://ads.example/popunder/123",
+            "https://x.example/?UTM_MEDIUM=Pop",
+            "https://x.example/a?utm_medium=pop_under",
+        ] {
+            assert!(popunder_marked(marked), "{marked}");
+        }
+        for plain in [
+            "https://pdfdrive.com/search?q=memory",
+            "https://pdfservices.com/pdf-to-edit?utm_source=bing&utm_medium=cpc",
+            "https://blog.example/how-popunder-ads-work",
+            "https://example.com/#utm_medium=popunder",
+            "not an address",
+        ] {
+            assert!(!popunder_marked(plain), "{plain}");
+        }
+    }
 
     #[test]
     fn a_page_that_moves_on_without_loading_takes_its_address_along() {

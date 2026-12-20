@@ -6,7 +6,9 @@
 // its own page down.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  browserAdsWasAd,
   browserBookmarkToggle,
+  browserClose,
   browserFill,
   browserForgetSearch,
   browserGo,
@@ -35,6 +37,8 @@ const props = defineProps({
   translating: { type: Object, required: true },
   // the member's companion, by name, for Read this
   companion: { type: String, default: 'Your companion' },
+  // Block ads is on: This was an ad shows
+  adsOn: { type: Boolean, default: false },
 })
 const emit = defineEmits(['focus', 'close-column', 'overlay', 'page-el', 'problem', 'translating', 'marks', 'download-video'])
 
@@ -117,6 +121,12 @@ function go() {
   act(() => browserGo(typed.value, props.tab.id))
 }
 const step = (name) => act(() => browserStep(name, props.tab.id))
+// This was an ad: Block ads learns the sites this tab passed through, and the tab closes
+const wasAd = () =>
+  act(async () => {
+    await browserAdsWasAd(props.tab.id)
+    await browserClose(props.tab.id)
+  })
 const putInChat = () => act(() => browserPutInChat(url.value))
 const outside = () => act(() => browserOutside(url.value))
 /** Ctrl+L: the address of this pane, selected. */
@@ -301,6 +311,7 @@ defineExpose({ selectAddress })
       <button v-if="url && logins.length" class="fill" title="Castle fills this page's sign-in from your vault" @click="pressFill">{{ fillLabel(logins) }}</button>
       <button class="nav" :disabled="!url" :class="{ lit: translateShown }" aria-label="Translate this page" title="Translate this page into your language" @click="translateAsked = !translateAsked">文A</button>
       <button class="alice" :disabled="!url" :title="`Ask ${companion} about this page - only when you ask`" @click="asking = !asking; asked = ''">{{ companion }}, read this</button>
+      <button v-if="adsOn && url" class="nav was-ad" title="This was an ad: Block ads learns every site this tab passed through, and the tab closes" @click="wasAd">This was an ad</button>
       <button v-if="isVideoLink(url)" class="alice dl-video" title="Download this video" @click="emit('download-video', { url, tab: tab.id })">Download video</button>
       <slot name="tools" :tab="tab" />
       <button class="nav" :disabled="!url" aria-label="Put in chat" title="Put this page's address in HOME's chat" @click="putInChat">
@@ -590,5 +601,11 @@ defineExpose({ selectAddress })
   flex: 1;
   min-height: 0;
   display: flex;
+}
+/* This was an ad: a word, not an icon, so it is never pressed by mistake */
+.nav.was-ad {
+  font-size: 11px;
+  white-space: nowrap;
+  padding: 0 8px;
 }
 </style>

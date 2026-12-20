@@ -105,6 +105,7 @@ mod alerts;
 mod bridges;
 mod browser;
 mod browser_ads;
+mod browser_watch;
 mod browser_out;
 mod browser_session;
 mod browser_library;
@@ -564,6 +565,7 @@ macro_rules! castle_handlers {
                 comfy::power::comfy_stop,
                 browser_ads::browser_ads_state,
                 browser_ads::browser_ads_forget,
+                browser::browser_ads_was_ad,
                 comfy::comfy_choose_file,
                 comfy::comfy_scan,
                 comfy::comfy_bind,

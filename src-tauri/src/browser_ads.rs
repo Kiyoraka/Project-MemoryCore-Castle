@@ -35,7 +35,7 @@ pub const OWN_MAX: usize = 500;
 const TWO_PART: [&str; 16] = ["com.my", "net.my", "org.my", "gov.my", "edu.my", "co.uk", "org.uk", "ac.uk", "com.au", "net.au", "co.jp", "co.id", "com.sg", "com.br", "co.in", "co.nz"];
 
 /// The site a host belongs to: its last two labels, or three under a two-part ending.
-fn site_of(host: &str) -> String {
+pub(crate) fn site_of(host: &str) -> String {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     let labels: Vec<&str> = host.split('.').collect();
     let take = if labels.len() >= 3 && TWO_PART.contains(&labels[labels.len() - 2..].join(".").as_str()) { 3 } else { 2 };
@@ -149,6 +149,10 @@ struct Learned {
     seen: BTreeMap<String, Vec<String>>,
     /// the hashes of the sites the member opened as a page
     opened: BTreeSet<String>,
+    /// sites learned from pop-unders (browser_watch.rs): a missed window or move, or the member's
+    /// This was an ad. Refused whatever the member opened, until Forget.
+    #[serde(default)]
+    popunders: BTreeSet<String>,
 }
 
 impl Learned {
@@ -179,12 +183,24 @@ impl Learned {
 
     /// Whether `other` is refused: it reported from enough sites, and the member never opens it.
     fn refuses(&self, other: &str) -> bool {
+        self.popunders.contains(other) || self.refuses_reporter(other)
+    }
+
+    /// Learned from its reports: from enough of the member's sites, and never opened as a page.
+    fn refuses_reporter(&self, other: &str) -> bool {
         self.seen.get(other).is_some_and(|from| from.len() >= SITES_TO_LEARN) && !self.opened.contains(&self.hash(other))
     }
 
-    /// The sites refused now, by name.
+    /// The sites refused now, by name, each once.
     fn refused_sites(&self) -> Vec<String> {
-        self.seen.keys().filter(|other| self.refuses(other)).cloned().collect()
+        let mut out: BTreeSet<String> = self.seen.keys().filter(|other| self.refuses_reporter(other)).cloned().collect();
+        out.extend(self.popunders.iter().cloned());
+        out.into_iter().collect()
+    }
+
+    /// Learns pop-under sites. The number that were news.
+    fn learn_popunders(&mut self, sites: &[String]) -> usize {
+        sites.iter().filter(|site| self.popunders.len() < MOST_SITES && self.popunders.insert((*site).clone())).count()
     }
 }
 
@@ -284,6 +300,34 @@ pub fn navigating(label: &str, url: &str) {
     }
 }
 
+/// Learns the pop-under sites browser_watch.rs found (a missed window or move, or This was an ad),
+/// never one the member always allows. The number that were news.
+pub fn learn_popunders(sites: &[String]) -> usize {
+    let allow = own().read().unwrap();
+    let sites: Vec<String> = sites.iter().filter(|site| own_host(site).is_some() && !listed(&allow.allow, site)).cloned().collect();
+    drop(allow);
+    let news = learned().lock().unwrap().learn_popunders(&sites);
+    if news > 0 {
+        UNSAVED.store(true, Ordering::Relaxed);
+    }
+    news
+}
+
+/// Whether a window or a page of `site` is refused as a pop-under it learned (Block ads on).
+pub fn refuses_popunder(site: &str) -> bool {
+    is_on() && learned().lock().unwrap().popunders.contains(site)
+}
+
+/// Whether the member always allows `host`.
+pub fn allowed(host: &str) -> bool {
+    listed(&own().read().unwrap().allow, host)
+}
+
+/// A pop-up or a page Castle stopped, counted with the refused requests.
+pub fn count_stopped() {
+    BLOCKED.fetch_add(1, Ordering::Relaxed);
+}
+
 /// A closed tab's page goes with it.
 pub fn forget(label: &str) {
     pages().lock().unwrap().remove(label);
@@ -355,7 +399,8 @@ pub struct AdsState {
 fn state_now() -> AdsState {
     let l = learned().lock().unwrap();
     let refused = l.refused_sites();
-    AdsState { on: is_on(), watched: l.seen.len() - refused.len(), learned: refused, blocked: BLOCKED.load(Ordering::Relaxed) }
+    let reporters = l.seen.keys().filter(|other| l.refuses_reporter(other)).count();
+    AdsState { on: is_on(), watched: l.seen.len().saturating_sub(reporters), learned: refused, blocked: BLOCKED.load(Ordering::Relaxed) }
 }
 
 #[tauri::command]
@@ -390,6 +435,19 @@ mod tests {
 
     fn set(hosts: &[&str]) -> BTreeSet<String> {
         hosts.iter().map(|h| h.to_string()).collect()
+    }
+
+    #[test]
+    fn a_learned_pop_under_is_refused_even_once_opened_and_forget_clears_it() {
+        let mut l = fresh();
+        assert_eq!(l.learn_popunders(&["kk8home.net".to_string(), "kk8home.net".to_string()]), 1);
+        l.open("kk8home.net");
+        assert!(l.refuses("kk8home.net"), "a pop-under opens itself as a page: that is no word of the member's");
+        assert_eq!(l.refused_sites(), vec!["kk8home.net".to_string()]);
+        let kept: Learned = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+        assert!(kept.refuses("kk8home.net"), "kept on disk");
+        let older: Learned = serde_json::from_str(r#"{"salt":"s","seen":{},"opened":[]}"#).unwrap();
+        assert!(older.popunders.is_empty(), "an older file reads with none");
     }
 
     #[test]

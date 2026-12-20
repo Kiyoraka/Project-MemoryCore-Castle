@@ -326,6 +326,8 @@ export const comfyStop = () => invoke('comfy_stop')
 // the browser's ad blocking -> { on, learned, watched, blocked }; Forget clears what Castle learned
 export const browserAdsState = () => invoke('browser_ads_state')
 export const browserAdsForget = () => invoke('browser_ads_forget')
+// The member's This was an ad on a tab another site opened: Block ads learns every site it passed through.
+export const browserAdsWasAd = (id) => invoke('browser_ads_was_ad', { id })
 // A file picker: kind 'workflow' (a .json) or 'start' (.bat, .cmd, .sh); null when the member closes it.
 export const comfyChooseFile = (kind) => invoke('comfy_choose_file', { kind })
 // Reads the saved workflow and lists what Castle's words could go into (the Import list):

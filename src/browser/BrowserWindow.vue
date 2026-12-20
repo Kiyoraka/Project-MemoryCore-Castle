@@ -66,6 +66,8 @@ const servers = ref([])
 const newTab = ref('shortcuts')
 // the member's companion, by name, for each pane's Read this
 const companion = ref('Your companion')
+// Block ads on: each pane shows This was an ad
+const adsOn = ref(false)
 let stop = null
 
 // the home's own tabs: a tab in a window of its own is never a pane here, only a dim chip
@@ -435,6 +437,7 @@ onMounted(async () => {
     if (!props.embedded) wearTheme(view.settings?.theme)
     newTab.value = view.settings?.browserNewTab ?? 'shortcuts'
     companion.value = view.companionLabel || 'Your companion'
+    adsOn.value = !!view.settings?.browserBlockAds
   } catch {
     // the default shortcuts
   }
@@ -543,6 +546,7 @@ onBeforeUnmount(() => {
           :many="many"
           :translating="translating"
           :companion="companion"
+          :ads-on="adsOn"
           @focus="focusPane"
           @close-column="closeColumn"
           @overlay="overlay"
