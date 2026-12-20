@@ -15,9 +15,11 @@ const props = defineProps({
   running: { type: Boolean, default: false },
   placeholder: { type: String, default: '' },
   companion: { type: String, default: 'Your companion' },
-  // path -> data URL, shared with the conversation
+  // path -> file link, shared with the conversation
   media: { type: Object, required: true },
   loadPath: { type: Function, required: true },
+  // (path) -> Promise<data URL>: a picture's own pixels, for the markup sheet's canvas only
+  pixelsOf: { type: Function, required: true },
   // (text) -> Promise<boolean>: true when the words went in, and the box empties
   send: { type: Function, required: true },
   // The mic, while Claude Code's voice is on: { ready, hint, shortcut, hold: voiceMic(...) }; null for none
@@ -70,12 +72,15 @@ const viewerPictures = computed(() =>
   })),
 )
 
-function openMarkup(path) {
+async function openMarkup(path) {
   const source = markupSource(marks.value, path)
   if (!props.media[source.original]) return
+  // The canvas needs the picture's own pixels (a file link would taint it): asked now, held only while
+  // the sheet is open. One that cannot be read opens the sheet on its own "could not be opened" line.
+  const src = await props.pixelsOf(source.original).catch(() => '')
   // the viewer stands under the sheet, so Save or Cancel comes back to it
   draftViewer.value = path
-  marking.value = { shown: path, ...source }
+  marking.value = { shown: path, ...source, src }
 }
 
 // "Use marked copy": the copy is saved beside the original and takes its place in the message.
@@ -83,7 +88,8 @@ async function useMarked(ops, toDataUrl) {
   const { shown, original, previous } = marking.value
   const picture = ops.length ? toDataUrl() : null
   const saved = await saveMarkedCopy({ original, previous, ops, picture, save: chatMarkupSave })
-  if (saved !== original) props.media[saved] = picture
+  // the marked copy is the member's picture now, shown from its file like any other
+  if (saved !== original) await props.loadPath(saved)
   const next = applyMarked({ draft: draft.value, marks: marks.value }, { shown, original, ops, saved })
   marks.value = next.marks
   draft.value = next.draft
@@ -271,7 +277,7 @@ defineExpose({
   <div v-if="draftPictures.length" class="attached" aria-label="Pictures in your message">
     <div v-for="path in draftPictures" :key="path" class="attached-item">
       <button class="attached-thumb" :title="`${fileName(path)} - click to look closer`" @click="draftViewer = path">
-        <img v-if="media[path]" :src="media[path]" :alt="fileName(path)" />
+        <img v-if="media[path]" :src="media[path]" :alt="fileName(path)" loading="lazy" decoding="async" />
         <span v-else class="thumb-wait">{{ fileName(path) }}</span>
       </button>
       <span v-if="marks[path]" class="attached-badge">marked</span>
@@ -297,7 +303,7 @@ defineExpose({
   <MarkupSheet
     v-if="marking"
     :name="fileName(marking.original)"
-    :src="media[marking.original]"
+    :src="marking.src"
     :ops="marking.ops"
     :save="useMarked"
     @close="marking = null"

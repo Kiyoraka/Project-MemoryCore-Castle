@@ -14,7 +14,7 @@ const props = defineProps({
   status: { type: String, default: 'asleep' },
   items: { type: Array, default: () => [] },
   typing: { type: Boolean, default: false },
-  // path -> data URL, and voice lengths (useChatMedia)
+  // path -> file link, and voice lengths (useChatMedia)
   media: { type: Object, required: true },
   durations: { type: Object, required: true },
   playing: { type: String, default: null },
@@ -156,7 +156,7 @@ defineExpose({ nearBottom, toBottom })
               :title="fileName(path)"
               @click="emit('open-picture', path)"
             >
-              <img v-if="media[path]" :src="media[path]" :alt="fileName(path)" />
+              <img v-if="media[path]" :src="media[path]" :alt="fileName(path)" loading="lazy" decoding="async" />
               <span v-else class="thumb-wait">{{ media[path] === null ? fileName(path) : 'Loading…' }}</span>
             </button>
           </div>
@@ -182,7 +182,7 @@ defineExpose({ nearBottom, toBottom })
         <div class="pictures">
           <div v-for="picture in item.list" :key="picture.id" class="thumb-wrap">
             <button class="thumb" :title="picture.text" @click="emit('open-picture', picture.path)">
-              <img v-if="media[picture.path]" :src="media[picture.path]" :alt="picture.text" />
+              <img v-if="media[picture.path]" :src="media[picture.path]" :alt="picture.text" loading="lazy" decoding="async" />
               <span v-else class="thumb-wait">{{ media[picture.path] === null ? 'Not available' : 'Loading…' }}</span>
             </button>
             <label v-if="isDesignGroup(item.list)" class="tick"><input type="checkbox" :checked="(designTicks[item.id] ?? []).includes(picture.path)" @change="tickDesign(item.id, picture.path, $event.target.checked)" /> {{ fileName(picture.path) }}</label>

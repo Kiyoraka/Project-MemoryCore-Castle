@@ -1,13 +1,14 @@
-// Chat's pictures, films and the companion's voice: files loaded once from the core (which serves
-// only files the chat showed, or pictures the member shared), their lengths, and one player that
-// plays one voice at a time and never cuts one off.
+// Chat's pictures, films and the companion's voice: each shown straight from its file, once the core
+// lets that one file onto the asset protocol (only files the chat showed, or pictures the member
+// shared), their lengths, and one player that plays one voice at a time and never cuts one off.
+// Nothing is held in the page as a data URL: a long day of pictures that way froze the Keep.
 import { reactive, ref } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { chatMedia, chatMediaStream } from '../api/castle.js'
 import { createVoiceQueue } from './voicequeue.js'
 
 export function useChatMedia(room) {
-  // path -> data URL (null when it cannot be read)
+  // path -> file link (null when it cannot be shown)
   const media = reactive({})
   const durations = reactive({})
   const playing = ref(null)
@@ -22,8 +23,7 @@ export function useChatMedia(room) {
     if (next) startVoice(next)
   })
 
-  // A film, or a sound too large for a data URL, is streamed from its file: the core allows that one
-  // file and the player reads it as it plays.
+  // The core allows that one file, and the page reads it from disk as it needs it.
   async function streamOf(path) {
     await chatMediaStream(path, room())
     return convertFileSrc(path)
@@ -32,11 +32,7 @@ export function useChatMedia(room) {
   async function loadMedia(entry) {
     if (!entry.path || media[entry.path]) return media[entry.path]
     try {
-      if (entry.role === 'video') {
-        media[entry.path] = await streamOf(entry.path)
-        return media[entry.path]
-      }
-      media[entry.path] = await chatMedia(entry.path, room()).catch((reason) => (entry.role === 'voice' ? streamOf(entry.path) : Promise.reject(reason)))
+      media[entry.path] = await streamOf(entry.path)
       if (entry.role === 'voice') {
         const probe = new Audio(media[entry.path])
         probe.addEventListener('loadedmetadata', () => (durations[entry.path] = probe.duration))
@@ -48,6 +44,10 @@ export function useChatMedia(room) {
   }
 
   const loadPath = (path) => loadMedia({ path, role: 'picture' })
+
+  // The picture's own pixels as a data URL, for the one place that draws it on a canvas (the markup
+  // sheet: a file link would taint the canvas). Asked when needed, never kept here.
+  const pixelsOf = (path) => chatMedia(path, room())
 
   async function startVoice(entry) {
     const url = await loadMedia(entry)
@@ -91,5 +91,5 @@ export function useChatMedia(room) {
     player.pause()
   }
 
-  return { media, durations, playing, loadMedia, loadPath, playVoice, toggleVoice, arrive, stop }
+  return { media, durations, playing, loadMedia, loadPath, pixelsOf, playVoice, toggleVoice, arrive, stop }
 }

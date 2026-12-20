@@ -59,7 +59,7 @@ const status = ref('asleep')
 const now = ref(Date.now())
 const conversation = ref(null)
 const composer = ref(null)
-const { media, durations, playing, loadMedia, loadPath, playVoice, toggleVoice, arrive, stop } = useChatMedia(() => props.room)
+const { media, durations, playing, loadMedia, loadPath, pixelsOf, playVoice, toggleVoice, arrive, stop } = useChatMedia(() => props.room)
 let timer
 let menuTimer
 let clockTimer
@@ -674,7 +674,7 @@ defineExpose({ poll, addPaths, addText })
     <PlanViewer v-if="planOpen !== null" :plan="planOpen" @close="planOpen = null" />
 
     <TableSheet v-if="replyTable" :table="replyTable" @send="tableToBox" @close="replyTable = null" />
-    <ChatComposer ref="composer" :running="running" :placeholder="placeholder" :companion="companion" :media="media" :load-path="loadPath" :send="send" :mic="mic" :visible="visible" />
+    <ChatComposer ref="composer" :running="running" :placeholder="placeholder" :companion="companion" :media="media" :load-path="loadPath" :pixels-of="pixelsOf" :send="send" :mic="mic" :visible="visible" />
 
     <div v-if="running && isClaude" class="modes" role="group" aria-label="Claude Code's mode">
       <span class="modes-label">MODE</span>
