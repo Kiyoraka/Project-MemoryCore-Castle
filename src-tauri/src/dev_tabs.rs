@@ -171,6 +171,8 @@ pub fn dev_block(companion: &str, member: &str, project: &str, memory_loaded: bo
         "Your memory is not loaded in this session: run `castle-memory boot` first and follow what it prints."
     };
     // the project's own switch, DEV > PROJECTS > ... > Commit finished work by itself (off unless ticked)
+    // the line that asks Castle for a fresh start carries her own name (unstick.rs reads it)
+    let fresh = crate::unstick::fresh_line(companion);
     let commits = if auto_commit {
         format!(
             "{member} lets you commit here: after each task you finish (its build or tests pass), commit it yourself with the \
@@ -203,7 +205,7 @@ pub fn dev_block(companion: &str, member: &str, project: &str, memory_loaded: bo
          and follow it: you propose how to split it, {member} decides, and nothing is split before their yes.\n\n\
          ## A fresh start\n\
          When you would stop and wait for a fresh start because your context is nearly full, finish the task in \
-         hand, then end your turn with this exact line alone as your last line, and stop: `ALICE ASKS: FRESH START`. \
+         hand, then end your turn with this exact line alone as your last line, and stop: `{fresh}`. \
          Castle then compacts this tab and types `continue`, so the work carries on by itself.\n\n\
          ## After a push\n\
          A `PUSHED:` line from Castle means {member} just pushed. Say it once, in one line (how many commits, \
@@ -296,6 +298,7 @@ mod tests {
         let block = dev_block("Lyra", "Rin", "shop", true, false);
         assert!(block.contains("You are Lyra") && block.contains("**shop**") && block.contains("castle-memory plan copy"));
         assert!(dev_block("Lyra", "Rin", "shop", false, false).contains("castle-memory boot"));
+        assert!(block.contains("`LYRA ASKS: FRESH START`") && !block.contains("ALICE"));
         // Observation and the commit switch (Part F): look first, read-only; commits only when asked unless switched on
         assert!(block.contains("--name observe") && block.contains("read-only"));
         assert!(block.contains("Commit only when Rin asks") && !block.contains("lets you commit here"), "off by default");
