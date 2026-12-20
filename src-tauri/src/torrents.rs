@@ -14,7 +14,7 @@
 //! - **Direct**: torrents connect from this computer; the panel says so.
 
 use librqbit::api::TorrentIdOrHash;
-use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState};
+use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -26,6 +26,17 @@ pub const STATE_EVENT: &str = "torrents-state";
 pub const OFFERED_EVENT: &str = "torrents-offered";
 const BOOK_FILE: &str = "torrents.json";
 const SESSION_FOLDER: &str = "torrents-session";
+/// The DHT's own state (its node list and its port), never librqbit's shared default file: another
+/// program on this PC using librqbit (the Alice Keep) holds that one and its port.
+const DHT_FILE: &str = "torrents-dht.json";
+
+/// The DHT kept in `folder`, on its own port (random the first time, then kept).
+fn dht_in(folder: &Path) -> DhtSessionConfig {
+    DhtSessionConfig {
+        persistence: Some(librqbit::dht::DhtPersistenceConfig { config_filename: Some(folder.join(DHT_FILE)), ..Default::default() }),
+        ..Default::default()
+    }
+}
 /// The room kept free on the disk beyond the torrent itself.
 pub const ROOM_SPARE: u64 = 1024 * 1024 * 1024;
 /// The longest magnet link taken.
@@ -208,6 +219,7 @@ pub fn start(app: &AppHandle, settings_folder: PathBuf) {
         let opts = SessionOptions {
             persistence: Some(SessionPersistenceConfig::Json { folder: Some(settings_folder.join(SESSION_FOLDER)) }),
             fastresume: true,
+            dht: Some(dht_in(&settings_folder)),
             ..Default::default()
         };
         match Session::new_with_opts(quarantine, opts).await {
@@ -671,7 +683,7 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let dir = std::env::temp_dir().join(format!("castle-torrent-test-{}", now_secs()));
             std::fs::create_dir_all(&dir).unwrap();
-            let s = Session::new_with_opts(dir.clone(), SessionOptions { persistence: None, ..Default::default() }).await.unwrap();
+            let s = Session::new_with_opts(dir.clone(), SessionOptions { persistence: None, dht: Some(dht_in(&dir)), ..Default::default() }).await.unwrap();
             let h = s.add_torrent(AddTorrent::from_url(BBB), None).await.unwrap().into_handle().unwrap();
             for _ in 0..120 {
                 let st = h.stats();
