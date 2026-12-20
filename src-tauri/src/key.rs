@@ -136,6 +136,24 @@ pub fn hook_secret_forget(job: u64) -> Result<(), String> {
     forget_as(&hook_account(job))
 }
 
+/// A node's key (the COMMAND room, nodes.rs): kept by Windows like the keys, never listed in
+/// Settings, never returned to the page, only sent to that node's own address.
+fn node_account(id: &str) -> String {
+    format!("node-{id}")
+}
+
+pub fn node_key_load(id: &str) -> Option<String> {
+    load_as(&node_account(id))
+}
+
+pub fn node_key_save(id: &str, key: &str) -> Result<(), String> {
+    save_as(&node_account(id), key)
+}
+
+pub fn node_key_forget(id: &str) -> Result<(), String> {
+    forget_as(&node_account(id))
+}
+
 /// A ruler's own seal (the private half of their Ed25519 key, base64; ruler_seal.rs): kept by
 /// Windows like the keys, never listed in Settings, never shown, never sent anywhere.
 const SEAL_SECRET: &str = "ruler-seal";

@@ -1,0 +1,229 @@
+[
+ {
+  "id": "carbon-garage",
+  "name": "Carbon Garage",
+  "colors": {
+   "--background": "#060607",
+   "--bar-background": "rgba(8, 8, 10, 0.84)",
+   "--panel-background": "rgba(16, 16, 19, 0.62)",
+   "--widget-background": "rgba(18, 18, 22, 0.56)",
+   "--line": "rgba(255, 255, 255, 0.18)",
+   "--text": "#f4f4f5",
+   "--text-dim": "#b0b0b6",
+   "--accent": "#e2382f",
+   "--accent-2": "#ff5a50",
+   "--accent-3": "#2aa8ff",
+   "--hover": "rgba(226, 56, 47, 0.16)",
+   "--glass-blur": "10px",
+   "--gauge-redline": "#e2382f"
+  }
+ },
+ {
+  "id": "castle-hud",
+  "name": "The Cockpit",
+  "colors": {
+   "--background": "#020812",
+   "--bar-background": "rgba(3, 11, 23, 0.72)",
+   "--panel-background": "rgba(4, 18, 34, 0.55)",
+   "--widget-background": "rgba(4, 20, 38, 0.48)",
+   "--line": "rgba(110, 225, 255, 0.34)",
+   "--text": "#d8f6ff",
+   "--text-dim": "#86bcd0",
+   "--accent": "#7fe6ff",
+   "--hover": "rgba(110, 225, 255, 0.14)",
+   "--glass-blur": "12px"
+  }
+ },
+ {
+  "id": "constellation",
+  "name": "The Constellation",
+  "colors": {
+   "--background": "#050b1f",
+   "--bar-background": "rgba(6, 12, 34, 0.72)",
+   "--panel-background": "rgba(10, 20, 52, 0.62)",
+   "--widget-background": "rgba(12, 24, 60, 0.55)",
+   "--line": "rgba(150, 190, 255, 0.34)",
+   "--text": "#eef3ff",
+   "--text-dim": "#a6b8de",
+   "--accent": "#8fb8ff",
+   "--hover": "rgba(150, 190, 255, 0.14)",
+   "--glass-blur": "12px"
+  }
+ },
+ {
+  "id": "crystal",
+  "name": "The Crystal",
+  "colors": {
+   "--background": "#1a2350",
+   "--bar-background": "rgba(36, 50, 108, 0.55)",
+   "--panel-background": "rgba(58, 76, 150, 0.42)",
+   "--widget-background": "rgba(66, 86, 162, 0.38)",
+   "--line": "rgba(220, 230, 255, 0.40)",
+   "--text": "#f5f8ff",
+   "--text-dim": "#cdd6f2",
+   "--accent": "#a9d2ff",
+   "--hover": "rgba(190, 210, 255, 0.16)",
+   "--glass-blur": "14px"
+  }
+ },
+ {
+  "id": "ember-archive",
+  "name": "The Ember Tide",
+  "colors": {
+   "--background": "#1a0e0a",
+   "--bar-background": "rgba(46, 24, 14, 0.72)",
+   "--panel-background": "rgba(62, 32, 18, 0.58)",
+   "--widget-background": "rgba(82, 44, 24, 0.46)",
+   "--line": "rgba(255, 205, 150, 0.34)",
+   "--text": "#fff3e4",
+   "--text-dim": "#d9b79b",
+   "--accent": "#ffb066",
+   "--hover": "rgba(255, 176, 102, 0.16)",
+   "--glass-blur": "12px"
+  }
+ },
+ {
+  "id": "green-river",
+  "name": "The Emerald River",
+  "colors": {
+   "--background": "#0c1a0c",
+   "--bar-background": "rgba(10, 30, 14, 0.60)",
+   "--panel-background": "rgba(20, 50, 26, 0.48)",
+   "--widget-background": "rgba(24, 58, 30, 0.42)",
+   "--line": "rgba(200, 240, 170, 0.32)",
+   "--text": "#f3fbea",
+   "--text-dim": "#c8dcb4",
+   "--accent": "#b8e86a",
+   "--hover": "rgba(184, 232, 106, 0.15)",
+   "--glass-blur": "14px"
+  }
+ },
+ {
+  "id": "lantern-falls",
+  "name": "The Lantern Falls",
+  "colors": {
+   "--background": "#24163a",
+   "--bar-background": "rgba(40, 24, 62, 0.56)",
+   "--panel-background": "rgba(70, 44, 96, 0.36)",
+   "--widget-background": "rgba(90, 58, 112, 0.30)",
+   "--line": "rgba(255, 214, 190, 0.46)",
+   "--text": "#fff6ee",
+   "--text-dim": "#ead6cc",
+   "--accent": "#ffb347",
+   "--hover": "rgba(255, 179, 71, 0.16)",
+   "--glass-blur": "10px"
+  }
+ },
+ {
+  "id": "seed",
+  "name": "The Seed of Evolution",
+  "colors": {
+   "--background": "#0f2620",
+   "--bar-background": "rgba(10, 42, 36, 0.60)",
+   "--panel-background": "rgba(22, 64, 58, 0.50)",
+   "--widget-background": "rgba(26, 72, 64, 0.45)",
+   "--line": "rgba(200, 240, 220, 0.36)",
+   "--text": "#f4fbf4",
+   "--text-dim": "#c4dccf",
+   "--accent": "#8fe6c6",
+   "--hover": "rgba(160, 235, 205, 0.16)",
+   "--glass-blur": "14px"
+  }
+ },
+ {
+  "id": "star-shore",
+  "name": "The Star Shore",
+  "colors": {
+   "--background": "#040c24",
+   "--bar-background": "rgba(4, 14, 40, 0.62)",
+   "--panel-background": "rgba(6, 24, 64, 0.50)",
+   "--widget-background": "rgba(8, 30, 76, 0.45)",
+   "--line": "rgba(140, 210, 255, 0.34)",
+   "--text": "#eef6ff",
+   "--text-dim": "#b8cdee",
+   "--accent": "#5fd8ff",
+   "--hover": "rgba(95, 216, 255, 0.15)",
+   "--glass-blur": "14px"
+  }
+ },
+ {
+  "id": "sunset-shore",
+  "name": "The Sunset Shore",
+  "colors": {
+   "--background": "#2a1420",
+   "--bar-background": "rgba(48, 22, 30, 0.58)",
+   "--panel-background": "rgba(70, 32, 40, 0.48)",
+   "--widget-background": "rgba(80, 38, 44, 0.42)",
+   "--line": "rgba(255, 214, 180, 0.36)",
+   "--text": "#fff6ee",
+   "--text-dim": "#f2cdb8",
+   "--accent": "#ffb36b",
+   "--hover": "rgba(255, 180, 120, 0.16)",
+   "--glass-blur": "14px"
+  }
+ },
+ {
+  "id": "thousand-sails",
+  "name": "The Thousand Sails",
+  "colors": {
+   "--background": "#0b2f63",
+   "--bar-background": "rgba(10, 44, 94, 0.58)",
+   "--panel-background": "rgba(22, 70, 130, 0.45)",
+   "--widget-background": "rgba(26, 80, 146, 0.40)",
+   "--line": "rgba(210, 236, 255, 0.40)",
+   "--text": "#f2f8ff",
+   "--text-dim": "#c4dbf2",
+   "--accent": "#ffc24a",
+   "--hover": "rgba(255, 194, 74, 0.16)",
+   "--glass-blur": "14px"
+  }
+ },
+ {
+  "id": "verdant-signal",
+  "name": "The Firefly River",
+  "colors": {
+   "--background": "#04140f",
+   "--bar-background": "rgba(8, 40, 30, 0.70)",
+   "--panel-background": "rgba(12, 58, 44, 0.52)",
+   "--widget-background": "rgba(16, 74, 56, 0.42)",
+   "--line": "rgba(120, 255, 200, 0.34)",
+   "--text": "#e9fff6",
+   "--text-dim": "#9fdcc4",
+   "--accent": "#5ff0b0",
+   "--hover": "rgba(95, 240, 176, 0.16)",
+   "--glass-blur": "13px"
+  }
+ },
+ {
+  "id": "violet-frequency",
+  "name": "The Violet Surf",
+  "colors": {
+   "--background": "#120a24",
+   "--bar-background": "rgba(38, 20, 70, 0.72)",
+   "--panel-background": "rgba(58, 30, 104, 0.52)",
+   "--widget-background": "rgba(74, 40, 132, 0.42)",
+   "--line": "rgba(214, 180, 255, 0.36)",
+   "--text": "#f6efff",
+   "--text-dim": "#c9b4e8",
+   "--accent": "#c79bff",
+   "--hover": "rgba(199, 155, 255, 0.16)",
+   "--glass-blur": "15px"
+  }
+ },
+ {
+  "id": "windmill-hill",
+  "name": "The Windmill Hill",
+  "colors": {
+   "--background": "#123a5e",
+   "--bar-background": "rgba(18, 58, 94, 0.55)",
+   "--panel-background": "rgba(40, 92, 140, 0.45)",
+   "--widget-background": "rgba(48, 104, 156, 0.40)",
+   "--line": "rgba(225, 240, 255, 0.42)",
+   "--text": "#f4f9ff",
+   "--text-dim": "#cfe2f5",
+   "--accent": "#4aa8ff",
+   "--hover": "rgba(74, 168, 255, 0.16)",
+   "--glass-blur": "16px"
+  }
+ }
+]

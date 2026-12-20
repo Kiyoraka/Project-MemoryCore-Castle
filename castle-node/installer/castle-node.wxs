@@ -1,0 +1,79 @@
+<!--
+  Castle node, the Windows installer. WiX Toolset 5.0.2 builds it (pinned: v6 and later carry the Open Source
+  Maintenance Fee) and is only the build tool: no WiX extension or helper DLL goes into the package, which holds
+  just the two Castle node programs (MIT, like Castle) and Windows Installer's own tables.
+
+  For this user only (no admin): the programs go to %LOCALAPPDATA%\Programs\Castle node. When it finishes it
+  sets the node to start at this user's sign-in (a Task Scheduler task, castle-node autostart on), starts it,
+  and opens the pairing code window. An upgrade keeps the node's data and pairings. Uninstall stops the node and
+  removes the task and the programs; the node's data (%LOCALAPPDATA%\CastleNode) stays.
+
+  Build: see installer/README.md.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Castle node" Manufacturer="MemoryCore Castle" Version="$(var.Version)"
+           UpgradeCode="d19bcacf-7772-4e94-b470-a6f2a6c5ed39" Scope="perUser" Compressed="yes">
+    <SummaryInformation Description="Lets your Castle's COMMAND room reach this computer" />
+    <MajorUpgrade DowngradeErrorMessage="A newer Castle node is installed already." Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="CastleNodeIcon" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="CastleNodeIcon" />
+    <Property Id="ARPCOMMENTS" Value="Removing it stops the node and its start at sign-in. Your node's data (pairings, projects, memory) stays in %LOCALAPPDATA%\CastleNode." />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Castle node" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MenuFolder" Name="Castle node" />
+    </StandardDirectory>
+
+    <!-- a per-user component keeps its place in HKCU (the installer's rule for files in a user's own folders) -->
+    <Component Id="Programs" Directory="INSTALLFOLDER" Guid="5b7c3c1e-6c55-4d0a-9a8e-1f3f5e0c2a11">
+      <File Id="NodeExe" Source="$(var.Bin)\castle-node.exe" />
+      <File Id="AgentExe" Source="$(var.Bin)\castle-node-agent.exe" />
+      <RegistryValue Root="HKCU" Key="Software\MemoryCore Castle\Castle node" Name="Programs" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+      <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+    </Component>
+
+    <Component Id="Menu" Directory="MenuFolder" Guid="8e2f0d4a-3b71-4c9e-b5d2-7a6c1e9f0b32">
+      <Shortcut Id="PairShortcut" Name="Castle node - pairing code" Description="A code for COMMAND &gt; Add a node &gt; I have a pairing code"
+                Target="[#NodeExe]" Arguments="pair --wait" WorkingDirectory="INSTALLFOLDER" Icon="CastleNodeIcon" />
+      <Shortcut Id="StartShortcut" Name="Start Castle node" Description="Starts the node now (it also starts when you sign in)"
+                Target="[#AgentExe]" WorkingDirectory="INSTALLFOLDER" Icon="CastleNodeIcon" />
+      <Shortcut Id="StopShortcut" Name="Stop Castle node" Description="Stops the node until you start it or sign in again"
+                Target="[#AgentExe]" Arguments="stop" WorkingDirectory="INSTALLFOLDER" Icon="CastleNodeIcon" />
+      <RegistryValue Root="HKCU" Key="Software\MemoryCore Castle\Castle node" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFolder Id="RemoveMenuFolder" On="uninstall" />
+    </Component>
+
+    <Feature Id="Main" Title="Castle node">
+      <ComponentRef Id="Programs" />
+      <ComponentRef Id="Menu" />
+    </Feature>
+
+    <!-- The node's own commands, run by the windowless agent itself (plain Windows Installer custom actions, no
+         helper DLL in the package), as this user. -->
+    <!-- Stop: before the programs are replaced or removed (an install over a running node, an upgrade, an uninstall). -->
+    <CustomAction Id="NodeStop" FileRef="AgentExe" ExeCommand="stop" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <!-- On a real uninstall (not the old copy an upgrade takes away): no more start at sign-in. -->
+    <CustomAction Id="NodeAutostartOff" FileRef="AgentExe" ExeCommand="autostart off" Execute="deferred" Impersonate="yes" Return="ignore" />
+    <!-- After the files are in: start at sign-in, and start now. -->
+    <CustomAction Id="NodeAutostartOn" FileRef="AgentExe" ExeCommand="autostart on" Execute="deferred" Impersonate="yes" Return="check" />
+    <CustomAction Id="NodeStart" FileRef="AgentExe" ExeCommand="start" Execute="deferred" Impersonate="yes" Return="check" />
+    <!-- The pairing code window, once the install is done, on a first install with its window shown. -->
+    <CustomAction Id="NodePairWindow" FileRef="NodeExe" ExeCommand="pair --wait" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
+
+    <InstallExecuteSequence>
+      <Custom Action="NodeStop" Before="RemoveFiles" Condition="Installed OR WIX_UPGRADE_DETECTED" />
+      <Custom Action="NodeAutostartOff" After="NodeStop" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="NodeAutostartOn" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="NodeStart" After="NodeAutostartOn" Condition="NOT REMOVE" />
+      <Custom Action="NodePairWindow" After="InstallFinalize" Condition="NOT REMOVE AND NOT WIX_UPGRADE_DETECTED AND UILevel &gt; 3" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

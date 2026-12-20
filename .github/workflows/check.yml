@@ -33,3 +33,5 @@ jobs:
       # the WORLDSMITH memory helper is its own crate and Windows only
       - if: runner.os == 'Windows'
         run: cargo test --manifest-path worldsmith-helper/Cargo.toml
+      # the Castle node (COMMAND sets it up on the member's other computers) is its own crate
+      - run: cargo test --manifest-path castle-node/Cargo.toml

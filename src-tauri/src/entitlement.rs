@@ -33,6 +33,10 @@ pub fn preview(debug: bool, value: Option<&str>, edition: &Edition, now: u64) ->
 
 /// Rooms an edition always opens, whatever the account's list says.
 pub const ALWAYS: [&str; 1] = ["home"];
+/// Rooms the public Castle opens for every member type, whatever the Portfolio's list for that type says:
+/// COMMAND runs the companion on the member's own computers, so no type is kept out of it. A client
+/// edition still opens it only when its account holds it.
+pub const OPEN_TO_EVERYONE: [&str; 1] = ["command"];
 /// How long the last good answer opens the edition without a new check: seven days.
 pub const GRACE_SECS: u64 = 7 * 24 * 3600;
 pub const FILE_NAME: &str = "entitlement.json";
@@ -71,7 +75,7 @@ pub fn open_for(answer: Option<&Entitlement>, edition: &Edition, room: &str, now
         return true;
     }
     if edition.is_public() {
-        return !governed(room) || answer.is_none_or(|a| a.features.iter().any(|f| f == room));
+        return !governed(room) || OPEN_TO_EVERYONE.contains(&room) || answer.is_none_or(|a| a.features.iter().any(|f| f == room));
     }
     let Some(a) = answer else { return false };
     a.edition.as_deref() == Some(edition.slug) && now.saturating_sub(a.checked) <= GRACE_SECS && a.features.iter().any(|f| f == room)
@@ -336,6 +340,18 @@ mod tests {
         assert_eq!((v.gate, v.open, v.list.as_deref()), (false, true, Some("card")));
         assert_eq!(view(&PUBLIC, Some(&list(&["home"], true)), None, 0).list.as_deref(), Some("traveller"));
         assert!(closed_for(None, &PUBLIC, 0).is_empty(), "no list yet: nothing closed");
+    }
+
+    #[test]
+    fn command_is_open_to_every_type_in_the_public_castle_but_not_in_an_edition_that_lacks_it() {
+        // a traveller's list and a card's list that both leave COMMAND out
+        for traveller in [true, false] {
+            let without = list(&["home", "chat"], traveller);
+            assert!(open_for(Some(&without), &PUBLIC, "command", 0));
+            assert!(!closed_for(Some(&without), &PUBLIC, 0).contains(&"command".to_string()));
+        }
+        let a = Entitlement { edition: Some(IZWAN.slug.to_string()), features: vec!["chat".into()], checked: 1_000, traveller: false };
+        assert!(!open_for(Some(&a), &IZWAN, "command", 1_000), "an edition opens only what its account holds");
     }
 
     #[test]

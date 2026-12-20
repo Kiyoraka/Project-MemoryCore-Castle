@@ -132,12 +132,12 @@ pub fn used_by_newer(settings: &Settings) -> Option<String> {
 
 /// Castle's rooms (HOME is always there). Every one but the house (rooms.rs `HOUSE`) can be
 /// removed: the tab is gone and nothing runs for it; the member's things in it stay.
-pub const ROOMS: [&str; 22] = ["widgets", "theme", "apps", "myprofile", "diary", "projects", "library", "appearance", "studio", "story", "world", "chat", "dev", "market", "messaging", "automations", "calendar", "finance", "worldsmith", "scriptorium", "photo", "music"];
+pub const ROOMS: [&str; 23] = ["widgets", "theme", "apps", "myprofile", "diary", "projects", "library", "appearance", "studio", "story", "world", "chat", "dev", "market", "messaging", "automations", "calendar", "finance", "worldsmith", "scriptorium", "photo", "music", "command"];
 /// Tiles that open the BROWSER window rather than a room (launcher.js windowRoom): pinnable too.
 pub const WINDOW_TILES: [&str; 2] = ["browser", "artifacts"];
 /// Rooms not installed at first: they wait for the member's own Add in Settings > Rooms, for a new
 /// Castle and for one that never stored a choice for them.
-const ROOMS_OFF_AT_FIRST: [&str; 8] = ["library", "market", "messaging", "automations", "calendar", "finance", "worldsmith", "scriptorium"];
+const ROOMS_OFF_AT_FIRST: [&str; 9] = ["library", "market", "messaging", "automations", "calendar", "finance", "worldsmith", "scriptorium", "command"];
 
 pub const DEFAULT_WORLD: &str = "3d/floating-isles";
 pub const CAMERAS: [&str; 4] = ["director", "follow", "wide", "orbit"];
@@ -509,6 +509,8 @@ pub struct Settings {
     pub claude_remote_control: bool,
     /// The name the phone shows; empty means the companion's name (remote_control_name).
     pub claude_remote_control_name: String,
+    /// COMMAND's "This computer is a node": Castle runs a node on this computer while Castle is open (this_node.rs).
+    pub this_node: bool,
     /// Settings this Castle does not know (a newer Castle's), kept as they are and written back on
     /// every save, so an older Castle opening this file never resets what a newer one chose.
     #[serde(flatten)]
@@ -879,6 +881,7 @@ impl Default for Settings {
             claude_variables: Vec::new(),
             claude_remote_control: false,
             claude_remote_control_name: "".into(),
+            this_node: false,
             unknown: BTreeMap::new(),
             link_open: "castle".into(),
             browser_remember: true,
@@ -1705,6 +1708,7 @@ mod tests {
             claude_variables: vec![("MAX_THINKING_TOKENS".into(), "32000".into())],
             claude_remote_control: true,
             claude_remote_control_name: "Mira at home".into(),
+            this_node: true,
             unknown: BTreeMap::from([("aNewerSetting".to_string(), serde_json::json!(1))]),
             link_open: "system".into(),
             browser_remember: false,

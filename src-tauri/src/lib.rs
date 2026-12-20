@@ -35,6 +35,12 @@ mod credits;
 mod db;
 mod fetch;
 mod node_runtime;
+mod command_session;
+mod nodes;
+mod this_node;
+mod node_release;
+mod node_setup;
+mod node_memory;
 mod sweep;
 mod worldsmith;
 mod scriptorium_host;
@@ -370,6 +376,34 @@ macro_rules! castle_handlers {
     ($($extra:tt)*) => {
         tauri::generate_handler![
                 get_settings,
+                nodes::command_nodes,
+                command_session::command_session_start,
+                command_session::command_session_stop,
+                command_session::command_session_state,
+                command_session::command_session_snapshot,
+                command_session::command_session_wake,
+                command_session::command_session_write,
+                command_session::command_session_resize,
+                command_session::command_session_leave,
+                command_session::command_chat_poll,
+                command_session::command_chat_rewind,
+                nodes::command_node_add,
+                nodes::command_node_pair,
+                node_setup::command_node_host_key,
+                this_node::command_this_node,
+                this_node::command_this_node_set,
+                this_node::command_this_node_code,
+                nodes::command_node_rename,
+                nodes::command_node_set_key,
+                nodes::command_node_remove,
+                nodes::command_node_status,
+            nodes::command_node_project_add,
+            nodes::command_node_project_remove,
+            node_release::command_node_program,
+            node_setup::command_node_setup,
+            node_setup::command_node_update_tools,
+            node_memory::command_node_memory_sync,
+            node_memory::command_node_memory_status,
                 project_room::project_state,
                 project_room::project_shelve,
                 project_room::project_task_add,
@@ -1071,6 +1105,8 @@ pub fn run() {
             Some(vec![startup::SIGN_IN_ARG]),
         ))
         .manage(browser::Browser::default())
+        .manage(command_session::CommandLinks::default())
+        .manage(command_session::CommandChats::default())
         .manage(automations::Running::default())
         .manage(emulator::Phones::default())
         .manage(cmd_phone::Screens::default())
@@ -1201,6 +1237,7 @@ pub fn run() {
             bridges::whatsapp::start(app.handle());
             link::start(app.handle());
             unstick::start(app.handle().clone());
+            this_node::start_with_castle(app.handle());
             push_wake::start(app.handle().clone());
             meter_watch::start(app.handle());
             page_reader::start(app.handle());
@@ -1270,6 +1307,7 @@ pub fn run() {
                 worldsmith::pipe::stop(app);
                 session::end_all(app);
                 dev::end_all(app);
+                this_node::stop_now();
                 db::stop_with_castle(app);
                 comfy::stop_with_castle(app);
                 // a phone has no window of its own: one left behind would run unseen

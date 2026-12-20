@@ -31,6 +31,7 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 23. [Scriptorium](#23-scriptorium)
 24. [Photo](#24-photo)
 25. [Music Studio](#25-music-studio)
+26. [Command](#26-command)
 
 ---
 
@@ -1900,6 +1901,38 @@ Singing, re-singing a part, extending, a cover, splitting stems, a sound or loop
 The **credits meter** shows your sunoapi.org balance, read every minute. Without a key, the studio says so and points to Settings > Keys.
 
 **Approve take** is yours alone: your companion never approves a take, and playing a take does not approve it.
+
+## 26. Command
+
+COMMAND lets your companion work on your other computers. Each computer runs a small program, the **Castle node**. From COMMAND you start a conversation there, watch it in Chat and Log as in a DEV tab, and type to it. Your memory goes with it.
+
+### Adding a computer
+
+**Add a node** offers three ways:
+
+- **Set it up for me** (a Linux computer). Castle signs in with your own SSH key, the way `ssh` does in a terminal; it never asks for an SSH password. It copies the node over and makes it its own user, with no sudo and no password, plus a service that starts with the computer. The first time, Castle shows that computer's SSH key fingerprint and waits. On that computer, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints its own: press **They match: set it up** only when the two are the same. From then on Castle refuses the computer if its key ever changes. If your user needs a password for sudo, type it in the box; it is used once and never kept. Only Tailscale addresses are allowed, unless you tick **This is my own network**.
+- **I have a pairing code**. On a Windows computer, run `castle-node-windows-x64.msi` from the Castle node release. It installs for your user only (no admin), starts the node, sets it to start each time you sign in (a task named *Castle node* in Task Scheduler, where you can switch it off) and shows a code of eight letters and digits. Type the code and the computer's address here. A code works once and lasts 10 minutes. For a new code later, open **Castle node - pairing code** from the Start menu. To take it away, uninstall *Castle node* in Settings > Apps; its pairings and projects stay in `%LOCALAPPDATA%\CastleNode`.
+- **It is set up already**: paste an address and a key you made with `castle-node rig add`.
+
+The node's key goes into Windows Credential Manager. Castle never shows it again. The first Castle that pairs with a node becomes its **main Castle**: only it can add projects or let another Castle in. Every paired Castle can start and steer conversations there, Skip permissions too, because each one is you.
+
+### This computer is a node
+
+At the top of COMMAND, the switch **This computer is a node** (Windows) runs a node on the computer Castle is on, for your other Castles to reach. It runs while Castle is open and stops when Castle closes, even if Castle is ended by force. The switch sets nothing to start with Windows; for a node that is always there, use the installer instead (not both: they share one node, and the switch stops the installer's). **Pairing code for another Castle** shows a code and this computer's Tailscale address.
+
+### Conversations
+
+A node's card shows its processor, memory and disk, its conversations and its projects. **+ Add a project** names a folder there and the tool to use: Claude Code, Codex, Antigravity, Grok, or the node's default. Press a project to start a conversation. Castle asks how much it may do on its own:
+
+- **Auto**: the tool's own judgement.
+- **Manual**: it asks you before each step.
+- **Skip permissions**: nothing is checked first. Use it only on a computer and a project you trust.
+
+Before every start, Castle sends your companion's memory to the node: the files that wake at home, her traits and the session sections that are awake. It first brings home what she saved over there, as `nodes/<node>/...` files and sections marked with the node's name. **Send ... memory** on the card does the same by hand.
+
+The conversation opens with **Chat** and **Log**. When the tool asks a numbered question, Chat shows it as buttons and holds your message until you answer. On a new computer the tool may first need you to sign in. Open the Log, choose how to sign in, and press the link it shows. The sign-in page opens where **Settings › Rooms › Browser** says. Sign in with your own account and paste the code it gives you into the Log. Files cannot be dropped into a conversation on another computer.
+
+**End** (press twice) ends the conversation there. An ended conversation stays on the card; open it and it wakes there again where it left off (Antigravity cannot pick one up again: start a new one).
 
 ## Alerts
 

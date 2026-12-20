@@ -53,6 +53,7 @@ export const SETTINGS_DEFAULTS = {
   claudeVariables: [],
   claudeRemoteControl: false,
   claudeRemoteControlName: '',
+  thisNode: false,
   linkOpen: 'castle',
   browserRemember: true,
   browserRestore: true,
