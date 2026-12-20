@@ -266,6 +266,25 @@ pub fn launch_switch_args(settings: &Settings) -> Vec<String> {
     args
 }
 
+/// HOME's Remote Control (Settings > Companion), Claude Code only: `--remote-control <name>`, the
+/// name always given so the flag never takes the wake prompt as its name. Every wake of the main
+/// session goes through here, Start fresh's too, so the phone finds it under the same name. Pure.
+pub fn remote_control_args(settings: &Settings, room: Room) -> Vec<String> {
+    if settings.cli != Cli::Claude || room != Room::Main || !settings.claude_remote_control {
+        return Vec::new();
+    }
+    vec!["--remote-control".to_string(), remote_control_name(settings)]
+}
+
+/// The name the phone shows: the member's, else the companion's, else "Castle". Pure.
+pub fn remote_control_name(settings: &Settings) -> String {
+    [settings.claude_remote_control_name.as_str(), settings.companion_name.as_deref().unwrap_or("")]
+        .iter()
+        .map(|n| crate::settings::remote_control_clean(n))
+        .find(|n| !n.is_empty())
+        .unwrap_or_else(|| "Castle".to_string())
+}
+
 /// Whether the resting screen offers a one-off fresh start: only the main session picks a talk
 /// up, and a member whose every start is fresh needs no second button.
 pub fn offers_fresh_start(room: Room, main_start: &str) -> bool {
@@ -723,6 +742,7 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     args.extend(crate::model_seats::args_for(&settings, room.seat(), fallback.as_ref().map(|f| f.model)));
     args.extend(agents_args(store, &settings));
     args.extend(launch_switch_args(&settings));
+    args.extend(remote_control_args(&settings, room));
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
     let prompt = prompt.filter(|p| !(resumed && *p == WAKE_PROMPT));
@@ -1020,6 +1040,24 @@ mod tests {
         assert!(agents_args(&store, &Settings { memory_folder: None, ..Settings::default() }).is_empty());
         assert!(agents_args(&store, &Settings { memory_folder: Some(memory), ..Settings::default() }).is_empty(), "a memory folder without a database");
         assert!(!agents_plugin_folder(&store).exists());
+    }
+
+    #[test]
+    fn remote_control_is_homes_alone_and_always_named() {
+        let on = Settings { claude_remote_control: true, companion_name: Some("Mira".into()), ..Settings::default() };
+        assert_eq!(remote_control_args(&on, Room::Main), vec!["--remote-control", "Mira"], "the companion's name by default");
+        let named = Settings { claude_remote_control_name: "Mira at home".into(), ..on.clone() };
+        assert_eq!(remote_control_args(&named, Room::Main), vec!["--remote-control", "Mira at home"]);
+        let nameless = Settings { claude_remote_control: true, ..Settings::default() };
+        assert_eq!(remote_control_args(&nameless, Room::Main), vec!["--remote-control", "Castle"], "never a bare flag");
+        assert!(remote_control_args(&Settings::default(), Room::Main).is_empty(), "off by default");
+        for room in [Room::Story, Room::Worldsmith, Room::Scriptorium, Room::Music] {
+            assert!(remote_control_args(&on, room).is_empty(), "{room:?} is not HOME");
+        }
+        for cli in [Cli::Codex, Cli::Gemini, Cli::Grok] {
+            assert!(remote_control_args(&Settings { cli, ..on.clone() }, Room::Main).is_empty(), "{cli:?} has no Remote Control");
+        }
+        assert!(launch_switch_args(&on).is_empty(), "DEV tabs, which take the launch switches, never get it");
     }
 
     #[test]

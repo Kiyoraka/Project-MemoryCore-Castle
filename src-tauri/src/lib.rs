@@ -170,6 +170,7 @@ mod castle_skills;
 mod finance;
 mod fresh_start;
 mod decrees;
+mod phone_fresh;
 mod describe;
 mod market_shop;
 mod keeper;
@@ -452,6 +453,7 @@ macro_rules! castle_handlers {
                 dev_files::dev_reveal,
                 providers::provider_switch,
                 fresh_start::fresh_start,
+                phone_fresh::fresh_phone_notice,
                 browser_welcome::browser_welcome,
                 browser_welcome::browser_welcome_answer,
                 browser_welcome::browser_welcome_reopen,

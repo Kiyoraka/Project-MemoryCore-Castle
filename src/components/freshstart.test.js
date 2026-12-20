@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ASK_AGAIN_AT, ASK_AT, cardWords, nextCard, notNow, restingFresh, showsCard } from './freshstart.js'
+import { ASK_AGAIN_AT, ASK_AT, cardWords, nextCard, notNow, restingFresh, showsCard, tellsPhone } from './freshstart.js'
 
 const at = (percent, extra = {}) => ({ percent, busy: false, running: true, ...extra })
 
@@ -42,5 +42,15 @@ describe('the home chat asks to start fresh', () => {
     expect(restingFresh({ offersFresh: false, freshRetry: true })).toBe('retry')
     expect(restingFresh({ offersFresh: true, freshRetry: false })).toBe('new')
     expect(restingFresh({ offersFresh: false, freshRetry: false })).toBe(null)
+  })
+})
+
+describe('the phone hears the card', () => {
+  it('once each time the card starts asking, never while it stays', () => {
+    expect(tellsPhone('watching', 'asking')).toBe(true)
+    expect(tellsPhone('snoozed', 'asking-again')).toBe(true)
+    expect(tellsPhone('asking', 'asking')).toBe(false)
+    expect(tellsPhone('asking', 'snoozed')).toBe(false)
+    expect(tellsPhone('watching', 'watching')).toBe(false)
   })
 })

@@ -51,6 +51,8 @@ export const SETTINGS_DEFAULTS = {
   claudeChrome: false,
   claudeArguments: [],
   claudeVariables: [],
+  claudeRemoteControl: false,
+  claudeRemoteControlName: '',
   linkOpen: 'castle',
   browserRemember: true,
   browserRestore: true,

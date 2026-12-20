@@ -97,6 +97,8 @@ export const imageRequest = (brief, output = null, references = [], room = 'stud
 export const providerSwitch = (target) => invoke('provider_switch', { target })
 // The home chat starts fresh: the talk kept in Chat and carried word for word, never compacted
 export const freshStart = () => invoke('fresh_start')
+// The card just asked: with Remote Control in HOME on, the companion is told, so the phone hears it
+export const freshPhoneNotice = (percent) => invoke('fresh_phone_notice', { percent })
 export const providerSwitchStatus = () => invoke('provider_switch_status')
 export const providerSwitchCancel = () => invoke('provider_switch_cancel')
 export const onProviderChanged = (handler) => listen('provider-changed', handler)

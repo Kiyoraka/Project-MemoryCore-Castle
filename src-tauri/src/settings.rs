@@ -504,6 +504,11 @@ pub struct Settings {
     pub claude_arguments: Vec<String>,
     /// The member's own variables for those sessions: name, value. Never a key (launch.rs).
     pub claude_variables: Vec<(String, String)>,
+    /// HOME's session starts with `--remote-control <name>` (Claude Code only), so the Claude app on a
+    /// phone finds it, under the same name again after every wake and Start fresh. DEV tabs never get it.
+    pub claude_remote_control: bool,
+    /// The name the phone shows; empty means the companion's name (remote_control_name).
+    pub claude_remote_control_name: String,
     /// Settings this Castle does not know (a newer Castle's), kept as they are and written back on
     /// every save, so an older Castle opening this file never resets what a newer one chose.
     #[serde(flatten)]
@@ -772,6 +777,16 @@ fn all_rooms_on() -> std::collections::BTreeMap<String, bool> {
     ROOMS.iter().chain(WINDOW_TILES.iter()).map(|r| (r.to_string(), !ROOMS_OFF_AT_FIRST.contains(r))).collect()
 }
 
+/// The longest Remote Control name kept.
+pub const REMOTE_NAME_MAX: usize = 60;
+
+/// A Remote Control name on one line: control characters become spaces, runs of space fold to one,
+/// trimmed and cut to REMOTE_NAME_MAX. Pure.
+pub fn remote_control_clean(name: &str) -> String {
+    let spaced: String = name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    spaced.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(REMOTE_NAME_MAX).collect()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -862,6 +877,8 @@ impl Default for Settings {
             claude_chrome: false,
             claude_arguments: Vec::new(),
             claude_variables: Vec::new(),
+            claude_remote_control: false,
+            claude_remote_control_name: "".into(),
             unknown: BTreeMap::new(),
             link_open: "castle".into(),
             browser_remember: true,
@@ -943,6 +960,7 @@ impl Settings {
         self.heart_feelings = known.into_iter().filter(|f| chosen.contains(f)).collect();
         self.memory_folder = clean(self.memory_folder);
         self.companion_name = clean(self.companion_name);
+        self.claude_remote_control_name = remote_control_clean(&self.claude_remote_control_name);
         self.castle_name = self.castle_name.take().map(|n| castle_name_of(&n)).filter(|n| !n.is_empty());
         self.member_name = clean(self.member_name);
         self.relationship_style = clean(self.relationship_style);
@@ -1685,6 +1703,8 @@ mod tests {
             claude_chrome: true,
             claude_arguments: vec!["--add-dir".into(), "D:/Projects/shared notes".into()],
             claude_variables: vec![("MAX_THINKING_TOKENS".into(), "32000".into())],
+            claude_remote_control: true,
+            claude_remote_control_name: "Mira at home".into(),
             unknown: BTreeMap::from([("aNewerSetting".to_string(), serde_json::json!(1))]),
             link_open: "system".into(),
             browser_remember: false,
@@ -1961,6 +1981,17 @@ mod tests {
         assert_eq!(Settings { scriptorium_layout: String::new(), ..Settings::default() }.normalized().scriptorium_layout, "classic");
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(old.normalized().scriptorium_layout, "classic", "an older settings file opens the classic layout");
+    }
+
+    #[test]
+    fn remote_control_starts_off_and_its_name_is_kept_tidy() {
+        assert!(!Settings::default().claude_remote_control, "off by default");
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!old.claude_remote_control && old.claude_remote_control_name.is_empty(), "an older file reads it as off");
+        let s = Settings { claude_remote_control_name: "  Mira\tat\nhome  ".into(), ..Settings::default() }.normalized();
+        assert_eq!(s.claude_remote_control_name, "Mira at home");
+        let long = Settings { claude_remote_control_name: "x".repeat(200), ..Settings::default() }.normalized();
+        assert_eq!(long.claude_remote_control_name.chars().count(), REMOTE_NAME_MAX);
     }
 
     #[test]
