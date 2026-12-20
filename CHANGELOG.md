@@ -12,6 +12,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Settings > Companion > Remote Control in HOME: the Claude app on your phone finds HOME without typing /remote-control, under the same name after every wake and Start fresh, and your companion tells you on the phone when her memory of the talk gets full (#156, thanks, SherlockianAsh).
 - New room COMMAND runs your companion on your other computers, each running the small Castle node: start a conversation there, watch it in Chat and Log, and take your memory with it. A node's card says what the machine is and which programs are busy (#157, #158, thanks, SherlockianAsh).
 - A guide to making pictures, video, songs, voice and sound on your own 12 GB graphics card, from one member's month of real projects (#151, thanks, arifdev67).
+- Chat shows its pictures and voices straight from their files, so a long day of pictures no longer weighs the window down, and pictures further up the chat load only as you scroll to them.
 
 ## 0.15.0 - 2026-12-14
 
