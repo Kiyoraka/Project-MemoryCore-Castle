@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-13T18:58:47.601Z",
-  "merged": 124,
+  "at": "2026-12-20T17:38:33.974Z",
+  "merged": 133,
   "people": [
     {
       "login": "Brian-C69",
@@ -15,6 +15,18 @@
       ]
     },
     {
+      "login": "SherlockianAsh",
+      "merged": 31,
+      "built": [
+        "A node's machine panel says what the machine is and who is busy",
+        "COMMAND, a room that runs the companion on your other computers",
+        "Remote Control for HOME that survives Start fresh, with the full-memory ask on the phone",
+        "Decrees, the member's own standing rules for the companion",
+        "Name the companion in the DEV tab's fresh-start line",
+        "Your own startup arguments and variables for Claude Code, and what a new session gets"
+      ]
+    },
+    {
       "login": "OneNonly148",
       "merged": 26,
       "built": [
@@ -24,18 +36,6 @@
         "Widgets on a grid that never overlaps - Snap to grid, cell sizes, old layouts moved over",
         "The companion is told where a picture it makes is kept",
         "TODAY and PROJECTS show every item and scroll; tick a reminder from HOME"
-      ]
-    },
-    {
-      "login": "SherlockianAsh",
-      "merged": 23,
-      "built": [
-        "DEV's database dump keeps binary bytes and reads views right",
-        "A double click on Close session types `save project` once, and closes once",
-        "Stage shows every slide in its strip, Ledger its sheet tabs (#123, item 3)",
-        "HOME scrolls down to the widgets below again (#123, item 1)",
-        "Grey an ignored file in DEV's FILES whatever script its name is in",
-        "Read a SQL comment in DEV's Database panel as the server does"
       ]
     },
     {
@@ -73,6 +73,13 @@
       "merged": 1,
       "built": [
         "WhatsApp helper: use the live WhatsApp Web version (fixes Connection Failure / 405 loop)"
+      ]
+    },
+    {
+      "login": "arifdev67",
+      "merged": 1,
+      "built": [
+        "Add a guide for local media on a 12 GB graphics card"
       ]
     }
   ]

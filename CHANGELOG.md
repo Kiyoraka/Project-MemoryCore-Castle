@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.16.0 - 2026-12-21
+
 - BROWSER can block ads: Settings › Rooms › Look › BROWSER > Block ads refuses ad- and tracker-shaped requests to other sites, your own Always block list, and sites it learns from your browsing here, off to begin with and on Windows only. No list is fetched and nothing is sent, so it blocks less than a list-based blocker (#148, thanks, SherlockianAsh).
 - Fixed: with agents switched on (`castle-memory agent on`), every session Castle started, HOME and DEV tabs alike, stopped at once. The agents now reach those sessions as a small plugin and show as `castle:<name>` (#149, thanks, SherlockianAsh).
 - Settings > Companion > Your own startup: your own startup arguments and session variables for Claude Code, and what a new HOME or DEV session will really get, names only (#150, thanks, SherlockianAsh).
