@@ -54,19 +54,20 @@ pub const PATTERN_KINDS: [&str; 4] = ["host", "suffix", "keyword", "lookalike"];
 
 /// Known brands and their own domains: a brand's name on any other domain is a warning sign.
 const BRANDS: &[(&str, &[&str])] = &[
-    ("paypal", &["paypal.com", "paypal.me"]),
-    ("google", &["google.com", "google.com.my", "googleapis.com", "gstatic.com", "googleusercontent.com", "youtube.com"]),
+    ("paypal", &["paypal.com", "paypal.me", "paypalobjects.com"]),
+    ("google", &["google.com", "google.com.my", "googleapis.com", "gstatic.com", "googleusercontent.com", "googlevideo.com", "youtube.com"]),
     ("gmail", &["gmail.com", "google.com"]),
     ("microsoft", &["microsoft.com", "live.com", "office.com", "microsoftonline.com", "outlook.com"]),
     ("outlook", &["outlook.com", "live.com", "office.com"]),
     ("apple", &["apple.com", "icloud.com"]),
     ("icloud", &["icloud.com", "apple.com"]),
     ("amazon", &["amazon.com", "amazon.co.uk", "amazon.de", "amazon.co.jp", "amazonaws.com"]),
-    ("facebook", &["facebook.com", "fb.com", "meta.com"]),
-    ("instagram", &["instagram.com"]),
+    // Meta serves Facebook's, Instagram's and Threads' pictures from its own picture servers
+    ("facebook", &["facebook.com", "fb.com", "meta.com", "fbcdn.net", "facebook.net"]),
+    ("instagram", &["instagram.com", "cdninstagram.com", "fbcdn.net"]),
     ("whatsapp", &["whatsapp.com", "whatsapp.net"]),
     ("netflix", &["netflix.com"]),
-    ("github", &["github.com", "githubusercontent.com", "github.io"]),
+    ("github", &["github.com", "githubusercontent.com", "githubassets.com", "github.io"]),
     ("anthropic", &["anthropic.com", "claude.ai", "claude.com"]),
     ("openai", &["openai.com", "chatgpt.com"]),
     ("binance", &["binance.com"]),
@@ -251,6 +252,30 @@ mod tests {
     fn the_brands_own_sites_are_clean() {
         for host in ["paypal.com", "www.paypal.com", "accounts.google.com", "mail.google.com", "claude.ai", "github.com", "www.maybank2u.com.my", "shopee.com.my", "example.org"] {
             assert_eq!(worst(host), None, "{host}");
+        }
+    }
+
+    #[test]
+    fn the_brands_own_picture_servers_are_clean_and_the_fakes_still_caught() {
+        // Threads' pictures come from Meta's own servers (Keep S-1213-6)
+        for host in [
+            "scontent-kul3-1.cdninstagram.com",
+            "instagram.fkul5-3.fna.fbcdn.net",
+            "scontent-kul2-2.xx.fbcdn.net",
+            "static.xx.fbcdn.net",
+            "connect.facebook.net",
+            "rr3---sn-npoe7ne7.googlevideo.com",
+            "lh3.googleusercontent.com",
+            "login.microsoftonline.com",
+            "raw.githubusercontent.com",
+            "github.githubassets.com",
+            "www.paypalobjects.com",
+            "mmg.whatsapp.net",
+        ] {
+            assert_eq!(worst(host), None, "{host}");
+        }
+        for fake in ["instagram-login.com", "cdninstagram.co", "github-security.com", "paypal-login.github.io", "facebook-verify.net", "google-video.top"] {
+            assert!(worst(fake).is_some(), "{fake}");
         }
     }
 
