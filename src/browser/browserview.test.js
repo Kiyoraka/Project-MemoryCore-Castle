@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barOf, besideSheet, boundsOf, chipTitle, columnsOf, filterLogins } from './browserview.js'
+import { barOf, besideSheet, boundsOf, chipTitle, columnsOf, filterLogins, folderAsk, folderUrls } from './browserview.js'
 import { bytesWords, dlCard, dlFilter, dlRing, isVideoLink, timeLeft } from './browserview.js'
 import { ARTIFACTS, chipCount, dangerWords, dragWidths, fillLabel, groupOf, languageLabel, libraryTiles, moveSelection, newTabShortcuts, onScreen, sameLanguage, showTranslateRow, shownAddress, signInHint, singleTabs, siteOf, siteWarning, suggestionGroups, suggestionInput } from './browserview.js'
 
@@ -355,5 +355,24 @@ describe('a tab in a window of its own: the drag and the out chips', () => {
     expect(ghostLine('out')).toBe('Let go to open in a new window')
     expect(ghostLine('in')).toBe('Let go to bring it back')
     expect(ghostLine('stay')).toBe('')
+  })
+})
+
+describe('deleting bookmarks from the bar', () => {
+  const bar = barOf([
+    { title: 'GitHub', url: 'https://github.com/', folder: 'Bookmarks bar' },
+    { title: 'Gutenberg', url: 'https://gutenberg.org/', folder: 'Bookmarks bar/Library' },
+    { title: 'Archive', url: 'https://archive.org/', folder: 'Bookmarks bar/Library/Old' },
+  ])
+
+  it('a folder gives every address in it, its sub-folders too', () => {
+    expect(folderUrls(bar, 'Library')).toEqual(['https://gutenberg.org/', 'https://archive.org/'])
+    expect(folderUrls(bar, 'Work')).toEqual([])
+    expect(folderUrls(null, 'Library')).toEqual([])
+  })
+
+  it('asks before a folder goes, in plain words', () => {
+    expect(folderAsk('Library', 24)).toBe('Delete Library and its 24 bookmarks?')
+    expect(folderAsk('Work', 1)).toBe('Delete Work and its 1 bookmark?')
   })
 })

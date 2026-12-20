@@ -273,6 +273,17 @@ export function barOf(marks) {
   return { folders, sites }
 }
 
+/** Every address in a folder of the bar (its sub-folders too), for a delete of the whole folder. */
+export function folderUrls(bar, name) {
+  const folder = bar?.folders?.find((f) => f.name === name)
+  return folder ? folder.items.map((i) => i.url) : []
+}
+
+/** The inline question before a folder goes. */
+export function folderAsk(name, n) {
+  return `Delete ${name} and its ${n} bookmark${n === 1 ? '' : 's'}?`
+}
+
 // ---------- the downloader (ported from the Keep, browser-downloads-2) ----------
 
 /** Bytes in plain words: 512 B, 1.4 KB, 12.4 MB, 1.8 GB. */

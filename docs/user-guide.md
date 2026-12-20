@@ -1303,6 +1303,8 @@ page on the bar (press it again to remove it). With no bookmarks yet, **★ Brin
 bookmarks** reads a copy of Chrome's own bookmarks (Chrome is never touched); with several Chrome
 profiles you choose which first.
 
+**Deleting a bookmark.** Point at a bookmark on the bar, or at a row of an open folder, and an **×** shows: press it and that bookmark goes. An open folder's list starts with its name and a trash: the trash asks *"Delete Library and its 24 bookmarks?"*, and **Delete** takes the whole folder, the folders inside it too (**Keep** changes nothing). A deleted bookmark is gone for good: **Bring my Chrome bookmarks** never brings it back, though the **☆** star keeps the page again if you bookmark it anew. Castle remembers only a fingerprint of each deleted address, never the address itself.
+
 ### Downloads
 
 Every download a page starts lands in Castle's own downloader, and the **Downloads** chip (with a

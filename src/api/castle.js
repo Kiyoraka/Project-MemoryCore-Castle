@@ -1013,6 +1013,8 @@ export const browserRead = (id, kind) => invoke('browser_read', { id, kind })
 export const browserReadFor = (id, kind) => invoke('browser_read_for', { id, kind })
 export const browserOpenHome = () => invoke('browser_open_home')
 export const bookmarksBringChrome = (profile = null) => invoke('bookmarks_bring_chrome', { profile })
+// Deletes bookmarks for good (one, or a folder's): a Chrome import never brings them back.
+export const bookmarksRemove = (urls) => invoke('bookmarks_remove_many', { urls })
 export const browserPutInChat = (url) => invoke('browser_put_in_chat', { url })
 export const browserClear = () => invoke('browser_clear')
 // The DANGER screen's two buttons (browser_guard.rs): back to safety, or one page of the site anyway
