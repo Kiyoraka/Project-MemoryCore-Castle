@@ -282,14 +282,16 @@ pub fn ask(node: &Node, path: &str) -> Result<serde_json::Value, String> {
     request(node, reqwest::Method::GET, path, None)?.json().map_err(|_| "The node answered with something Castle could not read.".to_string())
 }
 
-/// What a node says about itself: its status, conversations and projects; its machine's numbers
-/// when it has them (an older node has no /vitals, and that is not an error).
+/// What a node says about itself: its status, conversations and projects; its machine's numbers and
+/// hardware when it has them (an older node has no /vitals or /hardware, and that is not an error).
 pub fn status_of(node: &Node) -> Result<serde_json::Value, String> {
     let status = ask(node, "/status")?;
     let sessions = ask(node, "/sessions")?;
     let projects = ask(node, "/projects").unwrap_or(serde_json::Value::Array(Vec::new()));
     let vitals = ask(node, "/vitals").ok();
-    Ok(serde_json::json!({ "status": status, "sessions": sessions, "projects": projects, "vitals": vitals }))
+    // what the machine is (read once by the node, so asking again is cheap); an older node has none
+    let hardware = ask(node, "/hardware").ok();
+    Ok(serde_json::json!({ "status": status, "sessions": sessions, "projects": projects, "vitals": vitals, "hardware": hardware }))
 }
 
 // ---------- Commands ----------

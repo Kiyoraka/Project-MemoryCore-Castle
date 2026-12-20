@@ -23,6 +23,8 @@ pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/status", get(status))
         .route("/vitals", get(vitals))
+        .route("/hardware", get(hardware))
+        .route("/processes/:pid", get(why_running))
         .route("/projects", get(list_projects).post(add_project))
         .route("/projects/:name", axum::routing::delete(remove_project))
         .route("/sessions", get(list_sessions).post(start_session))
@@ -77,6 +79,19 @@ async fn status(State(app): State<Arc<App>>) -> Json<Status> {
 }
 
 /// How the machine is doing. The reading touches the system, so it runs off the async threads.
+async fn hardware() -> Result<Json<crate::hardware::Hardware>, StatusCode> {
+    tokio::task::spawn_blocking(crate::hardware::read).await.map(Json).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// Why a program is running (Mei's Sojō): read only, never its command line.
+async fn why_running(Path(pid): Path<u32>) -> Result<Json<crate::why::Why>, StatusCode> {
+    match tokio::task::spawn_blocking(move || crate::why::why(pid)).await {
+        Ok(Some(why)) => Ok(Json(why)),
+        Ok(None) => Err(StatusCode::NOT_FOUND),
+        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
+    }
+}
+
 async fn vitals(State(app): State<Arc<App>>) -> Result<Json<crate::vitals::Reading>, StatusCode> {
     tokio::task::spawn_blocking(move || app.vitals.read()).await.map(Json).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }

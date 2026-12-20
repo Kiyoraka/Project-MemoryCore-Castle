@@ -2,11 +2,13 @@
 // All data comes from the node's routes with the rig key the person types; the key lives in sessionStorage only.
 import { base64ToBytes, blocks, bytesToBase64, Conversation, inputPieces, LineReader, OffsetTracker, sendsOn, typed } from './transcript.js';
 import { wearable } from './castle.js';
+import { busyWords, hardwareLines, size, whyLines } from './machine.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY_NAME = 'castle-node.rigKey';
 const POLL_MS = 1000;
 const LIST_MS = 5000;
+let hardware = null;   // the machine's hardware, read once from /hardware
 const THEME_MS = 15000;     // how often the node is asked whether Castle changed its theme
 const HINT_AFTER_MS = 20000;
 // How long after a send a missing record means the CLI lost the conversation's id.
@@ -186,13 +188,6 @@ async function refreshLists() {
 
 // ---- this machine: processor, memory, disk ---------------------------------------------------------------------
 
-function size(bytes) {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let n = Number(bytes) || 0, u = 0;
-  while (n >= 1024 && u < units.length - 1) { n /= 1024; u++; }
-  return `${n >= 100 || u === 0 ? Math.round(n) : n.toFixed(1)} ${units[u]}`;
-}
-
 function lasted(seconds) {
   const d = Math.floor(seconds / 86400), h = Math.floor((seconds % 86400) / 3600), m = Math.floor((seconds % 3600) / 60);
   return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
@@ -225,7 +220,59 @@ async function readVitals() {
   if (v.uptimeSeconds) foot.push(`up ${lasted(v.uptimeSeconds)}`);
   $('v-foot').textContent = foot.join(' · ');
   $('vitals').title = [v.host, v.os, v.processor].filter(Boolean).join('\n');
+  drawBusy(v.busy);
+  if (!hardware) readHardware();
 }
+
+// ---- this machine: what it is (Kondate) and who is busy (Sojō) ------------------------------------------------
+
+async function readHardware() {
+  try { hardware = await json('GET', '/hardware'); } catch { return; }   // an older node has none
+  const lines = hardwareLines(hardware);
+  $('hw').hidden = false;
+  $('hw-cpu').textContent = lines.processor;
+  $('hw-gpus').replaceChildren(...lines.graphics.map((g) => { const p = document.createElement('p'); p.textContent = g; return p; }));
+  $('hw-good').textContent = lines.goodFor;
+  $('hw-good').title = 'What this machine can do well, by its graphics memory (guidance, not a promise)';
+}
+
+function drawBusy(busy) {
+  $('busy-box').hidden = !busy?.length;
+  if (!busy?.length) return;
+  $('busy').replaceChildren(...busy.map((b) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'busy-row';
+    row.title = `Why is ${b.name} running?`;
+    const name = document.createElement('span');
+    name.textContent = b.name;
+    const figures = document.createElement('small');
+    figures.textContent = busyWords(b);
+    row.append(name, figures);
+    row.addEventListener('click', () => explain(b.pid, b.name));
+    return row;
+  }));
+}
+
+async function explain(pid, name) {
+  $('why').hidden = false;
+  $('why-name').textContent = name;
+  $('why-summary').textContent = 'Tracing it back…';
+  $('why-lines').replaceChildren();
+  let w;
+  try { w = await json('GET', `/processes/${pid}`); } catch (e) {
+    $('why-summary').textContent = e.status === 404 ? `${name} has ended.` : 'The node could not say.';
+    return;
+  }
+  $('why-summary').textContent = w.summary;
+  $('why-lines').replaceChildren(...whyLines(w).flatMap(([term, text]) => {
+    const dt = document.createElement('dt'); dt.textContent = term;
+    const dd = document.createElement('dd'); dd.textContent = text;
+    return [dt, dd];
+  }));
+}
+
+$('why-close').addEventListener('click', () => { $('why').hidden = true; });
 
 async function startSession(project, resume) {
   try {

@@ -242,6 +242,17 @@ async fn the_machines_reading_is_behind_the_key() {
     let reading: serde_json::Value = serde_json::from_str(&answer.body).unwrap();
     assert!(reading["cores"].as_u64().unwrap() >= 1 && reading["memoryTotalBytes"].as_u64().unwrap() > 0);
     assert!(reading["cpuPercent"].is_null(), "the first reading has nothing to measure against");
+    assert!(reading["busy"].as_array().is_some_and(|b| !b.is_empty() && b.len() <= 6));
+
+    assert_eq!(call(&n, "/hardware", Some("localhost"), None).await.status, StatusCode::UNAUTHORIZED);
+    let hardware: serde_json::Value = serde_json::from_str(&call(&n, "/hardware", Some("localhost"), Some(&key)).await.body).unwrap();
+    assert!(hardware["goodFor"].as_str().is_some_and(|g| !g.is_empty()) && hardware["gpus"].is_array());
+
+    let me = format!("/processes/{}", std::process::id());
+    assert_eq!(call(&n, &me, Some("localhost"), None).await.status, StatusCode::UNAUTHORIZED);
+    let why: serde_json::Value = serde_json::from_str(&call(&n, &me, Some("localhost"), Some(&key)).await.body).unwrap();
+    assert!(why["summary"].as_str().is_some_and(|s| s.ends_with('.')));
+    assert_eq!(call(&n, "/processes/4294967000", Some("localhost"), Some(&key)).await.status, StatusCode::NOT_FOUND);
 }
 
 async fn send(node: &Node, method: &str, path: &str, key: &str, body: &str) -> (StatusCode, String) {

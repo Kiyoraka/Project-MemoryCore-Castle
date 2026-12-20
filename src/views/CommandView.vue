@@ -6,7 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { commandNodeAdd, commandNodePair, commandNodeHostKey, commandThisNode, commandThisNodeSet, commandThisNodeCode, commandNodeUpdateTools, onNodeUpdateStep, commandNodeMemoryStatus, commandNodeMemorySync, commandNodeProjectAdd, commandNodeProjectRemove, commandNodeSetup, onNodeSetupStep, commandNodeRemove, commandNodeRename, commandNodeSetKey, commandNodeStatus, commandNodes, commandSessionLeave, commandSessionStart, commandSessionStop } from '../api/castle.js'
 import TerminalPanel from '../components/TerminalPanel.vue'
 import GlassSelect from '../components/GlassSelect.vue'
-import { HIGH, ADD_WAYS, thisNodeLine, addProblem, pairProblem, pairedNotice, setupProblem, duration, memoryLine, meters, onLinux, updateLines, sortedSessions, summary, toolLabel, when } from './command/command.js'
+import { HIGH, ADD_WAYS, thisNodeLine, addProblem, pairProblem, pairedNotice, setupProblem, duration, hardwareLines, memoryLine, meters, onLinux, updateLines, sortedSessions, summary, toolLabel, when } from './command/command.js'
 import '../components/automations/roomcard.css'
 
 const TOOL_OPTIONS = [
@@ -454,6 +454,7 @@ const problemOf = (node) => said.value[node.id]?.problem
 const sessionsOf = (node) => sortedSessions(answerOf(node)?.sessions).slice(0, 8)
 const projectsOf = (node) => answerOf(node)?.projects ?? []
 const metersOf = (node) => meters(answerOf(node)?.vitals)
+const hardwareOf = (node) => hardwareLines(answerOf(node)?.hardware)
 const machineOf = (node) => {
   const v = answerOf(node)?.vitals
   if (!v) return ''
@@ -608,6 +609,10 @@ const machineOf = (node) => {
         <template v-else-if="answerOf(node)">
           <p class="quiet small">{{ summary(answerOf(node)) }}</p>
           <p v-if="machineOf(node)" class="quiet small">{{ machineOf(node) }}</p>
+          <template v-if="hardwareOf(node)">
+            <p v-if="hardwareOf(node).what" class="quiet small">{{ hardwareOf(node).what }}</p>
+            <p v-if="hardwareOf(node).goodFor" class="good small" title="What this machine can do well, by its graphics memory (guidance, not a promise)">{{ hardwareOf(node).goodFor }}</p>
+          </template>
 
           <div v-if="metersOf(node).length" class="meters">
             <div v-for="m in metersOf(node)" :key="m.label" class="meter">
@@ -766,6 +771,11 @@ h3 {
 }
 .lone {
   margin-top: 24px;
+}
+.good {
+  margin: 2px 0;
+  color: var(--accent);
+  font-weight: 600;
 }
 .problem {
   margin: 6px 0 0;

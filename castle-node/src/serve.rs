@@ -8,6 +8,10 @@ use crate::{http, memory_cli, App};
 pub fn serve(app: Arc<App>) -> Result<(), String> {
     let addresses = app.options.listen_addresses()?;
     memory_cli::write_shim(&app.options);
+    // the hardware is read once; on some machines the first read is slow, so it is done now, not when asked
+    std::thread::spawn(|| {
+        crate::hardware::read();
+    });
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
     runtime.block_on(async move {
         let mut servers = Vec::new();

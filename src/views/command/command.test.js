@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADD_WAYS, addProblem, pairProblem, pairedNotice, duration, memoryLine, meters, onLinux, updateLines, nodeRoom, nodeRoomOf, setupProblem, share, size, sortedSessions, summary, toolLabel, when, thisNodeLine } from './command.js'
+import { ADD_WAYS, addProblem, pairProblem, pairedNotice, duration, hardwareLines, memoryLine, meters, onLinux, updateLines, nodeRoom, nodeRoomOf, setupProblem, share, size, sortedSessions, summary, toolLabel, when, thisNodeLine } from './command.js'
 
 describe('COMMAND card helpers', () => {
   it('offers three ways to add a node and checks the pairing form', () => {
@@ -48,6 +48,18 @@ describe('COMMAND card helpers', () => {
     expect(duration(59)).toBe('0 min')
     expect(duration(5 * 3600 + 12 * 60)).toBe('5 h 12 min')
     expect(duration(2 * 86400 + 4 * 3600)).toBe('2 d 4 h')
+  })
+
+  it('reads what a machine is and what it is good for, and nothing from an older node', () => {
+    const got = hardwareLines({
+      processor: 'AMD Ryzen 5 5600X', memoryTotalBytes: 32 * 1024 ** 3,
+      gpus: [{ name: 'NVIDIA GeForce RTX 3060', vramBytes: 12 * 1024 ** 3 }, { name: 'Intel HD Graphics', vramBytes: null }],
+      goodFor: 'Local pictures',
+    })
+    expect(got.what).toBe('AMD Ryzen 5 5600X · 32.0 GB memory · NVIDIA GeForce RTX 3060 12.0 GB · Intel HD Graphics')
+    expect(got.goodFor).toBe('Local pictures')
+    expect(hardwareLines(null)).toBe(null)
+    expect(hardwareLines({ gpus: 'x' })).toEqual({ what: '', goodFor: '' })
   })
 
   it('reads the meters from /vitals, and none from an older node', () => {
