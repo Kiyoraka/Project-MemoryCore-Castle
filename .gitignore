@@ -6,6 +6,9 @@ npm-debug.log*
 
 # Rust / Tauri
 src-tauri/target/
+# the test builds beside it (CARGO_TARGET_DIR: target-test, target-test2...) and one made a folder too deep
+src-tauri/target-*/
+src-tauri/src-tauri/
 worldsmith-helper/target/
 scriptorium/target*/
 src-tauri/gen/
