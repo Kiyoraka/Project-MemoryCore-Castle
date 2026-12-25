@@ -350,6 +350,11 @@ fn recall_index(conn: &mut Conn) -> Result<String, String> {
     Ok(format!("ECHO {} piece(s) · {} new, {} changed, {} gone · {} newly embedded", r.chunks, r.added, r.changed, r.gone, r.embedded))
 }
 
+/// The main companion this session runs on, as Castle names it to the session; None for anything else.
+fn written_by(cli: Option<String>) -> Option<String> {
+    cli.filter(|c| crate::settings::Cli::ALL.iter().any(|known| known.command() == c))
+}
+
 fn diary_add(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
     let day = date(ask.need("date")?)?;
     let title = ask.need("title")?;
@@ -361,7 +366,7 @@ fn diary_add(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
     // staging only: a seed entry carries a mark so it can be taken out again
     let seed = ask.get("seed").map(|name| format!("seed/{}.md", file_slug(name)));
     let hint = if reads_like_a_report(&body) { REPORT_HINT } else { "" };
-    conn.exec_drop("INSERT INTO diary_entries (entry_date, session_no, title, body, source_file) VALUES (?, ?, ?, ?, ?)", (day, session, title, body, seed))
+    conn.exec_drop("INSERT INTO diary_entries (entry_date, session_no, title, body, source_file, written_by) VALUES (?, ?, ?, ?, ?, ?)", (day, session, title, body, seed, written_by(std::env::var("CASTLE_CLI").ok())))
         .map_err(sql("Saving the diary entry"))?;
     Ok(format!("DIARY saved {day} session {session}: {title}{hint}"))
 }
