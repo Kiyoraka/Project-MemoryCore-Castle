@@ -1,13 +1,13 @@
-// Choosing designs in the chat (Phase 49): a group of two to four pictures from one `Design`
+// Choosing designs in the chat (Phase 49): a group of two or more pictures from one `Design`
 // folder can be ticked and chosen, one or several at once. Pure, tested.
 
 const folderOf = (path) => String(path ?? '').replace(/[\\/][^\\/]*$/, '')
 const nameOf = (path) => String(path ?? '').split(/[\\/]/).pop()
 
-/** True when a picture group is a set of designs to choose from: two to four pictures, all in the same folder, inside a folder named Design. */
+/** True when a picture group is a set of designs to choose from: two or more pictures, all in the same folder, inside a folder named Design. */
 export function isDesignGroup(list) {
   const paths = (list ?? []).map((p) => p.path ?? p)
-  if (paths.length < 2 || paths.length > 4) return false
+  if (paths.length < 2) return false
   const folder = folderOf(paths[0])
   if (!folder || !paths.every((p) => folderOf(p) === folder)) return false
   return folder.split(/[\\/]/).some((part) => part.toLowerCase() === 'design')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearNotSent, localSend, markNotSent, mergeEntries, resetEntries, stillSending } from './ticks.js'
+import { clearNotSent, localSend, markNotSent, mergeEntries, resetEntries, sameWords, stillSending } from './ticks.js'
 
 const states = (list) => list.map((m) => [m.role, m.text, m.state ?? null])
 
@@ -72,5 +72,21 @@ describe('clearsChat', async () => {
   it('takes /clear and /new alone, any case, and nothing else', () => {
     for (const word of ['/clear', '/new', ' /CLEAR ', '/New\n']) expect(clearsChat(word)).toBe(true)
     for (const not of ['/clearer', 'please /clear', '/compact', '', null, 'new']) expect(clearsChat(not)).toBe(false)
+  })
+})
+
+describe('a line sent with a picture', () => {
+  const sent = '"C:\\Shots\\my shot 1.png" look at this'
+  const record = { id: 'r1', role: 'member', text: '[Image #8]\n\nlook at this', at: '2026-12-25T11:00:00Z', pictures: ['C:/t/a.png'] }
+
+  it('is shown once: the record answers the bubble, its path and marker aside', () => {
+    const list = mergeEntries([localSend(sent)], [record])
+    expect(list.map((m) => m.id)).toEqual(['r1'])
+    expect(resetEntries([localSend(sent)], [record]).map((m) => m.id)).toEqual(['r1'])
+  })
+
+  it('two different lines stay two', () => {
+    expect(sameWords(sent, 'look at this')).toBe(true)
+    expect(mergeEntries([localSend('look at that')], [record])).toHaveLength(2)
   })
 })

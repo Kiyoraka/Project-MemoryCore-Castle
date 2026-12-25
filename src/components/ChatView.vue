@@ -9,6 +9,7 @@ import { buildItems, isMarker, openPlanFile, placeReactions, withReaction } from
 import { badgeChips, withDevChips } from './devchips.js'
 import { MODES, readContext, readMode, SHIFT_TAB } from './modes.js'
 import { useChatMedia } from './useChatMedia.js'
+import { newVoices } from './voicequeue.js'
 import { enterDelay, typeLine } from './typeline.js'
 import { pasted } from '../views/dev/devtabs.js'
 import ChatChoices from './ChatChoices.vue'
@@ -347,6 +348,7 @@ watch([planAsked, planFile], async ([asked, path]) => {
 // ---------- Pictures in the viewer ----------
 
 const viewerStart = ref(null)
+const viewerAlone = ref(null)
 const fileName = (path) => path.split(/[\\/]/).pop()
 
 // Every picture in this chat in order - the ones the companion made and the ones the member shared - for the viewer.
@@ -360,7 +362,9 @@ const allPictures = computed(() =>
 
 function openPicture(path) {
   const at = allPictures.value.findIndex((p) => p.path === path)
-  viewerStart.value = at < 0 ? 0 : at
+  // one that is not in the list is shown by itself, never the first one in its place
+  viewerAlone.value = at < 0 ? [{ path, name: fileName(path), url: media[path] }] : null
+  viewerStart.value = Math.max(at, 0)
 }
 
 // ---------- Reading the record ----------
@@ -395,8 +399,8 @@ async function poll() {
     answer.entries.filter((e) => e.role === 'companion' && e.text).forEach((e) => window.dispatchEvent(new CustomEvent('castle-story-reply', { detail: e.text })))
   }
   if (!answer.reset && live) {
-    const newest = [...answer.entries].reverse().find((e) => e.role === 'voice')
-    if (newest) arrive(newest)
+    // every new voice line of the reply, in order
+    newVoices(entries.value, answer.entries).forEach(arrive)
   }
   if (answer.reset) {
     entries.value = resetEntries(entries.value, answer.entries)
@@ -670,7 +674,7 @@ defineExpose({ poll, addPaths, addText })
 
     <ChatChoices v-if="menu" :menu="shownMenu" :companion="companion" @choose="choose" @submit="submitChoices" @show-log="emit('show-log')" @focus="focusOption" />
 
-    <ImageViewer v-if="viewerStart !== null" :pictures="allPictures" :start="viewerStart" @close="viewerStart = null" />
+    <ImageViewer v-if="viewerStart !== null" :pictures="viewerAlone ?? allPictures" :start="viewerStart" @close="viewerStart = null" />
     <PlanViewer v-if="planOpen !== null" :plan="planOpen" @close="planOpen = null" />
 
     <TableSheet v-if="replyTable" :table="replyTable" @send="tableToBox" @close="replyTable = null" />

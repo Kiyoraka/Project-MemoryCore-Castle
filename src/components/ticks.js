@@ -4,7 +4,28 @@
 //   read    - the companion took it in (mid-turn, or as the companion's next turn's words)               two ticks
 //   notSent - the terminal kept the words in its box after a second Enter: "Not sent · Send again"
 
-const norm = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
+const EXT = '(?:png|jpe?g|webp|gif|bmp)'
+const QUOTED_PICTURE = new RegExp(`(["'])[^"'\\n]*[\\\\/][^"'\\n]*?\\.${EXT}\\1`, 'gi')
+const WINDOWS_PICTURE = new RegExp(`[A-Za-z]:[\\\\/][^\\n"'<>|?*]*?\\.${EXT}\\b`, 'gi')
+const POSIX_PICTURE = new RegExp(`(?:~|\\.{1,2})?\\/[^\\s"']*\\.${EXT}\\b`, 'gi')
+const IMAGE_MARKER = /\[Image #\d+\]/g
+
+// The member's words alone: Claude Code turns each picture path they sent into [Image #N] (or drops it,
+// the picture riding beside the words), so a line is matched without its picture paths and markers.
+const words = (text) =>
+  String(text ?? '')
+    .replace(QUOTED_PICTURE, ' ')
+    .replace(WINDOWS_PICTURE, ' ')
+    .replace(POSIX_PICTURE, ' ')
+    .replace(IMAGE_MARKER, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Whether two of the member's lines say the same words, picture paths, [Image #N] markers and spacing aside. */
+export function sameWords(a, b) {
+  return words(a) === words(b)
+}
+
 // A queued message the member took back (edited, cleared) leaves Chat instead of being read.
 const TAKEN_BACK = /cancel|edit|pop|clear|discard/i
 
@@ -18,7 +39,7 @@ export function mergeEntries(list, incoming) {
   const out = [...list]
   for (const e of incoming) {
     if (e.role === 'receipt') {
-      const i = lastIndex(out, (m) => m.role === 'member' && m.state === 'queued' && norm(m.text) === norm(e.text))
+      const i = lastIndex(out, (m) => m.role === 'member' && m.state === 'queued' && sameWords(m.text, e.text))
       if (i >= 0) {
         if (TAKEN_BACK.test(e.state ?? '')) out.splice(i, 1)
         else out[i] = { ...out[i], state: 'read' }
@@ -27,14 +48,14 @@ export function mergeEntries(list, incoming) {
     }
     if (e.role === 'member') {
       // the line in the companion's record answers a message the member just sent from here
-      const local = out.findIndex((m) => m.local && norm(m.text) === norm(e.text))
+      const local = out.findIndex((m) => m.local && sameWords(m.text, e.text))
       if (local >= 0) out.splice(local, 1)
       if (e.state === 'queued') {
         out.push({ ...e, fromQueue: true })
         continue
       }
       // the companion's next turn's words: when they came from the queue they are already shown
-      const queued = lastIndex(out, (m) => m.fromQueue && !m.answered && norm(m.text) === norm(e.text))
+      const queued = lastIndex(out, (m) => m.fromQueue && !m.answered && sameWords(m.text, e.text))
       if (queued >= 0) {
         out[queued] = { ...out[queued], state: 'read', answered: true }
         continue
@@ -56,8 +77,8 @@ export function clearsChat(text) {
 
 export function resetEntries(old, incoming) {
   const merged = mergeEntries([], incoming)
-  const held = new Set(merged.filter((m) => m.role === 'member').map((m) => norm(m.text)))
-  return [...merged, ...old.filter((m) => m.local && !held.has(norm(m.text)))]
+  const held = new Set(merged.filter((m) => m.role === 'member').map((m) => words(m.text)))
+  return [...merged, ...old.filter((m) => m.local && !held.has(words(m.text)))]
 }
 
 let localCount = 0

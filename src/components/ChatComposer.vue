@@ -5,6 +5,7 @@ import ImageViewer from './ImageViewer.vue'
 import MarkupSheet from './MarkupSheet.vue'
 import { applyMarked, keepMarks, markupSource, saveMarkedCopy } from './markupsave.js'
 import { viewerIndex } from './pictureviewer.js'
+import { restoreDraft } from './composer.js'
 import { isMac, shortcutLabel } from '../platform.js'
 import { micShortcutText } from './voicehold.js'
 
@@ -145,11 +146,15 @@ function removeDraftPicture(path) {
 async function submit() {
   const text = draft.value.replace(/\s+$/, '')
   if (!text || !props.running) return
-  if (await props.send(text)) {
-    draft.value = ''
-    await nextTick()
-    grow()
-  }
+  // the box empties at once, so what is typed while the line goes out is never wiped; a line that did
+  // not go in comes back in front of it
+  draft.value = ''
+  await nextTick()
+  grow()
+  if (await props.send(text)) return
+  draft.value = restoreDraft(text, draft.value)
+  await nextTick()
+  grow()
 }
 
 // Text pastes as usual; a picture or copied files come from the Windows clipboard as paths,

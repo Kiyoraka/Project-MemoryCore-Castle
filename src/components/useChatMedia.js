@@ -5,7 +5,7 @@
 import { reactive, ref } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { chatMedia, chatMediaStream } from '../api/castle.js'
-import { createVoiceQueue } from './voicequeue.js'
+import { createVoiceQueue, gapAfter } from './voicequeue.js'
 
 export function useChatMedia(room) {
   // path -> file link (null when it cannot be shown)
@@ -16,11 +16,14 @@ export function useChatMedia(room) {
   // a voice that lands while another plays waits its turn
   const voices = createVoiceQueue()
   const isPlaying = () => !!playing.value && !player.paused && !player.ended
+  // the breath before the next line; the member's click or a stop ends it
+  let breath
+  let said = ''
 
   player.addEventListener('ended', () => {
     playing.value = null
     const next = voices.ended()
-    if (next) startVoice(next)
+    if (next) breath = setTimeout(() => startVoice(next), gapAfter(said))
   })
 
   // The core allows that one file, and the page reads it from disk as it needs it.
@@ -50,6 +53,7 @@ export function useChatMedia(room) {
   const pixelsOf = (path) => chatMedia(path, room())
 
   async function startVoice(entry) {
+    clearTimeout(breath)
     const url = await loadMedia(entry)
     if (!url) {
       const next = voices.ended()
@@ -62,8 +66,10 @@ export function useChatMedia(room) {
     try {
       await player.play()
       playing.value = entry.path
+      said = entry.text ?? ''
     } catch {
       playing.value = null
+      voices.stop() // the page may not play by itself now: nothing waits behind a line that cannot start
     }
   }
 
@@ -87,6 +93,7 @@ export function useChatMedia(room) {
   }
 
   function stop() {
+    clearTimeout(breath)
     voices.stop()
     player.pause()
   }

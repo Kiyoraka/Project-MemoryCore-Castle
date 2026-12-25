@@ -335,7 +335,7 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
         // A message sent while the companion was busy: it waits in the queue, then leaves it (taken in
         // mid-turn, or as the next turn's words).
         "queue-operation" => {
-            let text = record.get("content").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            let text = unwrap_paste(record.get("content").and_then(Value::as_str).unwrap_or(""));
             if text.is_empty() || text.starts_with('<') {
                 return Vec::new();
             }
@@ -368,7 +368,9 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
                     .join("\n"),
                 _ => String::new(),
             };
-            let text = text.trim();
+            // A paste comes wrapped in tags and a picture as `[Image #N]`: the wrapping goes first, so
+            // pasted words are never taken for a command's tag.
+            let text = unwrap_paste(&text);
             // Slash commands, hook and system wrappers arrive as tags; they are not the member's words.
             if text.starts_with('<') {
                 Vec::new()
@@ -376,7 +378,7 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
                 // a picture sent with no words (the phone app) is still the member's message
                 if super::pictures::embedded(line).is_empty() { Vec::new() } else { vec![entry(0, "member", String::new())] }
             } else {
-                vec![entry(0, "member", text.to_string())]
+                vec![entry(0, "member", text)]
             }
         }
         "assistant" => {
@@ -440,6 +442,54 @@ pub fn follower(path: PathBuf, since: SystemTime) -> Follower {
     Follower::new(path, since, parse_line, media_candidates)
 }
 
+/// The member's words with Claude Code's paste wrapping taken off: a paste arrives as
+/// `<pasted_content id="..">words</pasted_content id="..">` and a pasted picture as `[Image #N]`, its
+/// path gone from the text. The tags and markers go, the blank lines they leave fold to one, and the
+/// words stay. Text without them comes back only trimmed. Pure.
+pub fn unwrap_paste(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut cut = false;
+    while let Some(at) = rest.find(['<', '[']) {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let tag = ["<pasted_content", "</pasted_content"]
+            .iter()
+            .find(|open| tail.starts_with(**open) && tail[open.len()..].starts_with(|c: char| c == '>' || c.is_whitespace()))
+            .and_then(|_| tail.find('>'));
+        let marker = tail.strip_prefix("[Image #").and_then(|after| {
+            let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+            (digits > 0 && after[digits..].starts_with(']')).then_some("[Image #".len() + digits)
+        });
+        match tag.or(marker) {
+            Some(end) => {
+                rest = &tail[end + 1..];
+                // "see [Image #2] here" keeps one space, not two.
+                if out.ends_with(' ') && rest.starts_with(' ') {
+                    rest = &rest[1..];
+                }
+                cut = true;
+            }
+            None => {
+                out.push_str(&tail[..1]);
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    if !cut {
+        return out.trim().to_string();
+    }
+    let mut folded: Vec<&str> = Vec::new();
+    for line in out.lines() {
+        let blank = line.trim().is_empty();
+        if !(blank && folded.last().is_some_and(|l| l.trim().is_empty())) {
+            folded.push(if blank { "" } else { line });
+        }
+    }
+    folded.join("\n").trim().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,6 +531,15 @@ mod tests {
         assert!(parse_line(boundary).is_empty());
         let command = r#"{"type":"user","uuid":"u4","message":{"role":"user","content":"<command-name>/clear</command-name>"}}"#;
         assert!(parse_line(command).is_empty());
+        // a paste is the member's words, with or without a picture beside it
+        let paste = r#"{"type":"user","uuid":"p1","message":{"role":"user","content":"\n\n<pasted_content id=\"ceb3\">\nfirst line\n\nsecond line\n</pasted_content id=\"ceb3\">"}}"#;
+        assert_eq!(parse_line(paste)[0].text, "first line\n\nsecond line");
+        let pictured = r#"{"type":"user","uuid":"p2","message":{"role":"user","content":[{"type":"text","text":"[Image #8]\n\n<pasted_content id=\"a\">\nlook at this\n</pasted_content id=\"a\">"}]}}"#;
+        assert_eq!((parse_line(pictured)[0].role.as_str(), parse_line(pictured)[0].text.as_str()), ("member", "look at this"));
+        let waiting = r#"{"type":"queue-operation","operation":"enqueue","timestamp":"t2","content":"<pasted_content id=\"b\">\nand this\n</pasted_content id=\"b\">"}"#;
+        assert_eq!((parse_line(waiting)[0].text.as_str(), parse_line(waiting)[0].state.as_deref()), ("and this", Some("queued")));
+        assert_eq!(unwrap_paste("see [Image #2] and [Image #x] <b>"), "see and [Image #x] <b>");
+        assert_eq!(unwrap_paste("  plain words  "), "plain words");
         assert!(parse_line(r#"{"type":"attachment","uuid":"x"}"#).is_empty());
         assert!(parse_line("{ broken").is_empty());
         // the CLI's "Prompt is too long" is never a bubble; another API error still shows

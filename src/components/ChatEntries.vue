@@ -133,7 +133,7 @@ defineExpose({ nearBottom, toBottom })
     <template v-for="item in items" :key="item.id">
       <div v-if="item.kind === 'message'" class="row" :class="item.entry.role">
         <div class="bubble" :class="item.dev?.length ? `dev dev-${item.dev[0].state}` : null">
-          <MarkdownText :text="item.shown ?? item.entry.text" size="chat" />
+          <div class="bubble-body"><MarkdownText :text="item.shown ?? item.entry.text" size="chat" /></div>
           <div v-if="item.dev?.length" class="dev-chips">
             <button
               v-for="chip in item.dev"
@@ -260,13 +260,19 @@ defineExpose({ nearBottom, toBottom })
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 4px 8px 0;
-  /* no grey bar; the wheel and touch still scroll */
-  scrollbar-width: none;
+  padding: 4px 6px 8px 0;
+  /* the chat's own bar, in the theme's own colours like a long message's */
+  scrollbar-width: var(--scrollbar-width);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-.messages::-webkit-scrollbar {
-  display: none;
+/* a long message scrolls inside itself; its time and ticks stay at its foot */
+.bubble-body {
+  max-height: min(46vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: var(--scrollbar-width);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 .row {
