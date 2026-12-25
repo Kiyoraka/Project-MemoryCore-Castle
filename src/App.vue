@@ -19,6 +19,7 @@ import UsageWidget from './components/widgets/UsageWidget.vue'
 import CreditWidget from './components/widgets/CreditWidget.vue'
 import DatabaseOffer from './components/DatabaseOffer.vue'
 import { shouldOffer } from './components/database.js'
+import { startHeartbeat } from './components/heartbeat.js'
 import CompanionHeader from './components/CompanionHeader.vue'
 import { packsList, packsShelf, packInstallShelf, alertActiveRoom, browserOpen, nodePrepare, onBrowserPutInChat, onBrowserShowRoom, onBrowserUnread, onNodeInstall, onOpenChat, onOpenRoom, onProviderChanged } from './api/castle.js'
 import { prepareStudio } from './composables/useStudio.js'
@@ -869,6 +870,7 @@ let stopOpenChat
 let stopOpenRoom
 let stopOpenChatRoom
 onMounted(async () => {
+  startHeartbeat(() => active.value)
   readGate()
   window.addEventListener('castle-member-changed', readGate)
   // the rooms Kiyo opens for each type can change on his desk: read again every half hour

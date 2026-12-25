@@ -109,8 +109,9 @@ pub fn quit(app: &AppHandle) {
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Castle", true, None::<&str>)?;
     let wake = MenuItem::with_id(app, "wake", "Wake companion", true, None::<&str>)?;
+    let reload = MenuItem::with_id(app, "reload", "Reload page", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &wake, &quit_item])?;
+    let menu = Menu::with_items(app, &[&open, &wake, &reload, &quit_item])?;
 
     let mut tray = TrayIconBuilder::with_id("castle")
         .tooltip(crate::edition::current().product_name)
@@ -122,6 +123,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                 show_main(app);
                 let _ = app.emit(WAKE_EVENT, ());
             }
+            // the way back when the page is stuck: every session stays alive (page_watch.rs)
+            "reload" => crate::page_watch::reload_page(app),
             "quit" => quit(app),
             _ => {}
         })

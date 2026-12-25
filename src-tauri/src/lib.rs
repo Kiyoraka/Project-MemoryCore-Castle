@@ -94,6 +94,7 @@ mod push_wake;
 mod providers;
 mod messages;
 mod page_reader;
+mod page_watch;
 mod oneshot;
 mod paint;
 mod photo;
@@ -933,6 +934,7 @@ macro_rules! castle_handlers {
                 update::version_seen,
                 update::releases_page,
                 update::diary_stamp,
+                page_watch::page_beat,
                 commands::choose_picture,
                 commands::avatar_set,
                 commands::avatar_get,
@@ -1119,6 +1121,7 @@ pub fn run() {
             // the tab, and for a CHAT alert the chat room it names (the three rooms)
             roomalert::open_wanted(app, args);
         }))
+        .plugin(page_watch::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
@@ -1217,6 +1220,8 @@ pub fn run() {
             clipboard::clear_old(&clipboard::paste_folder(), clipboard::PASTES_KEPT_FOR);
 
             tray::install(app.handle())?;
+            app.manage(page_watch::PageWatch::default());
+            page_watch::start(app.handle().clone());
             backup::start_diary_watcher(app.handle());
             studio::start_notice_watcher(app.handle());
             studio::allow_memory_folder(app.handle());
