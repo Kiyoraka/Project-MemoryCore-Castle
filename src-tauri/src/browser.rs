@@ -906,6 +906,21 @@ pub(crate) fn ensure_page(app: &AppHandle, id: u32) -> Option<tauri::Webview> {
     app.get_webview(&tab_label(id))
 }
 
+/// A page moved without loading again: its tab and the address bar take the new address.
+pub(crate) fn address_moved(app: &AppHandle, id: u32, now: &str) {
+    let moved = {
+        let browser = app.state::<Browser>();
+        let mut tabs = browser.0.lock().unwrap();
+        match tabs.get_mut(id) {
+            Some(tab) => browser_tabs::moved_to(tab.url.as_deref(), Some(now)).map(|url| tab.url = Some(url)).is_some(),
+            None => false,
+        }
+    };
+    if moved {
+        tell(app);
+    }
+}
+
 /// The web page for tab `id`, made the first time the tab gets an address.
 fn add_page(app: &AppHandle, window: &Window, id: u32, url: &str) -> Result<(), String> {
     let page: Url = url.parse().map_err(|_| "That address could not be opened.".to_string())?;
@@ -993,6 +1008,7 @@ fn add_page(app: &AppHandle, window: &Window, id: u32, url: &str) -> Result<(), 
         .map_err(|_| "The page could not be opened.".to_string())?;
     // the platform's own phishing warning, switched on and proven
     crate::browser_native::harden(&view);
+    crate::browser_native::follow_address(&view, app, id);
     if app.state::<SettingsStore>().get().browser_block_ads {
         crate::browser_native::block_ads(&view, tab_label(id));
     }

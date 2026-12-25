@@ -1,6 +1,38 @@
 //! The few things the BROWSER window asks of the pages' own engine, per platform: WebView2 on
 //! Windows, WKWebView on macOS. Kept here so browser.rs stays the same on both.
 
+/// The address bar follows a page that moves without loading again: Facebook, YouTube and most apps move by
+/// pushState, with no page load and often no new title. WebView2 says every move, a same-page one included.
+/// (WebKit's own title and load events are all there is on macOS.)
+pub fn follow_address(view: &tauri::Webview, app: &tauri::AppHandle, id: u32) {
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        let _ = view.with_webview(move |platform| {
+            use webview2_com::{take_pwstr, SourceChangedEventHandler};
+            // SAFETY: the controller is the live page's own, used on the window's thread inside with_webview
+            let made = unsafe {
+                platform.controller().CoreWebView2().and_then(|core| {
+                    let handler = SourceChangedEventHandler::create(Box::new(move |page, _| {
+                        let Some(page) = page else { return Ok(()) };
+                        let mut uri = windows::core::PWSTR::null();
+                        page.Source(&mut uri)?;
+                        crate::browser::address_moved(&app, id, &take_pwstr(uri));
+                        Ok(())
+                    }));
+                    let mut token = 0i64;
+                    core.add_SourceChanged(&handler, &mut token)
+                })
+            };
+            if let Err(e) = made {
+                eprintln!("MemoryCore Castle: browser: the address bar cannot follow a page: {e}");
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = (view, app, id);
+}
+
 /// Switches the platform's own phishing and malware warning on for a page, explicitly, and says
 /// what the engine reports back (Castle's console): SmartScreen on Windows, Safari's fraudulent website
 /// warning on macOS. Both are on by default; this makes sure, and proves it.

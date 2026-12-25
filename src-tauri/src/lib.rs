@@ -124,6 +124,7 @@ mod browser_translate;
 mod browser_tabs;
 mod browser_welcome;
 mod downloads;
+mod downloads_cookies;
 mod downloads_video;
 mod chrome_import;
 mod roomalert;

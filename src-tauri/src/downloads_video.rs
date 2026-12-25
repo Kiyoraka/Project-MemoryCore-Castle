@@ -217,6 +217,16 @@ pub struct Formats {
     pub pick: String,
 }
 
+/// Whether a private tab shows this address: its video is asked for as a stranger, and never listed on disk.
+fn in_private_tab(app: &AppHandle, url: &str) -> bool {
+    crate::browser::tabs(app).list.iter().any(|t| t.private && t.url.as_deref() == Some(url))
+}
+
+fn cookies_for(app: &AppHandle, url: &str) -> Option<crate::downloads_cookies::CookieFile> {
+    let tool = tool_path(app);
+    crate::downloads_cookies::for_tool(app, url, tool.parent()?)
+}
+
 /// The qualities this video has, and the one to highlight.
 #[tauri::command]
 pub async fn video_formats(app: AppHandle, url: String, store: State<'_, crate::settings::SettingsStore>) -> Result<Formats, String> {
@@ -225,9 +235,17 @@ pub async fn video_formats(app: AppHandle, url: String, store: State<'_, crate::
         return Err("Get the video tool first.".into());
     }
     let last = store.get().downloads_video_pick;
+    let worker = app.clone();
     let json = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         keep_fresh(&tool);
-        let out = Command::new(&tool).args(["-J", "--no-playlist", "--no-warnings", &url]).creation_flags_no_window().output().map_err(|_| "The video tool could not start.".to_string())?;
+        // the member's own sign-in for this one site, the file deleted when the tool ends
+        let cookies = if in_private_tab(&worker, &url) { None } else { cookies_for(&worker, &url) };
+        let mut cmd = Command::new(&tool);
+        cmd.args(["-J", "--no-playlist", "--no-warnings"]);
+        if let Some(file) = &cookies {
+            cmd.arg("--cookies").arg(file.path());
+        }
+        let out = cmd.arg(&url).creation_flags_no_window().output().map_err(|_| "The video tool could not start.".to_string())?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
             return Err(if err.contains("DRM") { "This video is DRM-protected - it cannot be downloaded.".into() } else { "The video tool could not read this link.".into() });
@@ -260,7 +278,9 @@ pub async fn video_add(app: AppHandle, url: String, choice: String, title: Strin
     }
     let ext = if choice == "Audio MP3" { "mp3" } else { "mp4" };
     let name = format!("{}.{ext}", downloads::safe_name(&title));
+    let private = in_private_tab(&app, &url);
     Ok(downloads::add_item(&app, Item {
+        private,
         url,
         name: name.clone(),
         category: downloads::category_of(&name).into(),
@@ -302,7 +322,12 @@ pub fn run(app: &AppHandle, item: &Item, stop: Arc<AtomicBool>) -> Result<bool, 
     let sample = if item.format == "Audio MP3" { "a.mp3" } else { "a.mp4" };
     let folder = downloads::folder_of(app, sample);
     let started = SystemTime::now();
+    // the member's own sign-in for this one site, the file deleted when this run ends
+    let cookies = if item.private { None } else { cookies_for(app, &item.url) };
     let mut cmd = Command::new(&tool);
+    if let Some(file) = &cookies {
+        cmd.arg("--cookies").arg(file.path());
+    }
     // UTF-8 both ways: a title with a character the console's code page lacks ("｜") comes back whole
     cmd.env("PYTHONIOENCODING", "utf-8")
         .env("PYTHONUTF8", "1")
