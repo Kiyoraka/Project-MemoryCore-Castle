@@ -25,6 +25,7 @@ mod backup;
 mod chat;
 mod chatroom;
 mod books;
+mod brain_store;
 mod briefing;
 mod clipboard;
 mod clock;

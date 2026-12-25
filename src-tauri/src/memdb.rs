@@ -19,7 +19,7 @@ pub const HOST: &str = "127.0.0.1";
 pub const ENV_KEYS: [&str; 5] = ["MEMORY_DB_HOST", "MEMORY_DB_PORT", "MEMORY_DB_NAME", "MEMORY_DB_USER", "MEMORY_DB_PASSWORD"];
 
 /// The migrations, in order. A released file is never edited; a change is a new entry.
-pub const MIGRATIONS: [(&str, &str); 48] = [
+pub const MIGRATIONS: [(&str, &str); 49] = [
     ("001_core", include_str!("../resources/schema/001_core.sql")),
     ("002_imported_files", include_str!("../resources/schema/002_imported_files.sql")),
     ("003_memory_skills", include_str!("../resources/schema/003_memory_skills.sql")),
@@ -68,6 +68,7 @@ pub const MIGRATIONS: [(&str, &str); 48] = [
     ("046_notes", include_str!("../resources/schema/046_notes.sql")),
     ("047_decrees", include_str!("../resources/schema/047_decrees.sql")),
     ("048_browser_bookmarks_gone", include_str!("../resources/schema/048_browser_bookmarks_gone.sql")),
+    ("049_diary_written_by", include_str!("../resources/schema/049_diary_written_by.sql")),
 ];
 
 /// How to reach one database.
@@ -182,6 +183,11 @@ fn connect(port: u16, user: &str, password: &str, database: Option<&str>) -> Res
         mysql::Error::MySqlError(ref server) if server.code == 1045 => "The database did not accept that user and password.".to_string(),
         _ => "The database could not be reached. Is it running?".to_string(),
     })
+}
+
+/// Opens the server as one user, with no database named (brain_store.rs: its user cannot open the memory's).
+pub(crate) fn connect_as(port: u16, user: &str, password: &str) -> Result<Conn, String> {
+    connect(port, user, password, None)
 }
 
 /// Opens the member's database with its own user.

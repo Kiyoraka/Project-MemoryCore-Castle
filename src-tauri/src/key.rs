@@ -180,6 +180,20 @@ pub fn keep_db_root(password: &str) -> Result<(), String> {
     save_as(DB_ROOT, password)
 }
 
+/// The password of the dream brains' own database user (brain_store.rs), one for each companion's memory. Kept
+/// like the keys, never listed in Settings and never written in the memory folder.
+fn houses_account(memory_db: &str) -> String {
+    format!("brain-houses-{memory_db}")
+}
+
+pub fn houses_password(memory_db: &str) -> Option<String> {
+    load_as(&houses_account(memory_db))
+}
+
+pub fn keep_houses_password(memory_db: &str, password: &str) -> Result<(), String> {
+    save_as(&houses_account(memory_db), password)
+}
+
 /// An edition with its own database (its company features, a special edition's build only): the signed-in person's login ({user, password}
 /// as JSON), and the CEO key that their Google sign-in unlocks on this PC. Kept by Windows like the
 /// keys, never listed in Settings, never sent to the page.
