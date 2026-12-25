@@ -801,6 +801,11 @@ pub fn room_log(store: State<SettingsStore>) -> String {
     text.chars().skip(skip).collect()
 }
 
+/// The companion's card as the member wrote it, or the one made from their settings (brain.rs tells it to a brain).
+pub fn own_card(store: &SettingsStore) -> String {
+    std::fs::read_to_string(room_folder(store).join("card.md")).ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| default_card(&store.get()))
+}
+
 /// The companion's public card (what it may say about itself in the room).
 #[tauri::command]
 pub fn room_card(store: State<SettingsStore>) -> Result<String, String> {

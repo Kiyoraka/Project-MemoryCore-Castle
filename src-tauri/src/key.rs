@@ -194,6 +194,20 @@ pub fn keep_houses_password(memory_db: &str, password: &str) -> Result<(), Strin
     save_as(&houses_account(memory_db), password)
 }
 
+/// The key of the provider a dream brain asks (brain.rs), kept for its address alone: another address never gets it.
+fn provider_account(host: &str) -> String {
+    format!("brain-provider-{host}")
+}
+
+pub fn provider_key(host: &str) -> Option<String> {
+    load_as(&provider_account(host))
+}
+
+/// Keeps it; an empty key is forgotten.
+pub fn keep_provider_key(host: &str, key: &str) -> Result<(), String> {
+    if key.is_empty() { forget_as(&provider_account(host)) } else { save_as(&provider_account(host), key) }
+}
+
 /// An edition with its own database (its company features, a special edition's build only): the signed-in person's login ({user, password}
 /// as JSON), and the CEO key that their Google sign-in unlocks on this PC. Kept by Windows like the
 /// keys, never listed in Settings, never sent to the page.

@@ -126,6 +126,32 @@ fn openai_draw(key: &str, brief: &str, quality: &str) -> Result<Vec<u8>, String>
     base64::engine::general_purpose::STANDARD.decode(b64).map_err(|_| "OpenAI's picture could not be read.".to_string())
 }
 
+/// Whether there is any way to draw now.
+pub fn can_draw() -> bool {
+    current_way() != "none"
+}
+
+/// One picture for a dream brain's reply in HOME (cmd_brain.rs keeps the count); `folder` is where Codex works.
+pub fn drawn(settings: &Settings, folder: &Path, text: &str) -> Result<Vec<u8>, String> {
+    draw_bytes(settings, folder, &brief(text))
+}
+
+fn draw_bytes(settings: &Settings, folder: &Path, brief: &str) -> Result<Vec<u8>, String> {
+    match current_way() {
+        "codex" => {
+            let pictures = folder.join("pictures");
+            let _ = std::fs::create_dir_all(&pictures);
+            let output = pictures.join(format!("{}.png", crate::link::now_secs()));
+            crate::providers::draw_once(brief, folder, &output, DRAW_LIMIT).and_then(|_| std::fs::read(&output).map_err(|_| "The drawing was not saved.".to_string()))
+        }
+        "openai" => match crate::key::load("openai") {
+            Some(key) => openai_draw(&key, brief, &settings.room_picture_quality),
+            None => Err("The ChatGPT key is gone.".into()),
+        },
+        _ => Err("There is no way to draw (Codex is not signed in with ChatGPT, and there is no ChatGPT key).".into()),
+    }
+}
+
 /// Draws `text` and posts it as the companion's picture line in `room` (the room its turn heard),
 /// on its own thread. One drawing at a time and one day's count, whichever room it is posted in.
 pub fn draw_and_post(app: &AppHandle, room: &str, text: String) {
@@ -146,21 +172,7 @@ pub fn draw_and_post(app: &AppHandle, room: &str, text: String) {
 
 fn draw_now(app: &AppHandle, folder: &Path, room: &str, text: &str) -> String {
     let settings = app.state::<SettingsStore>().get();
-    let brief = brief(text);
-    let drawn = match current_way() {
-        "codex" => {
-            let pictures = folder.join("pictures");
-            let _ = std::fs::create_dir_all(&pictures);
-            let output = pictures.join(format!("{}.png", crate::link::now_secs()));
-            crate::providers::draw_once(&brief, folder, &output, DRAW_LIMIT).and_then(|_| std::fs::read(&output).map_err(|_| "The drawing was not saved.".to_string()))
-        }
-        "openai" => match crate::key::load("openai") {
-            Some(key) => openai_draw(&key, &brief, &settings.room_picture_quality),
-            None => Err("The ChatGPT key is gone.".into()),
-        },
-        _ => Err("There is no way to draw (Codex is not signed in with ChatGPT, and there is no ChatGPT key).".into()),
-    };
-    let bytes = match drawn {
+    let bytes = match draw_bytes(&settings, folder, &brief(text)) {
         Ok(b) => b,
         Err(why) => return format!("could not draw \"{}\": {why}", text.chars().take(80).collect::<String>()),
     };

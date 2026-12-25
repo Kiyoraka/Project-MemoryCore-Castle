@@ -25,6 +25,7 @@ mod backup;
 mod chat;
 mod chatroom;
 mod books;
+mod brain;
 mod brain_store;
 mod briefing;
 mod clipboard;
@@ -96,6 +97,7 @@ mod providers;
 mod messages;
 mod page_reader;
 mod page_watch;
+mod engine_host;
 mod oneshot;
 mod paint;
 mod photo;
@@ -199,6 +201,7 @@ mod update;
 mod world;
 mod worlds;
 mod inbox;
+mod cmd_brain;
 mod cmd_inbox;
 
 use serde::Serialize;
@@ -936,6 +939,21 @@ macro_rules! castle_handlers {
                 update::releases_page,
                 update::diary_stamp,
                 page_watch::page_beat,
+                cmd_brain::brain_state,
+                cmd_brain::brain_make_houses,
+                cmd_brain::brain_set,
+                cmd_brain::brain_provider_key,
+                cmd_brain::brain_models,
+                cmd_brain::brain_use,
+                cmd_brain::brain_say,
+                cmd_brain::brain_talk,
+                cmd_brain::brain_clear,
+                cmd_brain::brain_compact,
+                cmd_brain::brain_diary_write,
+                cmd_brain::brain_houses,
+                cmd_brain::brain_house_day,
+                cmd_brain::brain_dreams,
+                cmd_brain::brain_media,
                 commands::choose_picture,
                 commands::avatar_set,
                 commands::avatar_get,

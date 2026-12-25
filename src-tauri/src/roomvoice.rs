@@ -102,6 +102,19 @@ fn eleven_speak(key: &str, voice: &str, text: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// `words` in the companion's voice, for a dream brain's reply in HOME (cmd_brain.rs keeps the count). Longer words
+/// are spoken up to the last whole sentence that fits.
+pub fn spoken(settings: &Settings, words: &str) -> Result<Vec<u8>, String> {
+    let key = crate::key::load("elevenlabs").ok_or("Add your ElevenLabs key in Settings > Keys first.")?;
+    let plain: String = words.replace(['*', '#', '`', '_'], "").split_whitespace().collect::<Vec<_>>().join(" ");
+    let fits: String = plain.chars().take(SPEAK_TEXT_MAX).collect();
+    let said = if fits.len() < plain.len() { crate::brain::whole_sentences(&fits) } else { fits };
+    if said.is_empty() {
+        return Err("There is nothing to say aloud.".into());
+    }
+    eleven_speak(&key, voice_for(settings), &said)
+}
+
 /// Speaks `words` and posts them as the companion's voice line in `room` (the room its turn heard),
 /// on its own thread; the words go as text when the voice cannot be made or the room refuses it.
 /// One voice at a time and one day's count, whichever room it is spoken in.

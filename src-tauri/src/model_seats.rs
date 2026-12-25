@@ -280,6 +280,16 @@ fn codex_models() -> (Vec<ModelInfo>, Vec<&'static str>, Option<String>) {
     (out, efforts, stale.then(|| CODEX_TOO_OLD.to_string()))
 }
 
+/// The models a plan's program offers the member, by id (BRAIN's own list).
+pub fn model_ids(cli: Cli) -> Vec<String> {
+    let list = match cli {
+        Cli::Codex => codex_models().0,
+        Cli::Claude => claude_models().unwrap_or_else(|_| aliases(cli)),
+        Cli::Gemini | Cli::Grok => aliases(cli),
+    };
+    list.into_iter().map(|m| m.id).collect()
+}
+
 /// Pure: the model a Codex start takes when the member chose none - the first of their own list (the
 /// config's model leads it), or none when no list could be read.
 pub fn first_listed(models: &[ModelInfo]) -> Option<String> {
