@@ -7,6 +7,10 @@ import '@xterm/xterm/css/xterm.css'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import ChatView from './ChatView.vue'
 import ProfileView from '../views/profile/ProfileView.vue'
+import BrainChat from './brain/BrainChat.vue'
+import BrainLog from './brain/BrainLog.vue'
+import BrainView from './brain/BrainView.vue'
+import { useBrain } from './brain/useBrain.js'
 import { isTerminalReply } from './terminalreply.js'
 import { openLink } from './links.js'
 import { isMac, modKey } from '../platform.js'
@@ -89,6 +93,13 @@ const embedded = isDev || isNode
 const isMain = !embedded && !props.room
 // HOME's panel has a PROFILE tab (the emotion engine); STORY, WORLDSMITH and DEV tabs do not
 const hasProfile = isMain
+// BRAIN (HOME alone): who answers in the chat while the main companion rests. A client's own Castle has none.
+const brain = isMain ? useBrain() : null
+const hasBrain = () => !!brain?.state.value
+// the brain that answers now ('' or none: the main companion); the terminal and its chat stay mounted underneath
+const dreaming = () => (hasBrain() && brain.card.value ? brain.card.value : null)
+// (LOG) the member asked for the terminal itself while a brain answers
+const terminalLog = ref(false)
 // the room Chat reads: a DEV tab's is routed to its own session (see castle.js)
 const chatRoom = isDev ? devRoom(props.devSlot) : isNode ? nodeRoom(props.node.node, props.node.session) : props.room
 
@@ -182,7 +193,7 @@ function readView() {
   if (embedded) return props.showLog ? 'log' : 'chat'
   try {
     const saved = localStorage.getItem(VIEW_KEY)
-    if (saved === 'chat' || saved === 'log' || (saved === 'profile' && hasProfile)) return saved
+    if (saved === 'chat' || saved === 'log' || ((saved === 'profile' || saved === 'brain') && hasProfile)) return saved
   } catch {
     // Storage can be unavailable; Chat is shown.
   }
@@ -549,7 +560,9 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
         <button role="tab" :aria-selected="view === 'chat'" :class="{ active: view === 'chat' }" @click="setView('chat')">CHAT</button>
         <button role="tab" :aria-selected="view === 'log'" :class="{ active: view === 'log' }" @click="setView('log')">LOG</button>
         <button v-if="hasProfile" role="tab" :aria-selected="view === 'profile'" :class="{ active: view === 'profile' }" @click="setView('profile')">PROFILE</button>
+        <button v-if="hasBrain()" role="tab" :aria-selected="view === 'brain'" :class="{ active: view === 'brain' }" @click="setView('brain')">BRAIN</button>
         <span class="spacer"></span>
+        <span v-if="dreaming()" class="answering" :title="`${dreaming().label} answers in the chat now`">Answering: {{ dreaming().label }}</span>
         <button
           class="widen"
           :title="expanded ? 'Back beside the widgets' : 'Fill the screen'"
@@ -559,7 +572,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
       </div>
     </div>
 
-    <QuickActions v-if="isMain && view !== 'profile'" :running="running" :write="writeToSession" :settings-stamp="settingsStamp" />
+    <QuickActions v-if="isMain && view !== 'profile' && view !== 'brain' && !dreaming()" :running="running" :write="writeToSession" :settings-stamp="settingsStamp" />
 
     <p v-if="running && noticeLine()" class="model-notice" role="status">
       <span>{{ noticeLine() }}</span>
@@ -578,12 +591,19 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
     </p>
 
     <div class="body">
-    <div v-show="view === 'log'" ref="surface" class="surface"></div>
-    <div v-show="view === 'chat'" class="chat-area">
+    <div v-show="view === 'log' && (!dreaming() || terminalLog)" ref="surface" class="surface"></div>
+    <div v-if="view === 'log' && dreaming()" class="profile-area" :class="{ over: terminalLog }">
+      <button class="link-button" @click="terminalLog = !terminalLog">{{ terminalLog ? `${dreaming().label}'s day` : `${companion}'s own terminal` }}</button>
+      <BrainLog v-if="!terminalLog" :card="dreaming()" />
+    </div>
+    <div v-if="view === 'chat' && dreaming()" class="chat-area">
+      <BrainChat :key="dreaming().kind + dreaming().model" :state="brain.state.value" :card="dreaming()" :companion="companion" :visible="shown" :use="brain.use" />
+    </div>
+    <div v-show="view === 'chat' && !dreaming()" class="chat-area">
       <ChatView
         ref="chat"
         :running="running"
-        :visible="view === 'chat' && shown"
+        :visible="view === 'chat' && shown && !dreaming()"
         :write="writeToSession"
         :read-screen="screenLines"
         :companion="companion"
@@ -600,9 +620,13 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
       <ProfileView :shown="view === 'profile'" :companion="companion" :settings-stamp="settingsStamp" @settings="emit('settings', 'database')" />
     </div>
 
-    <div v-if="dropping && view !== 'profile'" class="drop-hint">{{ view === 'chat' ? `Drop to share with ${companion}` : 'Drop to type the path into the Log' }}</div>
+    <div v-if="view === 'brain' && hasBrain()" class="profile-area">
+      <BrainView :brain="brain" :companion="companion" :wide="expanded" @settings="emit('settings', 'database')" />
+    </div>
 
-    <div v-if="!running && view !== 'profile'" class="asleep">
+    <div v-if="dropping && view !== 'profile' && view !== 'brain' && !dreaming()" class="drop-hint">{{ view === 'chat' ? `Drop to share with ${companion}` : 'Drop to type the path into the Log' }}</div>
+
+    <div v-if="!running && view !== 'profile' && view !== 'brain' && !(dreaming() && (view === 'chat' || !terminalLog))" class="asleep">
       <p v-if="embedded" class="title">{{ ended ? 'The session in this project ended.' : `${companion} is not working here yet.` }}</p>
       <p v-else class="title">{{ ended ? `${companion}'s session ended.` : `${companion} is resting.` }}</p>
       <p class="message">{{ problem || status.message }}</p>
@@ -702,6 +726,13 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
   font-size: 16px;
   letter-spacing: 0;
 }
+
+/* the way back to the brain's day, over the terminal it opened */
+.profile-area.over { position: absolute; z-index: 2; top: 4px; right: 12px; }
+
+.link-button { align-self: flex-end; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-background); color: var(--text); font-size: 12px; cursor: pointer; }
+
+.answering { overflow: hidden; color: var(--accent); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .chat-area {
   display: flex;

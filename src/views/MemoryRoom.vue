@@ -14,6 +14,7 @@ import { treeRows } from '../components/projectshelf.js'
 import DiaryBook from '../components/DiaryBook.vue'
 import DiaryCalendar from '../components/DiaryCalendar.vue'
 import DiaryPage from '../components/DiaryPage.vue'
+import DreamBand from '../components/brain/DreamBand.vue'
 import DiaryRecall from '../components/DiaryRecall.vue'
 import { pageOf } from '../components/diaryrecall.js'
 import { BOOK_EMPTY, filterShelves, isBookPage, pageToKeep } from '../components/diarybooks.js'
@@ -254,6 +255,7 @@ watch(() => [props.room, props.stamp, props.openFile], load)
       <template v-if="current && room === 'diary' && !isBookPage(current.file)">
         <button v-if="!current.file.startsWith('db/')" class="small show-file" title="Show the file in its folder" @click="openOutside">Show file</button>
         <DiaryPage :design="PAGE_DESIGNS[look]" :page="current" :text="text" :problem="problem" :pages="diaryPages" :companion="companion" @open="open" />
+        <DreamBand :day="current.date ?? ''" :companion="companion" />
       </template>
       <template v-else-if="current">
         <header>

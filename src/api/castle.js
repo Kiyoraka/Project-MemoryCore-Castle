@@ -1181,3 +1181,28 @@ export const commandNodeSetup = (request) => invoke('command_node_setup', { requ
 export const commandNodeHostKey = (address, user, port) => invoke('command_node_host_key', { address, user, port })
 // While a setup runs: handler({ step })
 export const onNodeSetupStep = (handler) => listen('castle://node-setup', (event) => handler(event.payload))
+
+// ---------- BRAIN: another mind answers in HOME while the main companion rests (cmd_brain.rs) ----------
+// -> { choice, main, mainLabel, notReady: { need, message } | null, cards: [{ kind, label, model, problem, leaves }], hasProviderKey, canSpeak, canDraw }
+export const brainState = () => invoke('brain_state')
+export const brainMakeHouses = (adminUser = null, adminPassword = null) => invoke('brain_make_houses', { adminUser, adminPassword })
+export const brainSet = (choice) => invoke('brain_set', { choice })
+export const brainProviderKey = (base, key) => invoke('brain_provider_key', { base, key })
+export const brainModels = (kind) => invoke('brain_models', { kind })
+// who answers from now on; '' is the main companion
+export const brainUse = (kind) => invoke('brain_use', { kind })
+// recent: [{ member, text }] of HOME's chat, used only when the member ticked it -> [their line, the reply]
+export const brainSay = (text, recent, localTime, atMs) => invoke('brain_say', { text, recent, localTime, atMs })
+export const brainTalk = () => invoke('brain_talk')
+export const brainClear = () => invoke('brain_clear')
+export const brainCompact = () => invoke('brain_compact')
+export const brainDiaryWrite = (id, day) => invoke('brain_diary_write', { id, day })
+export const brainHouses = () => invoke('brain_houses')
+export const brainHouseDay = (id, day) => invoke('brain_house_day', { id, day })
+// the dream diaries of one day -> [{ label, entry: { day, writtenAt, entry, words } }]
+export const brainDreams = (day) => invoke('brain_dreams', { day })
+// 'voice' | 'picture' made for one reply -> its file's path
+export const brainMedia = (kind, atMs) => invoke('brain_media', { kind, atMs })
+export const onBrainStream = (handler) => listen('brain-stream', (e) => handler(e.payload))
+export const onBrainChanged = (handler) => listen('brain-changed', () => handler())
+export const mediaLink = (path) => convertFileSrc(path)

@@ -133,6 +133,7 @@ defineExpose({ nearBottom, toBottom })
     <template v-for="item in items" :key="item.id">
       <div v-if="item.kind === 'message'" class="row" :class="item.entry.role">
         <div class="bubble" :class="item.dev?.length ? `dev dev-${item.dev[0].state}` : null">
+          <span v-if="item.entry.by" class="by">{{ item.entry.by }}</span>
           <div class="bubble-body"><MarkdownText :text="item.shown ?? item.entry.text" size="chat" /></div>
           <div v-if="item.dev?.length" class="dev-chips">
             <button
@@ -264,6 +265,14 @@ defineExpose({ nearBottom, toBottom })
   /* the chat's own bar, in the theme's own colours like a long message's */
   scrollbar-width: var(--scrollbar-width);
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* another mind's name on its bubble (BRAIN) */
+.by {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--accent);
+  font-size: 11px;
 }
 
 /* a long message scrolls inside itself; its time and ticks stay at its foot */
