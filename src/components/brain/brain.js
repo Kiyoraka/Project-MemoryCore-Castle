@@ -87,3 +87,25 @@ export function roadWords(card) {
   if (!card.leaves) return 'Stays on your own computers.'
   return { codex: 'On your ChatGPT plan. What it is told goes to OpenAI.', claude: 'On your Claude plan. What it is told goes to Anthropic.' }[card.kind] ?? 'Online. What it is told goes to this service.'
 }
+
+const GB = 1024 ** 3
+/** The window slider's stops up to the model's own limit: { size, label, fits, gb }. */
+export function windowStops(info) {
+  if (!info) return []
+  const sizes = info.stops.filter((s) => s <= info.trained)
+  if (info.trained && !sizes.includes(info.trained) && info.trained < info.stops.at(-1)) sizes.push(info.trained)
+  return sizes.map((size) => ({ size, label: windowLabel(size), fits: size <= info.reachable, gb: Math.round(((size * info.perToken) / GB) * 10) / 10 }))
+}
+/** 16384 -> "16k", 1048576 -> "1M". */
+export function windowLabel(size) {
+  return size >= 1_000_000 ? `${Math.round((size / 1_048_576) * 10) / 10}M` : `${Math.round(size / 1024)}k`
+}
+/** Reply lengths in words; 0 is the model's own choice. */
+export const WORD_STOPS = [0, 40, 80, 150, 250, 400]
+
+/** Whether the main companion's newest line is its plan's own word that a limit is reached: short, and never a line
+ *  that only talks about limits. */
+export function saysLimit(text) {
+  const t = String(text ?? '').trim()
+  return t.length < 300 && /^(you['’]ve hit your\b.*\blimit\b|claude (ai )?usage limit reached|.*\bhit your usage limit\b)/i.test(t)
+}

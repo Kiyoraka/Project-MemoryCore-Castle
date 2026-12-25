@@ -10,6 +10,7 @@ import { badgeChips, withDevChips } from './devchips.js'
 import { MODES, readContext, readMode, SHIFT_TAB } from './modes.js'
 import { useChatMedia } from './useChatMedia.js'
 import { newVoices } from './voicequeue.js'
+import { saysLimit } from './brain/brain.js'
 import { enterDelay, typeLine } from './typeline.js'
 import { pasted } from '../views/dev/devtabs.js'
 import ChatChoices from './ChatChoices.vue'
@@ -49,7 +50,8 @@ const props = defineProps({
 // busy: the companion is working or not (the typing bubble)
 // context: the context window as Castle's status line says it ({ percent, tokens }), when it
 // changes, and null once the session ends
-const emit = defineEmits(['show-log', 'busy', 'context'])
+// limit: the newest line is the plan's own word that a limit is reached (HOME offers another brain)
+const emit = defineEmits(['show-log', 'busy', 'context', 'limit'])
 
 const POLL_MS = 1000
 // The typing bubble gives up after this long without a new step (a long build keeps it).
@@ -316,6 +318,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', reportChat)
   reportBusy(busyKey, false)
 })
+
+const atLimit = computed(() => {
+  const newest = entries.value.findLast((e) => !isMarker(e) && e.role !== 'work')
+  return newest?.role === 'companion' && saysLimit(newest.text)
+})
+watch(atLimit, (on) => emit('limit', on), { immediate: true })
 
 const planOpen = ref(null)
 

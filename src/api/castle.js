@@ -1203,6 +1203,10 @@ export const brainHouseDay = (id, day) => invoke('brain_house_day', { id, day })
 export const brainDreams = (day) => invoke('brain_dreams', { day })
 // 'voice' | 'picture' made for one reply -> its file's path
 export const brainMedia = (kind, atMs) => invoke('brain_media', { kind, atMs })
+// { trained, reachable, perToken, window, half, stops }: what this computer holds for the engine's model
+export const brainEngineInfo = () => invoke('brain_engine_info')
+export const brainEngineInstall = (build) => invoke('brain_engine_install', { build })
+export const onEngineInstall = (handler) => listen('engine-install', (e) => handler(e.payload))
 export const onBrainStream = (handler) => listen('brain-stream', (e) => handler(e.payload))
 export const onBrainChanged = (handler) => listen('brain-changed', () => handler())
 export const mediaLink = (path) => convertFileSrc(path)

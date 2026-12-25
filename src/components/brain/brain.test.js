@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { entriesOf, logWords, meterOf, recently, recentLines, roadWords } from './brain.js'
+import { entriesOf, logWords, meterOf, recently, recentLines, roadWords, saysLimit, windowLabel, windowStops } from './brain.js'
 
 const line = (who, atMs, more = {}) => ({ who, atMs, at: `t${atMs}`, text: `${who} ${atMs}`, ...more })
 
@@ -42,5 +42,21 @@ describe('the houses', () => {
     expect(roadWords({ kind: 'engine', leaves: false })).toContain('your own computers')
     expect(roadWords({ kind: 'codex', leaves: true })).toContain('OpenAI')
     expect(roadWords({ kind: 'provider', leaves: true })).toContain('this service')
+  })
+})
+
+describe("the engine's window", () => {
+  it('stops at the model\'s own limit, and dims what this computer cannot hold', () => {
+    const info = { stops: [8192, 16384, 32768, 65536, 131072], trained: 40960, reachable: 20000, perToken: 65536 }
+    expect(windowStops(info).map((s) => [s.label, s.fits, s.gb])).toEqual([['8k', true, 0.5], ['16k', true, 1], ['32k', false, 2], ['40k', false, 2.5]])
+    expect(windowStops(null)).toEqual([])
+    expect([windowLabel(1048576), windowLabel(262144)]).toEqual(['1M', '256k'])
+  })
+})
+
+describe("the main companion's limit", () => {
+  it('is its plan\'s own word, never a talk about limits', () => {
+    expect(["You've hit your limit · resets 9pm", 'You’ve hit your weekly limit', 'Claude usage limit reached.', "Error: You've hit your usage limit. Try again at 9 PM."].every(saysLimit)).toBe(true)
+    expect(['I set the speed limit to 80.', 'What happens when you hit your limit?', `You've hit your limit ${'x'.repeat(400)}`, '', null].some(saysLimit)).toBe(false)
   })
 })

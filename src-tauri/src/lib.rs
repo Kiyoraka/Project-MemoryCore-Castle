@@ -954,6 +954,8 @@ macro_rules! castle_handlers {
                 cmd_brain::brain_house_day,
                 cmd_brain::brain_dreams,
                 cmd_brain::brain_media,
+                cmd_brain::brain_engine_info,
+                cmd_brain::brain_engine_install,
                 commands::choose_picture,
                 commands::avatar_set,
                 commands::avatar_get,

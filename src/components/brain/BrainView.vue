@@ -4,6 +4,8 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import GlassSelect from '../GlassSelect.vue'
 import BrainHouse from './BrainHouse.vue'
+import EngineBuilds from './EngineBuilds.vue'
+import EngineSettings from './EngineSettings.vue'
 import { brainHouses, brainMakeHouses, brainModels, brainProviderKey, brainSet, chooseFolder, onBrainChanged } from '../../api/castle.js'
 import { isTrouble, logWords, PROVIDER_STARTS, recently, roadWords, TOLD } from './brain.js'
 
@@ -156,6 +158,7 @@ const shownHouse = computed(() => houses.value.find((h) => h.brain.id === open.v
               </label>
             </template>
             <template v-else>
+              <EngineBuilds :state="state" @state="brain.state.value = $event" />
               <label>Models folder
                 <span class="pair"><input :value="draft.engine.modelsFolder" readonly placeholder="Where your .gguf files are" /><button type="button" :disabled="!!busy" @click="pickFolder">Choose</button></span>
               </label>
@@ -163,6 +166,7 @@ const shownHouse = computed(() => houses.value.find((h) => h.brain.id === open.v
                 <span class="pair"><GlassSelect :model-value="draft.engine.model" :options="options('engine', draft.engine.model)" placeholder="Choose a model" @update:model-value="(v) => { draft.engine.model = v; save() }" />
                   <button type="button" :disabled="!!busy" @click="readModels('engine')">Read the folder</button></span>
               </label>
+              <EngineSettings v-if="draft.engine.model && !c.problem" :key="draft.engine.model" :engine="draft.engine" @save="save" />
             </template>
           </div>
         </div>

@@ -109,6 +109,40 @@ pub struct BrainCard {
     leaves: bool,
 }
 
+/// What this computer holds for the engine's model: { trained, reachable, perToken, window, half, stops }. The engine
+/// is started and the model loaded to say so.
+#[tauri::command]
+pub async fn brain_engine_info(store: State<'_, SettingsStore>) -> Result<Value, String> {
+    offered()?;
+    let folder = store.folder().to_path_buf();
+    off_main(move || {
+        let _turn = Held::take(&ANSWERING, "Wait for the reply first.")?;
+        let mut info = crate::engine_host::info(&folder, &brain::load(&folder).engine)?;
+        info["stops"] = json!(brain::WINDOW_STOPS);
+        Ok(info)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn brain_engine_install(build: String, app: AppHandle, store: State<'_, SettingsStore>) -> Result<BrainState, String> {
+    offered()?;
+    let (folder, settings) = (store.folder().to_path_buf(), store.get());
+    off_main(move || {
+        static FETCHING: AtomicBool = AtomicBool::new(false);
+        let _one = Held::take(&FETCHING, "It is downloading already.")?;
+        crate::engine_host::install(&app, &folder, &build)?;
+        {
+            let _one = CHOOSING.lock().unwrap_or_else(|p| p.into_inner());
+            let mut choice = brain::load(&folder);
+            choice.engine.build = build;
+            brain::save(&folder, &choice)?;
+        }
+        Ok(state(&folder, &settings))
+    })
+    .await
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrainState {
@@ -122,6 +156,8 @@ pub struct BrainState {
     has_provider_key: bool,
     can_speak: bool,
     can_draw: bool,
+    /// the engine's builds: { build, bytes, here }
+    builds: Vec<Value>,
 }
 
 fn state(settings_folder: &Path, settings: &Settings) -> BrainState {
@@ -152,6 +188,7 @@ fn state(settings_folder: &Path, settings: &Settings) -> BrainState {
         has_provider_key: provider_key(&choice).is_some(),
         can_speak: crate::key::load("elevenlabs").is_some(),
         can_draw: crate::roomdraw::can_draw(),
+        builds: crate::engine_host::builds(settings_folder),
         choice,
     }
 }

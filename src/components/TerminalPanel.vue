@@ -100,6 +100,8 @@ const hasBrain = () => !!brain?.state.value
 const dreaming = () => (hasBrain() && brain.card.value ? brain.card.value : null)
 // (LOG) the member asked for the terminal itself while a brain answers
 const terminalLog = ref(false)
+// the main companion's plan says its limit is reached: another brain is offered, never put in by itself
+const atLimit = ref(false)
 // the room Chat reads: a DEV tab's is routed to its own session (see castle.js)
 const chatRoom = isDev ? devRoom(props.devSlot) : isNode ? nodeRoom(props.node.node, props.node.session) : props.room
 
@@ -585,6 +587,10 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
         <button @click="startFresh">Start fresh</button>
       </div>
     </div>
+    <p v-if="atLimit && hasBrain() && !dreaming() && view === 'chat'" class="model-notice" role="status">
+      <span>{{ companion }} rests until the limit opens again. Another brain can answer meanwhile.</span>
+      <button @click="setView('brain')">Choose one</button>
+    </p>
     <p v-if="fullLine" class="model-notice" role="status">
       <span>{{ fullLine }}</span>
       <button title="Close" aria-label="Close" @click="fullLine = ''">×</button>
@@ -611,6 +617,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
         :cli="activeProvider || cli"
         :settings-stamp="settingsStamp"
         @show-log="setView('log')"
+        @limit="atLimit = $event"
         @busy="busy = $event; emit('busy', $event)"
         @context="contextPercent = $event?.percent ?? null; emit('context', $event)"
       />

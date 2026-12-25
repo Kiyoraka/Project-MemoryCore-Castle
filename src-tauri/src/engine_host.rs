@@ -15,7 +15,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 pub const EXE: &str = if cfg!(windows) { "castle-engine.exe" } else { "castle-engine" };
-/// Another build of the engine, for a developer's computer.
+/// Another build of the engine, for a developer's computer (debug builds only: a released Castle runs only the
+/// build it downloaded and checked).
 const EXE_VAR: &str = "CASTLE_ENGINE";
 /// The builds a member may choose: any graphics card, or NVIDIA's own.
 pub const BUILDS: [&str; 2] = ["vulkan", "cuda"];
@@ -37,10 +38,12 @@ pub fn build_folder(settings: &Path, build: &str) -> PathBuf {
 
 /// The engine's program: the override, the member's chosen build, or this repo's own (a developer's build of Castle).
 fn exe(settings: &Path, build: &str) -> Option<PathBuf> {
-    let named = std::env::var_os(EXE_VAR).map(PathBuf::from);
+    let named = cfg!(debug_assertions).then(|| std::env::var_os(EXE_VAR)).flatten().map(PathBuf::from);
     let chosen = BUILDS.contains(&build).then(|| build_folder(settings, build).join(EXE));
-    let own = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../castle-engine/target/release").join(EXE));
-    [named, chosen, own].into_iter().flatten().find(|p| p.is_file())
+    // scripts/castle-engine.mjs keeps each build in a folder of its own
+    let built = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("castle-engine-build");
+    let own = BUILDS.iter().filter(|_| cfg!(debug_assertions)).map(|b| built.join(b).join("release").join(EXE));
+    [named, chosen].into_iter().flatten().chain(own).find(|p| p.is_file())
 }
 
 /// Why the engine cannot be used yet, in words.
@@ -55,6 +58,68 @@ pub fn missing(settings: &Path, engine: &EngineChoice) -> Option<String> {
         return Some("Choose the folder your .gguf models are in.".into());
     }
     None
+}
+
+// ---------- the download ----------
+
+/// One build of the engine as GitHub published it. Castle fetches only this file, and throws away one that does not
+/// match its SHA-256.
+pub struct Release {
+    pub build: &'static str,
+    pub sha256: &'static str,
+    pub bytes: u64,
+}
+/// The engine release Castle takes (its own tag, `castle-engine-v<VERSION>`), pinned here once it is published
+/// (.github/workflows/castle-engine.yml prints both numbers).
+pub const VERSION: &str = "0.1.0";
+pub const RELEASES: &[Release] = &[];
+/// The page hears the download: { build, done, total }.
+const INSTALL_EVENT: &str = "engine-install";
+
+fn file_of(build: &str) -> String {
+    format!("castle-engine-{build}-windows-x64.zip")
+}
+
+/// Which builds this Castle can fetch, and which are here.
+pub fn builds(settings: &Path) -> Vec<Value> {
+    BUILDS
+        .iter()
+        .map(|build| {
+            let release = RELEASES.iter().find(|r| r.build == *build);
+            json!({ "build": build, "bytes": release.map(|r| r.bytes), "here": exe(settings, build).is_some() })
+        })
+        .collect()
+}
+
+/// The member pressed Download: fetched (it goes on where it stopped), checked, and put in place whole.
+pub fn install(app: &tauri::AppHandle, settings: &Path, build: &str) -> Result<(), String> {
+    use tauri::Emitter;
+    if !cfg!(windows) {
+        return Err("The engine is for Windows only for now.".into());
+    }
+    let release = RELEASES.iter().find(|r| r.build == build).ok_or("The engine is not released yet, so nothing was downloaded.")?;
+    let (home, file) = (settings.join("engine"), file_of(release.build));
+    std::fs::create_dir_all(&home).map_err(|_| "A folder for the engine could not be made.".to_string())?;
+    let part = home.join(format!("{file}.part"));
+    let url = format!("https://github.com/Kiyoraka/Project-MemoryCore-Castle/releases/download/castle-engine-v{VERSION}/{file}");
+    let bytes = crate::fetch::download_resumable(&url, release.bytes, "The engine", &part, |done, total| {
+        let _ = app.emit(INSTALL_EVENT, json!({ "build": build, "done": done, "total": total }));
+    })?;
+    if !crate::fetch::matches(&bytes, release.sha256) {
+        crate::fetch::discard(&part);
+        return Err("The download did not match the engine's checksum, so Castle threw it away.".into());
+    }
+    stop();
+    let (place, fresh) = (build_folder(settings, release.build), home.join(format!("{}.new", release.build)));
+    let _ = std::fs::remove_dir_all(&fresh);
+    crate::fetch::unzip_dropping_top(&bytes, &fresh, |_| true, "The engine")?;
+    if !fresh.join(EXE).is_file() {
+        return Err("The download did not hold the engine.".into());
+    }
+    let _ = std::fs::remove_dir_all(&place);
+    std::fs::rename(&fresh, &place).map_err(|_| "The engine could not be put in place.".to_string())?;
+    crate::fetch::discard(&part);
+    Ok(())
 }
 
 // ---------- the models ----------
@@ -258,5 +323,49 @@ mod tests {
         for bad in [r#"{"ok":false,"port":1}"#, r#"{"ok":true,"port":0}"#, "ERROR", ""] {
             assert_eq!(port_of(bad), None, "{bad}");
         }
+    }
+
+    /// The real engine with a real model (run by hand): CASTLE_ENGINE=<castle-engine.exe>, CASTLE_ENGINE_MODELS=<a folder
+    /// with one .gguf>. It starts, answers only with its key, remembers across a restart, and ends when told.
+    #[test]
+    #[ignore]
+    fn the_real_engine_answers_remembers_and_ends() {
+        let settings = std::env::temp_dir().join(format!("castle-engine-live-{}", std::process::id()));
+        let folder = std::env::var("CASTLE_ENGINE_MODELS").expect("set CASTLE_ENGINE_MODELS");
+        let model = models(Path::new(&folder)).first().cloned().expect("a .gguf in the folder");
+        let mut engine = EngineChoice { models_folder: folder, model, ..Default::default() };
+        engine.windows.insert(engine.model.clone(), 8192);
+        engine.words.insert(engine.model.clone(), 40);
+        let measured = info(&settings, &engine).unwrap();
+        eprintln!("measured {measured}");
+        assert!(measured["trained"].as_u64().unwrap() > 0 && measured["reachable"].as_u64().unwrap() > 0);
+
+        let door = ensure(&settings, &engine).unwrap();
+        let plain = reqwest::blocking::Client::new().post(format!("{}/health", door.base)).json(&json!({})).send().unwrap();
+        assert_eq!(plain.status().as_u16(), 401, "no key, no answer");
+
+        let state = state_file(&settings, "engine_test");
+        let mut turn = vec![json!({ "role": "system", "content": format!("You are Lyra, Sam's companion. Answer in one short sentence. {}", "Sam keeps a garden shop called Rumah Daun. ".repeat(60)) }), json!({ "role": "user", "content": "Say hello to Sam." })];
+        let say = |turn: &[Value]| {
+            let door = ensure(&settings, &engine).unwrap();
+            let body = with_model_path(crate::brain::engine_body(&engine, &state.display().to_string(), turn), &engine).unwrap();
+            let pieces = std::cell::Cell::new(0);
+            let began = std::time::Instant::now();
+            let a = crate::brain::chat(&format!("{}/api/chat", door.base), Some(&door.key), &body, Duration::from_secs(300), &|_| pieces.set(pieces.get() + 1)).unwrap();
+            eprintln!("{} ms, {} pieces, read {:?}, wrote {:?}: {}", began.elapsed().as_millis(), pieces.get(), a.tokens_in, a.tokens_out, crate::brain::shown(&a.text));
+            assert!(pieces.get() > 1, "the words come as they are written");
+            a
+        };
+        let first = say(&turn);
+        assert!(state.is_file(), "what was read is kept");
+        stop();
+        assert!(RUNNING.lock().unwrap().is_none());
+        turn.extend([json!({ "role": "assistant", "content": crate::brain::shown(&first.text) }), json!({ "role": "user", "content": "And good night." })]);
+        let second = say(&turn);
+        assert!(second.tokens_in.unwrap() < first.tokens_in.unwrap() / 2, "after a restart only the new lines are read: {:?} then {:?}", first.tokens_in, second.tokens_in);
+        drop_state(&settings, "engine_test");
+        assert!(!state.exists(), "Clear forgets it");
+        stop();
+        let _ = std::fs::remove_dir_all(&settings);
     }
 }
