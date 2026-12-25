@@ -1,0 +1,81 @@
+# A castle-engine-v* tag tests and builds Castle's own engine on Windows, once for any graphics card (Vulkan) and
+# once for NVIDIA's (CUDA), and publishes each as a zip with its SHA-256. Castle fetches a build only once its size
+# and SHA-256 are pinned in src-tauri/src/engine_host.rs (RELEASES): copy both lines from the release's notes.
+name: Castle engine
+
+on:
+  push:
+    tags: ['castle-engine-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    strategy:
+      matrix:
+        build: [vulkan, cuda]
+    env:
+      CASTLE_ENGINE_TARGET: C:\ce
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Vulkan SDK
+        if: matrix.build == 'vulkan'
+        shell: pwsh
+        run: |
+          $v = (Invoke-RestMethod https://vulkan.lunarg.com/sdk/latest/windows.txt).Trim()
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$v/windows/vulkan_sdk.exe" -OutFile vulkan.exe
+          Start-Process .\vulkan.exe -ArgumentList '--accept-licenses','--default-answer','--confirm-command','install' -Wait
+          "VULKAN_SDK=C:\VulkanSDK\$v" >> $env:GITHUB_ENV
+          "C:\VulkanSDK\$v\Bin" >> $env:GITHUB_PATH
+      - name: CUDA toolkit
+        if: matrix.build == 'cuda'
+        shell: pwsh
+        run: |
+          choco install cuda --version=13.5.0 -y --no-progress
+          $cuda = Get-ChildItem 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA' | Sort-Object Name | Select-Object -Last 1
+          "CUDA_PATH=$($cuda.FullName)" >> $env:GITHUB_ENV
+      - run: node scripts/castle-engine.mjs ${{ matrix.build }} --test
+      - name: The zip and its SHA-256
+        shell: pwsh
+        run: |
+          $dir = "castle-engine-${{ matrix.build }}"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item "C:\ce\${{ matrix.build }}\release\castle-engine.exe" $dir
+          Copy-Item castle-engine\vendor\llama-cpp-sys-2\llama.cpp\LICENSE "$dir\llama.cpp-LICENSE.txt"
+          if ('${{ matrix.build }}' -eq 'cuda') {
+            # only the files NVIDIA's toolkit licence names as redistributable: the runtime and BLAS
+            $bin = @("$env:CUDA_PATH\bin\x64", "$env:CUDA_PATH\bin") | Where-Object { Test-Path "$_\cublas64_*.dll" } | Select-Object -First 1
+            Copy-Item "$bin\cudart64_*.dll", "$bin\cublas64_*.dll", "$bin\cublasLt64_*.dll" $dir
+            Copy-Item "$env:CUDA_PATH\EULA.txt" "$dir\NVIDIA-EULA.txt"
+          }
+          $zip = "castle-engine-${{ matrix.build }}-windows-x64.zip"
+          Compress-Archive $dir $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          [System.IO.File]::WriteAllText("$PWD/$zip.sha256", "$hash  $zip`n")
+          "$zip  $((Get-Item $zip).Length) bytes  $hash" | Tee-Object -FilePath "${{ matrix.build }}.line.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.build }}
+          path: |
+            castle-engine-*.zip
+            castle-engine-*.sha256
+            *.line.txt
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "Castle's own engine for the BRAIN tab. MemoryCore Castle fetches it when you press Download."; echo; cat *.line.txt; } > notes.md
+          gh release create "$GITHUB_REF_NAME" castle-engine-*.zip castle-engine-*.sha256 --repo "$GITHUB_REPOSITORY" --title "Castle engine $GITHUB_REF_NAME" --notes-file notes.md --latest=false
