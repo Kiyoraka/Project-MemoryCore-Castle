@@ -98,6 +98,7 @@ mod messages;
 mod page_reader;
 mod page_watch;
 mod engine_host;
+mod dream_dev;
 mod oneshot;
 mod paint;
 mod photo;

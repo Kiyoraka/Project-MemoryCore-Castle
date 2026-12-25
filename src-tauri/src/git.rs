@@ -81,10 +81,10 @@ pub struct CommitDetail {
 // ---------------------------------------------------------------- runner
 
 /// What one git run left behind.
-struct Ran {
-    ok: bool,
-    stdout: String,
-    stderr: String,
+pub(crate) struct Ran {
+    pub(crate) ok: bool,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
 }
 
 impl Ran {
@@ -125,7 +125,7 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> mpsc::Receiver<Vec<u8>> {
 }
 
 /// Runs git in the folder and waits at most `timeout`.
-fn run(folder: &Path, args: &[&str], timeout: Duration) -> Result<Ran, String> {
+pub(crate) fn run(folder: &Path, args: &[&str], timeout: Duration) -> Result<Ran, String> {
     if !folder.is_dir() {
         return Err("That project folder is not there.".to_string());
     }
@@ -180,7 +180,7 @@ fn run(folder: &Path, args: &[&str], timeout: Duration) -> Result<Ran, String> {
 }
 
 /// Runs git and returns its stdout, or git's own trimmed complaint.
-fn git(folder: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
+pub(crate) fn git(folder: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
     let ran = run(folder, args, timeout)?;
     if ran.ok {
         Ok(ran.stdout)
