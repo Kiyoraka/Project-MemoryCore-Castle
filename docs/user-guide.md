@@ -173,6 +173,30 @@ Your companion's chat is never compacted: a compact would fold your talk into a 
 - A line above Chat says when she is starting fresh and when she is back, in her own name.
 - Claude Code only: Codex keeps its own **Start fresh** on the resting screen.
 
+### BRAIN: another mind answers while she rests
+
+Your companion thinks with one program, your **main** (Settings > Companion > Thinks with). It alone writes the memory and the diary. When it rests, because its plan's limit is reached or because you like, another brain can answer in HOME's chat. Open the **BRAIN** tab, choose one and press **Use**:
+
+- **Codex** or **Claude**, on your own plan (whichever is not your main);
+- **Any provider** that speaks the OpenAI way: a name, its address, a key (kept for that address alone) and a model. DeepSeek, LM Studio and llama.cpp are filled in for you. A plain `http://` address works only on this computer or your home network;
+- **Castle engine**: a model of your own on your own computer, with no other program (Windows). Download the build for your card, choose the folder your `.gguf` models are in, and pick one. **Measure this computer** shows how large a window fits; what does not fit is dimmed.
+
+No brain ever steps in by itself. At your main's limit, Chat only offers the choice.
+
+**What a brain may read.** It is always told your two names. Everything else is a tick: who your companion is and its look are on at first; the diary, what is going on now, your projects, what it knows of you and HOME's last lines are off. The card says when what it is told leaves your computers. A brain has no tools: it cannot open a file, run anything or look something up.
+
+**Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house.
+
+**Its dream diary.** When the day turns, or when you go back to your main, a brain writes a short page of what you talked about (from three lines of yours on). DIARY shows it under the day's own page as **While she slept**, never as your companion's words.
+
+**Going back.** Press **Use** and your main's name. If it is awake, it hears who answered and how many lines you wrote; the words themselves only if you ticked that. Your phone, the bridges and the chat room always reach your main.
+
+A spoken reply uses your ElevenLabs credit and a drawing your Codex plan or ChatGPT key, so both are off until you tick them (at most 20 and 5 a day). A memory kept in files needs the memory database first.
+
+### When the page freezes
+
+If Castle's page stops answering, right-click its icon in the tray and choose **Reload page**. Only the page starts again; your companion and every DEV tab stay awake. Castle keeps a short note of a freeze on this computer (`freeze-log.jsonl` in its settings folder) and sends it nowhere.
+
 ### Making the panel bigger
 
 - Drag the panel's right edge to make it wider or narrower.

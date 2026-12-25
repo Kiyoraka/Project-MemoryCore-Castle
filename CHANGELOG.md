@@ -4,6 +4,18 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- New: HOME > BRAIN. While your main companion rests, another brain can answer: Codex or Claude on your plan, any OpenAI-style provider or local server, or Castle's own engine with a model of yours. Each keeps a database of its own and a dream diary, and is told only the parts of the memory you tick.
+- Security: Codex's background turns (the chat room, mail, web pages, moods) now run behind Windows' own process isolation with every tool switched off. Until now such a turn could read files outside its folder. They no longer read your own Codex settings, so a custom provider set there is not used for them.
+- Fixed: a line that began with pasted text disappeared from Chat, and a line sent with a screenshot showed twice.
+- Fixed: what you typed while a message was being sent was wiped.
+- Every voice line of a long reply is spoken in order, with a breath between them; only the last one was.
+- Fixed: Open folder opened Documents when the path had a space in it.
+- BROWSER's address bar follows sites that move without loading again (Facebook, YouTube), and a video shown only to someone signed in downloads with your own sign-in for that site.
+- When Castle's page freezes, Reload page in the tray brings it back with every session awake.
+- The chat room's pictures and voices come from files, only while CHAT is open.
+- A long message in Chat scrolls inside itself, designs can be chosen from any number of pictures, and right-click menus stay inside the window.
+- A diary page knows which main companion wrote it.
+
 ## 0.16.0 - 2026-12-21
 
 - BROWSER can block ads: Settings › Rooms › Look › BROWSER > Block ads refuses ad- and tracker-shaped requests to other sites, your own Always block list, and sites it learns from your browsing here, off to begin with and on Windows only. No list is fetched and nothing is sent, so it blocks less than a list-based blocker (#148, thanks, SherlockianAsh).
