@@ -84,7 +84,7 @@
     },
     "gauges": {
       "left": "34%",
-      "top": "62%"
+      "bottom": "3%"
     }
   },
   "scenePlaces": false
