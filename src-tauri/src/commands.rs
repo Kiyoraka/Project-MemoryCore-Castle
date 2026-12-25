@@ -94,7 +94,8 @@ pub fn media_open(path: String, folder: bool, store: State<SettingsStore>) -> Re
     {
         let mut command = std::process::Command::new("explorer.exe");
         if folder {
-            command.arg(format!("/select,{}", file.display()));
+            use std::os::windows::process::CommandExt;
+            command.raw_arg(crate::downloads::select_arg(&file));
         } else {
             command.arg(&file);
         }

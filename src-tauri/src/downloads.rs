@@ -84,7 +84,7 @@ pub fn name_from(disposition: Option<&str>, url: &str) -> String {
     safe_name(&percent_decode(last))
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -925,7 +925,14 @@ pub(crate) fn open_file(path: &Path) -> Result<(), String> {
 /// Explorer's own form for "this file, selected": the path in quotes after the comma. Explorer cannot
 /// read `"/select,C:\a b.mp4"` (the quoting Rust gives one argument with a space) and opens Documents.
 pub fn select_arg(path: &Path) -> String {
-    format!("/select,\"{}\"", path.display())
+    // a resolved path carries Windows' `\\?\` prefix, which Explorer cannot read either
+    let text = path.display().to_string();
+    let plain = match text.strip_prefix(r"\\?\") {
+        Some(share) if share.starts_with(r"UNC\") => format!(r"\\{}", &share[4..]),
+        Some(rest) => rest.to_string(),
+        None => text,
+    };
+    format!("/select,\"{}\"", plain.replace('/', "\\"))
 }
 
 /// Shows a file selected in its folder.
@@ -988,6 +995,9 @@ mod referer_tests {
     fn explorer_is_asked_to_select_a_file_in_its_own_form() {
         let p = Path::new(r"C:\Users\x\Downloads\Video\Marshmello - Alone (Official Music Video).mp4");
         assert_eq!(select_arg(p), r#"/select,"C:\Users\x\Downloads\Video\Marshmello - Alone (Official Music Video).mp4""#);
+        assert_eq!(select_arg(Path::new(r"\\?\D:\My Memory\a b.png")), r#"/select,"D:\My Memory\a b.png""#, "a resolved path, without its prefix");
+        assert_eq!(select_arg(Path::new(r"\\?\UNC\nas\share\a b.png")), r#"/select,"\\nas\share\a b.png""#);
+        assert_eq!(select_arg(Path::new("D:/My Memory/a b.png")), r#"/select,"D:\My Memory\a b.png""#);
     }
 
     #[test]
