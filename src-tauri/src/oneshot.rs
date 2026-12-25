@@ -44,7 +44,7 @@ pub fn model_args(cli: Cli, model: Option<&str>) -> Vec<String> {
 }
 
 /// Whether this CLI may run a background job. A background run reads other people's words (room
-/// guests, the market), so it runs with no tools (Claude Code) or read-only (Codex). Grok's way to
+/// guests, the market), so it runs with no tools (Codex also behind a wall, codex_wall.rs). Grok's way to
 /// switch its tools off and agy's headless mode are not known yet (docs/provider-records.md), so
 /// they are refused in words, never run with their tools on.
 pub fn runs_in_background(cli: Cli) -> Result<(), String> {
@@ -67,8 +67,8 @@ pub fn run_as(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit: Dur
 
 /// `run_as` with one tool: Claude Code may Read files, and only inside `folder` (a read outside the
 /// working folder asks for a permission no one is there to give, so it is refused). For a picture
-/// put in a fresh folder of its own (the browser's manga bubbles). Claude Code only: Codex's sandbox
-/// could read the whole disk.
+/// put in a fresh folder of its own (the browser's manga bubbles). Claude Code only: Codex runs
+/// with every tool off (codex_wall.rs).
 pub fn run_reading(folder: &Path, rules_file: &str, words: &str, limit: Duration) -> Result<String, String> {
     run_with(Cli::Claude, folder, rules_file, words, limit, None, Kit::Read)
 }
@@ -99,23 +99,6 @@ pub fn claude_args(rules_file: &str, kit: Kit) -> Vec<String> {
     ["-p", "--tools", tools, "--strict-mcp-config", "--setting-sources", "project", "--output-format", "text", "--system-prompt-file", rules_file].iter().map(|a| a.to_string()).collect()
 }
 
-/// The arguments that start Codex for one background run. Bare and Read: its read-only sandbox, as
-/// before. Search: live web search and nothing else of its own (no shell, apps, browser or user config).
-pub fn codex_args(kit: Kit, answer_file: &Path) -> Vec<String> {
-    let mut out: Vec<String> = vec!["exec".into()];
-    if kit == Kit::Search {
-        for a in ["--ignore-user-config", "--ephemeral", "-c", "web_search=\"live\"", "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.apps=false", "-c", "features.browser_use=false"] {
-            out.push(a.into());
-        }
-    }
-    for a in ["--sandbox", "read-only", "--skip-git-repo-check", "--output-last-message"] {
-        out.push(a.into());
-    }
-    out.push(answer_file.to_string_lossy().into_owned());
-    out.push("-".into());
-    out
-}
-
 fn run_with(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit: Duration, model: Option<&str>, kit: Kit) -> Result<String, String> {
     run_with_effort(cli, folder, rules_file, words, limit, model, None, kit)
 }
@@ -127,6 +110,12 @@ fn run_with_effort(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit
         return Err("Only Claude Code may read a file in the background.".into());
     }
     let program = env::find_on_path(cli.command()).ok_or_else(|| format!("{} is not installed.", cli.label()))?;
+    let answer_file = folder.join("last-answer.txt");
+    if cli == Cli::Codex {
+        // behind the wall, with its tools off (codex_wall.rs); it reads AGENTS.md in this folder
+        let more = crate::model_seats::args(cli, &crate::model_seats::SeatChoice { model: model.map(str::to_string), effort: effort.map(str::to_string) });
+        return crate::codex_wall::run(&crate::codex_wall::Ask { program: &program, folder, search: kit == Kit::Search, more, answer: &answer_file, words, limit });
+    }
     let script = program.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
     // platform: windows-only - a .cmd / .bat launcher exists only on Windows
     let mut command = if script {
@@ -136,8 +125,6 @@ fn run_with_effort(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit
     } else {
         Command::new(&program)
     };
-    let answer_file = folder.join("last-answer.txt");
-    let _ = std::fs::remove_file(&answer_file);
     // a model whose weekly share is spent runs on the fallback (Claude Code only)
     let fallback = match cli {
         Cli::Claude => crate::model_pick::for_background(model),
@@ -148,15 +135,7 @@ fn run_with_effort(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit
     match cli {
         // no tools at all, no MCP servers, no user-level settings or memory - only this folder
         Cli::Claude => command.args(claude_args(rules_file, kit)).args(&model),
-        // Codex reads AGENTS.md in this folder as its instructions; the model flag goes after `exec`
-        Cli::Codex => {
-            let mut list = codex_args(kit, &answer_file);
-            let at = 1;
-            for (i, m) in model.iter().enumerate() {
-                list.insert(at + i, m.clone());
-            }
-            command.args(list)
-        }
+        Cli::Codex => unreachable!("behind its own wall above"),
         Cli::Gemini | Cli::Grok => unreachable!("refused by runs_in_background above"),
     };
     command.current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -194,7 +173,7 @@ fn run_with_effort(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit
         }
     }
     let out = reader.join().unwrap_or_default();
-    Ok(std::fs::read_to_string(&answer_file).ok().filter(|a| !a.trim().is_empty()).unwrap_or(out))
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -214,15 +193,6 @@ mod tests {
     fn a_search_run_has_web_search_alone() {
         let claude = claude_args("rules.md", Kit::Search);
         assert_eq!(claude[1..3], ["--tools".to_string(), "WebSearch".to_string()], "web search and nothing else");
-        let codex = codex_args(Kit::Search, Path::new("answer.txt"));
-        assert_eq!(codex[0], "exec");
-        for want in ["web_search=\"live\"", "features.shell_tool=false", "features.unified_exec=false", "features.apps=false", "features.browser_use=false", "--ignore-user-config", "read-only"] {
-            assert!(codex.contains(&want.to_string()), "{want}");
-        }
-        assert_eq!(codex.last().map(String::as_str), Some("-"));
-        // a plain run keeps its sandbox and never searches
-        let bare = codex_args(Kit::Bare, Path::new("answer.txt"));
-        assert!(!bare.iter().any(|a| a.contains("web_search")) && bare.contains(&"read-only".to_string()));
     }
 
     #[test]

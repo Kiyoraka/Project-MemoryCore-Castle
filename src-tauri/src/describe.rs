@@ -98,74 +98,21 @@ pub fn ask_openai_with(base: &str, key: &str, data_url: &str, instruction: &str)
     text_of(&body).ok_or_else(|| "OpenAI read the picture but wrote nothing back.".to_string())
 }
 
-/// The Codex way's arguments: read-only, the picture attached, the last message written to `out`,
-/// the instruction on stdin.
-pub fn codex_args(picture: &Path, out: &Path) -> Vec<String> {
-    let mut args = vec![
-        "exec".into(),
-        "--skip-git-repo-check".into(),
-        "--sandbox".into(),
-        "read-only".into(),
-        "-c".into(),
-        "forced_login_method=chatgpt".into(),
-        "-c".into(),
-        "model_provider=openai".into(),
-    ];
-    // the member's own first Codex model, never Codex's built-in default their account may not have
-    args.extend(crate::model_seats::codex_default_args());
-    args.extend(["--image".into(), picture.display().to_string(), "--output-last-message".into(), out.display().to_string(), "-".into()]);
-    args
+/// What the Codex way adds to a closed run: the member's ChatGPT plan, their own first model (never Codex's
+/// built-in default their account may not have) and the picture, which Codex itself attaches.
+pub fn codex_more(picture: &Path) -> Vec<String> {
+    let mut more: Vec<String> = ["-c", "forced_login_method=chatgpt", "-c", "model_provider=openai"].map(String::from).to_vec();
+    more.extend(crate::model_seats::codex_default_args());
+    more.extend(["--image".into(), picture.display().to_string()]);
+    more
 }
 
-/// The Codex way: one `codex exec` in a folder of its own, like a room turn; the chat is untouched.
+/// The Codex way: one run behind the wall (codex_wall.rs) in a folder of its own; the chat is untouched.
 fn ask_codex(program: &Path, picture: &Path, work: &Path) -> Result<String, String> {
-    use std::io::Write;
     std::fs::create_dir_all(work).map_err(|_| "The picture could not be read just now.".to_string())?;
-    let out = work.join("prompt.txt");
-    let _ = std::fs::remove_file(&out);
-    let through_cmd = program.extension().is_some_and(|x| x.eq_ignore_ascii_case("cmd"));
-    // platform: windows-only - a .cmd / .bat launcher exists only on Windows
-    let mut command = if through_cmd {
-        let mut c = std::process::Command::new("cmd.exe");
-        c.args(["/d", "/c", "call"]).arg(program); // `call`: keeps quoted paths with spaces whole
-        c
-    } else {
-        std::process::Command::new(program)
-    };
-    command
-        .args(codex_args(picture, &out))
-        .current_dir(work)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    for name in crate::env::NEVER_INHERITED {
-        command.env_remove(name);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000);
-    }
-    let mut child = command.spawn().map_err(|_| "Codex could not start.".to_string())?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(INSTRUCTION.as_bytes());
-    }
-    let started = std::time::Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(|_| "Codex stopped unexpectedly.".to_string())? {
-            break status;
-        }
-        if started.elapsed() > TIME_LIMIT {
-            let _ = child.kill();
-            return Err("Codex took too long to read the picture.".into());
-        }
-        std::thread::sleep(Duration::from_millis(250));
-    };
-    let text = std::fs::read_to_string(&out).unwrap_or_default().trim().to_string();
-    if !status.success() || text.is_empty() {
-        return Err("Codex could not read the picture. Try again, or add an OpenAI key.".into());
-    }
-    Ok(text)
+    let answer = work.join("prompt.txt");
+    crate::codex_wall::run(&crate::codex_wall::Ask { program, folder: work, search: false, more: codex_more(picture), answer: &answer, words: INSTRUCTION, limit: TIME_LIMIT })
+        .map_err(|why| if why == crate::codex_wall::CANNOT_CLOSE { why } else { "Codex could not read the picture. Try again, or add an OpenAI key.".into() })
 }
 
 /// Reads one picture the way open now. `way` is `env::picture_way`'s answer.
@@ -304,11 +251,11 @@ mod tests {
     }
 
     #[test]
-    fn the_codex_way_is_read_only_with_the_picture_attached() {
-        let args = codex_args(Path::new("C:/memory/photo.png"), Path::new("C:/settings/describe/prompt.txt"));
+    fn the_codex_way_is_closed_with_the_picture_attached() {
+        let args = crate::codex_wall::args(false, true, &Default::default(), &codex_more(Path::new("C:/memory/photo.png")), Path::new("C:/settings/describe/prompt.txt"));
         let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
         assert_eq!(args[0], "exec");
-        assert_eq!(at("--sandbox").as_deref(), Some("read-only"));
+        assert!(args.contains(&"features.shell_tool=false".to_string()) && args.contains(&"--ignore-user-config".to_string()));
         assert_eq!(at("--image").as_deref(), Some("C:/memory/photo.png"));
         assert_eq!(at("--output-last-message").as_deref(), Some("C:/settings/describe/prompt.txt"));
         assert!(args.contains(&"forced_login_method=chatgpt".to_string()));

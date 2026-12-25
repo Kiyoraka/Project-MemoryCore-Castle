@@ -28,6 +28,7 @@ mod books;
 mod briefing;
 mod clipboard;
 mod clock;
+mod codex_wall;
 mod forge;
 mod comfy;
 mod commands;
