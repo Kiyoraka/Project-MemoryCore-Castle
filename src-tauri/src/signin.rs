@@ -389,7 +389,8 @@ pub async fn member_status() -> MemberStatus {
 }
 
 #[tauri::command]
-pub fn member_sign_out() -> Result<(), String> {
+pub fn member_sign_out(store: tauri::State<crate::settings::SettingsStore>) -> Result<(), String> {
+    crate::chatroom::forget_files(&store);
     crate::roomalert::forget_name();
     crate::entitlement::forget();
     key::forget("member")

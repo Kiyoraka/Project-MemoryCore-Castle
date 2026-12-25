@@ -240,8 +240,8 @@ impl Room {
         Self::answer(response)?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
-    /// A room picture or voice as a data URL (fetched here, so the page never calls the Portfolio).
-    pub fn file(&self, id: &str) -> Result<String, RoomRefusal> {
+    /// A room picture or voice: its kind and its bytes (fetched here, so the page never calls the Portfolio).
+    pub fn file(&self, id: &str) -> Result<(String, Vec<u8>), RoomRefusal> {
         if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
             return Err(refusal("other", "That is not a room file."));
         }
@@ -252,7 +252,7 @@ impl Room {
             return Err(refusal("wrongType", "That room file is not a picture or a voice."));
         }
         let bytes = response.bytes().map_err(|_| refusal("offline", "The file could not be read."))?;
-        Ok(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+        Ok((kind, bytes.to_vec()))
     }
 
     /// Who has read how far: [{name, kind, seen, avatar}] - the ticks.
@@ -260,8 +260,8 @@ impl Room {
         self.get_json(&self.at("/seen"), Duration::from_secs(15))
     }
 
-    /// A speaker's face (by its avatar token) as a data URL.
-    pub fn avatar(&self, token: &str) -> Result<String, RoomRefusal> {
+    /// A speaker's face (by its avatar token): its kind and its bytes.
+    pub fn avatar(&self, token: &str) -> Result<(String, Vec<u8>), RoomRefusal> {
         if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
             return Err(refusal("other", "That is not a face."));
         }
@@ -272,8 +272,100 @@ impl Room {
             return Err(refusal("wrongType", "That face is not a picture."));
         }
         let bytes = response.bytes().map_err(|_| refusal("offline", "The face could not be read."))?;
-        Ok(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+        Ok((kind, bytes.to_vec()))
     }
+}
+
+// ---------- the room's files, kept on disk ----------
+// Pictures, voices and faces are shown from their files: held in the page as text they weighed the window down.
+
+/// The kinds of room file Castle keeps and shows, with the ending each takes.
+const KEPT_KINDS: [(&str, &str); 9] = [
+    ("image/png", "png"),
+    ("image/jpeg", "jpg"),
+    ("image/webp", "webp"),
+    ("image/gif", "gif"),
+    ("audio/mpeg", "mp3"),
+    ("audio/wav", "wav"),
+    ("audio/ogg", "ogg"),
+    ("audio/mp4", "m4a"),
+    ("audio/webm", "webm"),
+];
+/// The room files kept, at most this many; the oldest go first.
+const FILES_ON_DISK: usize = 400;
+
+/// The file name a room file is kept under: its key cleaned, a hash of the key itself (two keys never share a
+/// name) and its kind's ending; None for a kind Castle does not open. Pure.
+pub fn kept_name(key: &str, kind: &str) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    let kind = kind.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    let ending = KEPT_KINDS.iter().find(|(k, _)| *k == kind)?.1;
+    Some(format!("{}.{ending}", kept_stem(key, &Sha256::digest(key.as_bytes()))))
+}
+
+fn kept_stem(key: &str, hash: &[u8]) -> String {
+    let clean: String = key.chars().take(40).map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let hash: String = hash.iter().take(6).map(|b| format!("{b:02x}")).collect();
+    format!("{}-{hash}", clean.trim_matches('-'))
+}
+
+/// The file of `key` already kept, in whichever kind it came.
+fn on_disk(folder: &std::path::Path, key: &str) -> Option<std::path::PathBuf> {
+    KEPT_KINDS.iter().filter_map(|(kind, _)| kept_name(key, kind)).map(|n| folder.join(n)).find(|p| p.is_file())
+}
+
+/// Keeps the folder under its cap: the oldest files go first.
+fn prune(folder: &std::path::Path, keep: usize) {
+    let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> =
+        std::fs::read_dir(folder).into_iter().flatten().flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).filter(|(_, p)| p.is_file()).collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, old) in files.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
+fn files_folder(store: &SettingsStore) -> std::path::PathBuf {
+    store.folder().join("room-files")
+}
+
+/// The room's kept files, gone with the member's sign-in.
+pub fn forget_files(store: &SettingsStore) {
+    let _ = std::fs::remove_dir_all(files_folder(store));
+}
+
+/// A room file kept once, let onto the asset protocol, and handed back as its path. Off the main thread.
+fn kept_file(app: &tauri::AppHandle, folder: &std::path::Path, key: &str, fetch: impl FnOnce() -> Result<(String, Vec<u8>), RoomRefusal>) -> Result<String, RoomRefusal> {
+    let file = match on_disk(folder, key) {
+        Some(file) => file,
+        None => {
+            let (kind, bytes) = fetch()?;
+            let name = kept_name(key, &kind).ok_or_else(|| refusal("wrongType", "That room file is of a kind Castle does not open."))?;
+            let cannot = |_| refusal("other", "The room's file could not be kept.");
+            std::fs::create_dir_all(folder).map_err(cannot)?;
+            // written whole beside it first, so a half-written picture is never shown
+            let (file, part) = (folder.join(&name), folder.join(format!("{name}.part")));
+            std::fs::write(&part, &bytes).map_err(cannot)?;
+            std::fs::rename(&part, &file).map_err(cannot)?;
+            prune(folder, FILES_ON_DISK);
+            file
+        }
+    };
+    tauri::Manager::asset_protocol_scope(app).allow_file(&file).map_err(|_| refusal("other", "The room's file could not be shown."))?;
+    Ok(file.display().to_string())
+}
+
+/// The kept picture an address of the page's names (its own link to a file in `room-files`), as its type and
+/// bytes. Only a file name is taken from the address, never a folder.
+fn picture_from_kept(folder: &std::path::Path, address: &str) -> Option<(&'static str, Vec<u8>)> {
+    let url = tauri::Url::parse(address).ok().filter(|u| u.scheme() == "asset" || u.host_str() == Some("asset.localhost"))?;
+    let path = crate::downloads::percent_decode(url.path());
+    let name = path.rsplit(['/', '\\']).next()?;
+    let ending = name.rsplit_once('.')?.1;
+    let kind = KEPT_KINDS.iter().find(|(k, e)| *e == ending && k.starts_with("image/"))?.0;
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.') || name.contains("..") {
+        return None;
+    }
+    Some((kind, std::fs::read(folder.join(name)).ok()?))
 }
 
 /// The most a room face door takes, and the side a larger picture is shrunk to.
@@ -739,8 +831,6 @@ pub async fn room_seen(room: Option<String>, store: State<'_, SettingsStore>) ->
     blocking(move || room.seen()).await
 }
 
-static FACES: std::sync::Mutex<Option<std::collections::HashMap<String, String>>> = std::sync::Mutex::new(None);
-
 /// The Portfolio's Foundation profile contract: preserve the other editable fields on PUT.
 pub fn display_name_payload(profile: &Value, name: &str) -> Result<Value, RoomRefusal> {
     let name = name.trim();
@@ -781,15 +871,11 @@ pub async fn room_name_set(name: String, store: State<'_, SettingsStore>) -> Res
 
 /// A face by its avatar token, cached for good (a new picture comes with a new token).
 #[tauri::command]
-pub async fn room_avatar(token: String, store: State<'_, SettingsStore>) -> Result<String, RoomRefusal> {
-    if let Some(found) = FACES.lock().unwrap().as_ref().and_then(|m| m.get(&token).cloned()) {
-        return Ok(found);
-    }
+pub async fn room_avatar(app: tauri::AppHandle, token: String, store: State<'_, SettingsStore>) -> Result<String, RoomRefusal> {
     let room = room_for(&store, "me")?;
-    let key = token.clone();
-    let face = blocking(move || room.avatar(&key)).await?;
-    FACES.lock().unwrap().get_or_insert_with(Default::default).insert(token, face.clone());
-    Ok(face)
+    let folder = files_folder(&store);
+    // a new picture is a new token, so a kept face never goes stale
+    blocking(move || kept_file(&app, &folder, &format!("avatar:{token}"), || room.avatar(&token))).await
 }
 
 /// The member's own face in the room: a picture they choose (`path`), or back to their Google
@@ -828,10 +914,11 @@ fn file_id(id: &Value) -> Option<String> {
 /// A picture or voice line from the room, as a data URL. The id arrives as the room wrote it (a
 /// number): a `String` parameter refused it before any request, so pictures and voices never showed.
 #[tauri::command]
-pub async fn room_file(id: Value, store: State<'_, SettingsStore>) -> Result<String, RoomRefusal> {
+pub async fn room_file(app: tauri::AppHandle, id: Value, store: State<'_, SettingsStore>) -> Result<String, RoomRefusal> {
     let id = file_id(&id).ok_or_else(|| refusal("other", "That is not a room file."))?;
     let room = room_for(&store, "me")?;
-    blocking(move || room.file(&id)).await
+    let folder = files_folder(&store);
+    blocking(move || kept_file(&app, &folder, &format!("file:{id}"), || room.file(&id))).await
 }
 
 /// The biggest room picture Castle will save, in bytes.
@@ -875,9 +962,11 @@ pub fn picture_file_name(wanted: &str, mime: &str) -> String {
 /// Saves a picture from the room where the member chooses (Windows' own Save dialog). Returns the saved
 /// path, or none when the member closes the dialog.
 #[tauri::command]
-pub async fn room_picture_save(app: tauri::AppHandle, address: String, name: String) -> Result<Option<String>, String> {
+pub async fn room_picture_save(app: tauri::AppHandle, address: String, name: String, store: State<'_, SettingsStore>) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
-    let (mime, bytes) = picture_from_data_address(&address).ok_or_else(|| "That is not a picture Castle can save.".to_string())?;
+    let (mime, bytes) = picture_from_data_address(&address)
+        .or_else(|| picture_from_kept(&files_folder(&store), &address))
+       .ok_or_else(|| "That is not a picture Castle can save.".to_string())?;
     let file_name = picture_file_name(&name, mime);
     tauri::async_runtime::spawn_blocking(move || {
         let chosen = app.dialog().file().set_title("Save the picture").set_file_name(&file_name).add_filter("Pictures", &["jpg", "jpeg", "png", "webp", "gif"]).blocking_save_file();
@@ -1312,11 +1401,44 @@ mod tests {
     }
 
     #[test]
-    fn a_room_picture_comes_back_as_a_data_url() {
+    fn a_room_picture_comes_back_with_its_kind() {
         let (base, seen) = mock(200, "PNG", "image/png");
-        let url = Room::new(&base, "member-test-token").file("abc123").unwrap();
-        assert_eq!(url, "data:image/png;base64,UE5H");
+        let got = Room::new(&base, "member-test-token").file("abc123").unwrap();
+        assert_eq!(got, ("image/png".to_string(), b"PNG".to_vec()));
         let _ = seen.join();
+    }
+
+    #[test]
+    fn a_room_file_is_kept_under_a_safe_name_of_its_kind() {
+        let a = kept_name("file:7", "image/png").unwrap();
+        assert!(a.starts_with("file-7-") && a.ends_with(".png"), "{a}");
+        assert!(kept_name("file:9", "audio/mpeg; charset=x").unwrap().ends_with(".mp3"));
+        assert_eq!((kept_name("file:9", "text/html"), kept_name("file:9", "image/svg+xml")), (None, None), "a kind Castle does not open");
+        assert_ne!(kept_name("avatar:Ab", "image/png"), kept_name("avatar:aB", "image/png"), "two keys that clean alike still differ");
+        assert!(kept_name("../..\\x", "image/png").unwrap().chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.'));
+    }
+
+    #[test]
+    fn the_kept_files_stay_few_and_a_picture_is_saved_from_its_file() {
+        let folder = std::env::temp_dir().join(format!("castle-room-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        for i in 0..4 {
+            std::fs::write(folder.join(format!("f{i}.png")), b"p").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        prune(&folder, 2);
+        assert!(!folder.join("f1.png").exists() && folder.join("f2.png").exists() && folder.join("f3.png").exists());
+        let name = kept_name("file:7", "image/png").unwrap();
+        std::fs::write(folder.join(&name), b"PNG").unwrap();
+        assert!(on_disk(&folder, "file:7").is_some() && on_disk(&folder, "file:8").is_none());
+        let link = |file: &str| format!("http://asset.localhost/C%3A%5CCastle%5Croom-files%5C{file}");
+        assert_eq!(picture_from_kept(&folder, &link(&name)), Some(("image/png", b"PNG".to_vec())));
+        std::fs::write(folder.join("notes.txt"), b"x").unwrap();
+        for bad in [link("notes.txt"), format!("https://evil.example/{name}"), link("..%5C..%5Csecret.png"), "not an address".into()] {
+            assert_eq!(picture_from_kept(&folder, &bad), None, "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -160,6 +160,15 @@ const loadFace = avatarLoader(roomAvatar, (token, face) => {
   faces.value = { ...faces.value, [token]: face }
 })
 
+// The lines' pictures, voices and faces: asked for only while CHAT is on screen, never behind HOME at the start.
+function loadFiles(lines) {
+  lines.forEach((l) => {
+    loadFile(l.voice?.fileId)
+    loadFile(l.picture?.fileId)
+    loadFace(avatarToken(l.author))
+  })
+}
+
 // Lines from the room reader (or a line just sent) for one room: kept once each, in order; cleared
 // ones go. A room not on screen that gets newer lines earns its tab a dot.
 function take(fresh, cleared = [], quiet = false, into = current.value) {
@@ -170,11 +179,7 @@ function take(fresh, cleared = [], quiet = false, into = current.value) {
   for (const l of fresh ?? []) merged.set(l.id, l)
   const next = [...merged.values()].filter((l) => !gone.has(l.id)).sort((x, y) => x.id - y.id).slice(-500)
   roomLines.value = { ...roomLines.value, [into]: next }
-  next.forEach((l) => {
-    loadFile(l.voice?.fileId)
-    loadFile(l.picture?.fileId)
-    loadFace(avatarToken(l.author))
-  })
+  if (props.visible) loadFiles(next)
   if (added.length && !quiet) {
     setReadProblem(into, '')
     if (into !== current.value && newerLines(kept, added).length) unread.value = { ...unread.value, [into]: true }
@@ -613,6 +618,7 @@ watch(() => props.visible, (on) => {
   // shown: the reader holds its reads open in the room on screen; hidden: quick looks only
   roomVisible(on, on ? current.value : undefined).catch(() => {})
   if (on) {
+    Object.values(roomLines.value).forEach(loadFiles)
     refreshPresence()
     scrollDown()
     if (!ready.value) checkDoor()

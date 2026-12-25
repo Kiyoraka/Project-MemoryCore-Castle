@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import GlassSelect from '../../components/GlassSelect.vue'
+import { insideWindow } from '../../components/menuplace.js'
 import { BLEND_MODES_3, blendLabel, hasStyles, isGroup, layerRows, styleList } from './viewHelpers.js'
 
 // PHOTO's LAYERS v3 (photo-v3-1): the chosen layer's blend (all 27 modes) and opacity on top; rows top
@@ -33,7 +34,6 @@ const selected = computed(() => props.layers.find((l) => l.id === props.selected
 const renaming = ref('')
 const draft = ref('')
 const nameBox = ref(null)
-const panel = ref(null)
 const menu = ref(null) // { id, x, y, kind: 'mask' | 'layer' }
 const dragId = ref('')
 const over = ref(null) // { id, mode }
@@ -60,9 +60,16 @@ function pickMask(l, event) {
 function openMenu(l, event, kind) {
   event.preventDefault()
   emit('select', l.id)
-  // the panel's glass makes it the frame for anything fixed inside it: place it inside the panel
-  const r = panel.value.getBoundingClientRect()
-  menu.value = { id: l.id, kind, x: Math.max(4, Math.min(event.clientX - r.left, r.width - 190)), y: Math.min(event.clientY - r.top, r.height - 40) }
+  // the menu goes to the body (the panel's glass and the dock's clipping would cut it), at the pointer, then is
+  // kept inside the window by its real size once it is drawn
+  menu.value = { id: l.id, kind, x: event.clientX, y: event.clientY }
+  placeMenu()
+}
+
+const ctxEl = ref(null)
+async function placeMenu() {
+  await nextTick()
+  if (menu.value && ctxEl.value) Object.assign(menu.value, insideWindow(menu.value, ctxEl.value))
 }
 
 function closeMenu() {
@@ -134,7 +141,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onWindow))
 </script>
 
 <template>
-  <section ref="panel" class="layers" aria-label="Layers">
+  <section class="layers" aria-label="Layers">
     <div class="top">
       <GlassSelect
         :model-value="selected?.blend || 'normal'"
@@ -290,12 +297,13 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onWindow))
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
       </button>
     </footer>
-    <div v-if="menu && menu.kind === 'mask'" class="ctx" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
+    <Teleport to="body">
+    <div v-if="menu && menu.kind === 'mask'" ref="ctxEl" class="ctx" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
       <button type="button" role="menuitem" @click="emit('invert-mask', menu.id), closeMenu()">Invert mask</button>
       <button type="button" role="menuitem" @click="emit('view-mask', viewMask === menu.id ? '' : menu.id), closeMenu()">{{ viewMask === menu.id ? 'Show the picture' : 'See the mask alone' }}</button>
       <button type="button" role="menuitem" class="bad" @click="emit('delete-mask', menu.id), closeMenu()">Delete mask</button>
     </div>
-    <div v-else-if="menu && menuLayer" class="ctx" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
+    <div v-else-if="menu && menuLayer" ref="ctxEl" class="ctx" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
       <button type="button" role="menuitem" @click="emit('duplicate', menu.id), closeMenu()">Duplicate <kbd>Ctrl+J</kbd></button>
       <button type="button" role="menuitem" @click="startRename(menuLayer), closeMenu()">Rename</button>
       <button type="button" role="menuitem" @click="emit('group', menu.id), closeMenu()">Group <kbd>Ctrl+G</kbd></button>
@@ -304,6 +312,7 @@ onBeforeUnmount(() => window.removeEventListener('pointerdown', onWindow))
       <button v-if="menuLayer.kind !== 'adjustment'" type="button" role="menuitem" @click="emit('open-style', menu.id), closeMenu()">Layer style…</button>
       <button type="button" role="menuitem" class="bad" :disabled="layers.length <= 1" @click="emit('remove', menu.id), closeMenu()">Delete</button>
     </div>
+    </Teleport>
   </section>
 </template>
 
@@ -592,8 +601,8 @@ footer button.bad:hover:not(:disabled) {
 }
 
 .ctx {
-  position: absolute;
-  z-index: 30;
+  position: fixed;
+  z-index: 1000;
   display: flex;
   flex-direction: column;
   min-width: 190px;

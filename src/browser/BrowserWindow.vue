@@ -47,6 +47,7 @@ import {
 } from '../api/castle.js'
 import { isMac } from '../platform.js'
 import GlassSelect from '../components/GlassSelect.vue'
+import { insideWindow } from '../components/menuplace.js'
 import DangerScreen from './DangerScreen.vue'
 import DownloadsSheet from './DownloadsSheet.vue'
 import PaneBar from './PaneBar.vue'
@@ -403,7 +404,14 @@ function tap(then) {
 const chipMenu = ref(null)
 watch(chipMenu, (open) => overlay('chip-menu', Boolean(open)))
 function openMenu(event, ids, win = '') {
-  chipMenu.value = { x: Math.min(event.clientX, window.innerWidth - 210), y: Math.min(event.clientY, window.innerHeight - 90), ids: [...ids], window: win }
+  chipMenu.value = { x: event.clientX, y: event.clientY, ids: [...ids], window: win }
+  placeChipMenu()
+}
+const chipMenuEl = ref(null)
+/** The menu stays inside the window, by its drawn size: a tab near the right edge opens it back inside. */
+async function placeChipMenu() {
+  await nextTick()
+  if (chipMenu.value && chipMenuEl.value) Object.assign(chipMenu.value, insideWindow(chipMenu.value, chipMenuEl.value))
 }
 const closeMenu = () => (chipMenu.value = null)
 /** Move to a new window: the tab (or the whole group) into a window at the place one was last left. */
@@ -603,7 +611,7 @@ onBeforeUnmount(() => {
     </div>
     <template v-if="chipMenu">
       <div class="menu-catch" @pointerdown="closeMenu" @contextmenu.prevent="closeMenu"></div>
-      <div class="chip-menu" role="menu" :style="{ left: `${chipMenu.x}px`, top: `${chipMenu.y}px` }">
+      <div ref="chipMenuEl" class="chip-menu" role="menu" :style="{ left: `${chipMenu.x}px`, top: `${chipMenu.y}px` }">
         <button v-if="!chipMenu.window" role="menuitem" @click="moveOut">Move to a new window</button>
         <template v-else>
           <button role="menuitem" @click="bringBack">Bring it back</button>
