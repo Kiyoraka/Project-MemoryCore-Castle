@@ -6,7 +6,7 @@ import GlassSelect from '../GlassSelect.vue'
 import BrainHouse from './BrainHouse.vue'
 import EngineBuilds from './EngineBuilds.vue'
 import EngineSettings from './EngineSettings.vue'
-import { brainHouses, brainMakeHouses, brainModels, brainProviderKey, brainSet, chooseFolder, onBrainChanged } from '../../api/castle.js'
+import { brainHouses, brainMakeHouses, brainModels, brainProviderKey, brainSet, chooseFolder, onBrainChanged, realitySet } from '../../api/castle.js'
 import { isTrouble, logWords, PROVIDER_STARTS, recently, roadWords, TOLD } from './brain.js'
 
 const props = defineProps({
@@ -95,6 +95,10 @@ const use = (kind) => doing('use', async () => {
   if (!(await props.brain.use(kind))) problem.value = props.brain.problem.value
   await readHouses()
 })
+const setReality = (kind, on) => doing('reality', async () => {
+  await realitySet(kind, on)
+  await props.brain.read()
+})
 function pick(kind) {
   picked.value = kind
   problem.value = ''
@@ -138,6 +142,9 @@ const shownHouse = computed(() => houses.value.find((h) => h.brain.id === open.v
           </button>
 
           <div v-if="picked === c.kind" class="set">
+            <label v-if="c.kind === 'codex'" class="tick reality"><input type="checkbox" role="switch" :checked="state.choice.reality.includes('codex')" :disabled="!!busy || !!state.notReady" @change="setReality('codex', $event.target.checked)" />
+              <span><b>Reality</b><small v-for="l in ['Works in a DEV project, on its own branch', 'Saves only in its own database', 'Its diary is a dream diary']" :key="l">✓ {{ l }}</small></span></label>
+            <p v-else class="dim">Reality: not yet for this brain. It talks, it does not work.</p>
             <template v-if="c.kind === 'codex' || c.kind === 'claude'">
               <label>Model
                 <span class="pair"><GlassSelect :model-value="draft.models[c.kind] ?? ''" :options="options(c.kind, draft.models[c.kind], 'The first of your own list')" @update:model-value="(v) => { draft.models[c.kind] = v; save() }" />
@@ -226,6 +233,8 @@ input:not([type='checkbox']) { box-sizing: border-box; width: 100%; padding: 7px
 .tick { flex-direction: row; align-items: baseline; gap: 9px; color: var(--text); font-size: 13px; line-height: 1.45; }
 .tick input { flex: none; accent-color: var(--accent); }
 small, .dim, time { color: var(--text-dim); font-size: 12px; }
+.reality b, .reality small { display: block; }
+.reality small { margin-top: 3px; }
 .starts, .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .set button, .notice button, .chip { flex: none; align-self: flex-start; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
 .pair button { align-self: stretch; }

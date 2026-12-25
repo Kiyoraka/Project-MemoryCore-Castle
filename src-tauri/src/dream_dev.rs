@@ -64,6 +64,11 @@ fn slug(task: &str) -> String {
     if out.is_empty() { "work".into() } else { out.trim_matches('-').to_string() }
 }
 
+/// The project's own top folder, as `begin` names it.
+pub fn top_of(project: &Path) -> Result<String, String> {
+    git(project, &["rev-parse", "--show-toplevel"], QUICK).map(|t| PathBuf::from(t.trim()).display().to_string())
+}
+
 /// A branch of ours: `dream/<brain>/<name>`, plain letters only. Pure.
 pub fn is_dream(branch: &str) -> bool {
     let parts: Vec<&str> = branch.split('/').collect();

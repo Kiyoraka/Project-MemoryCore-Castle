@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DevTab from './dev/DevTab.vue'
+import DreamTab from './dev/DreamTab.vue'
+import { useBrain } from '../components/brain/useBrain.js'
 import FileTree from './dev/FileTree.vue'
 import FileView from './dev/FileView.vue'
 import NewProject from './dev/NewProject.vue'
@@ -44,6 +46,12 @@ const side = ref('projects')
 // the file open in the reader ({ name, rel }), for the active tab
 const reading = ref(null)
 const tabViews = {}
+// Reality (HOME > BRAIN): with a brain's switch on, each project has one more tab, where it works in a copy
+const { state: brain } = useBrain()
+const worker = computed(() => (brain.value?.choice.reality.includes('codex') ? brain.value.cards.find((c) => c.kind === 'codex') ?? null : null))
+const dreaming = ref(false)
+const dreamProject = computed(() => projects.value.find((p) => isSelected(p) && !p.missing) ?? null)
+const showsDream = computed(() => dreaming.value && !!worker.value && !!dreamProject.value)
 const activeTab = computed(() => tabs.value.find((t) => t.slot === activeSlot.value) ?? null)
 watch(activeSlot, () => (reading.value = null))
 watch(activeTab, (tab) => {
@@ -88,6 +96,7 @@ function selectProject(project) {
   }
 }
 function showTab(slot) {
+  dreaming.value = false
   idleFolder.value = null
   activeSlot.value = slot
 }
@@ -353,7 +362,7 @@ onBeforeUnmount(() => {
 
     <div class="work">
       <nav class="tab-strip" role="tablist" aria-label="Open sessions">
-        <div v-for="tab in tabs" :key="tab.slot" class="strip-tab" :class="{ active: tab.slot === activeSlot && !idleProject }">
+        <div v-for="tab in tabs" :key="tab.slot" class="strip-tab" :class="{ active: tab.slot === activeSlot && !idleProject && !showsDream }">
           <button
             role="tab"
             class="strip-open"
@@ -366,6 +375,12 @@ onBeforeUnmount(() => {
           </button>
           <button class="strip-close" :aria-label="`End ${tab.label}`" :title="`End ${tab.label}. ${tab.name} stays in your projects.`" @click="endSession(tab.slot)">✕</button>
         </div>
+        <div v-if="worker && dreamProject" class="strip-tab" :class="{ active: showsDream }">
+          <button role="tab" class="strip-open" :aria-selected="showsDream" :title="`${worker.label} works alone in a copy of ${dreamProject.name}`" @click="dreaming = true">
+            <span aria-hidden="true">☾</span>
+            <span class="label">{{ worker.label }} in a copy of {{ dreamProject.name }}</span>
+          </button>
+        </div>
         <span v-if="tabs.length" class="count">{{ tabs.length }} / {{ MAX_TABS }}</span>
         <button class="servers-btn" :class="{ alone: !tabs.length }" :aria-expanded="serversOpen" title="The developer servers listening on this computer, and which project owns each" @click="serversOpen = !serversOpen">
           SERVERS: {{ servers.length }} live {{ serversOpen ? '▴' : '▾' }}
@@ -374,12 +389,12 @@ onBeforeUnmount(() => {
 
       <DevTab
         v-for="tab in tabs"
-        v-show="tab.slot === activeSlot && !idleProject"
+        v-show="tab.slot === activeSlot && !idleProject && !showsDream"
         :key="`${tab.slot}:${tab.folder}`"
         :ref="(view) => (view ? (tabViews[tab.slot] = view) : delete tabViews[tab.slot])"
         :tab="tab"
         :servers="serversOf(servers, tab.slot)"
-        :shown="visible && tab.slot === activeSlot"
+        :shown="visible && tab.slot === activeSlot && !showsDream"
         :companion="companion"
         :cli="cli"
         :settings-stamp="settingsStamp"
@@ -391,7 +406,9 @@ onBeforeUnmount(() => {
         @setup="emit('setup')"
       />
 
-      <div v-if="idleProject" class="nothing widget">
+      <DreamTab v-if="showsDream" :folder="dreamProject.folder" :name="dreamProject.name" :brain="worker.label" />
+
+      <div v-if="idleProject && !showsDream" class="nothing widget">
         <p class="title">{{ idleProject.name }}</p>
         <template v-if="idleProject.missing">
           <p>This folder is no longer on this computer ({{ idleProject.folder }}). Put it back, or take the project off the list.</p>
@@ -403,7 +420,7 @@ onBeforeUnmount(() => {
         </template>
       </div>
 
-      <FileView v-if="reading && activeTab && !idleProject" :slot="activeTab.slot" :folder="activeTab.folder" :entry="reading" @put="putInChat" @close="reading = null" />
+      <FileView v-if="reading && activeTab && !idleProject && !showsDream" :slot="activeTab.slot" :folder="activeTab.folder" :entry="reading" @put="putInChat" @close="reading = null" />
 
       <div v-if="!tabs.length && !idleProject" class="nothing widget">
         <p class="title">No project is open.</p>

@@ -35,6 +35,14 @@ static MAKING: AtomicBool = AtomicBool::new(false);
 /// The choice is read, changed and saved by one hand at a time.
 static CHOOSING: Mutex<()> = Mutex::new(());
 
+/// The choice read, changed and saved in one go.
+pub(crate) fn change_choice(settings: &Path, f: impl FnOnce(&mut Choice)) -> Result<(), String> {
+    let _one = CHOOSING.lock().unwrap_or_else(|p| p.into_inner());
+    let mut choice = brain::load(settings);
+    f(&mut choice);
+    brain::save(settings, &choice)
+}
+
 struct Held(&'static AtomicBool);
 impl Held {
     fn take(flag: &'static AtomicBool, busy: &str) -> Result<Held, String> {

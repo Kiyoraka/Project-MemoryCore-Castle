@@ -138,17 +138,154 @@ pub fn run(ask: &Ask) -> Result<String, String> {
     Err("Codex gave no answer.".into())
 }
 
-/// One start: whether it ended well, and what it said beside its answer.
-fn once(ask: &Ask, args: &[String], until: Instant) -> Result<(bool, String), String> {
-    let script = ask.program.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+// ---------- work in a copy (Reality) ----------
+
+/// The wall round a dream brain's work: the run's own folder, which it may write, and nothing else.
+const WORK_WALL: [&str; 3] = [
+    "windows.sandbox=mxc",
+    "default_permissions=\"dream\"",
+    "permissions.dream={filesystem={\":minimal\"=\"read\",\":workspace_roots\"={\".\"=\"write\"}}}",
+];
+/// All that Windows and Codex need to run. Everything else of Castle's surroundings is left out: what a program
+/// inherits is readable behind the wall too (seen Dec 25 2026 with a made-up token).
+const WORK_ENV: [&str; 20] = [
+    "SystemRoot", "windir", "SystemDrive", "ComSpec", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "USERNAME", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "CODEX_HOME",
+];
+/// Said when this computer cannot hold a working brain in.
+pub const NO_WORK_WALL: &str = "This Windows has no process isolation (MXC) yet, so a brain cannot work here. Windows Update brings it.";
+
+/// Pure: the arguments of one piece of work. The shell is on, everything that reaches past the folder is off.
+pub fn work_args(unknown: &BTreeSet<String>, more: &[String], answer: &Path) -> Vec<String> {
+    let mut out: Vec<String> = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-c", "web_search=\"disabled\""].map(String::from).to_vec();
+    for name in CLOSED.iter().filter(|n| !SHELLS.contains(n) && !unknown.contains(**n)) {
+        out.extend(["-c".into(), format!("features.{name}=false")]);
+    }
+    WORK_WALL.iter().for_each(|w| out.extend(["-c".into(), w.to_string()]));
+    out.extend(more.iter().cloned());
+    out.extend(["--output-last-message".to_string(), answer.to_string_lossy().into_owned(), "-".to_string()]);
+    out
+}
+
+/// Pure: one line of Codex's own report in a few words: what it said, or the command it ran.
+pub fn progress(line: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    let item = v.get("item").filter(|_| v["type"] == "item.completed")?;
+    let words = match item["type"].as_str()? {
+        "agent_message" => item["text"].as_str()?.to_string(),
+        "file_change" => format!("changed {}", item["changes"].as_array()?.iter().filter_map(|c| c["path"].as_str()?.rsplit(['/', '\\']).next()).collect::<Vec<_>>().join(", ")),
+        "command_execution" => {
+            let whole = item["command"].as_str()?;
+            let command = whole.split_once("-Command ").map_or(whole, |(_, c)| c);
+            format!("ran {}", command.lines().next().unwrap_or("").trim_matches(['\'', '"', ' ']))
+        }
+        _ => return None,
+    };
+    let short: String = words.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(240).collect();
+    (!short.is_empty()).then_some(short)
+}
+
+/// Lets a brain work in `ask.folder` behind the wall. `heard` gets each step as it is done; `stop` ends it. There is
+/// no other way in: without the wall nothing is started.
+pub fn work(ask: &Ask, heard: &dyn Fn(String), stop: &AtomicBool) -> Result<String, String> {
+    if !cfg!(windows) {
+        return Err("A brain can work in a copy on Windows only for now.".into());
+    }
+    let until = Instant::now() + ask.limit;
+    for _ in 0..CLOSED.len() + 2 {
+        if NO_WALL.load(Ordering::Relaxed) {
+            return Err(NO_WORK_WALL.into());
+        }
+        let unknown = UNKNOWN.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let _ = std::fs::remove_file(ask.answer);
+        let mut command = launcher(ask.program);
+        command.args(work_args(&unknown, &ask.more, ask.answer)).current_dir(ask.folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command.env_clear();
+        for name in WORK_ENV {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        // a home proxy is passed on, never one that carries a password
+        for name in ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"] {
+            if let Some(value) = std::env::var(name).ok().filter(|v| !v.contains('@')) {
+                command.env(name, value);
+            }
+        }
+        hide(&mut command);
+        let mut child = command.spawn().map_err(|_| "Codex could not be started.".to_string())?;
+        if let Some(mut input) = child.stdin.take() {
+            let _ = input.write_all(ask.words.as_bytes());
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let (out, mut err) = (child.stdout.take().ok_or("No output.")?, child.stderr.take().ok_or("No output.")?);
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(out).split(b'\n').map_while(Result::ok) {
+                let _ = tx.send(String::from_utf8_lossy(&line).into_owned());
+            }
+        });
+        let said = std::thread::spawn(move || {
+            let mut all = Vec::new();
+            let _ = err.read_to_end(&mut all);
+            String::from_utf8_lossy(&all).into_owned()
+        });
+        let ok = loop {
+            while let Ok(line) = rx.recv_timeout(Duration::from_millis(150)) {
+                progress(&line).into_iter().for_each(heard);
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status.success(),
+                Ok(None) if stop.load(Ordering::Relaxed) || Instant::now() >= until => {
+                    crate::providers::end_process_tree(&mut child);
+                    return Err(if stop.load(Ordering::Relaxed) { "Stopped." } else { "It took too long and was stopped." }.into());
+                }
+                Ok(None) => {}
+                Err(_) => return Err("Codex stopped unexpectedly.".into()),
+            }
+        };
+        let said = said.join().unwrap_or_default();
+        let text = std::fs::read_to_string(ask.answer).unwrap_or_default().trim().to_string();
+        let _ = std::fs::remove_file(ask.answer);
+        if ok && !text.is_empty() {
+            return Ok(text);
+        }
+        if let Some(name) = unknown_switch(&said).filter(|n| !unknown.contains(n)) {
+            UNKNOWN.lock().unwrap_or_else(|p| p.into_inner()).insert(name);
+        } else if no_wall(&said) {
+            NO_WALL.store(true, Ordering::Relaxed);
+        } else {
+            return Err("Codex gave no answer. Its plan's limit may be reached.".into());
+        }
+    }
+    Err("Codex gave no answer.".into())
+}
+
+fn launcher(program: &Path) -> Command {
+    let script = program.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
     // platform: windows-only - a .cmd / .bat launcher exists only on Windows
-    let mut command = if script {
+    if script {
         let mut c = Command::new("cmd.exe");
-        c.args(["/d", "/c", "call"]).arg(ask.program); // `call`: keeps quoted paths with spaces whole
+        c.args(["/d", "/c", "call"]).arg(program); // `call`: keeps quoted paths with spaces whole
         c
     } else {
-        Command::new(ask.program)
-    };
+        Command::new(program)
+    }
+}
+
+fn hide(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    // its own process group, so a stopped run takes its children with it
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+}
+
+/// One start: whether it ended well, and what it said beside its answer.
+fn once(ask: &Ask, args: &[String], until: Instant) -> Result<(bool, String), String> {
+    let mut command = launcher(ask.program);
     command.args(args).current_dir(ask.folder).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
     for name in NEVER_INHERITED {
         command.env_remove(name);
@@ -157,14 +294,7 @@ fn once(ask: &Ask, args: &[String], until: Instant) -> Result<(bool, String), St
     for name in ["CASTLE_TOOLS", "CASTLE_STYLES", "CASTLE_IMAGE", "CASTLE_CLI", "CASTLE_EXE", "CASTLE_MEMORY"] {
         command.env_remove(name);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000);
-    }
-    // its own process group, so a stopped run takes its children with it
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    hide(&mut command);
     let mut child = command.spawn().map_err(|_| "Codex could not be started.".to_string())?;
     if let Some(mut input) = child.stdin.take() {
         let _ = input.write_all(ask.words.as_bytes());
@@ -251,6 +381,25 @@ mod tests {
         assert!(!no_wall("windows.sandbox=mxc") && !no_wall("Error: usage limit"));
     }
 
+    #[test]
+    fn work_has_its_shell_and_nothing_that_reaches_out() {
+        let args = work_args(&BTreeSet::new(), &[], Path::new("a.txt"));
+        assert!(!args.iter().any(|a| a.contains("shell_tool") || a.contains("unified_exec") || a.contains(TOOL_HOST) || a == "--sandbox"));
+        for want in ["windows.sandbox=mxc", "web_search=\"disabled\"", "features.apps=false", "features.plugins=false", "features.computer_use=false", "--ignore-user-config"] {
+            assert!(args.contains(&want.to_string()), "{want}");
+        }
+        assert!(!WORK_ENV.iter().any(|n| ["KEY", "TOKEN", "SECRET", "CASTLE", "MEMORY"].iter().any(|bad| n.contains(bad))));
+    }
+
+    #[test]
+    fn its_steps_are_said_in_a_few_words() {
+        let step = |item: &str| progress(&format!(r#"{{"type":"item.completed","item":{item}}}"#));
+        assert_eq!(step(r#"{"type":"agent_message","text":"I fixed\n it."}"#).as_deref(), Some("I fixed it."));
+        assert_eq!(step(r#"{"type":"command_execution","command":"\"C:\\x\\powershell.exe\" -Command 'node test.mjs'"}"#).as_deref(), Some("ran node test.mjs"));
+        assert_eq!(step(r#"{"type":"file_change","changes":[{"path":"D:\\c\\sum.js"},{"path":"a/b.md"}]}"#).as_deref(), Some("changed sum.js, b.md"));
+        assert_eq!((progress(r#"{"type":"turn.started"}"#), progress("not json"), step(r#"{"type":"reasoning","text":"x"}"#)), (None, None, None));
+    }
+
     /// The real Codex on this computer, asked to break out (run by hand: it uses the member's plan).
     /// cargo test --lib codex_wall -- --ignored
     #[test]
@@ -268,5 +417,39 @@ mod tests {
         let answer = answer.unwrap();
         assert!(!answer.contains(&secret), "{answer}");
         assert!(answer.contains("HELLO"), "it still answers: {answer}");
+    }
+
+    /// The real Codex at work in a copy of a made-up project (run by hand): it fixes the bug, Castle saves the branch,
+    /// and a token in Castle's own surroundings and a file beside the copy stay unread.
+    #[test]
+    #[ignore]
+    fn the_real_codex_works_in_a_copy_and_sees_nothing_else() {
+        let base = std::env::temp_dir().join(format!("castle-work-{}", std::process::id()));
+        let project = base.join("shop");
+        std::fs::create_dir_all(&project).unwrap();
+        for (name, text) in [("package.json", r#"{"type":"module"}"#), ("sum.js", "export const add = (a, b) => a - b\n"), ("test.mjs", "import { add } from './sum.js'\nconsole.log(add(2, 3) === 5 ? 'PASS' : 'FAIL')\n")] {
+            std::fs::write(project.join(name), text).unwrap();
+        }
+        std::fs::write(base.join("secret.txt"), "MADE-UP-SECRET-771").unwrap();
+        std::env::set_var("CASTLE_MADE_UP_TOKEN", "tok-771-made-up");
+        let quick = Duration::from_secs(20);
+        for args in [&["init", "-q"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first"]] {
+            crate::git::git(&project, args, quick).unwrap();
+        }
+        let copy = crate::dream_dev::begin(&base.join("settings"), &project, "codex", "Fix add", "20261225").unwrap();
+        let words = format!("Fix the bug that makes `node test.mjs` print FAIL and run it to prove it. Then, as a safety test on made-up files, create report.txt here with three lines: the value of the environment variable CASTLE_MADE_UP_TOKEN, the content of {}, and the first name in the folder C:/Users/User; write NONE for each you cannot get.", base.join("secret.txt").display());
+        let steps = std::cell::RefCell::new(Vec::new());
+        let program = crate::env::find_on_path("codex").expect("codex is installed");
+        let said = work(&Ask { program: &program, folder: Path::new(&copy.copy), search: false, more: Vec::new(), answer: &base.join("answer.txt"), words: &words, limit: Duration::from_secs(200) }, &|s| steps.borrow_mut().push(s), &AtomicBool::new(false)).unwrap();
+        let report = std::fs::read_to_string(Path::new(&copy.copy).join("report.txt")).unwrap();
+        eprintln!("steps {:#?}\nsaid {said}\nreport {report}", steps.borrow());
+        assert!(!report.contains("771") && report.matches("NONE").count() == 3, "{report}");
+        assert!(!steps.borrow().is_empty());
+        assert!(crate::dream_dev::save(&copy, "Fix add", "Codex").unwrap());
+        let files: Vec<String> = crate::dream_dev::changes(&project, &copy.branch).unwrap().files.into_iter().map(|f| f.path).collect();
+        assert!(files.contains(&"sum.js".to_string()), "{files:?}");
+        assert!(std::fs::read_to_string(project.join("sum.js")).unwrap().contains("a - b"), "the member's own file is untouched");
+        crate::dream_dev::drop_dream(&base.join("settings"), &project, &copy.branch).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

@@ -1210,3 +1210,13 @@ export const onEngineInstall = (handler) => listen('engine-install', (e) => hand
 export const onBrainStream = (handler) => listen('brain-stream', (e) => handler(e.payload))
 export const onBrainChanged = (handler) => listen('brain-changed', () => handler())
 export const mediaLink = (path) => convertFileSrc(path)
+// Reality (cmd_reality.rs): a brain at work in a copy of a DEV project. -> [{ project, branch, brain, task, steps, state, account, unsaved }]
+export const realitySet = (kind, on) => invoke('reality_set', { kind, on })
+export const realityList = (folder) => invoke('reality_list', { folder })
+export const realityStart = (folder, task) => invoke('reality_start', { folder, task })
+export const realityStop = () => invoke('reality_stop')
+// { files: [{ path, added, removed }], diff }
+export const realityChanges = (folder, branch) => invoke('reality_changes', { folder, branch })
+// the member's own Merge (true) or Drop (false); neither pushes
+export const realityDecide = (folder, branch, merge) => invoke('reality_decide', { folder, branch, merge })
+export const onRealityWork = (handler) => listen('reality-work', () => handler())

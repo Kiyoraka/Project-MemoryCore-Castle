@@ -203,6 +203,7 @@ mod world;
 mod worlds;
 mod inbox;
 mod cmd_brain;
+mod cmd_reality;
 mod cmd_inbox;
 
 use serde::Serialize;
@@ -955,6 +956,12 @@ macro_rules! castle_handlers {
                 cmd_brain::brain_house_day,
                 cmd_brain::brain_dreams,
                 cmd_brain::brain_media,
+                cmd_reality::reality_set,
+                cmd_reality::reality_list,
+                cmd_reality::reality_start,
+                cmd_reality::reality_stop,
+                cmd_reality::reality_changes,
+                cmd_reality::reality_decide,
                 cmd_brain::brain_engine_info,
                 cmd_brain::brain_engine_install,
                 commands::choose_picture,
