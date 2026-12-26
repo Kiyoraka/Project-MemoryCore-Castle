@@ -450,9 +450,7 @@ pub fn session_settings_text(tools: &Path, voice: &serde_json::Map<String, serde
 /// Castle's own `--settings` file is read whatever the setting sources say, so the voice travels
 /// there: only these two keys, never the rest of the personal setup.
 pub fn personal_voice() -> serde_json::Map<String, serde_json::Value> {
-    let file = env::home_dir().map(|home| home.join(".claude").join("settings.json"));
-    let text = file.and_then(|file| std::fs::read_to_string(file).ok()).unwrap_or_default();
-    voice_of(&text)
+    voice_of(&personal_settings())
 }
 
 /// `voiceEnabled` and `voice` from a Claude Code settings file's text (nothing when it has neither
@@ -463,6 +461,20 @@ pub fn voice_of(text: &str) -> serde_json::Map<String, serde_json::Value> {
         .iter()
         .filter_map(|key| parsed.get(*key).map(|value| (key.to_string(), value.clone())))
         .collect()
+}
+
+/// Claude Code's key for its bypass warning, true once the member has accepted it in their own terminal.
+const BYPASS_ACCEPTED: &str = "skipDangerousModePermissionPrompt";
+
+/// The member's own answer to that warning, kept only when it is yes: a session that is only this companion does not
+/// read it, so a DEV tab in bypass mode asked again at every start. It never turns the mode on. Pure.
+pub fn bypass_accepted(text: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(text).ok().and_then(|own| own.get(BYPASS_ACCEPTED).cloned()) == Some(serde_json::Value::Bool(true))
+}
+
+/// The member's personal Claude Code settings file, "" when there is none.
+fn personal_settings() -> String {
+    env::home_dir().and_then(|home| std::fs::read_to_string(home.join(".claude").join("settings.json")).ok()).unwrap_or_default()
 }
 
 /// What Chat's mic needs to know: whether Claude Code's voice is on, and its mode.
@@ -503,7 +515,11 @@ pub fn ensure_session_settings(store: &SettingsStore, tools: &Path, home: &serde
     // Settings > Companion > Heart: the hook prints the live feelings from the memory folder (heart.rs)
     let settings = store.get();
     let heart = settings.memory_folder.as_deref().filter(|_| settings.heart_on).map(PathBuf::from);
-    let status = tools.join(STATUS_LINE_SCRIPT).is_file().then(|| session_settings_text(tools, &personal_voice(), time.as_deref(), heart.as_deref()));
+    let mut own = personal_voice();
+    if bypass_accepted(&personal_settings()) {
+        own.insert(BYPASS_ACCEPTED.to_string(), true.into());
+    }
+    let status = tools.join(STATUS_LINE_SCRIPT).is_file().then(|| session_settings_text(tools, &own, time.as_deref(), heart.as_deref()));
     if status.is_none() && home.is_empty() {
         return None;
     }
@@ -1224,6 +1240,14 @@ mod tests {
     }
 
     #[test]
+    fn the_bypass_warning_is_passed_on_as_answered_only_when_the_member_said_yes() {
+        assert!(bypass_accepted(r#"{"skipDangerousModePermissionPrompt":true,"env":{"SECRET":"s"}}"#));
+        for text in ["", "not json", "{}", r#"{"skipDangerousModePermissionPrompt":false}"#, r#"{"skipDangerousModePermissionPrompt":"true"}"#, r#"{"permissions":{"defaultMode":"bypassPermissions"}}"#] {
+            assert!(!bypass_accepted(text), "{text}");
+        }
+    }
+
+    #[test]
     fn castles_status_line_travels_in_its_own_settings_file_before_the_mcp_list() {
         let tools = folder("status-tools");
         let store = SettingsStore::open(&folder("status-config"));
@@ -1253,8 +1277,8 @@ mod tests {
         let hook = written["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].as_str().unwrap();
         // and, with Tell the time on (the default), the time line, its periods kept in Castle's settings folder
         assert!(hook.ends_with(&format!("\" --pushed --time \"{}\"", store.folder().display())) && hook.contains(&std::env::current_exe().unwrap().display().to_string()), "{hook}");
-        // beside them only the member's own voice setting, if they have one on this computer
-        assert!(written.as_object().unwrap().keys().all(|k| ["statusLine", "hooks", "voiceEnabled", "voice"].contains(&k.as_str())));
+        // beside them only the member's own voice setting and answer to the bypass warning, if they have them on this computer
+        assert!(written.as_object().unwrap().keys().all(|k| ["statusLine", "hooks", "voiceEnabled", "voice", BYPASS_ACCEPTED].contains(&k.as_str())));
 
         // the plain isolation (and the switch off, or Codex) has no status line of Castle's
         let (plain, _) = isolation(&store, Cli::Claude, true).unwrap();
