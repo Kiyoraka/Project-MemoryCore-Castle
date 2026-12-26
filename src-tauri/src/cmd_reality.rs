@@ -69,6 +69,14 @@ fn sweep_left(home: &Path, houses: &Houses) {
     SWEPT.store(true, Ordering::Relaxed);
 }
 
+/// A new card. A task given again the same day takes the branch name of one that failed: that old card goes first, or
+/// what happens next would be written on it.
+fn put_card(dream: Dream) {
+    let mut all = DREAMS.lock().unwrap_or_else(|p| p.into_inner());
+    all.retain(|d| d.branch != dream.branch);
+    all.push(dream);
+}
+
 fn change(branch: &str, f: impl FnOnce(&mut Dream)) {
     if let Some(d) = DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter_mut().find(|d| d.branch == branch) {
         f(d);
@@ -183,7 +191,7 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
         };
         let base = dream_dev::begun_on(Path::new(&work.copy));
         let dream = Dream { into: base.clone(), base, project: work.project.clone(), branch: work.branch.clone(), brain: me.label.clone(), task: task.clone(), steps: Vec::new(), state: "working".into(), account: String::new(), unsaved: work.unsaved };
-        DREAMS.lock().unwrap_or_else(|p| p.into_inner()).push(dream.clone());
+        put_card(dream.clone());
         drop(copies);
         std::thread::spawn(move || {
             let ended = go(&app, &choice, &work, &task, &program, &stop);
@@ -377,6 +385,18 @@ mod tests {
         }
         let work = dream_dev::begin(&root.join("settings"), &project, WORKER, "a task", "20261225").unwrap();
         Some((root, project, work))
+    }
+
+    #[test]
+    fn a_task_given_again_has_one_card_and_it_is_the_new_one() {
+        let branch = "dream/codex/20261225-the-card-test";
+        let card = |task: &str, state: &str| Dream { project: "p".into(), branch: branch.into(), brain: "Codex".into(), task: task.into(), steps: Vec::new(), state: state.into(), account: String::new(), unsaved: false, base: String::new(), into: String::new() };
+        put_card(card("first", "failed"));
+        put_card(card("again", "working"));
+        change(branch, |d| d.state = "waiting".into());
+        let cards: Vec<(String, String)> = DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter().filter(|d| d.branch == branch).map(|d| (d.task.clone(), d.state.clone())).collect();
+        assert_eq!(cards, [("again".to_string(), "waiting".to_string())]);
+        DREAMS.lock().unwrap_or_else(|p| p.into_inner()).retain(|d| d.branch != branch);
     }
 
     #[test]
