@@ -116,6 +116,7 @@ async function make(kind, line) {
   })
 }
 function play(entry) {
+  if (gone) return // a voice that was still being made when the brain was left
   player.src = media.value[entry.path] ?? mediaLink(entry.path)
   player.play().then(() => (playing.value = entry.path)).catch(() => (playing.value = null))
 }
