@@ -161,19 +161,41 @@ fn run_with_effort(cli: Cli, folder: &Path, rules_file: &str, words: &str, limit
         let _ = stdout.read_to_string(&mut out);
         out
     });
+    let mut stderr = child.stderr.take().ok_or("No output.")?;
+    let complaints = std::thread::spawn(move || {
+        let mut said = Vec::new();
+        let _ = stderr.read_to_end(&mut said);
+        String::from_utf8_lossy(&said).into_owned()
+    });
     let until = Instant::now() + limit;
-    loop {
+    let ok = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => break status.success(),
             Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(200)),
             _ => {
                 let _ = child.kill();
                 return Err("It took too long and was stopped.".into());
             }
         }
-    }
+    };
     let out = reader.join().unwrap_or_default();
-    Ok(out)
+    // only a failed run waits for its complaint
+    let complaint = if ok { String::new() } else { complaints.join().unwrap_or_default() };
+    outcome(cli.label(), ok, out, &complaint)
+}
+
+/// The most of a failed run's own words that go into its error.
+const SAID_MOST: usize = 160;
+
+/// What a finished run gives back. A run that failed is never an answer: Claude Code writes why on
+/// stdout (a plan's limit, a model it does not know), so a short piece of it goes into the error.
+fn outcome(name: &str, ok: bool, said: String, complaint: &str) -> Result<String, String> {
+    if ok {
+        return Ok(said);
+    }
+    let words = if said.trim().is_empty() { complaint } else { &said };
+    let short: String = words.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(SAID_MOST).collect();
+    Err(if short.is_empty() { format!("{name} could not answer. It gave no reason.") } else { format!("{name} could not answer: {short}") })
 }
 
 #[cfg(test)]
@@ -193,6 +215,17 @@ mod tests {
     fn a_search_run_has_web_search_alone() {
         let claude = claude_args("rules.md", Kit::Search);
         assert_eq!(claude[1..3], ["--tools".to_string(), "WebSearch".to_string()], "web search and nothing else");
+    }
+
+    #[test]
+    fn a_run_that_failed_is_never_an_answer() {
+        let why = outcome("Claude Code", false, "Claude AI usage\r\nlimit reached\n".into(), "").unwrap_err();
+        assert_eq!(why, "Claude Code could not answer: Claude AI usage limit reached");
+        let long = outcome("Claude Code", false, "é".repeat(5000), "").unwrap_err();
+        assert!(long.chars().count() < 200, "{long}");
+        assert_eq!(outcome("Claude Code", false, " \n".into(), "error: unknown option\n").unwrap_err(), "Claude Code could not answer: error: unknown option");
+        assert_eq!(outcome("Claude Code", false, String::new(), "").unwrap_err(), "Claude Code could not answer. It gave no reason.");
+        assert_eq!(outcome("Claude Code", true, "Hello.\n".into(), "a warning"), Ok("Hello.\n".into()));
     }
 
     #[test]
