@@ -446,6 +446,33 @@ pub fn drop_dream(settings: &Path, project: &Path, branch: &str) -> Result<(), S
     Ok(())
 }
 
+/// Clears what a quit or a crash left in Castle's own dreams folder: a copy (and the answer file beside it) under a
+/// dream's name that is not in `used` (folder names) and holds no finished work still to be saved, and what a deletion
+/// set aside and could not finish. Never a branch.
+pub fn sweep(settings: &Path, used: &HashSet<String>) {
+    for entry in std::fs::read_dir(dreams(settings)).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = entry.file_type() else { continue };
+        let (folder, aside) = match (name.strip_suffix(".answer.txt"), name.strip_suffix(".gone")) {
+            (Some(folder), _) if kind.is_file() => (folder, false),
+            (_, Some(folder)) if kind.is_dir() => (folder, true),
+            (None, None) if kind.is_dir() => (name.as_str(), false),
+            _ => continue,
+        };
+        // dream_<brain>_<day>-<words>, as `begin` names them
+        let branch = folder.replacen('_', "/", 2);
+        let dated = branch.rsplit('/').next().and_then(|n| n.split_once('-')).is_some_and(|(day, _)| day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit()));
+        if !is_dream(&branch) || !dated {
+            continue;
+        }
+        if aside {
+            let _ = delete(&entry.path());
+        } else if !used.contains(folder) && !not_saved_yet(settings, &branch) {
+            let _ = forget_copy(settings, &branch);
+        }
+    }
+}
+
 /// Deletes the copy alone (after a merge): only ever a folder of this branch's name inside Castle's own dreams.
 pub fn forget_copy(settings: &Path, branch: &str) -> Result<(), String> {
     ours(branch)?;
@@ -1011,6 +1038,37 @@ mod tests {
         drop(held);
         drop_dream(&settings, &project, &work.branch).unwrap();
         assert_eq!(std::fs::read_dir(dreams(&settings)).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn copies_left_behind_are_cleared_and_nothing_else() {
+        let Some((root, project)) = made("sweep") else { return };
+        put(&project, "a.txt", "a");
+        commit_all(&project);
+        let settings = root.join("settings");
+        let begun = |task: &str| begin(&settings, &project, "codex", task, "20261225").unwrap();
+        let (left, used, kept) = (begun("left"), begun("used"), begun("kept"));
+        keep_account(&kept, "done").unwrap();
+        g(&project, &["branch", "dream/codex/20261225-left"]);
+        let outside = root.join("outside");
+        put(&outside, "mine.txt", "MINE");
+        link_dir(&PathBuf::from(&left.copy).join("out"), &outside);
+        let at = dreams(&settings);
+        put(&at, "dream_codex_20261225-left.answer.txt", "x");
+        put(&at, "dream_codex_20261225-gone.answer.txt", "x");
+        put(&at, "dream_codex_20261225-used.gone/half.txt", "x");
+        put(&at, "notes/keep.txt", "x");
+        put(&at, "dream_codex_undated/keep.txt", "x");
+        link_dir(&at.join("dream_codex_20261225-link"), &outside);
+
+        sweep(&settings, &HashSet::from(["dream_codex_20261225-used".to_string()]));
+        assert!(!Path::new(&left.copy).exists() && !at.join("dream_codex_20261225-left.answer.txt").exists() && !at.join("dream_codex_20261225-gone.answer.txt").exists());
+        assert!(Path::new(&used.copy).is_dir() && Path::new(&kept.copy).is_dir() && not_saved_yet(&settings, &kept.branch));
+        assert!(at.join("notes/keep.txt").exists() && at.join("dream_codex_undated/keep.txt").exists() && at.join("dream_codex_20261225-link").exists());
+        assert!(!at.join("dream_codex_20261225-used.gone").exists(), "what was set aside to be deleted goes");
+        assert_eq!(read(&outside, "mine.txt"), "MINE");
+        assert!(there(&project, "dream/codex/20261225-left"), "a branch is never deleted here");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -1379,6 +1379,7 @@ pub fn run() {
                 session::end_all(app);
                 dev::end_all(app);
                 this_node::stop_now();
+                codex_wall::stop_with_castle();
                 db::stop_with_castle(app);
                 comfy::stop_with_castle(app);
                 // a phone has no window of its own: one left behind would run unseen

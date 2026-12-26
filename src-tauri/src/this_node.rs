@@ -284,12 +284,12 @@ pub async fn command_this_node_code() -> Result<Code, String> {
 
 /// The node in a job that ends it when Castle ends, even by force.
 #[cfg(windows)]
-struct Tree(windows_sys::Win32::Foundation::HANDLE);
+pub(crate) struct Tree(windows_sys::Win32::Foundation::HANDLE);
 #[cfg(windows)]
 unsafe impl Send for Tree {}
 #[cfg(windows)]
 impl Tree {
-    fn attach(child: &std::process::Child) -> Result<Self, String> {
+    pub(crate) fn attach(child: &std::process::Child) -> Result<Self, String> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::{Foundation::CloseHandle, System::JobObjects::*};
         unsafe {
