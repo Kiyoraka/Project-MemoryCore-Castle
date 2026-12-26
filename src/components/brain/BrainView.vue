@@ -143,7 +143,7 @@ const shownHouse = computed(() => houses.value.find((h) => h.brain.id === open.v
 
           <div v-if="picked === c.kind" class="set">
             <label v-if="c.kind === 'codex'" class="tick reality"><input type="checkbox" role="switch" :checked="state.choice.reality.includes('codex')" :disabled="!!busy || !!state.notReady" @change="setReality('codex', $event.target.checked)" />
-              <span><b>Reality</b><small v-for="l in ['Works in a DEV project, on its own branch', 'Saves only in its own database', 'Its diary is a dream diary']" :key="l">✓ {{ l }}</small></span></label>
+              <span><b>Reality</b><small v-for="l in ['Works in a DEV project, on its own branch', 'Tells its own run of a world in STORY', 'Saves only in its own database', 'Its diary is a dream diary']" :key="l">✓ {{ l }}</small></span></label>
             <p v-else class="dim">Reality: not yet for this brain. It talks, it does not work.</p>
             <template v-if="c.kind === 'codex' || c.kind === 'claude'">
               <label>Model

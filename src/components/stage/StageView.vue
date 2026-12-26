@@ -108,7 +108,16 @@ const hasCinema = computed(() => ['classic', 'book', 'jrpg'].includes(props.look
   border-top: 1px solid rgba(160, 170, 255, 0.18);
   background: rgba(8, 12, 34, 0.85);
 }
-.bar button,
+.bar button {
+  padding: 4px 10px;
+  border: 1px solid rgba(160, 170, 255, 0.25);
+  border-radius: 8px;
+  background: none;
+  color: #e3e1fb;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
 .bar button.on {
   border-color: #9fc4ff;
   color: #9fc4ff;

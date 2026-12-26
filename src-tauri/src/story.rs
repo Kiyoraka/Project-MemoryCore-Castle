@@ -129,6 +129,12 @@ fn field(text: &str, label: &str) -> Option<String> {
     })
 }
 
+/// A world's name from its heading: the rulebook's own "-- Adventure Setting" is not part of it. Pure.
+fn plain_name(heading: &str) -> String {
+    let name = heading.trim();
+    name.strip_suffix("Adventure Setting").map(|n| n.trim_end().trim_end_matches(['-', '–', '—']).trim_end()).filter(|n| !n.is_empty()).unwrap_or(name).to_string()
+}
+
 /// Every world in adventures/: its name (setting.md's first heading), status and chapter.
 pub fn worlds(memory: &Path) -> Vec<World> {
     let root = memory.join(STORY_FOLDER);
@@ -140,7 +146,7 @@ pub fn worlds(memory: &Path) -> Vec<World> {
         .map(|dir| {
             let setting = std::fs::read_to_string(dir.join("setting.md")).unwrap_or_default();
             let id = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
-            let name = setting.lines().find_map(|l| l.trim().strip_prefix("# ").map(|h| h.trim().to_string())).unwrap_or_else(|| id.replace('-', " "));
+            let name = setting.lines().find_map(|l| l.trim().strip_prefix("# ").map(plain_name)).unwrap_or_else(|| id.replace('-', " "));
             let mut parts: Vec<PathBuf> = std::fs::read_dir(dir.join("story"))
                 .map(|e| e.flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()) == Some("md")).collect())
                 .unwrap_or_default();
@@ -259,7 +265,7 @@ pub fn worlds_from_rows(conn: &mut mysql::Conn, memory: &Path) -> Vec<World> {
                 summary: (!summary.trim().is_empty()).then(|| format!("{}story/{id}.md", crate::store::PAGE_PREFIX)),
                 parts: parts.iter().map(|p| format!("{}storypart/{}.md", crate::store::PAGE_PREFIX, id * 1_000_000 + u64::from(*p))).collect(),
                 scenes: pictures_in(&dir.join("scenes")).iter().map(|p| p.display().to_string()).collect(),
-                name: if title.is_empty() { world.replace('-', " ") } else { title },
+                name: if title.is_empty() { world.replace('-', " ") } else { plain_name(&title) },
                 id: world,
             }
         })
@@ -297,7 +303,7 @@ mod tests {
         let world = memory.join("adventures").join("sky-kingdom");
         std::fs::create_dir_all(world.join("story")).unwrap();
         std::fs::create_dir_all(world.join("scenes")).unwrap();
-        std::fs::write(world.join("setting.md"), "# The Sky Kingdom\n- **Status**: In Progress\n- **Current Chapter**: 3\n").unwrap();
+        std::fs::write(world.join("setting.md"), "# The Sky Kingdom -- Adventure Setting\n- **Status**: In Progress\n- **Current Chapter**: 3\n").unwrap();
         for n in [10, 2, 1] {
             std::fs::write(world.join("story").join(format!("story-{n}.md")), "x").unwrap();
         }
@@ -312,6 +318,7 @@ mod tests {
         assert_eq!(list[0].parts, ["adventures/sky-kingdom/story/story-1.md", "adventures/sky-kingdom/story/story-2.md", "adventures/sky-kingdom/story/story-10.md"]);
         assert_eq!(list[0].scenes.len(), 1);
         assert_eq!(list[1].status, "Completed");
+        assert_eq!((plain_name("Adventure Setting"), plain_name("Isles — Adventure Setting"), plain_name(" Isles ")), ("Adventure Setting".into(), "Isles".into(), "Isles".into()));
         let _ = std::fs::remove_dir_all(memory);
     }
 

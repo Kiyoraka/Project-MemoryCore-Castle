@@ -187,7 +187,12 @@ No brain ever steps in by itself. At your main's limit, Chat only offers the cho
 
 **Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house.
 
-**Its dream diary.** When the day turns, or when you go back to your main, a brain writes a short page of what you talked about (from three lines of yours on). DIARY shows it under the day's own page as **While she slept**, never as your companion's words.
+**Its dream diary.** When the day turns, or when you go back to your main, a brain writes a short page of the day: what you talked about (from three lines of yours on), and the work it did and the story it told with Reality on. DIARY shows it under the day's own page as **While she slept**, never as your companion's words.
+
+**Reality: Codex works too (Windows).** In Codex's row is a switch, **Reality**, off until you turn it on. It opens two things, and everything Codex keeps of them stays in its own house:
+
+- **In DEV**, a project's tabs get one more, **Codex in a copy of** your project. Give it one task and watch its steps; **Stop** ends it. It works alone in a full copy of the project's saved state, on a branch of its own, with no internet and no sight of your other folders. Work you have not saved with git is not in the copy, and files git ignores (`.env`, `node_modules`) are not either, so a check that needs them cannot run there. Then you choose: **See changes** shows every line, **Merge** brings its branch into yours, **Drop** deletes it. Merge is refused while you have unsaved work or when the two clash. Nothing here ever pushes.
+- **In STORY**, each world on the Shelf gets a button with its name. Codex tells you its own run of that world, from the opening, on the same stage. It is given the world's setting without what you found, fought or reached, your names, what you say in that run, and who your companion is when you ticked that. Your own adventure is never changed. A beat is one answer on your ChatGPT plan and can take a minute or two; you can leave and continue the run later.
 
 **Going back.** Press **Use** and your main's name. If it is awake, it hears who answered and how many lines you wrote; the words themselves only if you ticked that. Your phone, the bridges and the chat room always reach your main.
 
