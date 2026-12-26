@@ -12,6 +12,12 @@ describe('Settings > Home under a scene theme', () => {
     expect(placesWidgets({ id: 'constellation', source: 'built-in' }, scenes)).toBe(false)
     expect(placesWidgets(undefined, scenes)).toBe(false)
   })
+
+  it('leaves the widgets to the member when the scene says it does not place them', () => {
+    const own = { id: 'castle-hud', scene: true, source: 'built-in', scenePlaces: false }
+    expect(placesWidgets(own, scenes)).toBe(false)
+    expect(sceneLoader(own, scenes)).not.toBe(null)
+  })
 })
 
 describe("a theme's own scene", () => {

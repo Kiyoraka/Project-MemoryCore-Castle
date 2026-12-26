@@ -1,0 +1,91 @@
+{
+  "id": "hangar-unit",
+  "name": "Hangar Unit",
+  "description": "An original giant machine in its dock at night. Its eyes pulse while your companion rests and light up when a session wakes; beacons turn, steam leaves the vents, and your cards are cockpit screens in armour frames.",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperPosition": "center",
+  "scene": true,
+  "widgetStyle": "glass",
+  "widgetClose": "power",
+  "portrait": "panel",
+  "gaugeLook": "ring",
+  "sweep": {
+    "look": "bar"
+  },
+  "loader": {
+    "brand": "HANGAR UNIT",
+    "accent": "#4fdcff",
+    "quips": [
+      "Opening the dock.",
+      "Checking the joints.",
+      "Waiting for the eyes to light."
+    ],
+    "quipsMode": "add"
+  },
+  "colors": {
+    "--background": "#04080d",
+    "--bar-background": "rgba(5, 11, 18, 0.9)",
+    "--panel-background": "rgba(7, 15, 24, 0.88)",
+    "--widget-background": "rgba(7, 15, 24, 0.8)",
+    "--line": "rgba(99, 212, 245, 0.28)",
+    "--text": "#eef7fb",
+    "--text-dim": "#bcd3de",
+    "--accent": "#4fdcff",
+    "--accent-2": "#f08a24",
+    "--accent-3": "#e9e6de",
+    "--hover": "rgba(79, 220, 255, 0.16)",
+    "--glass-blur": "8px",
+    "--gauge-redline": "#f08a24",
+    "--gauge-needle": "#4fdcff",
+    "--accent-text": "#04141c"
+  },
+  "panel": {
+    "left": "1.6%",
+    "top": "3%",
+    "bottom": "3%",
+    "width": "29%"
+  },
+  "widgets": {
+    "clock": {
+      "left": "34%",
+      "top": "3%"
+    },
+    "sweep": {
+      "right": "2%",
+      "top": "82%"
+    },
+    "usage": {
+      "right": "2%",
+      "top": "3%"
+    },
+    "today": {
+      "right": "2%",
+      "top": "18%"
+    },
+    "projects": {
+      "right": "2%",
+      "top": "48%"
+    },
+    "growth": {
+      "right": "24%",
+      "top": "3%"
+    },
+    "diary": {
+      "right": "2%",
+      "top": "70%"
+    },
+    "backup": {
+      "right": "2%",
+      "bottom": "4%"
+    },
+    "database": {
+      "right": "13%",
+      "bottom": "4%"
+    },
+    "gauges": {
+      "left": "34%",
+      "bottom": "3%"
+    }
+  },
+  "scenePlaces": false
+}
