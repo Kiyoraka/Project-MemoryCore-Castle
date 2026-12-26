@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { entriesOf, logWords, meterOf, recently, recentLines, roadWords, saysLimit, windowLabel, windowStops } from './brain.js'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
+import { entriesOf, keepKey, logWords, meterOf, recently, recentLines, roadWords, saysLimit, windowLabel, windowStops } from './brain.js'
 
 const line = (who, atMs, more = {}) => ({ who, atMs, at: `t${atMs}`, text: `${who} ${atMs}`, ...more })
 
@@ -58,5 +59,31 @@ describe("the main companion's limit", () => {
   it('is its plan\'s own word, never a talk about limits', () => {
     expect(["You've hit your limit · resets 9pm", 'You’ve hit your weekly limit', 'Claude usage limit reached.', "Error: You've hit your usage limit. Try again at 9 PM."].every(saysLimit)).toBe(true)
     expect(['I set the speed limit to 80.', 'What happens when you hit your limit?', `You've hit your limit ${'x'.repeat(400)}`, '', null].some(saysLimit)).toBe(false)
+  })
+})
+
+describe("a provider's key kept from BRAIN", () => {
+  const typed = { provider: { label: 'DeepSeek', base: 'https://api.deepseek.com', model: '' } }
+
+  it('keeps the key for the typed address, then saves what was typed', async () => {
+    const calls = []
+    const state = await keepKey(typed, 'sk-1', async (...a) => calls.push(['key', ...a]), async (c) => { calls.push(['set', c]); return { choice: c } })
+    expect(calls).toEqual([['key', 'https://api.deepseek.com', 'sk-1'], ['set', typed]])
+    expect(state.choice).toBe(typed)
+  })
+
+  it('saves nothing when the key is refused, and says why a save was refused', async () => {
+    const set = vi.fn()
+    await expect(keepKey(typed, 'sk-1', () => Promise.reject('bad address'), set)).rejects.toBe('bad address')
+    expect(set).not.toHaveBeenCalled()
+    await expect(keepKey(typed, 'sk-1', async () => {}, () => Promise.reject('not saved'))).rejects.toBe('not saved')
+  })
+
+  it('never reads the saved choice over the typed fields, and empties the box only once saved', () => {
+    const view = readFileSync(new URL('./BrainView.vue', import.meta.url), 'utf8')
+    const saveKey = view.match(/const saveKey = [\s\S]*?\n\}\)/)?.[0] ?? ''
+    expect(saveKey).toContain('props.brain.state.value = await keepKey(draft.value, key.value, brainProviderKey, brainSet)')
+    expect(saveKey).not.toContain('brain.read()')
+    expect(saveKey.indexOf("key.value = ''")).toBeGreaterThan(saveKey.indexOf('await keepKey'))
   })
 })
