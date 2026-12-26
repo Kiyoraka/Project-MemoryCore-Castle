@@ -120,6 +120,14 @@ These are your person's own standing rules for you, in their words. They come be
     )
 }
 
+/// How to read them again with `castle-memory`, which COMMAND's computers do not have.
+const READ_AGAIN: &str = " `castle-memory decree list` reads them again, and `castle-memory decree show --number <n>` gives the reason behind one.";
+
+/// The same text for COMMAND's computers: without the command that only home has. Pure, tested.
+pub fn node_text(decrees: &[Decree]) -> String {
+    wake_text(decrees).replace(READ_AGAIN, "")
+}
+
 // ---------- markdown (Export, Move back to files, and moving in again) ----------
 
 /// Where the decrees live when the memory is markdown: outside `main/`, which boots every file whole.
@@ -330,6 +338,15 @@ mod tests {
 
     fn d(number: u32, words: &str, status: &str) -> Decree {
         Decree { number, words: words.into(), reason: None, said_on: None, status: status.into(), updated_at: String::new() }
+    }
+
+    #[test]
+    fn a_node_reads_the_same_rules_without_homes_command() {
+        let all = [d(1, "Ask first.", "active"), d(2, "Old.", "lifted")];
+        assert!(wake_text(&all).contains("castle-memory"));
+        let text = node_text(&all);
+        assert!(text.contains("- Decree 1: Ask first.") && text.contains("the decree wins") && !text.contains("Old.") && !text.contains("castle-memory"), "{text}");
+        assert_eq!(node_text(&[]), "");
     }
 
     #[test]

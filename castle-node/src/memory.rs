@@ -17,6 +17,8 @@ use crate::clock;
 /// Exactly these ten kinds; anything else is refused.
 pub const KINDS: [&str; 10] = ["file", "session-section", "diary", "project", "task", "reminder", "library", "auto-memory", "skill", "agent"];
 pub const MAX_SOURCE: usize = 200;
+/// The member's decrees as home sends them, a "file". Read here, never changed here.
+pub const DECREES_KEY: &str = "castle/decrees.md";
 pub const OUTBOX_TAKE_DEFAULT: i64 = 200;
 pub const OUTBOX_TAKE_MAX: i64 = 500;
 /// One outbox page holds at most this much content, but always at least one row.
@@ -147,6 +149,9 @@ impl Memory {
         }
         if key.is_empty() {
             return Err("A memory item needs a key.".into());
+        }
+        if kind == "file" && crate::wake::normal(key) == DECREES_KEY {
+            return Err("These are your person's decrees. You can read them here; only your person changes them, in their Castle.".into());
         }
         let now = clock::now();
         let mut db = self.db.lock().unwrap();
@@ -491,6 +496,23 @@ mod tests {
         assert!(m.outbox(0, 200).unwrap().is_empty());
         m.import(&document(json!([item("file", "a", "home 3"), item("file", "b", "b"), item("diary", "2026-12-16", "a new page")])), false).unwrap();
         assert_eq!(m.get("file", "a").unwrap().unwrap().content, "home 3");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_session_reads_the_decrees_and_cannot_change_them() {
+        let (m, path) = memory();
+        m.import(&document(json!([item("file", DECREES_KEY, "RULES")])), false).unwrap();
+        for key in [DECREES_KEY, "Castle\\Decrees.MD", "/castle/decrees.md "] {
+            let why = m.save_from_session("file", key, "", "mine now").unwrap_err();
+            assert!(why.contains("decrees"), "{why}");
+        }
+        assert_eq!(m.get("file", DECREES_KEY).unwrap().unwrap().content, "RULES");
+        assert_eq!(m.status().unwrap().outbox_pending, 0);
+        m.save_from_session("file", "castle/notes.md", "", "fine").unwrap();
+        // none at home any more: a replacing import takes the old one away
+        m.import(&document(json!([item("file", "a", "1")])), true).unwrap();
+        assert!(m.get("file", DECREES_KEY).unwrap().is_none());
         let _ = std::fs::remove_file(path);
     }
 
