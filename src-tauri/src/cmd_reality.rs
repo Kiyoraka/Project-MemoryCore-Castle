@@ -25,7 +25,7 @@ const STEPS_MOST: usize = 200;
 /// Something of a dream's work changed.
 const EVENT: &str = "reality-work";
 
-/// One piece of work as the page shows it. `state`: working, waiting, nothing, failed, stopped.
+/// One piece of work as the page shows it. `state`: working, waiting, unsaved (finished, but saving it failed: its copy is kept), nothing, failed, stopped.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Dream {
@@ -43,6 +43,9 @@ pub struct Dream {
 /// from the brain's house.
 static DREAMS: Mutex<Vec<Dream>> = Mutex::new(Vec::new());
 static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+/// One Merge, Drop or try at saving again at a time.
+static DECIDING: Mutex<()> = Mutex::new(());
+const NOT_SAVED: &str = "Not saved: ";
 
 fn change(branch: &str, f: impl FnOnce(&mut Dream)) {
     if let Some(d) = DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter_mut().find(|d| d.branch == branch) {
@@ -103,7 +106,7 @@ pub async fn reality_list(folder: String, store: State<'_, SettingsStore>) -> Re
         let me = brain::load(&home).brain(WORKER);
         for w in houses(&settings).and_then(|h| h.work(&me.id, None)).unwrap_or_default().into_iter().rev() {
             if w.place == top && !out.iter().any(|d| d.branch == w.branch) {
-                out.insert(0, Dream { project: w.place, branch: w.branch, brain: me.label.clone(), task: w.task, steps: Vec::new(), state: "waiting".into(), account: w.account, unsaved: false });
+                out.insert(0, Dream { project: w.place, branch: w.branch, brain: me.label.clone(), task: w.task, steps: Vec::new(), state: w.state, account: w.account, unsaved: false });
             }
         }
         Ok(out)
@@ -146,22 +149,21 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
         let dream = Dream { project: work.project.clone(), branch: work.branch.clone(), brain: me.label.clone(), task: task.clone(), steps: Vec::new(), state: "working".into(), account: String::new(), unsaved: work.unsaved };
         DREAMS.lock().unwrap_or_else(|p| p.into_inner()).push(dream.clone());
         std::thread::spawn(move || {
-            let ended = go(&app, &home, &choice, &work, &task, &program, &stop);
+            let ended = go(&app, &choice, &work, &task, &program, &stop);
             let (at_ms, at, day) = now();
             let (state, account) = match ended {
-                Ok((true, account)) => {
-                    let row = Work { at: at.clone(), at_ms, place: work.project.clone(), branch: work.branch.clone(), task: task.clone(), account: account.clone(), proof: String::new(), state: "waiting".into(), state_at: None };
-                    let _ = houses.put_work(&me.id, &day, &row);
-                    ("waiting", account)
+                Ok(account) => {
+                    let row = |state: &str, account: &str| houses.put_work(&me.id, &day, &Work { at: at.clone(), at_ms, place: work.project.clone(), branch: work.branch.clone(), task: task.clone(), account: account.into(), proof: String::new(), state: state.into(), state_at: None });
+                    settle(&work, &task, &choice.label_of(WORKER), &account, &row)
                 }
-                Ok((false, account)) => ("nothing", account),
                 Err(why) => (if stop.load(Ordering::Relaxed) { "stopped" } else { "failed" }, why),
             };
-            if state != "waiting" {
+            if state != "waiting" && state != "unsaved" {
                 let _ = dream_dev::drop_dream(&home, Path::new(&work.project), &work.branch);
             }
             let detail = match state {
                 "waiting" => format!("worked on {}: its branch waits for Merge or Drop", work.branch),
+                "unsaved" => format!("worked on {} but could not save it: its copy is kept", work.branch),
                 "nothing" => format!("looked at a task in {} and changed nothing", work.project),
                 _ => format!("did not finish {}: {account}", work.branch),
             };
@@ -178,8 +180,8 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
     .await
 }
 
-/// The work itself: the brain in its copy, then what it left saved on its branch and brought home. (changed, account)
-fn go(app: &AppHandle, home: &Path, choice: &Choice, work: &Copy, task: &str, program: &Path, stop: &AtomicBool) -> Result<(bool, String), String> {
+/// The work itself: the brain in its copy. Its account.
+fn go(app: &AppHandle, choice: &Choice, work: &Copy, task: &str, program: &Path, stop: &AtomicBool) -> Result<String, String> {
     let words = format!(
         "You are working alone in a full copy of a project, on a branch of its own. Do this one task, completely and nothing beside it:\n\n{task}\n\n\
          Follow the project's own instructions and style. You can read and write only inside this folder, and there is no internet: nothing can be installed, so use what is here. \
@@ -196,12 +198,76 @@ fn go(app: &AppHandle, home: &Path, choice: &Choice, work: &Copy, task: &str, pr
         });
         let _ = app.emit(EVENT, &work.branch);
     };
-    let _ = home;
     let account = codex_wall::work(&Ask { program, folder: Path::new(&work.copy), search: false, more, answer: &answer, words: &words, limit: LIMIT }, &heard, stop);
     // its last words are kept in its house; the file they came in goes, however the work ended
     let _ = std::fs::remove_file(&answer);
-    let account = account?;
-    Ok((dream_dev::save(work, task, &choice.label_of(WORKER))?, account))
+    account
+}
+
+/// After the brain finished: what it left is saved on its branch and brought home. When that fails the copy is kept,
+/// with the reason first in the account. (state, account)
+fn keep(work: &Copy, task: &str, brain: &str, account: &str) -> (&'static str, String) {
+    match dream_dev::keep_account(work, account).and_then(|()| dream_dev::save(work, task, brain)) {
+        Ok(changed) => {
+            dream_dev::account_saved(work);
+            (if changed { "waiting" } else { "nothing" }, account.into())
+        }
+        Err(why) => ("unsaved", format!("{NOT_SAVED}{}\n\n{account}", why.split_whitespace().collect::<Vec<_>>().join(" "))),
+    }
+}
+
+/// `keep`, with the house's row round it: written as unsaved before the saving starts, so an exit half way leaves the
+/// work listed, then brought up to date. A house that cannot be written is said in the account.
+fn settle(work: &Copy, task: &str, brain: &str, account: &str, write: &dyn Fn(&str, &str) -> Result<(), String>) -> (&'static str, String) {
+    let _ = write("unsaved", account);
+    let (state, mut account) = keep(work, task, brain, account);
+    if write(state, &account).is_err() && state != "nothing" {
+        let (branch, copy) = (&work.branch, &work.copy);
+        let kept = if state == "waiting" { format!("Its branch, {branch}, is in your project") } else { format!("Its copy stays at {copy}") };
+        account.push_str(&format!("\n\nThe brain's house could not be written, so after Castle closes this may not be listed here as it is. {kept}."));
+    }
+    (state, account)
+}
+
+/// The account as the brain gave it, without an earlier try's reason.
+fn without_reason(account: &str) -> &str {
+    account.strip_prefix(NOT_SAVED).and_then(|rest| rest.split_once("\n\n")).map_or(account, |(_, own)| own)
+}
+
+/// One more try at saving work that is kept in its copy: it waits then, or had changed nothing.
+#[tauri::command]
+pub async fn reality_save_again(folder: String, branch: String, app: AppHandle, store: State<'_, SettingsStore>) -> Result<(), String> {
+    let (home, settings) = (store.folder().to_path_buf(), store.get());
+    off_main(move || {
+        let _one = DECIDING.lock().unwrap_or_else(|p| p.into_inner());
+        let top = dream_dev::top_of(&project_of(&settings, &folder)?)?;
+        let choice = brain::load(&home);
+        let (id, houses) = (choice.brain(WORKER).id, houses(&settings));
+        let here = DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter().find(|d| d.project == top && d.branch == branch && d.state == "unsaved").map(|d| (d.task.clone(), d.account.clone()));
+        let row = || houses.as_ref().ok()?.work(&id, None).ok()?.into_iter().find(|w| w.place == top && w.branch == branch && w.state == "unsaved").map(|w| (w.task, w.account));
+        let (task, account) = here.or_else(row).ok_or("There is no unsaved work of that name here.")?;
+        let work = Copy { project: top.clone(), copy: dream_dev::copy_of(&home, &branch).display().to_string(), branch: branch.clone(), unsaved: false };
+        if !dream_dev::is_dream(&branch) || !Path::new(&work.copy).is_dir() {
+            return Err("Its copy is not there any more, so it cannot be saved. Drop it.".into());
+        }
+        let (at_ms, at, day) = now();
+        let row = |state: &str, account: &str| houses.as_ref().map_err(Clone::clone)?.put_work(&id, &day, &Work { at: at.clone(), at_ms, place: top.clone(), branch: branch.clone(), task: task.clone(), account: account.into(), proof: String::new(), state: state.into(), state_at: None });
+        let (state, account) = settle(&work, &task, &choice.label_of(WORKER), without_reason(&account), &row);
+        if state == "nothing" {
+            let _ = dream_dev::drop_dream(&home, Path::new(&top), &branch);
+        }
+        change(&branch, |d| {
+            d.state = state.into();
+            d.account = account.clone();
+        });
+        let _ = app.emit(EVENT, &branch);
+        // still not saved: the reason is what the member is told
+        match state {
+            "unsaved" => Err(account.lines().next().unwrap_or(NOT_SAVED).to_string()),
+            _ => Ok(()),
+        }
+    })
+    .await
 }
 
 /// Ends the work going on; its copy and branch go.
@@ -223,12 +289,16 @@ pub async fn reality_changes(folder: String, branch: String, store: State<'_, Se
 pub async fn reality_decide(folder: String, branch: String, merge: bool, app: AppHandle, store: State<'_, SettingsStore>) -> Result<(), String> {
     let (home, settings) = (store.folder().to_path_buf(), store.get());
     off_main(move || {
+        let _one = DECIDING.lock().unwrap_or_else(|p| p.into_inner());
         let project = project_of(&settings, &folder)?;
         let top = dream_dev::top_of(&project)?;
         if DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter().any(|d| d.branch == branch && d.state == "working") {
             return Err("It is still at work. Stop it first.".into());
         }
         if merge {
+            if dream_dev::not_saved_yet(&home, &branch) {
+                return Err("This work is not saved yet, so it cannot be merged. Press Try again first, or Drop it.".into());
+            }
             dream_dev::merge(&project, &branch)?;
             // the branch stays in the member's git; only the copy goes
             let _ = dream_dev::forget_copy(&home, &branch);
@@ -246,4 +316,85 @@ pub async fn reality_decide(folder: String, branch: String, merge: bool, app: Ap
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::{git, run};
+
+    const QUICK: Duration = Duration::from_secs(30);
+
+    /// A project with one commit and a dream's copy of it, or None where there is no git.
+    fn dreaming(tag: &str) -> Option<(PathBuf, PathBuf, Copy)> {
+        let root = std::env::temp_dir().join(format!("castle-reality-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let project = root.join("shop");
+        std::fs::create_dir_all(&project).unwrap();
+        if run(&project, &["--version"], QUICK).is_err() {
+            return None;
+        }
+        std::fs::write(project.join("a.txt"), "a").unwrap();
+        for args in [&["init", "-q"][..], &["config", "user.name", "Sam"], &["config", "user.email", "s@example.com"], &["config", "commit.gpgsign", "false"], &["add", "-A"], &["commit", "-q", "-m", "first"]] {
+            git(&project, args, QUICK).unwrap();
+        }
+        let work = dream_dev::begin(&root.join("settings"), &project, WORKER, "a task", "20261225").unwrap();
+        Some((root, project, work))
+    }
+
+    #[test]
+    fn the_house_hears_of_finished_work_before_the_saving_starts() {
+        let Some((root, project, work)) = dreaming("settle") else { return };
+        std::fs::write(PathBuf::from(&work.copy).join("b.txt"), "b").unwrap();
+        let there = || run(&project, &["rev-parse", "-q", "--verify", &work.branch], QUICK).unwrap().ok;
+        let rows = std::cell::RefCell::new(Vec::new());
+        let (state, account) = settle(&work, "a task", "Codex", "I added b.", &|state, account| {
+            rows.borrow_mut().push((state.to_string(), account.to_string(), there()));
+            Ok(())
+        });
+        assert_eq!((state, account.as_str()), ("waiting", "I added b."));
+        assert_eq!(*rows.borrow(), [("unsaved".to_string(), "I added b.".to_string(), false), ("waiting".to_string(), "I added b.".to_string(), true)]);
+        // saved, and the house cannot be written: the branch is named, so it can still be found
+        let (state, account) = settle(&work, "a task", "Codex", "I added b.", &|_, _| Err("down".into()));
+        assert_eq!(state, "waiting");
+        assert!(account.starts_with("I added b.") && account.contains(&work.branch) && account.contains("house"), "{account}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn finished_work_that_cannot_be_saved_is_kept_and_saved_on_a_later_try() {
+        let Some((root, project, work)) = dreaming("unsaved") else { return };
+        let copy = PathBuf::from(&work.copy);
+        let kept = PathBuf::from(format!("{}.kept.txt", work.copy));
+        std::fs::write(copy.join("b.txt"), "b").unwrap();
+        // first the commit cannot be made, then the branch cannot be brought into the project
+        std::fs::write(copy.join(".git/index.lock"), "").unwrap();
+        let (state, account) = keep(&work, "a task", "Codex", "I added b.");
+        assert_eq!(state, "unsaved", "{account}");
+        assert!(account.starts_with("Not saved: ") && account.ends_with("\n\nI added b."), "{account}");
+        assert!(kept.is_file() && copy.join("b.txt").is_file());
+        assert!(dream_dev::not_saved_yet(&root.join("settings"), &work.branch), "Merge is refused by this");
+        std::fs::remove_file(copy.join(".git/index.lock")).unwrap();
+        let lock = project.join(".git/refs/heads").join(format!("{}.lock", work.branch));
+        std::fs::create_dir_all(lock.parent().unwrap()).unwrap();
+        std::fs::write(&lock, "").unwrap();
+        let (state, account) = keep(&work, "a task", "Codex", without_reason(&account));
+        assert_eq!((state, account.matches("Not saved: ").count()), ("unsaved", 1), "{account}");
+        std::fs::remove_file(&lock).unwrap();
+        // committed already by the try before: still work to bring, not "nothing"
+        assert_eq!(keep(&work, "a task", "Codex", without_reason(&account)), ("waiting", "I added b.".to_string()));
+        assert!(!kept.exists() && !dream_dev::not_saved_yet(&root.join("settings"), &work.branch));
+        assert_eq!(git(&project, &["show", &format!("{}:b.txt", work.branch)], QUICK).unwrap(), "b");
+        assert!(!project.join("b.txt").exists());
+
+        let other = dream_dev::begin(&root.join("settings"), &project, WORKER, "nothing", "20261225").unwrap();
+        assert_eq!(keep(&other, "nothing", "Codex", "I looked.").0, "nothing");
+        assert!(!PathBuf::from(format!("{}.kept.txt", other.copy)).exists());
+
+        // Drop takes the copy and what was kept beside it
+        std::fs::write(&kept, "x").unwrap();
+        dream_dev::drop_dream(&root.join("settings"), &project, &work.branch).unwrap();
+        assert!(!copy.exists() && !kept.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

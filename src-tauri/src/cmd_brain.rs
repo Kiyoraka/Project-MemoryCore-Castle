@@ -515,7 +515,12 @@ fn did(houses: &Houses, id: &str, day: &str, names: &Names) -> Result<(Vec<Strin
     let (mut out, mut newest) = (Vec::new(), 0);
     for w in houses.work(id, Some(day))?.iter().rev() {
         let project = w.place.rsplit(['/', '\\']).next().unwrap_or("");
-        let state = if w.state == "waiting" { "it waits for them" } else { w.state.as_str() };
+        let state = match w.state.as_str() {
+            "waiting" => "it waits for them",
+            "unsaved" => "it is finished but could not be saved yet",
+            "nothing" => "nothing was changed",
+            other => other,
+        };
         out.push(format!("- In the project {project}, {} asked: {}. Your account: {} ({state})", names.member, cut(&w.task, 400), cut(&w.account, 800)));
         newest = newest.max(w.at_ms);
     }
@@ -599,7 +604,7 @@ pub struct House {
     diary_days: Vec<String>,
     /// today's rows, oldest first
     log: Vec<LogRow>,
-    /// its work that waits for Merge or Drop
+    /// its work that waits for the member: `waiting` for Merge or Drop, `unsaved` for Try again or Drop
     waiting: Vec<Work>,
 }
 
