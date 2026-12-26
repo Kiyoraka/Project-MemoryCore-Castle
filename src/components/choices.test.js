@@ -186,6 +186,35 @@ describe('readChoices', () => {
     expect(readChoices(['Yes, I think so', 'No, not today'])).toBeNull()
   })
 
+  it("reads Claude Code's bypass warning, its first question each time a DEV tab starts in that mode (Dec 26 2026)", () => {
+    const menu = readChoices([
+      '────────────────────────────────────────',
+      '  WARNING: Claude Code running in Bypass Permissions mode',
+      '',
+      '  In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous',
+      '  commands.',
+      '  This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be',
+      '  restored if damaged.',
+      '',
+      '  By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.',
+      '',
+      '  https://code.claude.com/docs/en/security',
+      '',
+      '  ❯ No, exit',
+      '    Yes, I accept',
+      '',
+      '  enter to confirm · esc to cancel',
+    ])
+    expect(menu.trust).toBe(true)
+    expect(menu.question).toBe('Run in Bypass Permissions mode?')
+    expect(menu.context).toBe('Claude Code will not ask before it runs commands that may do harm. It is meant for a sandbox with limited internet access. By accepting, you take responsibility for what it does. More: https://code.claude.com/docs/en/security')
+    expect(menu.options.map((o) => [o.label, o.keys])).toEqual([['No, exit', '\r'], ['Yes, I accept', '\x1b[B\r']])
+    // a narrow Log wraps the warning
+    expect(readChoices(['WARNING: Claude Code running in', 'Bypass Permissions mode', '', '❯ No, exit', '  Yes, I accept'])?.trust).toBe(true)
+    // the same words in a talk, with no warning above them, are no card
+    expect(readChoices(['Shall we?', '❯ No, exit', '  Yes, I accept'])).toBeNull()
+  })
+
   it('gives a question of several answers its Submit row: the next tab in a form (Nov 19 2026)', () => {
     const screen = [
       '←  ☒ Who joins  ☒ Join does  ☒ Lyra tells  ✔ Submit  →',

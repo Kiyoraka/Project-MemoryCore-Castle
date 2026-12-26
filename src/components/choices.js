@@ -106,10 +106,14 @@ export const hidesTell = (option) => !!option.tell && !/^no\b/i.test(option.labe
 // The folder-trust question Claude Code asks the first time it opens a folder (a new DEV tab sat
 // silent in Chat because the question was only in the Log). Its options carry no numbers - "No, exit" / "❯ Yes, I trust this
 // folder" - so each gets the keys that reach it from the marked one: arrows, then Enter.
+// So does its warning about bypass mode, asked at each start where the member's personal settings are not read.
+const BYPASS = 'Claude Code will not ask before it runs commands that may do harm. It is meant for a sandbox with limited internet access. By accepting, you take responsibility for what it does. More: https://code.claude.com/docs/en/security'
 const UP = '\x1b[A'
 const DOWN = '\x1b[B'
 function readTrust(all, raw, rows) {
-  const at = rows.findLastIndex((row) => /^[❯›>]?\s*yes,?\s+i trust this (folder|repository|project)\b/i.test(row))
+  const bypass = /running in bypass permissions mode/i.test(rows.join(' ')) // a narrow Log wraps the words
+  const yes = bypass ? /^[❯›>]?\s*yes,?\s+i accept\b/i : /^[❯›>]?\s*yes,?\s+i trust this (folder|repository|project)\b/i
+  const at = rows.findLastIndex((row) => yes.test(row))
   if (at < 0 || at < rows.length - NEAR_BOTTOM) return null
   // the option block: the rows around it that are short lines with no sentence end, up to 4
   let first = at
@@ -124,6 +128,7 @@ function readTrust(all, raw, rows) {
     const keys = (steps > 0 ? DOWN.repeat(steps) : UP.repeat(-steps)) + '\r'
     return { number: n + 1, label: row.replace(MARKED_ANY, '').trim(), keys }
   })
+  if (bypass) return { trust: true, question: 'Run in Bypass Permissions mode?', context: BYPASS, options }
   // the question sits a few paragraphs up (the folder and "Security guide" come between)
   const asked = rows.slice(Math.max(0, first - QUESTION_ROWS), first).findLast((row) => row.includes('?'))
   const { question } = splitQuestion(asked ? [asked] : [])
