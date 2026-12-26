@@ -72,9 +72,10 @@ pub(crate) fn newest_record(cli: Cli, folder: &Path, started: SystemTime) -> Opt
             claude::newest_record(&records, started).map(|path| (path, claude::follower as fn(PathBuf, SystemTime) -> Follower))
         }
         Cli::Codex => transcript::codex::newest_record(folder, started).map(|path| (path, transcript::codex::follower as fn(PathBuf, SystemTime) -> Follower)),
-        // their readers come with Phase 6 (transcript/grok.rs, transcript/agy.rs): until then
-        // Chat stays empty and the Log shows the talk
-        Cli::Gemini | Cli::Grok => None,
+        Cli::Gemini => transcript::agy::newest_record(folder, started).map(|path| (path, transcript::agy::follower as fn(PathBuf, SystemTime) -> Follower)),
+        // its reader waits for a real record (docs/provider-records.md): until then Chat stays empty and the Log
+        // shows the talk
+        Cli::Grok => None,
     }
 }
 

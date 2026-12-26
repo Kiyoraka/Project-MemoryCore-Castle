@@ -19,7 +19,8 @@ const props = defineProps({
   durations: { type: Object, required: true },
   playing: { type: String, default: null },
   // Codex is asking for an approval on the Log screen
-  codexAsking: { type: Boolean, default: false },
+  // a question only the Log can answer (logasks.js): 'first-steps' | 'approval' | ''
+  logAsk: { type: String, default: '' },
   companion: { type: String, default: 'Your companion' },
   cli: { type: String, default: 'claude' },
 })
@@ -124,7 +125,7 @@ defineExpose({ nearBottom, toBottom })
 
 <template>
   <div ref="scroller" class="messages" aria-live="polite">
-    <p v-if="status === 'waiting'" class="quiet">The chat appears as soon as {{ companion }} starts talking.</p>
+    <p v-if="status === 'waiting' && !logAsk" class="quiet">The chat appears as soon as {{ companion }} starts talking.</p>
     <p v-else-if="status === 'unreadable'" class="quiet">
       Chat cannot read this session.
       <button class="link" @click="emit('show-log')">Use Log</button>
@@ -241,8 +242,8 @@ defineExpose({ nearBottom, toBottom })
 
     </template>
 
-    <div v-if="codexAsking" class="codex-ask" role="status">
-      {{ companion }} is asking for your approval.
+    <div v-if="logAsk" class="log-ask" role="status">
+      {{ logAsk === 'approval' ? `${companion} is asking for your approval.` : `Before ${companion} can talk, its app has a few first questions for you. Some are its maker's terms, so only you can answer them.` }}
       <button class="link" @click="emit('show-log')">Answer in Log</button>
     </div>
 
@@ -865,7 +866,7 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-.codex-ask {
+.log-ask {
   align-self: center;
   margin: 8px 0;
   padding: 8px 14px;

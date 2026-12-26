@@ -337,6 +337,15 @@ pub struct Boot {
     pub only_this: bool,
 }
 
+/// The option the first words follow: agy takes them only behind one (a bare text is no command of its), the others
+/// as their last argument.
+pub fn first_words(cli: Cli) -> Option<&'static str> {
+    match cli {
+        Cli::Gemini => Some("--prompt-interactive"),
+        Cli::Claude | Cli::Codex | Cli::Grok => None,
+    }
+}
+
 /// The CLI's own arguments at wake: Claude Code is given the boot file as a system prompt. The
 /// others have no such option, so they get none and load the memory themselves. Keeping the
 /// personal setup out is `isolation_args`, which does not depend on a boot file.
@@ -778,6 +787,7 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
         if crate::launch::prompt_needs_separator(&settings) {
             args.push("--".to_string());
         }
+        args.extend(first_words(settings.cli).map(str::to_string));
         args.push(prompt.clone());
     }
     let started = host.start(
@@ -812,8 +822,8 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     // a CLI that names its own sessions is remembered once its record appears
     if started && room == Room::Main && !resumed {
         match settings.cli {
-            Cli::Codex => crate::resume::remember_codex_when_it_appears(app, folder.clone()),
-            Cli::Claude | Cli::Grok | Cli::Gemini => {}
+            Cli::Codex | Cli::Gemini => crate::resume::remember_when_it_appears(app, settings.cli, folder.clone()),
+            Cli::Claude | Cli::Grok => {}
         }
     }
     // A handoff prompt is a turn the new CLI is now working on: a later switch waits for it.

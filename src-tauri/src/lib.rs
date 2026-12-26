@@ -530,6 +530,7 @@ macro_rules! castle_handlers {
                 browser_library::vault_forget,
                 providers::provider_switch_status,
                 providers::provider_switch_cancel,
+                providers::provider_switch_now,
                 chat::chat_history,
                 save_settings,
                 choose_folder,

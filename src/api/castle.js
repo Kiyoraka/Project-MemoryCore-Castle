@@ -105,6 +105,8 @@ export const freshStart = () => invoke('fresh_start')
 export const freshPhoneNotice = (percent) => invoke('fresh_phone_notice', { percent })
 export const providerSwitchStatus = () => invoke('provider_switch_status')
 export const providerSwitchCancel = () => invoke('provider_switch_cancel')
+// the member does not wait for the reply being written
+export const providerSwitchNow = () => invoke('provider_switch_now')
 export const onProviderChanged = (handler) => listen('provider-changed', handler)
 // A DEV tab's chat uses the room `dev:<slot>` (devRoom): its history, reads, sends and media are routed
 // to the dev_* commands below; every other room goes to the core exactly as before.

@@ -8,6 +8,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+pub mod agy;
 pub mod claude;
 pub mod codex;
 pub mod grok;

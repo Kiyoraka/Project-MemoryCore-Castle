@@ -20,7 +20,8 @@ import ImageViewer from './ImageViewer.vue'
 import PlanViewer from './PlanViewer.vue'
 import TableSheet from './TableSheet.vue'
 import { worldSignals } from '../world3d/signals.js'
-import { readsClaudeScreen, readsCodexAsk, readsCodexBox } from './providers.js'
+import { readsClaudeScreen, readsCodexBox } from './providers.js'
+import { asksInLog } from './logasks.js'
 import { codexBoxHolds } from './codexbox.js'
 import { awaitingAnswer, busyFlags, chatBusyKey, heldBusy, reportBusy } from './busy.js'
 
@@ -93,10 +94,8 @@ onMounted(() => {
 
 // A choice menu read from the Log screen (a permission prompt or a question), or null.
 const menu = ref(null)
-// Codex is asking for an approval on the Log screen (its prompts are answered there).
-const codexAsking = ref(false)
-// Words Codex shows while it waits for an approval.
-const CODEX_ASK = /allow command|approve|apply (these )?changes|yes, proceed|\(y\/n\)|\[y\/n\]/i
+// another program asks something only the Log can answer: 'first-steps' | 'approval' | ''
+const logAsk = ref('')
 const isClaude = computed(() => readsClaudeScreen(props.cli))
 // The card shows each option whole from the session's record - its label, description and picture -
 // once the question's record is written; the screen still gives the keys.
@@ -105,11 +104,12 @@ const shownMenu = computed(() => withRecord(menu.value, newestForm(entries.value
 function readMenu() {
   if (!props.visible || !props.running) {
     menu.value = null
+    logAsk.value = ''
     return
   }
   if (!isClaude.value) {
     menu.value = null
-    codexAsking.value = readsCodexAsk(props.cli) && CODEX_ASK.test(props.readScreen(15).join('\n'))
+    logAsk.value = asksInLog(props.cli, props.readScreen(40))
     return
   }
   const lines = props.readScreen(40)
@@ -434,6 +434,11 @@ const placeholder = computed(() => {
 /** Sends the member's words; true when they went in (the box then empties). */
 async function send(text) {
   if (!props.running) return false
+  // its app stands at a first question: an Enter there would answer for the member
+  if (asksInLog(props.cli, props.readScreen(40)) === 'first-steps') {
+    sendProblem.value = `${props.companion} has a first question for you in Log. Answer it there, then send this.`
+    return false
+  }
   // An answer must reach the question showing now, never wait in the queue behind it.
   if (tellOption.value) return answerFromBox(tellOption.value, text)
   // Several lines go in as one paste, so a new line never sends the message early.
@@ -664,7 +669,7 @@ defineExpose({ poll, addPaths, addText })
       :media="media"
       :durations="durations"
       :playing="playing"
-      :codex-asking="codexAsking"
+      :log-ask="logAsk"
       :companion="companion"
       :cli="cli"
       @show-log="emit('show-log')"

@@ -44,11 +44,6 @@ export function readsClaudeScreen(cli) {
   return cli === 'claude'
 }
 
-/** Chat notices Codex asking for an approval on the Log screen. */
-export function readsCodexAsk(cli) {
-  return cli === 'codex'
-}
-
 /** Chat reads Codex's input box on the Log screen, to see a message that did not leave it. */
 export function readsCodexBox(cli) {
   return cli === 'codex'

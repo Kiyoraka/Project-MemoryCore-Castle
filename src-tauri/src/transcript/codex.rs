@@ -25,7 +25,7 @@ pub fn codex_home() -> Option<PathBuf> {
 /// A folder path compared the way Windows does: case-insensitive, either slash, no trailing slash.
 /// macOS: the real folders compared (Codex records the resolved path, the member may have picked a
 /// link to it), keeping case.
-fn same_folder(a: &str, b: &str) -> bool {
+pub(crate) fn same_folder(a: &str, b: &str) -> bool {
     if !cfg!(windows) {
         let real = |p: &str| std::fs::canonicalize(p.trim_end_matches('/')).unwrap_or_else(|_| p.trim_end_matches('/').into());
         return real(a) == real(b);

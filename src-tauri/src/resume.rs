@@ -6,7 +6,7 @@
 //! A provider switch is always a fresh session (a conversation cannot move between providers).
 
 use crate::settings::{Cli, SettingsStore, REST_HOURS};
-use crate::transcript::{claude, codex, grok};
+use crate::transcript::{agy, claude, codex, grok};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -79,13 +79,13 @@ fn remember(store: &SettingsStore, cli: Cli, id: &str, folder: &Path) {
 }
 
 /// The session id a record carries: Claude Code's `<id>.jsonl`, Codex's rollout name, Grok's
-/// `<id>/updates.jsonl`. Gemini's record is read first (Phase 4).
+/// `<id>/updates.jsonl`, Gemini's folder under `brain`.
 pub fn id_of_record(cli: Cli, record: &Path) -> Option<String> {
     match cli {
         Cli::Claude => record.file_stem()?.to_str().filter(|id| is_id(id)).map(str::to_string),
         Cli::Codex => id_from_rollout(record),
         Cli::Grok => grok::id_of_record(record),
-        Cli::Gemini => None,
+        Cli::Gemini => agy::id_of_record(record),
     }
 }
 
@@ -128,7 +128,7 @@ pub fn id_from_rollout(path: &Path) -> Option<String> {
 
 /// The CLI's own words for starting a conversation: Claude Code and Grok are told the id of a fresh
 /// one, or to resume; Codex has `resume <id>` as a subcommand (so it comes first) and names a fresh
-/// one itself. Gemini (`agy`) has no resume by id Castle knows of, so it always starts fresh.
+/// one itself, as Gemini does.
 pub fn args_for(cli: Cli, resume: Option<&str>, fresh_id: &str) -> Vec<String> {
     match (cli, resume) {
         (Cli::Claude, Some(id)) => vec!["--resume".into(), id.into()],
@@ -137,7 +137,8 @@ pub fn args_for(cli: Cli, resume: Option<&str>, fresh_id: &str) -> Vec<String> {
         (Cli::Codex, None) => Vec::new(),
         (Cli::Grok, Some(id)) => vec!["--resume".into(), id.into()],
         (Cli::Grok, None) => vec!["--session-id".into(), fresh_id.into()],
-        (Cli::Gemini, _) => Vec::new(),
+        (Cli::Gemini, Some(id)) => vec!["--conversation".into(), id.into()],
+        (Cli::Gemini, None) => Vec::new(),
     }
 }
 
@@ -170,7 +171,7 @@ pub fn plan(store: &SettingsStore, cli: Cli, folder: &Path, allow_resume: bool, 
             Cli::Claude => claude_records(folder)?.join(format!("{id}.jsonl")).metadata().ok().filter(|m| m.len() > 0),
             Cli::Codex => codex::record_with_id(id)?.metadata().ok(),
             Cli::Grok => grok::record_with_id(id)?.metadata().ok().filter(|m| m.len() > 0),
-            Cli::Gemini => None,
+            Cli::Gemini => agy::record_with_id(id)?.metadata().ok().filter(|m| m.len() > 0),
         }
     };
     let now = SystemTime::now();
@@ -201,15 +202,15 @@ pub fn plan(store: &SettingsStore, cli: Cli, folder: &Path, allow_resume: bool, 
     Plan { args, resumed: resumable.is_some(), record }
 }
 
-/// Codex names its own sessions: once a fresh one's rollout appears, its id is kept.
-pub fn remember_codex_when_it_appears(app: &AppHandle, folder: PathBuf) {
+/// Codex and Gemini name their own sessions: once a fresh one's record appears, its id is kept.
+pub fn remember_when_it_appears(app: &AppHandle, cli: Cli, folder: PathBuf) {
     let app = app.clone();
     let since = SystemTime::now();
     std::thread::spawn(move || {
         for _ in 0..45 {
             std::thread::sleep(Duration::from_secs(2));
-            if let Some(id) = codex::newest_record(&folder, since).and_then(|p| id_from_rollout(&p)) {
-                remember(&app.state::<SettingsStore>(), Cli::Codex, &id, &folder);
+            if let Some(id) = crate::chat::newest_record(cli, &folder, since).and_then(|(p, _)| id_of_record(cli, &p)) {
+                remember(&app.state::<SettingsStore>(), cli, &id, &folder);
                 return;
             }
         }
@@ -238,7 +239,7 @@ mod tests {
         assert!(args_for(Cli::Codex, None, "new").is_empty());
         assert_eq!(args_for(Cli::Grok, Some(id), "new"), vec!["--resume", id]);
         assert_eq!(args_for(Cli::Grok, None, "new"), vec!["--session-id", "new"]);
-        assert!(args_for(Cli::Gemini, Some(id), "new").is_empty(), "agy always starts fresh");
+        assert_eq!(args_for(Cli::Gemini, Some(id), "new"), vec!["--conversation", id]);
         assert!(args_for(Cli::Gemini, None, "new").is_empty());
     }
 

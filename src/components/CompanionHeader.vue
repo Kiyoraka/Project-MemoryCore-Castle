@@ -7,7 +7,8 @@
 // something: the heart's feeling words, their causes on hover (heart.rs).
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
-import { heartNow, moodToday, providerSwitchStatus, providerSwitchCancel } from '../api/castle.js'
+import SwitchStatus from './SwitchStatus.vue'
+import { heartNow, moodToday } from '../api/castle.js'
 
 const props = defineProps({
   name: { type: String, default: 'Your companion' },
@@ -16,15 +17,6 @@ const props = defineProps({
   running: { type: Boolean, default: false },
   busy: { type: Boolean, default: false },
 })
-
-const switching = ref({})
-const problem = ref('')
-let timer
-async function cancel() {
-  try { await providerSwitchCancel(); switching.value = {} } catch (e) { problem.value = String(e) }
-}
-onMounted(() => { timer = setInterval(async () => { try { switching.value = await providerSwitchStatus() } catch {} }, 1000) })
-onBeforeUnmount(() => clearInterval(timer))
 
 // today's mood: read now, every minute (a change by the companion, a new day) and when one is made
 const mood = ref(null)
@@ -70,9 +62,7 @@ const onlineWords = computed(() => (online.value === 'working' ? `${props.name} 
     </span>
     <div class="who">
       <p class="name">{{ name }}</p>
-      <p v-if="switching.message" class="switching" role="status">{{ switching.message }}</p>
-      <button v-if="switching.target" @click="cancel">Cancel switch</button>
-      <p v-if="problem" role="alert">{{ problem }}</p>
+      <SwitchStatus />
       <div v-if="current" class="mood" :title="moodWhy">
         <p class="mood-label">Mood</p>
         <ul class="chips" :aria-label="`${name}'s mood today`">
@@ -147,7 +137,6 @@ const onlineWords = computed(() => (online.value === 'working' ? `${props.name} 
   .online.working { animation: none; }
 }
 .who { min-width: 0; flex: 1; }
-.switching { margin: 0; font-size: 13px; color: var(--text-dim); }
 button { margin-top: 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--hover); color: var(--text); cursor: pointer; }
 .name {
   margin: 0;

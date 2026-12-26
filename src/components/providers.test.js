@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { PROVIDERS, drawsItself, offeredProviders, providerLabel, readsClaudeScreen, readsCodexAsk, cardWords, signsInWith } from './providers.js'
+import { PROVIDERS, drawsItself, offeredProviders, providerLabel, readsClaudeScreen, cardWords, signsInWith } from './providers.js'
 
 describe('providers', () => {
   it('holds the same four ids, in the same order, as Rust', () => {
@@ -29,11 +29,10 @@ describe('providers', () => {
   it('gives a new provider the plain message box', () => {
     for (const cli of ['gemini', 'grok']) {
       expect(readsClaudeScreen(cli)).toBe(false)
-      expect(readsCodexAsk(cli)).toBe(false)
       expect(drawsItself(cli)).toBe(false)
     }
     expect(readsClaudeScreen('claude')).toBe(true)
-    expect(readsCodexAsk('codex') && drawsItself('codex')).toBe(true)
+    expect(drawsItself('codex')).toBe(true)
   })
 })
 

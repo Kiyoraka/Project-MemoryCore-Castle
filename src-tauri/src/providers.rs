@@ -21,6 +21,8 @@ pub struct Switch {
     pub target: Option<Cli>,
     pub phase: String,
     pub message: String,
+    /// the member pressed Switch now
+    at_once: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -193,9 +195,14 @@ pub fn complete_record(text: &str, cli: Cli) -> bool {
                     return v["message"]["stop_reason"] == "end_turn";
                 }
             }
-            // their records are read in Phase 6; until then no turn is known to have ended, so a
-            // live process is never replaced mid-turn
-            Cli::Gemini | Cli::Grok => return false,
+            Cli::Gemini => {
+                if let Some(ended) = crate::transcript::agy::ends_turn(line) {
+                    return ended;
+                }
+            }
+            // its record is not read yet: no turn is known to have ended, so a live process is never replaced
+            // mid-turn unless the member presses Switch now
+            Cli::Grok => return false,
         }
     }
     false
@@ -207,6 +214,24 @@ pub fn complete_record(text: &str, cli: Cli) -> bool {
 /// is decided before any record is read.
 pub(crate) fn nothing_typed_since(input: Option<std::time::SystemTime>, since: std::time::SystemTime) -> bool {
     input.is_none_or(|input| input < since)
+}
+
+/// How long after the last words a turn that wrote no record at all counts as never begun.
+const BEGINS_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Words were handed over, yet this CLI, whose records Castle reads, has written none: it stands at a question of its
+/// own before the first turn (Codex's "Trust this folder?"), so there is no turn to wait for. Pure.
+fn never_began(cli: Cli, input: Option<std::time::SystemTime>, now: std::time::SystemTime) -> bool {
+    cli != Cli::Grok && input.and_then(|at| now.duration_since(at).ok()).is_some_and(|quiet| quiet >= BEGINS_WITHIN)
+}
+
+/// Whether the session never began a turn at all. Only for replacing the session: words must never be typed into it
+/// then, since Enter would answer its question for the member.
+fn has_not_begun(store: &SettingsStore, host: &crate::pty::PtyHost) -> bool {
+    let settings = store.get();
+    let cli = host.provider().unwrap_or(settings.cli);
+    let (Some((_, since)), Some(folder)) = (host.started(), Room::Main.folder(&settings)) else { return false };
+    chat::newest_record(cli, &folder, since).is_none() && never_began(cli, host.last_input_time(), std::time::SystemTime::now())
 }
 
 pub(crate) fn safe_boundary(store: &SettingsStore, host: &crate::pty::PtyHost) -> bool {
@@ -1185,6 +1210,7 @@ pub fn provider_switch_status(control: State<Control>) -> Switch {
         target: None,
         phase: "switching".into(),
         message: "Checking or starting the selected provider…".into(),
+        at_once: false,
     })
 }
 
@@ -1202,7 +1228,7 @@ pub fn provider_switch_cancel(control: State<Control>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn provider_switch(target: Cli, control: State<Control>) -> Result<Switch, String> {
+pub fn provider_switch(target: Cli, control: State<Control>, store: State<SettingsStore>) -> Result<Switch, String> {
     eprintln!("MemoryCore Castle: a switch to {} was asked", target.label());
     if crate::env::find_on_path(target.command()).is_none() {
         return Err(format!(
@@ -1220,9 +1246,21 @@ pub fn provider_switch(target: Cli, control: State<Control>) -> Result<Switch, S
     *state = Switch {
         target: Some(target),
         phase: "queued".into(),
-        message: "Waiting for a confirmed turn boundary. You can cancel this switch.".into(),
+        message: format!("{} takes over as soon as {} has finished its reply.", target.label(), store.get().cli.label()),
+        at_once: false,
     };
     Ok(state.clone())
+}
+
+/// The member does not wait for the running reply: the switch goes on at the next look, a second at most.
+#[tauri::command]
+pub fn provider_switch_now(control: State<Control>) -> Result<(), String> {
+    let mut state = control.0.try_lock().map_err(|_| "The selected provider is already starting.")?;
+    if state.target.is_none() {
+        return Err("No switch is waiting.".into());
+    }
+    state.at_once = true;
+    Ok(())
 }
 
 /// The latest of the companion's talk kept in Castle's own journal (what Chat shows after any
@@ -1279,7 +1317,8 @@ pub fn start(app: &AppHandle) {
         {
             continue;
         }
-        if !safe_boundary(&store, &host.0) {
+        let ready = || safe_boundary(&store, &host.0) || has_not_begun(&store, &host.0);
+        if !control.0.lock().unwrap().at_once && !ready() {
             continue;
         }
         // Hold the switch lock throughout replacement; cancellation cannot race process teardown.
@@ -1287,7 +1326,7 @@ pub fn start(app: &AppHandle) {
         if state.target != Some(target) {
             continue;
         }
-        if !safe_boundary(&store, &host.0)
+        if (!state.at_once && !ready())
             || app
                 .state::<Images>()
                 .0
@@ -1329,6 +1368,9 @@ pub fn start(app: &AppHandle) {
             Ok(())
         })();
         state.target = None;
+        state.at_once = false;
+        // who answers in BRAIN follows: a brain that is the main now is no dream any more
+        let _ = app.emit(crate::cmd_brain::CHANGED_EVENT, ());
         eprintln!("MemoryCore Castle: the switch to {} {}", target.label(), match &result { Ok(()) => "is done".to_string(), Err(e) => format!("failed: {e}") });
         match result {
             Ok(()) => {
@@ -1346,6 +1388,17 @@ pub fn start(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_session_that_never_began_a_turn_does_not_hold_a_switch() {
+        use std::time::{Duration, SystemTime};
+        let now = SystemTime::now();
+        let ago = |s| Some(now - Duration::from_secs(s));
+        assert!(super::never_began(super::Cli::Codex, ago(31), now) && super::never_began(super::Cli::Claude, ago(90), now));
+        assert!(!super::never_began(super::Cli::Codex, ago(5), now), "its first turn may still be starting");
+        assert!(!super::never_began(super::Cli::Codex, None, now));
+        assert!(!super::never_began(super::Cli::Grok, ago(900), now), "no record is no sign where Castle cannot read one");
+    }
+
     #[test]
     fn only_requests_not_being_worked_on_can_be_cleared() {
         for phase in ["completed", "prompt-saved"] {

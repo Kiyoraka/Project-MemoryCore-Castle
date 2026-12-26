@@ -3,6 +3,7 @@
 // Cut from SettingsView.vue (Shard): the page's shared state comes through SETTINGS_PAGE.
 import { inject, onMounted, ref } from 'vue'
 import { offeredProviders, signsInWith } from '../../components/providers.js'
+import SwitchStatus from '../../components/SwitchStatus.vue'
 import CliSetup from '../../components/CliSetup.vue'
 import SettingGroup from '../../components/settings/SettingGroup.vue'
 import SettingRow from '../../components/settings/SettingRow.vue'
@@ -136,6 +137,7 @@ onMounted(async () => {
     <SettingRow id="cli" label="Thinks with" description="Switching wakes your companion again with the other CLI.">
       <SettingChoice :model-value="settings.cli" :options="offeredProviders(settings.cli).map((p) => ({ value: p.id, label: p.label }))" label="Thinks with" :disabled="locked" @update:model-value="switchCli" />
     </SettingRow>
+    <SwitchStatus pending-only class="switch-row" />
     <CliSetup v-if="cliCheck && !(cliCheck.installed && cliCheck.signedIn !== false)" :check="cliCheck" class="cli-setup-row" :account="signsInWith(cliCheck.cli)" :recheck="recheckCli" @update:check="checked" />
     <SettingRow
       id="only-this"
@@ -306,6 +308,7 @@ onMounted(async () => {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
   border-color: color-mix(in srgb, var(--warn) 45%, transparent);
 }
+.switch-row,
 .cli-setup-row {
   padding: 12px 16px 14px;
   border-bottom: 1px solid var(--line);
