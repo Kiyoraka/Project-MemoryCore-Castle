@@ -1,13 +1,15 @@
+import { isMac } from '../platform.js'
+
 // The CLIs a companion can think with - the screens' side of Rust's `settings::Cli`.
-// `offered`: shown as a choice in Settings and Setup. Gemini (Google's Antigravity CLI, `agy`) and
-// Grok are built but not offered until Chat can read their records (the plan's Phase 6, after
-// their records have been read on a real install); a Castle whose settings already name one still
-// shows it, so the choice never disappears from under the member.
+// `offered`: shown as a choice in Settings and Setup. Grok is built but not
+// offered until Chat can read its records (docs/provider-records.md: that needs one signed-in talk); a Castle
+// whose settings already name it still shows it, so the choice never disappears from under the member.
 // `measured`: the Usage card can read its limits.
+// `windowsOnly`: proven on Windows alone, so a Mac does not offer it.
 export const PROVIDERS = [
   { id: 'claude', label: 'Claude Code', offered: true, measured: true },
   { id: 'codex', label: 'Codex', offered: true, measured: true },
-  { id: 'gemini', label: 'Gemini', offered: false, measured: false },
+  { id: 'gemini', label: 'Gemini', offered: true, windowsOnly: true, measured: true },
   { id: 'grok', label: 'Grok', offered: false, measured: false },
 ]
 
@@ -15,7 +17,7 @@ export const PROVIDERS = [
 const CARD_WORDS = {
   claude: 'Your Claude subscription. Pictures need a ChatGPT key.',
   codex: 'Your ChatGPT account. Draws pictures by itself.',
-  gemini: 'Your Google account (Antigravity). Pictures need a ChatGPT key.',
+  gemini: 'Your Google account, its free plan too (Antigravity). Pictures need a ChatGPT key; the chat room and mail need Claude or Codex.',
   grok: 'Your xAI account. Pictures need a ChatGPT key.',
 }
 
@@ -35,8 +37,8 @@ export function providerLabel(cli) {
 }
 
 /** The choices for "Thinks with": the offered providers, and the current one when it is not. */
-export function offeredProviders(current) {
-  return PROVIDERS.filter((p) => p.offered || p.id === current)
+export function offeredProviders(current, mac = isMac) {
+  return PROVIDERS.filter((p) => (p.offered && !(mac && p.windowsOnly)) || p.id === current)
 }
 
 /** Chat reads Claude Code's own screen: its answer buttons, its mode pills, its send-now key. */

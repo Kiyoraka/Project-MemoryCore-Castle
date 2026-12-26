@@ -21,9 +21,11 @@ describe('providers', () => {
     expect(providerLabel('other')).toBe('other')
   })
 
-  it('offers Claude Code and Codex, and keeps a current Gemini or Grok in the list', () => {
-    expect(offeredProviders('claude').map((p) => p.id)).toEqual(['claude', 'codex'])
-    expect(offeredProviders('grok').map((p) => p.id)).toEqual(['claude', 'codex', 'grok'])
+  it('offers Claude Code, Codex and Gemini, and keeps a current Grok in the list', () => {
+    expect(offeredProviders('claude', false).map((p) => p.id)).toEqual(['claude', 'codex', 'gemini'])
+    expect(offeredProviders('grok', false).map((p) => p.id)).toEqual(['claude', 'codex', 'gemini', 'grok'])
+    expect(offeredProviders('claude', true).map((p) => p.id)).toEqual(['claude', 'codex'])
+    expect(offeredProviders('gemini', true).map((p) => p.id)).toEqual(['claude', 'codex', 'gemini'])
   })
 
   it('gives a new provider the plain message box', () => {

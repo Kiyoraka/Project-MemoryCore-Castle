@@ -1,10 +1,10 @@
 # Provider switching and image jobs
 
-The selector below the companion's name switches the main conversation between Claude Code and Codex. Refresh providers after installing or signing in. The selector uses the installed CLI's own authentication-status command; it does not equate a credential file with a usable session. Model choice remains each CLI's configured default.
+The selector below the companion's name switches the main conversation between Claude Code, Codex and (on Windows) Gemini. Refresh providers after installing or signing in. The selector uses the installed CLI's own authentication-status command; it does not equate a credential file with a usable session. Model choice remains each CLI's configured default.
 
 ## Switching
 
-A live switch queues until an explicit native end-of-turn event. Silence is not an idle signal. Unknown record formats leave the request pending; Cancel switch returns control without terminating the session. Settings uses the same handoff flow.
+A live switch queues until an explicit native end-of-turn event. Silence is not an idle signal. Unknown record formats leave the request pending. A session that wrote no record at all within 30 seconds of its last words never began a turn (it stands at a question of its own, such as a folder to trust), so a switch does not wait for it; no words are ever typed into such a session. Switch now is the member's own choice not to wait; Cancel switch returns control without terminating the session. Settings uses the same handoff flow.
 
 Castle preserves normalized messages and attachment references in its own application-data directory, partitioned by MemoryCore folder and room. Native CLI records are never rewritten. A bounded handoff carries recent dialogue and the canonical master-memory.md route to a fresh target CLI session. This transfers conversation context, not private model state or an entire context window.
 

@@ -1,6 +1,6 @@
 # MemoryCore Castle - User Guide
 
-MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It opens your own MemoryCore folder, runs **Claude Code** or **Codex** inside it, and gives your companion a home on your screen.
+MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It opens your own MemoryCore folder, runs **Claude Code**, **Codex** or **Gemini** inside it, and gives your companion a home on your screen.
 
 ![HOME in the Constellation theme](screenshots/home.jpg)
 
@@ -40,7 +40,7 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 ### What you need
 
 - Windows 10 or 11
-- **Claude Code** or **Codex**, installed and signed in with your own account. Castle has no account of its own; your companion uses the subscription you already have.
+- **Claude Code**, **Codex** or (on Windows) **Gemini**, installed and signed in with your own account; Castle can install each with one press. Castle has no account of its own; your companion uses the subscription you already have.
 - A MemoryCore folder. If you do not have one yet, Castle can create it for you the first time it opens.
 
 Nothing else: the helpers that make pictures, voice, songs, video and worlds bring what they need (see The helpers below).
@@ -173,6 +173,17 @@ Your companion's chat is never compacted: a compact would fold your talk into a 
 - A line above Chat says when she is starting fresh and when she is back, in her own name.
 - Claude Code only: Codex keeps its own **Start fresh** on the resting screen.
 
+### Gemini as your companion's app (Windows)
+
+Settings > Companion > **Thinks with** > **Gemini**. No terminal is needed: **Install** downloads Google's own program (Antigravity, about 335 MB), and Castle keeps it only when Windows confirms that Google signed it. **Sign in with Google** opens your browser; Castle never sees your password. A free Google account is enough.
+
+- **The first time**, Google's program asks a few questions of its own, its terms among them. Chat says so and **Answer in Log** takes you there. Read the box about your data before you go on: it is ticked to begin with, and lets Google use what you write. Castle never answers these for you.
+- **The free plan** has a weekly limit (USAGE shows it) and Google's servers are often busy: an answer may take a minute or two, and it tries again by itself. As an everyday companion, Claude Code or Codex answers faster.
+- It opens your companion's memory without asking each time, and that one command only. For everything else Google's program judges what needs your yes: in its auto mode it does ordinary edits and safe commands by itself and asks about the rest in Log.
+- The chat room, mail and other background work still need Claude Code or Codex. Pictures need a ChatGPT key.
+
+**When you change the app**, the new one takes over as soon as the reply being written is finished. **Switch now** does not wait.
+
 ### BRAIN: another mind answers while she rests
 
 Your companion thinks with one program, your **main** (Settings > Companion > Thinks with). It alone writes the memory and the diary. When it rests, because its plan's limit is reached or because you like, another brain can answer in HOME's chat. Open the **BRAIN** tab, choose one and press **Use**:
@@ -232,7 +243,7 @@ The first time Castle opens, it walks you through six short steps. You can open 
 | Step | What you do |
 |------|-------------|
 | **Folder** | Choose your MemoryCore folder, or press **Create it** to download a fresh MemoryCore into a new folder |
-| **Companion app** | Pick **Claude Code** or **Codex**. Castle checks that it is installed and signed in. Not installed? Press **Install** - Castle installs it by itself with the Node it already has, shows the line it is on, and says when it is done (the command is still there to copy, for a terminal). An app that installs from its maker's own page gets **Open install page**, then **Check again**. The same button is in Settings › Companion |
+| **Companion app** | Pick **Claude Code**, **Codex** or (on Windows) **Gemini**. Castle checks that it is installed and signed in. Not installed? Press **Install** - Castle installs it by itself with the Node it already has, shows the line it is on, and says when it is done (the command is still there to copy, for a terminal). An app that installs from its maker's own page gets **Open install page**, then **Check again**. The same button is in Settings › Companion |
 | **Names** | Your companion's name, your name, and how your companion should be (a friendly partner, a calm mentor, ... or your own words). Add a picture if you like; without one your companion is a glowing crystal |
 | **Keys** | Optional keys for extra powers (see below). Skip any you don't have |
 | **Look** | Choose a theme, and whether Castle starts with Windows and wakes your companion when it opens. Press **Save and continue** |
@@ -314,7 +325,7 @@ HOME is your desktop. Your companion's panel is on the left; the cards on the ri
 
 ### The companion panel
 
-At the top: your companion's picture (or the glowing crystal), their name, and the app they think with (**Claude Code** or **Codex**). Under it are the quick actions, then **CHAT** and **LOG** (see chapters 2 and 3).
+At the top: your companion's picture (or the glowing crystal), their name, and the app they think with (**Claude Code**, **Codex** or **Gemini**). Under it are the quick actions, then **CHAT** and **LOG** (see chapters 2 and 3).
 
 ### The cards
 
