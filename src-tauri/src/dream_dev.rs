@@ -156,6 +156,29 @@ pub fn changes(project: &Path, branch: &str) -> Result<Changes, String> {
     Ok(Changes { files, diff })
 }
 
+/// What git said it would not write over, at most six names: the indented lines of its complaint, or its `Entry 'x'`.
+fn named(why: &str) -> String {
+    let lines = why.lines().filter_map(|l| l.strip_prefix('\t').or_else(|| l.split_once("Entry '")?.1.split_once('\'').map(|(name, _)| name)));
+    lines.take(6).collect::<Vec<_>>().join(", ")
+}
+
+/// The one thing git's own merge does not guard: where it adds a file and a folder on the way is a link or junction
+/// of the member's, it writes through it, out of the project. A symlink the project saved is replaced, not followed.
+fn through_links(project: &Path, head: &str, tree: &str) -> Result<Vec<String>, String> {
+    // names from git are from the top of the repository, which the project may be a folder of
+    let top = PathBuf::from(top_of(project)?);
+    let added = git(&top, &["diff-tree", "-r", "-z", "--no-renames", "--diff-filter=A", "--name-only", head, tree], LONG)?;
+    let mut links: Vec<String> = Vec::new();
+    for path in added.split_terminator('\0') {
+        let link = path.match_indices('/').map(|(end, _)| &path[..end]).find(|part| top.join(part).symlink_metadata().is_ok_and(|m| m.is_symlink()));
+        let Some(link) = link.filter(|l| links.len() < 6 && !links.iter().any(|known| known == l)) else { continue };
+        if !git(&top, &["--literal-pathspecs", "ls-tree", "--full-tree", head, "--", link], QUICK)?.starts_with("120000") {
+            links.push(link.into());
+        }
+    }
+    Ok(links)
+}
+
 /// Merges the branch into the one the member stands on, by their own press. Refused, with nothing touched, while
 /// they have unsaved work or when the two clash.
 pub fn merge(project: &Path, branch: &str) -> Result<(), String> {
@@ -166,16 +189,32 @@ pub fn merge(project: &Path, branch: &str) -> Result<(), String> {
     if !git(project, &["status", "--porcelain"], QUICK)?.trim().is_empty() {
         return Err("You have unsaved changes in this project. Commit them first, then merge.".into());
     }
-    let target = format!("refs/heads/{branch}");
+    let at = |name: &str| git(project, &["rev-parse", "--verify", "-q", name], QUICK).map(|c| c.trim().to_string());
+    let (head, theirs) = (at("HEAD")?, at(&format!("refs/heads/{branch}^{{commit}}"))?);
+    if run(project, &["merge-base", "--is-ancestor", &theirs, &head], QUICK)?.ok {
+        return Ok(());
+    }
     // tried in git's own memory first: the member's files are not touched
-    let tried = run(project, &["merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", &target], LONG)?;
+    let tried = run(project, &["merge-tree", "--write-tree", "--name-only", "--no-messages", &head, &theirs], LONG)?;
     if !tried.ok {
         let files: Vec<&str> = tried.stdout.lines().skip(1).map(str::trim).filter(|l| !l.is_empty()).take(6).collect();
         return Err(if files.is_empty() { "This git could not try the merge first, so nothing was merged.".into() } else { format!("It clashes with your own changes in {}. Nothing was merged.", files.join(", ")) });
     }
-    if let Err(why) = git(project, &quiet(&["merge", "-q", "--no-ff", "-m", &format!("Merge {branch}"), &target]), LONG) {
-        let _ = run(project, &quiet(&["merge", "--abort"]), QUICK);
-        return Err(why);
+    let tree = tried.stdout.lines().next().unwrap_or("").trim().to_string();
+    let links = through_links(project, &head, &tree)?;
+    if !links.is_empty() {
+        return Err(format!("A link in this project leads elsewhere, and the merge would write through it: {}. Nothing was merged. Put a real folder there, then merge.", links.join(", ")));
+    }
+    // the merge commit is made without touching a file; the one step that writes is then git's own fast-forward,
+    // which keeps ignored files and edits it was told to overlook, and refuses if anything changed meanwhile
+    let commit = git(project, &quiet(&["commit-tree", &tree, "-p", &head, "-p", &theirs, "-m", &format!("Merge {branch}")]), QUICK)?.trim().to_string();
+    let forward = ["-c", "core.quotepath=false", "merge", "-q", "--ff-only", "--no-squash", "--no-autostash", "--no-overwrite-ignore", &commit];
+    if let Err(why) = git(project, &quiet(&forward), LONG) {
+        let names = named(&why);
+        return Err(if names.is_empty() { format!("{why}\nNothing was merged.") } else { format!("Merging would write over what you have in this project: {names}. Nothing was merged. Move or rename it, or commit it, then merge.") });
+    }
+    if at("HEAD")? != commit {
+        return Err("git did not move your branch to the merge. Look at `git status` before anything else.".into());
     }
     Ok(())
 }
@@ -307,6 +346,165 @@ mod tests {
         assert!(!there(&project, &other.branch) && !Path::new(&other.copy).exists() && there(&project, &work.branch));
         forget_copy(&settings, &work.branch).unwrap();
         assert!(!copy.exists() && there(&project, "main"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A throwaway project with one commit on main, or None where there is no git.
+    fn made(tag: &str) -> Option<(PathBuf, PathBuf)> {
+        let root = std::env::temp_dir().join(format!("castle-dream-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let project = root.join("shop");
+        std::fs::create_dir_all(&project).unwrap();
+        if run(&project, &["--version"], QUICK).is_err() {
+            return None;
+        }
+        g(&project, &["init", "-q"]);
+        g(&project, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        for (k, v) in [("user.name", "Sam"), ("user.email", "sam@example.com"), ("commit.gpgsign", "false"), ("core.autocrlf", "false")] {
+            g(&project, &["config", k, v]);
+        }
+        Some((root, project))
+    }
+
+    fn g(at: &Path, args: &[&str]) -> String {
+        git(at, args, QUICK).unwrap()
+    }
+
+    fn put(at: &Path, name: &str, text: &str) {
+        let file = at.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+
+    fn read(at: &Path, name: &str) -> String {
+        std::fs::read_to_string(at.join(name)).unwrap()
+    }
+
+    fn commit_all(at: &Path) {
+        g(at, &["add", "-A"]);
+        g(at, &["commit", "-q", "--allow-empty", "-m", "more"]);
+    }
+
+    /// A dream's branch that adds these files (ignored or not), made beside the member's main.
+    fn branch_adding(project: &Path, branch: &str, files: &[&str]) {
+        g(project, &["checkout", "-q", "-b", branch]);
+        for name in files {
+            put(project, name, "THEIRS");
+            g(project, &["add", "-f", "--", name]);
+        }
+        g(project, &["commit", "-q", "-m", "theirs"]);
+        g(project, &["checkout", "-q", "main"]);
+    }
+
+    /// A junction on Windows (no admin needed), a symlink elsewhere.
+    fn link_dir(link: &Path, to: &Path) {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let done = std::process::Command::new("cmd").raw_arg(format!("/c mklink /J \"{}\" \"{}\"", link.display(), to.display())).output().unwrap();
+            assert!(done.status.success(), "{done:?}");
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, link).unwrap();
+    }
+
+    #[test]
+    fn a_merge_never_writes_over_what_git_ignores() {
+        let Some((root, project)) = made("ignored") else { return };
+        put(&project, ".gitignore", ".env\n.ENV\nlogs/\n/build\n*.local\nout\n");
+        put(&project, "a.txt", "a");
+        commit_all(&project);
+        let refused = |branch: &str, files: &[&str], mine: &[&str], named: &str| {
+            branch_adding(&project, branch, files);
+            // switching back took the branch's files away again; the member's own come after
+            for name in mine {
+                put(&project, name, "MINE");
+            }
+            let head = g(&project, &["rev-parse", "HEAD"]);
+            let why = merge(&project, branch).unwrap_err();
+            assert!(why.contains(named) && why.contains("Nothing was merged"), "{branch}: {why}");
+            assert_eq!(g(&project, &["rev-parse", "HEAD"]), head);
+            for name in mine {
+                assert_eq!(read(&project, name), "MINE", "{branch}");
+                std::fs::remove_file(project.join(name)).unwrap();
+            }
+        };
+        refused("dream/codex/env", &[".env"], &[".env"], ".env");
+        refused("dream/codex/names", &["my notes é.local"], &["my notes é.local"], "my notes é.local");
+        refused("dream/codex/folder", &["logs"], &["logs/today.txt"], "logs");
+        refused("dream/codex/file", &["build/x.js"], &["build"], "build");
+        if cfg!(windows) {
+            refused("dream/codex/case", &["keys.local"], &["KEYS.local"], "keys.local");
+        }
+        // a link where the merge wants a folder: never written through
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::create_dir_all(&project.join("logs")).unwrap();
+        link_dir(&project.join("out"), &outside);
+        branch_adding_in_a_clone(&root, &project, "dream/codex/link", "out/new.txt");
+        assert!(merge(&project, "dream/codex/link").unwrap_err().contains("out"));
+        assert!(!outside.join("new.txt").exists());
+
+        // the project opened at a folder inside the repository: the names are from the top
+        put(&project, "web/page.js", "p");
+        commit_all(&project);
+        branch_adding(&project, "dream/codex/sub", &["web/.env"]);
+        put(&project, "web/.env", "MINE");
+        assert!(merge(&project.join("web"), "dream/codex/sub").unwrap_err().contains("web/.env"));
+        assert_eq!(read(&project, "web/.env"), "MINE");
+
+        // what the merge itself replaces or renames is no obstacle
+        put(&project, "lib", "a file the branch turns into a folder");
+        put(&project, "Readme.md", "read me, long enough to be one and the same file\n");
+        commit_all(&project);
+        g(&project, &["checkout", "-q", "-b", "dream/codex/turn"]);
+        g(&project, &["rm", "-q", "lib"]);
+        put(&project, "lib/x.js", "x");
+        g(&project, &["mv", "-f", "Readme.md", "README.md"]);
+        commit_all(&project);
+        g(&project, &["checkout", "-q", "main"]);
+        merge(&project, "dream/codex/turn").unwrap();
+        assert_eq!(read(&project, "lib/x.js"), "x");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// For a path the member's folder has something else at: the branch is made in a clone and fetched.
+    fn branch_adding_in_a_clone(root: &Path, project: &Path, branch: &str, file: &str) {
+        let other = root.join("other");
+        g(root, &["clone", "-q", &project.display().to_string(), &other.display().to_string()]);
+        g(&other, &["config", "user.name", "o"]);
+        g(&other, &["config", "user.email", "o@o"]);
+        g(&other, &["checkout", "-q", "-b", branch]);
+        put(&other, file, "THEIRS");
+        g(&other, &["add", "-f", "--", file]);
+        g(&other, &["commit", "-q", "-m", "theirs"]);
+        g(project, &["fetch", "-q", &other.display().to_string(), &format!("{branch}:{branch}")]);
+        std::fs::remove_dir_all(&other).ok();
+    }
+
+    #[test]
+    fn an_edit_git_was_told_to_overlook_is_never_merged_over() {
+        let Some((root, project)) = made("overlooked") else { return };
+        put(&project, "a.conf", "shared\n");
+        commit_all(&project);
+        g(&project, &["checkout", "-q", "-b", "dream/codex/conf"]);
+        put(&project, "a.conf", "THEIRS\n");
+        commit_all(&project);
+        g(&project, &["checkout", "-q", "main"]);
+        g(&project, &["update-index", "--assume-unchanged", "a.conf"]);
+        put(&project, "a.conf", "MINE\n");
+        let head = g(&project, &["rev-parse", "HEAD"]);
+        let why = merge(&project, "dream/codex/conf").unwrap_err();
+        assert!(why.contains("a.conf") && why.contains("Nothing was merged"), "{why}");
+        assert_eq!((g(&project, &["rev-parse", "HEAD"]), read(&project, "a.conf")), (head.clone(), "MINE\n".into()));
+        // without the edit it is a merge commit of the two, and a second press changes nothing
+        g(&project, &["update-index", "--no-assume-unchanged", "a.conf"]);
+        put(&project, "a.conf", "shared\n");
+        merge(&project, "dream/codex/conf").unwrap();
+        assert_eq!(g(&project, &["log", "-1", "--format=%P %s"]).trim(), format!("{} {} Merge dream/codex/conf", head.trim(), g(&project, &["rev-parse", "dream/codex/conf"]).trim()));
+        let merged = g(&project, &["rev-parse", "HEAD"]);
+        merge(&project, "dream/codex/conf").unwrap();
+        assert_eq!(g(&project, &["rev-parse", "HEAD"]), merged);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
