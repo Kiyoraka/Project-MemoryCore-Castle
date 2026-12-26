@@ -1215,7 +1215,7 @@ export const onEngineInstall = (handler) => listen('engine-install', (e) => hand
 export const onBrainStream = (handler) => listen('brain-stream', (e) => handler(e.payload))
 export const onBrainChanged = (handler) => listen('brain-changed', () => handler())
 export const mediaLink = (path) => convertFileSrc(path)
-// Reality (cmd_reality.rs): a brain at work in a copy of a DEV project. -> [{ project, branch, brain, task, steps, state, account, unsaved }]; state 'unsaved' is finished work that is not in the project yet
+// Reality (cmd_reality.rs): a brain at work in a copy of a DEV project. -> [{ project, branch, brain, task, steps, state, account, unsaved, base, into }]; state 'unsaved' is finished work that is not in the project yet
 export const realitySet = (kind, on) => invoke('reality_set', { kind, on })
 export const realityList = (folder) => invoke('reality_list', { folder })
 export const realityStart = (folder, task) => invoke('reality_start', { folder, task })
@@ -1224,7 +1224,7 @@ export const realitySaveAgain = (folder, branch) => invoke('reality_save_again',
 // { files: [{ path, added, removed }], diff }
 export const realityChanges = (folder, branch) => invoke('reality_changes', { folder, branch })
 // the member's own Merge (true) or Drop (false); neither pushes
-export const realityDecide = (folder, branch, merge) => invoke('reality_decide', { folder, branch, merge })
+export const realityDecide = (folder, branch, merge, into) => invoke('reality_decide', { folder, branch, merge, into })
 // STORY with a brain (dream_room.rs): its own runs of one world -> [{ visit, beats, atMs }]; a run's newest beat card;
 // the next beat from the member's choice or words (no visit: a new run) -> { visit, card }
 export const realityStoryRuns = (world) => invoke('reality_story_runs', { world })

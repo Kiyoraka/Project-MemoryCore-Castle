@@ -15,9 +15,9 @@ const dream = (branch, over = {}) => ({ branch, task: branch, steps: [], state: 
 const CHANGES = { files: [], diff: 'A-DIFF' }
 let lists // folder -> its dreams
 
-function page(start = 'A') {
+function page(start = 'A', shown = ref(true)) {
   const folder = ref(start)
-  const p = effectScope().run(() => useReality(() => folder.value))
+  const p = effectScope().run(() => useReality(() => folder.value, () => shown.value))
   const go = async (to) => {
     folder.value = to
     await settle()
@@ -134,31 +134,6 @@ describe('Reality keeps each project to itself', () => {
     expect(p.branch.value).toBe('dream/b1')
   })
 
-  it('stays where the member went while a merge ran', async () => {
-    lists.A = [dream('dream/a')]
-    const merged = later()
-    api.realityDecide.mockReturnValue(merged.promise)
-    const p = page()
-    await p.read()
-    p.decide(true)
-    p.branch.value = ''
-    merged.done()
-    await settle()
-    expect(p.branch.value).toBe('')
-  })
-
-  it('does not put an older list over a newer one', async () => {
-    const p = page()
-    const [older, newer] = [later(), later()]
-    api.realityList.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
-    const both = [p.read(), p.read()]
-    newer.done([dream('dream/new')])
-    await both[1]
-    older.done([dream('dream/old')])
-    await both[0]
-    expect(p.works.value.map((w) => w.branch)).toEqual(['dream/new'])
-  })
-
   it('shows the kept draft again, and a late event leaves the new task form alone', async () => {
     lists.A = [dream('dream/a')]
     const p = page()
@@ -199,5 +174,130 @@ describe('work that could not be saved', () => {
     })
     await p.saveAgain()
     expect([p.problem.value, p.work.value.account, p.busy.value]).toEqual(['Still no room.', 'Still no room.', ''])
+  })
+})
+
+describe('merging into the branch checked out now', () => {
+  const work = (over) => dream('dream/a', { base: 'main', into: 'main', ...over })
+  async function opened(over, shown) {
+    lists.A = [work(over)]
+    const p = page('A', shown)
+    await p.read()
+    await settle()
+    return p
+  }
+
+  it('names the branch it merges into, and is off with a reason when there is none', async () => {
+    const { mergeOffer } = await import('./useReality.js')
+    expect(mergeOffer(work())).toEqual({ label: 'Merge into main', off: '', ask: '' })
+    expect(mergeOffer(work({ base: '' }))).toEqual({ label: 'Merge into main', off: '', ask: '' })
+    expect(mergeOffer(work({ into: 'side' })).ask).toMatch(/began from main.*side is checked out/)
+    expect(mergeOffer(work({ into: '' })).off).toMatch(/no branch is checked out/)
+    expect(mergeOffer(dream('dream/a'))).toEqual({ label: 'Merge', off: '', ask: '' }) // today's answer has neither
+  })
+
+  it('merges at once into the branch it began from', async () => {
+    const p = await opened()
+    await p.decide(true)
+    expect(api.realityDecide.mock.calls).toEqual([['A', 'dream/a', true, 'main']])
+  })
+
+  it("still merges with today's answer", async () => {
+    lists.A = [dream('dream/a')]
+    const p = page()
+    await p.read()
+    await p.decide(true)
+    expect(api.realityDecide.mock.calls).toEqual([['A', 'dream/a', true, '']])
+  })
+
+  it('only asks on the first press when the branch is another, and asks again if it changes once more', async () => {
+    const p = await opened({ into: 'side' })
+    await p.decide(true)
+    expect([api.realityDecide.mock.calls.length, p.asked.value]).toEqual([0, true])
+    lists.A = [work({ into: 'third' })]
+    await p.read()
+    await settle()
+    await p.decide(true)
+    // the second half of a double-click is no answer
+    await p.decide(true)
+    expect(api.realityDecide).not.toHaveBeenCalled()
+    const { READ_MS } = await import('./useReality.js')
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + READ_MS)
+    await p.decide(true)
+    later.mockRestore()
+    expect(api.realityDecide.mock.calls).toEqual([['A', 'dream/a', true, 'third']])
+  })
+
+  it('forgets the first press on a switch of project', async () => {
+    const p = await opened({ into: 'side' })
+    lists.B = lists.A
+    await p.decide(true)
+    await p.go('B')
+    expect(p.asked.value).toBe(false)
+    await p.decide(true)
+    expect(api.realityDecide).not.toHaveBeenCalled()
+  })
+
+  it('stays where the member went while a merge ran', async () => {
+    const p = await opened()
+    let end
+    api.realityDecide.mockImplementation(() => new Promise((resolve) => (end = resolve)))
+    const merging = p.decide(true)
+    p.branch.value = ''
+    end()
+    await merging
+    expect(p.branch.value).toBe('')
+  })
+
+  it('does not put an older list over a newer one', async () => {
+    const p = await opened()
+    const answers = []
+    api.realityList.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const [older, newer] = [p.read(), p.read()]
+    answers[1]([work({ into: 'new' })])
+    await newer
+    answers[0]([work({ into: 'old' })])
+    await older
+    expect(p.works.value[0].into).toBe('new')
+  })
+
+  it('does not merge with no branch checked out', async () => {
+    const p = await opened({ into: '' })
+    await p.decide(true)
+    expect(api.realityDecide).not.toHaveBeenCalled()
+  })
+
+  it('shows why a merge was refused, then reads the list again', async () => {
+    const p = await opened()
+    api.realityDecide.mockImplementation(async () => {
+      lists.A = [work({ into: 'side' })]
+      throw 'The branch checked out has changed.'
+    })
+    await p.decide(true)
+    expect([p.problem.value, p.offer.value.label]).toEqual(['The branch checked out has changed.', 'Merge into side'])
+  })
+
+  it('reads the list again when the page comes back into sight', async () => {
+    const shown = ref(true)
+    const p = await opened({}, shown)
+    shown.value = false
+    await settle()
+    lists.A = [work({ into: 'side' })]
+    shown.value = true
+    await settle()
+    expect(p.offer.value.label).toBe('Merge into side')
+  })
+
+  it('looks again when the window is returned to, and stops when the page goes', async () => {
+    const { onReturn } = await import('./useReality.js')
+    const [win, doc, look] = [new EventTarget(), Object.assign(new EventTarget(), { visibilityState: 'visible' }), vi.fn()]
+    const off = onReturn(look, win, doc)
+    win.dispatchEvent(new Event('focus'))
+    doc.dispatchEvent(new Event('visibilitychange'))
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    off()
+    win.dispatchEvent(new Event('focus'))
+    expect(look).toHaveBeenCalledTimes(2)
   })
 })
