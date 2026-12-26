@@ -1215,11 +1215,12 @@ export const onEngineInstall = (handler) => listen('engine-install', (e) => hand
 export const onBrainStream = (handler) => listen('brain-stream', (e) => handler(e.payload))
 export const onBrainChanged = (handler) => listen('brain-changed', () => handler())
 export const mediaLink = (path) => convertFileSrc(path)
-// Reality (cmd_reality.rs): a brain at work in a copy of a DEV project. -> [{ project, branch, brain, task, steps, state, account, unsaved }]
+// Reality (cmd_reality.rs): a brain at work in a copy of a DEV project. -> [{ project, branch, brain, task, steps, state, account, unsaved }]; state 'unsaved' is finished work that is not in the project yet
 export const realitySet = (kind, on) => invoke('reality_set', { kind, on })
 export const realityList = (folder) => invoke('reality_list', { folder })
 export const realityStart = (folder, task) => invoke('reality_start', { folder, task })
 export const realityStop = () => invoke('reality_stop')
+export const realitySaveAgain = (folder, branch) => invoke('reality_save_again', { folder, branch })
 // { files: [{ path, added, removed }], diff }
 export const realityChanges = (folder, branch) => invoke('reality_changes', { folder, branch })
 // the member's own Merge (true) or Drop (false); neither pushes

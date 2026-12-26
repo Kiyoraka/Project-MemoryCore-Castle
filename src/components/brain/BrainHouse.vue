@@ -51,7 +51,7 @@ async function write() {
 }
 const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const worldOf = (visit) => visit.split('/')[0].replaceAll('-', ' ')
-const STATE = { waiting: 'waits for you in DEV', merged: 'merged', dropped: 'dropped' }
+const STATE = { waiting: 'waits for you in DEV', merged: 'merged', dropped: 'dropped', unsaved: 'not saved yet: see DEV', nothing: 'changed nothing' }
 const nothing = computed(() => kept.value && !kept.value.diary && !kept.value.talk.length && !kept.value.log.length && !kept.value.notes.length && !kept.value.work.length && !kept.value.story.length)
 </script>
 

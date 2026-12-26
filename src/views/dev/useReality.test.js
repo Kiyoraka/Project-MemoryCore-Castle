@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 
-const api = vi.hoisted(() => ({ onRealityWork: vi.fn(), realityChanges: vi.fn(), realityDecide: vi.fn(), realityList: vi.fn(), realityStart: vi.fn(), realityStop: vi.fn() }))
+const api = vi.hoisted(() => ({ onRealityWork: vi.fn(), realityChanges: vi.fn(), realityDecide: vi.fn(), realityList: vi.fn(), realitySaveAgain: vi.fn(), realityStart: vi.fn(), realityStop: vi.fn() }))
 vi.mock('../../api/castle.js', () => api)
 let useReality
 
@@ -170,5 +170,34 @@ describe('Reality keeps each project to itself', () => {
     await p.go('B')
     await p.go('A')
     expect([p.branch.value, p.task.value]).toEqual(['', 'next thing'])
+  })
+})
+
+describe('work that could not be saved', () => {
+  const unsaved = dream('dream/a', { state: 'unsaved', account: 'The disk is full.\nI fixed the cart.' })
+
+  it('is saved again on request, then shows as done with its changes', async () => {
+    lists.A = [unsaved]
+    const p = page()
+    await p.read()
+    await settle()
+    expect(api.realityChanges).not.toHaveBeenCalled()
+    api.realitySaveAgain.mockImplementation(async () => (lists.A = [dream('dream/a')]))
+    await p.saveAgain()
+    await settle()
+    expect(api.realitySaveAgain.mock.calls).toEqual([['A', 'dream/a']])
+    expect([p.work.value.state, p.branch.value, p.changes.value]).toEqual(['waiting', 'dream/a', CHANGES])
+  })
+
+  it('says why saving failed again and reads the list again', async () => {
+    lists.A = [unsaved]
+    const p = page()
+    await p.read()
+    api.realitySaveAgain.mockImplementation(async () => {
+      lists.A = [{ ...unsaved, account: 'Still no room.' }]
+      throw 'Still no room.'
+    })
+    await p.saveAgain()
+    expect([p.problem.value, p.work.value.account, p.busy.value]).toEqual(['Still no room.', 'Still no room.', ''])
   })
 })
