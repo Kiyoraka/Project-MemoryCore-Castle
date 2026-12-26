@@ -395,12 +395,24 @@ pub fn compact_ask(talk: &[TalkLine], names: &Names) -> Vec<Value> {
     )
 }
 
-/// The brain's own page of a day, from the talk alone. Pure.
-pub fn diary_ask(day: &str, talk: &[TalkLine], names: &Names) -> Vec<Value> {
+/// A brain's day as its diary is written from: the talk, and what it did (its work, its own run of a story), each
+/// thing already in words.
+#[derive(Debug, Default)]
+pub struct Day {
+    pub talk: Vec<TalkLine>,
+    pub did: Vec<String>,
+}
+
+/// The brain's own page of a day, from that day alone. Pure.
+pub fn diary_ask(day: &str, had: &Day, names: &Names) -> Vec<Value> {
     let member = &names.member;
+    let mut given = transcript(&had.talk, names);
+    if !had.did.is_empty() {
+        given = format!("{}## What you did\n{}", if given.is_empty() { String::new() } else { format!("## What was said\n{given}\n\n") }, had.did.join("\n"));
+    }
     ask(
-        format!("Write a short diary of what you and {member} talked about on {day}, from the talk below and nothing else. Only what was really said and asked: quote {member}'s own words where they matter, and never add a place, an event, a feeling or a plan that is not in the talk. Nothing about rules or who you are, no headings. First person, past tense, in the talk's own language, at most {DIARY_WORDS} words; a short talk makes a short entry."),
-        transcript(talk, names),
+        format!("Write a short diary of your day with {member} on {day}, from what is below and nothing else: what was said and what you did. Only what is really there: quote {member}'s own words where they matter, and never add a place, an event, a feeling or a plan that is not in it. A story you told is a story, never something that happened. Nothing about rules or who you are, no headings. First person, past tense, in the language of what was said, at most {DIARY_WORDS} words; a short day makes a short entry."),
+        given,
     )
 }
 
@@ -420,9 +432,9 @@ pub fn diary_of(raw: &str) -> Option<String> {
     written(raw, DIARY_WORDS)
 }
 
-/// Whether a day has enough of the member's own lines for a diary. Pure.
-pub fn day_is_worth_a_page(talk: &[TalkLine]) -> bool {
-    talk.iter().filter(|l| l.who == "member").count() >= DIARY_LEAST_LINES
+/// Whether a day has enough of the member's own lines for a diary, or something the brain did. Pure.
+pub fn day_is_worth_a_page(had: &Day) -> bool {
+    !had.did.is_empty() || had.talk.iter().filter(|l| l.who == "member").count() >= DIARY_LEAST_LINES
 }
 
 /// Whether the window is so full that the talk is folded first. Pure.
@@ -685,7 +697,12 @@ mod tests {
         assert_eq!(since_mark(&talk).iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["new"]);
         let reply = |read| TalkLine { tokens_in: Some(read), tokens_out: Some(100), ctx: Some(1000), ..line("companion", "a") };
         assert!(is_full(&[reply(800)]) && !is_full(&[reply(700)]) && !is_full(&[line("companion", "a")]) && !is_full(&[]));
-        assert!(day_is_worth_a_page(&vec![line("member", "x"); 3]) && !day_is_worth_a_page(&vec![line("member", "x"); 2]));
+        let day = |lines, did: &[&str]| Day { talk: vec![line("member", "x"); lines], did: did.iter().map(|d| d.to_string()).collect() };
+        assert!(day_is_worth_a_page(&day(3, &[])) && !day_is_worth_a_page(&day(2, &[])) && day_is_worth_a_page(&day(0, &["worked"])));
+        let given = |d: &Day| diary_ask("2026-12-26", d, &names())[1]["content"].as_str().unwrap().to_string();
+        assert_eq!(given(&day(1, &[])), "Sam: x");
+        assert_eq!(given(&day(1, &["worked"])), "## What was said\nSam: x\n\n## What you did\nworked");
+        assert_eq!(given(&day(0, &["worked"])), "## What you did\nworked");
     }
 
     #[test]

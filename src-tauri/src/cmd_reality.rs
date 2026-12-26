@@ -18,7 +18,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 /// The one brain that may work, for now.
-const WORKER: &str = "codex";
+pub(crate) const WORKER: &str = "codex";
 const LIMIT: Duration = Duration::from_secs(45 * 60);
 const TASK_MOST: usize = 8_000;
 const STEPS_MOST: usize = 200;
@@ -61,18 +61,18 @@ fn project_of(settings: &Settings, folder: &str) -> Result<PathBuf, String> {
 }
 
 /// Whether the worker may work now: the member's switch, and a brain that is not their main companion.
-fn may_work(choice: &Choice, settings: &Settings) -> Result<(), String> {
+pub(crate) fn may_work(choice: &Choice, settings: &Settings) -> Result<(), String> {
     if !choice.reality.contains(WORKER) {
         return Err("Reality is off. Switch it on in HOME > BRAIN.".into());
     }
     choice.check(WORKER, settings.cli.id())
 }
 
-fn houses(settings: &Settings) -> Result<Houses, String> {
+pub(crate) fn houses(settings: &Settings) -> Result<Houses, String> {
     crate::brain_store::open(settings).map_err(|no| no.message)
 }
 
-async fn off_main<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn off_main<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work).await.map_err(|_| "It stopped before it finished.".to_string())?
 }
 
@@ -126,6 +126,7 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
         let program = crate::env::find_on_path(Cli::Codex.command()).ok_or("Codex is not installed.")?;
         let houses = houses(&settings)?;
         houses.ensure(&me)?;
+        crate::cmd_brain::yesterdays_page(&home, &settings, &choice, &me, &now().2);
         let stop = Arc::new(AtomicBool::new(false));
         {
             let mut going = STOP.lock().unwrap_or_else(|p| p.into_inner());

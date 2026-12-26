@@ -21,6 +21,10 @@ const props = defineProps({
   active: { type: Boolean, default: true },
   // words typed into the story session
   say: { type: Function, required: true },
+  // a dream brain's own run (dream_room.rs): its name and its newest beat card; the session's buttons are not for it
+  brain: { type: String, default: '' },
+  card: { type: Object, default: null },
+  busy: { type: Boolean, default: false },
 })
 const emit = defineEmits(['shelf', 'save', 'story', 'scenes', 'cast', 'log', 'look'])
 
@@ -34,6 +38,7 @@ const st = reactive(
     portrait: () => props.portrait,
     active: () => props.active,
     say: (text) => props.say(text),
+    card: props.brain ? () => props.card : null,
   }),
 )
 const view = computed(() => VIEWS[props.look] ?? StageClassic)
@@ -44,15 +49,17 @@ const hasCinema = computed(() => ['classic', 'book', 'jrpg'].includes(props.look
   <div class="stage-view">
     <component :is="view" :st="st" :world="world" :companion="companion" class="look" />
     <div v-if="st.s.preparing && !st.s.shown" class="preparing">The story is being prepared…</div>
-    <div v-else-if="!st.s.shown" class="preparing">Waiting for the story's first lines…</div>
+    <div v-else-if="!st.s.shown && (busy || !brain)" class="preparing">Waiting for the story's first lines…</div>
     <nav class="bar">
       <button @click="emit('shelf')">Shelf</button>
-      <button @click="emit('save')">Save</button>
-      <button @click="emit('story')">Story</button>
+      <button v-if="!brain" @click="emit('save')">Save</button>
+      <button v-if="!brain" @click="emit('story')">Story</button>
       <button @click="emit('scenes')">Scenes</button>
       <button @click="emit('cast')">Cast</button>
-      <button @click="emit('log')">Log</button>
+      <button v-if="!brain" @click="emit('log')">Log</button>
+      <span v-if="brain" class="teller" title="Kept in its own house. Your adventure is not touched.">☾ {{ brain }}'s own run</span>
       <span class="spacer"></span>
+      <span v-if="busy && st.s.shown" class="ready" role="status">{{ brain }} is writing what follows…</span>
       <span v-if="st.s.waiting" class="ready">The next scene is ready - click to continue</span>
       <label class="look-pick">
         Look
@@ -110,6 +117,10 @@ const hasCinema = computed(() => ['classic', 'book', 'jrpg'].includes(props.look
   display: flex;
   gap: 6px;
   align-items: center;
+  color: #b9b6e0;
+  font-size: 12px;
+}
+.teller {
   color: #b9b6e0;
   font-size: 12px;
 }

@@ -3,7 +3,8 @@
 // opens the portal; the Stage plays the story in the look they chose (Settings › Story, or Look
 // on the stage's bar). The story's own session (in <memory>/adventures, with Castle's rulebook)
 // runs behind it - its terminal stays alive behind Log, and opens by itself when the companion
-// needs waking.
+// needs waking. A dream brain with Reality on may play its own run of a world on the same stage
+// (dream_room.rs): kept in its own house, never in the member's adventures.
 import GlassSelect from '../components/GlassSelect.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
@@ -14,6 +15,7 @@ import MarkdownText from '../components/MarkdownText.vue'
 import ImageViewer from '../components/ImageViewer.vue'
 import StageView from '../components/stage/StageView.vue'
 import { typeLine } from '../components/typeline.js'
+import { useDreamRun } from '../components/brain/useDreamRun.js'
 import { getSettings, memoryRead, saveSettings, storyClose, storyPrepare, storyWorlds, terminalState, terminalWrite } from '../api/castle.js'
 
 const props = defineProps({
@@ -98,13 +100,28 @@ async function begin() {
   const s = setup.value
   const hero = s.hero.trim() || props.member || 'the hero'
   setupOpen.value = false
+  dream.leave()
   play({ ...NEW_WORLD })
   await say(`new adventure: ${s.party}, ${s.power}, hero "${hero}", class ${s.heroClass}, world ${s.world}`)
 }
 
 async function continueWorld(world) {
+  dream.leave()
   play(world)
   await say(`load adventure ${world.name}`)
+}
+
+// ---------- a dream brain's own run ----------
+const dream = useDreamRun((reason) => (problem.value = reason))
+async function openDream(world, visit) {
+  dream.asking.value = null
+  const run = await dream.open(world, visit)
+  if (run) play(run)
+}
+function toShelf() {
+  mode.value = 'shelf'
+  dream.leave()
+  loadWorlds()
 }
 
 async function setLook(next) {
@@ -132,6 +149,8 @@ async function readPart(file) {
     problem.value = String(reason)
   }
 }
+
+const dayOf = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 
 function showPictures(paths, i = 0) {
   if (!paths?.length) return
@@ -180,8 +199,9 @@ watch(() => props.visible, (on) => on && loadWorlds())
           <span class="status" :class="{ done: w.status !== 'In Progress' }">{{ w.status }}{{ w.chapter ? ` · chapter ${w.chapter}` : '' }}</span>
           <div class="row">
             <button v-if="w.status === 'In Progress'" class="primary" @click="continueWorld(w)">Continue</button>
-            <button v-else @click="play(w)">Open</button>
+            <button v-else @click="dream.leave(); play(w)">Open</button>
             <button :disabled="!w.parts.length && !w.summary" @click="read(w)">Read</button>
+            <button v-if="dream.teller.value" :title="`${dream.teller.value} plays its own run of this world`" @click="dream.ask(w)">☾ {{ dream.teller.value }}</button>
           </div>
         </article>
       </div>
@@ -194,8 +214,12 @@ watch(() => props.visible, (on) => on && loadWorlds())
         :portrait="portrait"
         :look="look"
         :active="visible && mode === 'stage'"
-        :say="say"
-        @shelf="mode = 'shelf'; loadWorlds()"
+        :key="dream.run.value ? 'dream' : 'own'"
+        :say="dream.run.value ? dream.say : say"
+        :brain="dream.run.value ? dream.teller.value : ''"
+        :card="dream.card.value"
+        :busy="dream.busy.value"
+        @shelf="toShelf"
         @save="say('save adventure')"
         @story="read(playing)"
         @scenes="showPictures(playing.scenes, playing.scenes.length - 1)"
@@ -226,6 +250,16 @@ watch(() => props.visible, (on) => on && loadWorlds())
           </label>
         </div>
         <button class="primary" @click="begin">Open the portal</button>
+      </div>
+    </ModalSheet>
+    <ModalSheet v-if="dream.asking.value" tag="STORY" :title="`${dream.teller.value} in ${dream.asking.value.world.name}`" @close="dream.asking.value = null">
+      <div class="setup">
+        <p class="hint">{{ dream.teller.value }} tells you its own run of this world, from its opening. The run is kept in {{ dream.teller.value }}'s own house; your adventure is not read past its setting and never changed.</p>
+        <p class="hint">The world's setting, your names and what you say in the run go to {{ dream.teller.value }}'s service, with who {{ companion }} is when you ticked it in HOME &gt; BRAIN. Each beat is one answer on your plan and can take a minute.</p>
+        <div class="choices">
+          <button v-for="r in dream.asking.value.runs.slice(0, 3)" :key="r.visit" class="primary" @click="openDream(dream.asking.value.world, r.visit)">Continue the run of {{ dayOf(r.atMs) }} · {{ r.beats }} {{ r.beats === 1 ? 'beat' : 'beats' }}</button>
+          <button :class="{ primary: !dream.asking.value.runs.length }" @click="openDream(dream.asking.value.world, null)">Begin a new run</button>
+        </div>
       </div>
     </ModalSheet>
     <ModalSheet v-if="reader" tag="STORY" :title="reader.title" @close="reader = null">

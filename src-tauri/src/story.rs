@@ -222,6 +222,19 @@ pub fn story_worlds(store: State<SettingsStore>) -> Vec<World> {
     worlds(&memory)
 }
 
+/// One world with its setting's words, only read: from the database where the memory lives there, else its folder.
+pub fn world_and_setting(memory: &Path, id: &str) -> Option<(World, String)> {
+    use mysql::prelude::Queryable;
+    if let Some(mut conn) = crate::store::source(memory) {
+        let world = worlds_from_rows(&mut conn, memory).into_iter().find(|w| w.id == id)?;
+        let setting: String = conn.exec_first("SELECT setting FROM stories WHERE world = ?", (id,)).ok()??;
+        return Some((world, setting));
+    }
+    let world = worlds(memory).into_iter().find(|w| w.id == id)?;
+    let setting = std::fs::read_to_string(Path::new(&world.folder).join("setting.md")).ok()?;
+    Some((world, setting))
+}
+
 /// STORY from the rows: each story's words from the database, its pictures and songs from its folder.
 pub fn worlds_from_rows(conn: &mut mysql::Conn, memory: &Path) -> Vec<World> {
     use mysql::prelude::Queryable;

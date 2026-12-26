@@ -43,9 +43,9 @@ pub(crate) fn change_choice(settings: &Path, f: impl FnOnce(&mut Choice)) -> Res
     brain::save(settings, &choice)
 }
 
-struct Held(&'static AtomicBool);
+pub(crate) struct Held(&'static AtomicBool);
 impl Held {
-    fn take(flag: &'static AtomicBool, busy: &str) -> Result<Held, String> {
+    pub(crate) fn take(flag: &'static AtomicBool, busy: &str) -> Result<Held, String> {
         if flag.swap(true, Ordering::SeqCst) { Err(busy.into()) } else { Ok(Held(flag)) }
     }
 }
@@ -75,7 +75,7 @@ fn a_day(day: &str) -> Result<&str, String> {
     chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map(|_| day).map_err(|_| "That is not a day.".to_string())
 }
 
-fn names(settings: &Settings) -> Names {
+pub(crate) fn names(settings: &Settings) -> Names {
     let named = |n: &Option<String>, or: &str| n.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or(or).to_string();
     Names { companion: named(&settings.companion_name, "the companion"), member: named(&settings.member_name, "the member") }
 }
@@ -88,7 +88,7 @@ fn houses(settings: &Settings) -> Result<Houses, String> {
     crate::brain_store::open(settings).map_err(|no| no.message)
 }
 
-fn log(houses: &Houses, id: &str, kind: &str, detail: &str) {
+pub(crate) fn log(houses: &Houses, id: &str, kind: &str, detail: &str) {
     let ms = now_ms();
     let _ = houses.log(id, &today(), &LogRow { at: stamp(ms), at_ms: ms, kind: kind.into(), detail: detail.into() });
 }
@@ -328,7 +328,7 @@ fn tell_main(app: &AppHandle, settings: &Settings, choice: &Choice, was: &Brain,
 // ---------- a line and its reply ----------
 
 /// What a brain is told of the memory: only the ticked parts leave this function.
-fn told(card: &str, settings: &Settings, choice: &Choice) -> Vec<(&'static str, String)> {
+pub(crate) fn told(card: &str, settings: &Settings, choice: &Choice) -> Vec<(&'static str, String)> {
     let Some(memory) = settings.memory_folder.as_deref().map(PathBuf::from) else { return Vec::new() };
     let mut parts = vec![("companion", card.to_string())];
     parts.extend(crate::roomshelf::gather(&memory));
@@ -338,22 +338,27 @@ fn told(card: &str, settings: &Settings, choice: &Choice) -> Vec<(&'static str, 
     brain::ticked(&choice.told, parts)
 }
 
+/// One closed run of a plan's program, with no tools, in an empty folder of this turn's own: its rules are all it
+/// could read.
+pub(crate) fn closed_run(folder: &Path, brain: &Brain, rules: &str, words: &str) -> Result<String, String> {
+    static TURN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let cli = Cli::from_id(&brain.kind).ok_or("That is not a brain Castle knows.")?;
+    let place = brain::folder(folder).join("turns").join(format!("{}-{}", now_ms(), TURN.fetch_add(1, Ordering::Relaxed)));
+    std::fs::create_dir_all(&place).map_err(|_| "The brain's folder could not be made.".to_string())?;
+    crate::oneshot::write_if_changed(&place.join("rules.md"), rules);
+    crate::oneshot::write_if_changed(&place.join("AGENTS.md"), rules);
+    let said = crate::oneshot::run_as(cli, &place, "rules.md", words, REPLY_LIMIT, Some(brain.model.as_str()).filter(|m| !m.is_empty()));
+    let _ = std::fs::remove_dir_all(&place);
+    let text = brain::shown(&said?);
+    if text.is_empty() { Err(format!("{} gave no answer.", brain.label)) } else { Ok(text) }
+}
+
 /// One ask by the brain's own road. `tell` hears the reply grow, from those that stream.
 fn ask(folder: &Path, choice: &Choice, brain: &Brain, names: &Names, messages: &[Value], tell: &dyn Fn(&str)) -> Result<brain::Answer, String> {
     match brain.kind.as_str() {
         "codex" | "claude" => {
-            let cli = Cli::from_id(&brain.kind).ok_or("That is not a brain Castle knows.")?;
             let (rules, words) = brain::flatten(messages, names);
-            // an empty folder of this turn's own: its rules are all a run could read
-            let place = brain::folder(folder).join("turns").join(format!("{}", now_ms()));
-            std::fs::create_dir_all(&place).map_err(|_| "The brain's folder could not be made.".to_string())?;
-            crate::oneshot::write_if_changed(&place.join("rules.md"), &rules);
-            crate::oneshot::write_if_changed(&place.join("AGENTS.md"), &rules);
-            let model = Some(brain.model.as_str()).filter(|m| !m.is_empty());
-            let said = crate::oneshot::run_as(cli, &place, "rules.md", &words, REPLY_LIMIT, model);
-            let _ = std::fs::remove_dir_all(&place);
-            let text = brain::shown(&said?);
-            if text.is_empty() { Err(format!("{} gave no answer.", brain.label)) } else { Ok(brain::Answer { text, ..Default::default() }) }
+            Ok(brain::Answer { text: closed_run(folder, brain, &rules, &words)?, ..Default::default() })
         }
         "engine" => {
             let door = crate::engine_host::ensure(folder, &choice.engine)?;
@@ -503,21 +508,43 @@ pub async fn brain_compact(store: State<'_, SettingsStore>) -> Result<(), String
     .await
 }
 
-/// The brain's own page of a day, from that day's talk alone. `force` writes it again.
+/// What a brain did on a day, in words for its diary: its work, then its own run of a story. With it, when the newest
+/// of it was. A project is named, its path is not.
+fn did(houses: &Houses, id: &str, day: &str, names: &Names) -> Result<(Vec<String>, i64), String> {
+    let cut = |text: &str, most: usize| text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(most).collect::<String>();
+    let (mut out, mut newest) = (Vec::new(), 0);
+    for w in houses.work(id, Some(day))?.iter().rev() {
+        let project = w.place.rsplit(['/', '\\']).next().unwrap_or("");
+        let state = if w.state == "waiting" { "it waits for them" } else { w.state.as_str() };
+        out.push(format!("- In the project {project}, {} asked: {}. Your account: {} ({state})", names.member, cut(&w.task, 400), cut(&w.account, 800)));
+        newest = newest.max(w.at_ms);
+    }
+    for (at_ms, visit, card) in houses.beats_of_day(id, day)? {
+        let card: Value = serde_json::from_str(&card).unwrap_or_default();
+        let words: Vec<&str> = card["lines"].as_array().into_iter().flatten().filter_map(|l| l["text"].as_str()).collect();
+        let said = card["said"].as_str().filter(|s| !s.is_empty()).map(|s| format!("{} chose: {}. ", names.member, cut(s, 200))).unwrap_or_default();
+        out.push(format!("- In the story {}, {said}You told: {}", visit.split('/').next().unwrap_or("").replace('-', " "), cut(&words.join(" "), 400)));
+        newest = newest.max(at_ms);
+    }
+    Ok((out, newest))
+}
+
+/// The brain's own page of a day, from that day alone. `force` writes it again.
 fn write_diary(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, day: &str, force: bool) -> Result<DiaryEntry, String> {
     let (houses, names) = (houses(settings)?, names(settings));
-    let talk = houses.talk_of_day(&me.id, day)?;
-    if !brain::day_is_worth_a_page(&talk) {
-        return Err(format!("A dream diary needs at least {} lines of yours that day.", brain::DIARY_LEAST_LINES));
+    let (did, newest) = did(&houses, &me.id, day, &names)?;
+    let had = brain::Day { talk: houses.talk_of_day(&me.id, day)?, did };
+    if !brain::day_is_worth_a_page(&had) {
+        return Err(format!("A dream diary needs at least {} lines of yours that day, or something it did.", brain::DIARY_LEAST_LINES));
     }
     if let Some(kept) = houses.diary_of_day(&me.id, day)?.filter(|_| !force) {
-        // written already, and nothing said since
-        let newest = talk.last().map_or("", |l| l.at.as_str());
-        if chrono::DateTime::parse_from_rfc3339(newest).ok() <= chrono::DateTime::parse_from_rfc3339(&kept.written_at).ok() {
+        // written already, and nothing said or done since
+        let newest = had.talk.last().map_or(0, |l| l.at_ms).max(newest);
+        if chrono::DateTime::parse_from_rfc3339(&kept.written_at).is_ok_and(|w| newest <= w.timestamp_millis()) {
             return Ok(kept);
         }
     }
-    let entry = ask(folder, choice, me, &names, &brain::diary_ask(day, &talk, &names), &|_| {}).and_then(|a| brain::diary_of(&a.text).ok_or_else(|| "The page did not tell of the talk, so it was not kept.".to_string()));
+    let entry = ask(folder, choice, me, &names, &brain::diary_ask(day, &had, &names), &|_| {}).and_then(|a| brain::diary_of(&a.text).ok_or_else(|| "The page did not tell of the day, so it was not kept.".to_string()));
     let entry = entry.map_err(|why| {
         log(&houses, &me.id, "diary failed", &why);
         why
@@ -529,7 +556,7 @@ fn write_diary(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, 
 }
 
 /// The day turned: the last talked day's page is written beside this turn, tried once for each run of Castle.
-fn yesterdays_page(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, day: &str) {
+pub(crate) fn yesterdays_page(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, day: &str) {
     static TRIED: Mutex<Option<String>> = Mutex::new(None);
     let key = format!("{} {day}", me.id);
     if TRIED.lock().unwrap_or_else(|p| p.into_inner()).replace(key.clone()).as_deref() == Some(&key) {
@@ -608,6 +635,8 @@ pub struct HouseDay {
     diary: Option<DiaryEntry>,
     notes: Vec<Note>,
     work: Vec<Work>,
+    /// the beats it told: { visit, card }
+    story: Vec<Value>,
 }
 
 /// One day of one house.
@@ -622,7 +651,8 @@ pub async fn brain_house_day(id: String, day: String, app: AppHandle, store: Sta
             let _ = app.asset_protocol_scope().allow_file(file);
         }
         let notes = houses.notes_since(&id, &day)?.into_iter().filter(|n| n.day == day).collect();
-        Ok(HouseDay { talk, log: houses.log_of_day(&id, &day)?, diary: houses.diary_of_day(&id, &day)?, notes, work: houses.work(&id, Some(&day))? })
+        let story = houses.beats_of_day(&id, &day)?.into_iter().map(|(_, visit, card)| json!({ "visit": visit, "card": serde_json::from_str::<Value>(&card).unwrap_or_default() })).collect();
+        Ok(HouseDay { story, talk, log: houses.log_of_day(&id, &day)?, diary: houses.diary_of_day(&id, &day)?, notes, work: houses.work(&id, Some(&day))? })
     })
     .await
 }

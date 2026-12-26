@@ -426,6 +426,18 @@ impl Houses {
         self.conn()?.exec_drop(format!("REPLACE INTO `{db}`.`rooms` (day, at_ms, room, visit, beat, card) VALUES (?, ?, ?, ?, ?, ?)"), (day, at_ms, room, visit, beat, card)).map_err(down)
     }
 
+    /// The visits of one room, the newest first: (visit, its beats, when it was last played).
+    pub fn visits(&self, id: &str, room: &str) -> Result<Vec<(String, i64, i64)>, String> {
+        let db = self.house(id)?;
+        self.conn()?.exec(format!("SELECT visit, COUNT(*), MAX(at_ms) FROM `{db}`.`rooms` WHERE room = ? GROUP BY visit ORDER BY MAX(at_ms) DESC"), (room,)).map_err(down)
+    }
+
+    /// The beats of one day, over every room, in order: (when, visit, card).
+    pub fn beats_of_day(&self, id: &str, day: &str) -> Result<Vec<(i64, String, String)>, String> {
+        let db = self.house(id)?;
+        self.conn()?.exec(format!("SELECT at_ms, visit, card FROM `{db}`.`rooms` WHERE day = ? ORDER BY at_ms, id LIMIT {DAY_MOST}"), (day,)).map_err(down)
+    }
+
     /// The beats of one visit, in order.
     pub fn beats(&self, id: &str, room: &str, visit: &str) -> Result<Vec<(i64, String)>, String> {
         let db = self.house(id)?;
@@ -515,6 +527,8 @@ mod tests {
         assert!(houses.work("codex", None).unwrap().is_empty() && houses.work("codex", Some("2026-12-25")).unwrap()[0].state == "dropped");
         houses.put_beat("codex", "2026-12-25", 1, "story", "world-1", 1, "{}").unwrap();
         assert_eq!(houses.beats("codex", "story", "world-1").unwrap(), vec![(1, "{}".to_string())]);
+        assert_eq!(houses.visits("codex", "story").unwrap(), vec![("world-1".to_string(), 1, 1)]);
+        assert_eq!(houses.beats_of_day("codex", "2026-12-25").unwrap(), vec![(1, "world-1".to_string(), "{}".to_string())]);
         // the test's own things go
         for db in [house_name(&memory.name, "codex").unwrap(), memory.name.clone()] {
             root.query_drop(format!("DROP DATABASE IF EXISTS `{db}`")).unwrap();

@@ -99,6 +99,7 @@ mod page_reader;
 mod page_watch;
 mod engine_host;
 mod dream_dev;
+mod dream_room;
 mod oneshot;
 mod paint;
 mod photo;
@@ -962,6 +963,9 @@ macro_rules! castle_handlers {
                 cmd_reality::reality_stop,
                 cmd_reality::reality_changes,
                 cmd_reality::reality_decide,
+                dream_room::reality_story_runs,
+                dream_room::reality_story_beat,
+                dream_room::reality_story_play,
                 cmd_brain::brain_engine_info,
                 cmd_brain::brain_engine_install,
                 commands::choose_picture,

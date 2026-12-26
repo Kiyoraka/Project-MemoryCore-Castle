@@ -1219,4 +1219,9 @@ export const realityStop = () => invoke('reality_stop')
 export const realityChanges = (folder, branch) => invoke('reality_changes', { folder, branch })
 // the member's own Merge (true) or Drop (false); neither pushes
 export const realityDecide = (folder, branch, merge) => invoke('reality_decide', { folder, branch, merge })
+// STORY with a brain (dream_room.rs): its own runs of one world -> [{ visit, beats, atMs }]; a run's newest beat card;
+// the next beat from the member's choice or words (no visit: a new run) -> { visit, card }
+export const realityStoryRuns = (world) => invoke('reality_story_runs', { world })
+export const realityStoryBeat = (visit) => invoke('reality_story_beat', { visit })
+export const realityStoryPlay = (world, visit, words) => invoke('reality_story_play', { world, visit, words })
 export const onRealityWork = (handler) => listen('reality-work', () => handler())

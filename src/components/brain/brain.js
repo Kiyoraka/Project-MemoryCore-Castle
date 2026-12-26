@@ -49,6 +49,7 @@ const LOG_WORDS = {
   picture: () => 'drew a picture',
   error: (d) => d,
   work: (d) => d,
+  story: (d) => d,
 }
 /** One row of a brain's day in plain words. */
 export function logWords(row) {

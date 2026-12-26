@@ -36,9 +36,10 @@ const preload = (src) =>
 
 /**
  * world: () => World (from story_worlds), companion: () => name, portrait: () => path,
- * active: () => boolean, say: (text) => void (typed into the story session)
+ * active: () => boolean, say: (text) => void (typed into the story session),
+ * card: () => the newest beat card of a brain's own run; given, neither the world's cards nor the session's reply is read
  */
-export function useStage({ world, companion, portrait, active, say }) {
+export function useStage({ world, companion, portrait, active, say, card: given = null }) {
   const s = reactive({
     shown: null, // the beat on stage
     waiting: null, // the next beat, prepared, until Continue
@@ -191,7 +192,7 @@ export function useStage({ world, companion, portrait, active, say }) {
     const w = world()
     if (!w?.id || !active()) return
     try {
-      const card = readBeatCard(await storyBeat(w.id))
+      const card = readBeatCard(given ? given() : await storyBeat(w.id))
       if (card && card.beat && card.beat > lastBeat && card.lines.length) {
         lastBeat = card.beat
         await offer(card)
@@ -203,7 +204,7 @@ export function useStage({ world, companion, portrait, active, say }) {
 
   function onReply(event) {
     // the plain reply is only a fallback: once a world writes cards, the cards lead
-    if (lastBeat) return
+    if (lastBeat || given) return
     const text = String(event.detail ?? '')
     if (!text || text === lastText) return
     lastText = text

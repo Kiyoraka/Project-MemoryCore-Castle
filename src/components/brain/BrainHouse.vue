@@ -50,7 +50,9 @@ async function write() {
   }
 }
 const clock = (at) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-const nothing = computed(() => kept.value && !kept.value.diary && !kept.value.talk.length && !kept.value.log.length && !kept.value.notes.length)
+const worldOf = (visit) => visit.split('/')[0].replaceAll('-', ' ')
+const STATE = { waiting: 'waits for you in DEV', merged: 'merged', dropped: 'dropped' }
+const nothing = computed(() => kept.value && !kept.value.diary && !kept.value.talk.length && !kept.value.log.length && !kept.value.notes.length && !kept.value.work.length && !kept.value.story.length)
 </script>
 
 <template>
@@ -72,7 +74,7 @@ const nothing = computed(() => kept.value && !kept.value.diary && !kept.value.ta
         <h4>Its dream diary</h4>
         <MarkdownText :text="kept.diary.entry" size="chat" />
       </article>
-      <button v-if="kept.talk.length" :disabled="writing" @click="write">{{ writing ? 'Writing…' : kept.diary ? 'Write its diary again' : 'Write its diary' }}</button>
+      <button v-if="kept.talk.length || kept.work.length || kept.story.length" :disabled="writing" @click="write">{{ writing ? 'Writing…' : kept.diary ? 'Write its diary again' : 'Write its diary' }}</button>
       <template v-if="kept.notes.length">
         <h4>Its notes</h4>
         <p v-for="n in kept.notes" :key="n.atMs" class="note">{{ n.summary }}</p>
@@ -80,6 +82,17 @@ const nothing = computed(() => kept.value && !kept.value.diary && !kept.value.ta
       <template v-if="kept.talk.length">
         <h4>What was said</h4>
         <div v-for="l in kept.talk.filter((x) => x.who !== 'mark')" :key="l.atMs + l.who" class="line"><b>{{ l.who === 'member' ? 'You' : house.brain.label }}</b><MarkdownText :text="l.text" size="chat" /></div>
+      </template>
+      <template v-if="kept.work.length">
+        <h4>What it worked on</h4>
+        <p v-for="w in kept.work" :key="w.branch" class="note"><b>{{ w.task }}</b> <span class="dim">{{ STATE[w.state] ?? w.state }}</span><br />{{ w.account }}</p>
+      </template>
+      <template v-if="kept.story.length">
+        <h4>The story it told</h4>
+        <details v-for="b in kept.story" :key="`${b.visit}-${b.card.beat}`" class="note">
+          <summary>{{ worldOf(b.visit) }} · beat {{ b.card.beat }}<template v-if="b.card.said"> · {{ b.card.said }}</template></summary>
+          <p v-for="(l, i) in b.card.lines" :key="i"><b v-if="l.speaker">{{ l.speaker }}: </b>{{ l.text }}</p>
+        </details>
       </template>
       <template v-if="kept.log.length">
         <h4>Its day</h4>
