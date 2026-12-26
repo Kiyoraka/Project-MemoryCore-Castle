@@ -181,7 +181,8 @@ fn drain(mut pipe: impl std::io::Read, cap: usize) -> String {
     }
     String::from_utf8_lossy(&kept).into_owned()
 }
-fn kill_tree(child: &mut std::process::Child) {
+/// Ends a program with everything it started.
+pub(crate) fn kill_tree(child: &mut std::process::Child) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

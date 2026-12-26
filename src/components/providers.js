@@ -19,6 +19,11 @@ const CARD_WORDS = {
   grok: 'Your xAI account. Pictures need a ChatGPT key.',
 }
 
+/** Whose account an app signs in with through Castle's own button; '' for one that signs in from its Log. */
+export function signsInWith(cli) {
+  return { gemini: 'Google', grok: 'xAI' }[cli] ?? ''
+}
+
 /** The words under an app's name on its Setup card. */
 export function cardWords(cli) {
   return CARD_WORDS[cli] ?? ''

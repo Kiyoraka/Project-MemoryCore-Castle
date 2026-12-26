@@ -2,7 +2,8 @@
 // Settings > Companion: the memory folder, setup again, thinking (CLI, only this companion, start, the weekly share), names and picture, daily life, the local voice.
 // Cut from SettingsView.vue (Shard): the page's shared state comes through SETTINGS_PAGE.
 import { inject, onMounted, ref } from 'vue'
-import { offeredProviders } from '../../components/providers.js'
+import { offeredProviders, signsInWith } from '../../components/providers.js'
+import CliSetup from '../../components/CliSetup.vue'
 import SettingGroup from '../../components/settings/SettingGroup.vue'
 import SettingRow from '../../components/settings/SettingRow.vue'
 import SettingSwitch from '../../components/settings/SettingSwitch.vue'
@@ -11,8 +12,7 @@ import SettingText from '../../components/settings/SettingText.vue'
 import SettingPill from '../../components/settings/SettingPill.vue'
 import LaunchPane from './LaunchPane.vue'
 import { valueOf } from '../../components/settings/settingsDefaults.js'
-import { providerSwitch, roomCompanionRefresh, avatarClear, avatarGet, avatarSet, chooseFolder, choosePicture, openUrl, setupApply, setupCheckCli, setupInspect, setupInstallCli, SETUP_INSTALL_EVENT, voiceStudioStatus } from '../../api/castle.js'
-import { listen } from '@tauri-apps/api/event'
+import { providerSwitch, roomCompanionRefresh, avatarClear, avatarGet, avatarSet, chooseFolder, choosePicture, openUrl, setupApply, setupCheckCli, setupInspect, voiceStudioStatus } from '../../api/castle.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
 
 const { settings, locked, done, attempt, saveRow, save, rows, companionLabel, words, go, emit } = inject(SETTINGS_PAGE)
@@ -81,34 +81,19 @@ async function tellRoom(message) {
 
 async function switchCli(cli) {
   if (settings.value.cli === cli) return
-  cliCheck.value = await attempt('Checking…', () => setupCheckCli(cli))
+  await checked(await attempt('Checking…', () => setupCheckCli(cli)))
+}
+
+// an app that is not ready yet shows its Install or Sign in; the switch the member chose goes on once it is
+async function checked(check) {
+  cliCheck.value = check
+  if (!check?.installed || check.signedIn === false || settings.value.cli === check.cli) return
   await attempt('Queuing switch…', async () => {
-    const state = await providerSwitch(cli)
+    const state = await providerSwitch(check.cli)
     done.value = state.message
   })
 }
-
-// one click installs the chosen app (Claude Code or Codex); any other opens its maker's page
-const installing = ref(false)
-const installLine = ref('')
-async function installCli() {
-  const cli = cliCheck.value?.cli
-  if (!cli) return
-  installing.value = true
-  installLine.value = ''
-  const stop = await listen(SETUP_INSTALL_EVENT, (e) => {
-    if (e.payload?.cli === cli) installLine.value = String(e.payload.line ?? '').slice(0, 90)
-  }).catch(() => () => {})
-  try {
-    cliCheck.value = await setupInstallCli(cli)
-    done.value = `${cliCheck.value.label} is installed.`
-  } catch (e) {
-    installLine.value = String(e?.message ?? e)
-  } finally {
-    stop()
-    installing.value = false
-  }
-}
+const recheckCli = async () => checked(await attempt('Checking…', () => setupCheckCli(cliCheck.value.cli)))
 
 async function changeAvatar() {
   const path = await choosePicture('Choose a picture for your companion')
@@ -149,14 +134,9 @@ onMounted(async () => {
 
   <SettingGroup id="thinking" title="Thinking">
     <SettingRow id="cli" label="Thinks with" description="Switching wakes your companion again with the other CLI.">
-      <template v-if="cliCheck && !cliCheck.installed" #description>
-        <span class="warn">{{ cliCheck.label }} is not installed.</span>
-        <button v-if="cliCheck.canInstall" class="install" :disabled="installing" @click="installCli">{{ installing ? 'Installing…' : `Install ${cliCheck.label}` }}</button>
-        <button v-else-if="cliCheck.installPage" class="install" @click="openUrl(cliCheck.installPage)">Open install page</button>
-        <span v-if="installLine" class="install-line">{{ installLine }}</span>
-      </template>
       <SettingChoice :model-value="settings.cli" :options="offeredProviders(settings.cli).map((p) => ({ value: p.id, label: p.label }))" label="Thinks with" :disabled="locked" @update:model-value="switchCli" />
     </SettingRow>
+    <CliSetup v-if="cliCheck && !(cliCheck.installed && cliCheck.signedIn !== false)" :check="cliCheck" class="cli-setup-row" :account="signsInWith(cliCheck.cli)" :recheck="recheckCli" @update:check="checked" />
     <SettingRow
       id="only-this"
       :label="`Only ${companionLabel} in Castle`"
@@ -325,6 +305,10 @@ onMounted(async () => {
 .feel-chip.heavy.on {
   background: color-mix(in srgb, var(--warn) 14%, transparent);
   border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+.cli-setup-row {
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--line);
 }
 .feel-chip:disabled {
   opacity: 0.5;

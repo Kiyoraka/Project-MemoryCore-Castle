@@ -1,5 +1,5 @@
 //! Phase 1: schedules, isolated companion briefings, history and HOME.
-mod actions;
+pub(crate) mod actions;
 mod http;
 mod chains;
 pub mod companion;

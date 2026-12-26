@@ -17,6 +17,17 @@ pub fn matches(bytes: &[u8], expected: &str) -> bool {
     sha256_hex(bytes) == expected.to_ascii_lowercase()
 }
 
+/// The lowercase hex SHA-512 of a file, read piece by piece; None when it cannot be read.
+pub fn sha512_of(path: &Path) -> Option<String> {
+    let (mut file, mut sum, mut chunk) = (std::fs::File::open(path).ok()?, sha2::Sha512::new(), vec![0u8; 256 * 1024]);
+    loop {
+        match file.read(&mut chunk).ok()? {
+            0 => return Some(sum.finalize().iter().map(|b| format!("{b:02x}")).collect()),
+            n => sum.update(&chunk[..n]),
+        }
+    }
+}
+
 /// Downloads `url` whole, reporting `(done, total)` about four times a second. `fallback_total` is
 /// the size to report when the server does not say. `what` names the thing in the one error line.
 pub fn download(url: &str, fallback_total: u64, what: &str, progress: impl Fn(u64, u64)) -> Result<Vec<u8>, String> {
@@ -73,7 +84,17 @@ pub fn download_resumable(url: &str, expected: u64, what: &str, part: &Path, pro
     download_resumable_with(url, expected, what, part, Duration::from_secs(3), &progress)
 }
 
+/// [`download_resumable`] that leaves the release in `part`: a big one is never held in memory.
+pub fn download_to(url: &str, expected: u64, what: &str, part: &Path, progress: impl Fn(u64, u64)) -> Result<(), String> {
+    download_to_with(url, expected, what, part, Duration::from_secs(3), &progress)
+}
+
 fn download_resumable_with(url: &str, expected: u64, what: &str, part: &Path, pause: Duration, progress: &dyn Fn(u64, u64)) -> Result<Vec<u8>, String> {
+    download_to_with(url, expected, what, part, pause, progress)?;
+    std::fs::read(part).map_err(|_| format!("{what} could not be downloaded. Check the internet connection and try again."))
+}
+
+fn download_to_with(url: &str, expected: u64, what: &str, part: &Path, pause: Duration, progress: &dyn Fn(u64, u64)) -> Result<(), String> {
     let offline = || format!("{what} could not be downloaded. Check the internet connection and try again.");
     if let Some(parent) = part.parent() {
         std::fs::create_dir_all(parent).map_err(|_| format!("A folder for the {what} download could not be made."))?;
@@ -115,7 +136,7 @@ fn download_resumable_with(url: &str, expected: u64, what: &str, part: &Path, pa
         }
         std::thread::sleep(pause * stalled.max(1));
     }
-    std::fs::read(part).map_err(|_| offline())
+    Ok(())
 }
 
 /// A `Content-Range` header read whole: `bytes 40-59/100` is (40, 59, Some(100)); a total the server
@@ -267,6 +288,15 @@ mod tests {
         assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         assert!(matches(b"abc", "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"));
         assert!(!matches(b"abd", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    }
+
+    #[test]
+    fn a_big_release_is_summed_from_its_file() {
+        let dir = temp("sum");
+        std::fs::write(dir.join("a"), b"abc").unwrap();
+        assert!(sha512_of(&dir.join("a")).unwrap().starts_with("ddaf35a193617abacc417349ae204131"));
+        assert_eq!(sha512_of(&dir.join("none")), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

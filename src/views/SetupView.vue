@@ -8,17 +8,13 @@ import {
   avatarSet,
   chooseFolder,
   choosePicture,
-  clipboardCopy,
   getSettings,
   keySave,
   keyStatus,
   saveSettings,
   setupApply,
-  openUrl,
-  SETUP_INSTALL_EVENT,
   setupCheckCli,
   setupCreate,
-  setupInstallCli,
   setupFoundKeys,
   setupImportKeys,
   setupInspect,
@@ -29,8 +25,8 @@ import { bringAcross, findOldCastle, foundLine, reportLine } from './setupTakeov
 // a client edition's own name (MemoryCore Castle Izwan) over its setup; the public Castle's otherwise
 import { edition } from '../components/edition.js'
 import { isMac } from '../platform.js'
-import { listen } from '@tauri-apps/api/event'
-import { cardWords, drawsItself, offeredProviders, providerLabel } from '../components/providers.js'
+import { cardWords, drawsItself, offeredProviders, providerLabel, signsInWith } from '../components/providers.js'
+import CliSetup from '../components/CliSetup.vue'
 import BackupPanel from '../components/BackupPanel.vue'
 import DatabasePanel from '../components/DatabasePanel.vue'
 import HelpersStatus from '../components/HelpersStatus.vue'
@@ -205,38 +201,10 @@ function pickCli(cli) {
   if (installing.value) return // one install at a time; the card waits for it
   form.cli = cli
   form.cliCheck = null
-  installProblem.value = ''
   checkCli()
 }
 
-// one click installs the app (his word, Nov 28): Castle runs npm with its own Node and says when done
-const installing = ref(false)
-const installLine = ref('')
-const installProblem = ref('')
-async function installCli() {
-  const cli = form.cli
-  installing.value = true
-  installLine.value = ''
-  installProblem.value = ''
-  const stop = await listen(SETUP_INSTALL_EVENT, (e) => {
-    if (e.payload?.cli === cli) installLine.value = String(e.payload.line ?? '').slice(0, 120)
-  }).catch(() => () => {})
-  try {
-    form.cliCheck = await setupInstallCli(cli)
-  } catch (e) {
-    installProblem.value = String(e?.message ?? e)
-  } finally {
-    stop()
-    installing.value = false
-  }
-}
-
-const copied = ref(false)
-async function copyInstall() {
-  await clipboardCopy(form.cliCheck.installCommand).catch(() => {})
-  copied.value = true
-  setTimeout(() => (copied.value = false), 2000)
-}
+const installing = ref(false) // an install or a sign-in is going on
 
 // ---------- Step 3: names and picture ----------
 
@@ -401,24 +369,7 @@ onMounted(async () => {
           </button>
         </div>
         <div v-if="form.cliCheck" class="check">
-          <p v-if="form.cliCheck.installed" class="good">✓ {{ form.cliCheck.label }} is installed{{ form.cliCheck.version ? ` (${form.cliCheck.version})` : '' }}.</p>
-          <template v-else-if="form.cliCheck.canInstall">
-            <p class="warn">{{ form.cliCheck.label }} is not installed yet.</p>
-            <div class="row">
-              <button class="primary" :disabled="installing" @click="installCli">{{ installing ? `Installing ${form.cliCheck.label}…` : installProblem ? 'Try again' : `Install ${form.cliCheck.label}` }}</button>
-              <span v-if="installing" class="hint install-line">This can take a minute. {{ installLine }}</span>
-            </div>
-            <p v-if="installProblem" class="warn">{{ installProblem }}</p>
-            <p class="hint">Or in a terminal:</p>
-            <div class="row"><code>{{ form.cliCheck.installCommand }}</code><button @click="copyInstall">{{ copied ? 'Copied ✓' : 'Copy' }}</button></div>
-          </template>
-          <template v-else>
-            <p class="warn">{{ form.cliCheck.label }} is not installed yet. It installs from its maker's own page; then press Check again.</p>
-            <div v-if="form.cliCheck.installPage" class="row"><button class="primary" @click="openUrl(form.cliCheck.installPage)">Open install page</button></div>
-          </template>
-          <p v-if="form.cliCheck.installed && form.cliCheck.signedIn === false" class="warn">Not signed in yet. {{ form.cliCheck.signInHint }}</p>
-          <p v-else-if="form.cliCheck.installed && form.cliCheck.signedIn" class="good">✓ Signed in.</p>
-          <button :disabled="installing" @click="checkCli">Check again</button>
+          <CliSetup v-model:check="form.cliCheck" :account="signsInWith(form.cli)" :recheck="checkCli" @busy="installing = $event" />
         </div>
         <HelpersStatus />
       </div>
@@ -610,11 +561,6 @@ h3.with-tip,
   display: flex;
   gap: 8px;
   align-items: center;
-}
-.install-line {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .cards {
   display: grid;

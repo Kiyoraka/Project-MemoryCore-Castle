@@ -345,8 +345,8 @@ pub fn npm_package(cli: Cli) -> Option<&'static str> {
     }
 }
 
-/// The maker's install page, for an app Castle does not install itself (Castle never runs a script
-/// from the web: the member installs it from the page, then presses Check again).
+/// The maker's install page, for an app npm does not have: where Castle cannot install it itself (the Mac), and the
+/// other way when its own install fails. Castle never runs a script from the web.
 pub fn install_page(cli: Cli) -> Option<&'static str> {
     match cli {
         Cli::Gemini => Some("https://antigravity.google/docs/install"),
@@ -387,12 +387,13 @@ fn credentials_file(cli: Cli) -> Option<PathBuf> {
     })
 }
 
-/// Whether the member has signed in, as far as Castle can tell without running anything.
+/// Whether the member has signed in: from the file the app keeps, or its own answer (Gemini).
 fn signed_in(cli: Cli) -> Option<bool> {
     match cli {
         // the browser sign-in's file, or an xAI key in the member's own environment
         Cli::Grok => Some(crate::transcript::grok::signed_in()),
-        Cli::Claude | Cli::Codex | Cli::Gemini => credentials_file(cli).map(|f| f.is_file() || in_keychain(cli)),
+        Cli::Gemini => crate::maker_signin::gemini_signed_in(),
+        Cli::Claude | Cli::Codex => credentials_file(cli).map(|f| f.is_file() || in_keychain(cli)),
     }
 }
 
@@ -402,6 +403,7 @@ pub fn check_cli(cli: Cli) -> CliCheck {
     let (install_command, sign_in_hint) = match cli {
         Cli::Claude => ("npm install -g @anthropic-ai/claude-code", "Open the Log, type /login and follow the browser."),
         Cli::Codex => ("npm install -g @openai/codex", "Run `codex login` once (the Log can do it) and sign in with your ChatGPT account."),
+        Cli::Gemini if cfg!(windows) => ("irm https://antigravity.google/cli/install.ps1 | iex", "Run `agy login` once and sign in with your Google account."),
         Cli::Gemini => ("Install the Antigravity CLI from antigravity.google/docs/install (the CLI tab).", "Run `agy` once and sign in with your Google account."),
         Cli::Grok if cfg!(windows) => ("irm https://x.ai/cli/install.ps1 | iex", "Run `grok login` once and sign in in the browser."),
         Cli::Grok => ("curl -fsSL https://x.ai/cli/install.sh | bash", "Run `grok login` once and sign in in the browser."),
@@ -414,7 +416,7 @@ pub fn check_cli(cli: Cli) -> CliCheck {
         signed_in: signed_in(cli),
         install_command,
         sign_in_hint,
-        can_install: npm_package(cli).is_some(),
+        can_install: npm_package(cli).is_some() || crate::maker_install::can(cli),
         install_page: install_page(cli),
     }
 }
@@ -465,6 +467,14 @@ fn global_bin(node: &Path, npm_cli: &Path) -> Option<PathBuf> {
     Some(if cfg!(windows) { prefix } else { prefix.join("bin") })
 }
 
+/// Gemini and Grok: the maker's own program, downloaded and checked by Castle (maker_install.rs).
+fn install_from_maker(cli: Cli, progress: impl Fn(&str)) -> Result<CliCheck, String> {
+    progress(&format!("Looking for the newest {}…", cli.label()));
+    crate::maker_install::install(cli, |done, total| progress(&if done < total { format!("{} of {} MB", done / 1_000_000, total / 1_000_000) } else { "Checking who made it…".into() }))?;
+    let check = check_cli(cli);
+    if check.installed { Ok(check) } else { Err(format!("{} is in its folder, but does not start. Press Check again.", cli.label())) }
+}
+
 /// Installs the member's app with npm and the Node Castle uses (theirs, or Castle's own), each line
 /// of npm's output to `progress`; ten minutes at most. Then the app is looked for again, its folder
 /// put on Castle's PATH so every room finds it.
@@ -472,6 +482,9 @@ pub fn install_cli(cli: Cli, progress: impl Fn(&str) + Send + Sync + 'static) ->
     use std::io::{BufRead, BufReader};
     use std::sync::{Arc, Mutex};
     let label = cli.label();
+    if crate::maker_install::can(cli) {
+        return install_from_maker(cli, progress);
+    }
     let package = npm_package(cli).ok_or_else(|| format!("{label} installs from its maker's own page, not from Castle."))?;
     let node = env::node_program().ok_or_else(|| "Castle's helpers are still getting ready. Wait for \"Helpers ready\", then try again.".to_string())?;
     let npm_cli = npm_cli_of(&node).ok_or_else(|| "npm was not found beside Node on this computer. Install Node.js from nodejs.org, then try again.".to_string())?;
@@ -915,18 +928,18 @@ SUNOAPI_ORG_KEY='suno-real-ish-123'
     }
 
     #[test]
-    fn castle_installs_claude_code_and_codex_and_points_to_the_page_for_the_others() {
+    fn every_app_installs_in_one_press_or_has_its_makers_page() {
         assert_eq!(npm_package(Cli::Claude), Some("@anthropic-ai/claude-code"));
         assert_eq!(npm_package(Cli::Codex), Some("@openai/codex"));
         assert_eq!(npm_package(Cli::Gemini), None);
         assert_eq!(npm_package(Cli::Grok), None);
         for cli in Cli::ALL {
-            // every app either installs in one click or has its maker's page, never neither
+            // npm has it, or its maker does
             assert!(npm_package(cli).is_some() != install_page(cli).is_some(), "{cli:?}");
             assert!(install_page(cli).is_none_or(|p| p.starts_with("https://")));
         }
         let check = check_cli(Cli::Gemini);
-        assert!(!check.can_install);
+        assert_eq!(check.can_install, cfg!(windows), "the Mac has the maker's page");
         assert_eq!(check.install_page, Some("https://antigravity.google/docs/install"));
     }
 

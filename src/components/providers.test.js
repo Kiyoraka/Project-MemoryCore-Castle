@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { PROVIDERS, drawsItself, offeredProviders, providerLabel, readsClaudeScreen, readsCodexAsk, cardWords } from './providers.js'
+import { PROVIDERS, drawsItself, offeredProviders, providerLabel, readsClaudeScreen, readsCodexAsk, cardWords, signsInWith } from './providers.js'
 
 describe('providers', () => {
   it('holds the same four ids, in the same order, as Rust', () => {
@@ -10,6 +10,10 @@ describe('providers', () => {
     const ids = [...arms.matchAll(/=> "(\w+)"/g)].map((m) => m[1])
     expect(ids).toEqual(['claude', 'codex', 'gemini', 'grok'])
     expect(PROVIDERS.map((p) => p.id)).toEqual(ids)
+  })
+
+  it('has a sign-in button of its own only for the two with no Log sign-in Castle knows', () => {
+    expect(PROVIDERS.map((p) => signsInWith(p.id))).toEqual(['', '', 'Google', 'xAI'])
   })
 
   it('names each provider, and an unknown one as it is', () => {

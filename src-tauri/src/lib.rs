@@ -70,6 +70,8 @@ mod key;
 mod launch;
 mod link;
 mod memdb;
+mod maker_install;
+mod maker_signin;
 mod market;
 mod markup;
 mod sentinel;
@@ -976,6 +978,8 @@ macro_rules! castle_handlers {
                 setup::setup_create,
                 setup::setup_check_cli,
                 setup::setup_install_cli,
+                maker_signin::setup_sign_in,
+                maker_signin::setup_sign_in_cancel,
                 setup::setup_apply,
                 setup::setup_found_keys,
                 setup::setup_import_keys,
@@ -1133,6 +1137,7 @@ pub fn run() {
     if let Some(own) = node_runtime::own_folder_in_use() {
         env::adopt_folder_last(&own);
     }
+    maker_install::adopt_folders();
     // before any webview is made: Smooth GPU drawing off starts WebView2 without GPU compositing (#82)
     settings::apply_gpu_choice();
     let builder = tauri::Builder::default();

@@ -39,6 +39,9 @@ export const withinLimit = (work, ms, words) => {
 export const setupCheckCli = (cli) => withinLimit(invoke('setup_check_cli', { cli }), CHECK_LIMIT_MS, "The check took too long. Castle's log has the details.")
 // one click installs Claude Code or Codex with npm -> the fresh check; each npm line comes on the event
 export const setupInstallCli = (cli) => invoke('setup_install_cli', { cli })
+// Gemini and Grok: their own sign-in in the member's browser, no terminal -> the fresh check
+export const setupSignIn = (cli) => invoke('setup_sign_in', { cli })
+export const setupSignInCancel = () => invoke('setup_sign_in_cancel')
 export const SETUP_INSTALL_EVENT = 'setup-install-progress'
 export const setupApply = (folder, companion, member, style) => invoke('setup_apply', { folder, companion, member, style })
 // Keys the member already keeps in the memory folder's .env (masked), and keeping them in Castle.

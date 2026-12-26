@@ -1158,8 +1158,7 @@ fn authenticated(cli: Cli) -> Option<bool> {
             .ok()?
             .get("loggedIn")?
             .as_bool(),
-        // installed is all Castle can say; its own sign-in shows in the Log
-        Cli::Gemini => None,
+        Cli::Gemini => crate::maker_signin::gemini_signed_in(),
         Cli::Grok => crate::env::find_on_path(cli.command()).map(|_| crate::transcript::grok::signed_in()),
     }
 }
