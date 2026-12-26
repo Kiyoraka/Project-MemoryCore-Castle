@@ -173,7 +173,7 @@ pub fn merge(project: &Path, branch: &str) -> Result<(), String> {
         let files: Vec<&str> = tried.stdout.lines().skip(1).map(str::trim).filter(|l| !l.is_empty()).take(6).collect();
         return Err(if files.is_empty() { "This git could not try the merge first, so nothing was merged.".into() } else { format!("It clashes with your own changes in {}. Nothing was merged.", files.join(", ")) });
     }
-    if let Err(why) = git(project, &quiet(&["merge", "-q", "--no-ff", "--no-edit", &target]), LONG) {
+    if let Err(why) = git(project, &quiet(&["merge", "-q", "--no-ff", "-m", &format!("Merge {branch}"), &target]), LONG) {
         let _ = run(project, &quiet(&["merge", "--abort"]), QUICK);
         return Err(why);
     }

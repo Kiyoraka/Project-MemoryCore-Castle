@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENTER, ENTER_DELAY_MS, enterDelay, typeLine } from './typeline.js'
+import { ENTER, ENTER_DELAY_MS, enterDelay, typeLine, pressKeys } from './typeline.js'
 
 describe('typing a line into the session', () => {
   it('types the text, pauses, then presses Enter - in that order', async () => {
@@ -36,5 +36,18 @@ describe('typing a line into the session', () => {
     }
     await expect(typeLine(write, 'save diary', async () => {})).rejects.toThrow('no session')
     expect(written).toEqual([])
+  })
+})
+
+describe('pressKeys', () => {
+  it('walks first and presses Enter after a pause, never in one piece', async () => {
+    const did = []
+    const run = (keys) => pressKeys(async (d) => did.push(d), keys, async (ms) => did.push(ms))
+    await run('\x1b[B\r')
+    expect(did).toEqual(['\x1b[B', 300, '\r'])
+    did.length = 0
+    await run('\r')
+    await run('\x1b[C')
+    expect(did).toEqual(['\r', '\x1b[C'])
   })
 })

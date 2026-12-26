@@ -176,6 +176,12 @@ describe('readChoices', () => {
       { number: 1, label: 'No, exit', keys: '\x1b[A\r' },
       { number: 2, label: 'Yes, I trust this folder', keys: '\r' },
     ])
+    expect(menu.trust).toBe(true)
+    // Claude Code since Dec 2026: a folder inside a repository asks for the whole repository, "No" marked first
+    const wider = readChoices([' Trust this repository and your home folder?', ' C:/Users/Rin', ' Opened from C:\\Users\\Rin\\memory', '', ' Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions', '', ' ❯ No, exit', '   Yes, I trust this repository and my home folder', '', ' enter to confirm · esc to cancel', '', ''])
+    expect(wider.question).toBe('Trust this repository and your home folder?')
+    expect(wider.context).toBe('C:/Users/Rin')
+    expect(wider.options.map((o) => [o.label, o.keys])).toEqual([['No, exit', '\r'], ['Yes, I trust this repository and my home folder', '\x1b[B\r']])
     // a plain unnumbered list is still no card
     expect(readChoices(['Yes, I think so', 'No, not today'])).toBeNull()
   })

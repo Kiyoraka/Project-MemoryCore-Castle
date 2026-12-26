@@ -8,7 +8,7 @@ import AlertsPane from './AlertsPane.vue'
 import SentinelSettings from './SentinelSettings.vue'
 import ComfySettings from './ComfySettings.vue'
 import WidgetsView from './WidgetsView.vue'
-import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import ModalSheet from '../components/ModalSheet.vue'
 import BackupPanel from '../components/BackupPanel.vue'
 import DatabasePanel from '../components/DatabasePanel.vue'
@@ -155,6 +155,13 @@ const keys = ref([])
 const companionLabel = computed(() => settings.value?.companionName ?? 'Your companion')
 const subtitle = computed(() => subtitleOf(tab.value, settings.value?.companionName ?? 'your companion'))
 const title = computed(() => pageOf(tab.value).label)
+
+// a switch of who the companion thinks with ends while this page is open: the choice shown is the real one again
+async function providerChanged() {
+  settings.value = (await getSettings()).settings
+}
+onMounted(() => window.addEventListener('castle-provider-changed', providerChanged))
+onBeforeUnmount(() => window.removeEventListener('castle-provider-changed', providerChanged))
 
 async function sentinelChanged() {
   settings.value = (await getSettings()).settings

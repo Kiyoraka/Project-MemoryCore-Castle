@@ -122,6 +122,12 @@ fn read_history(store: &SettingsStore, room: Room) -> Result<Vec<ChatEntry>, Str
     read_journal(store, room).map(|j| j.entries)
 }
 
+/// The id a line has in its own record, out of `<program>-<generation>-<id>`; None for another program's line. Pure.
+fn own_id(id: &str, provider: Cli) -> Option<&str> {
+    let (generation, own) = id.strip_prefix(provider.command())?.strip_prefix('-')?.split_once('-')?;
+    (!generation.is_empty() && generation.bytes().all(|b| b.is_ascii_digit())).then_some(own)
+}
+
 pub fn remember(
     store: &SettingsStore,
     room: Room,
@@ -136,9 +142,12 @@ pub fn remember(
     // the whole journal, so where Chat's shown talk begins is carried over, never reset by a write
     let mut journal = read_journal(store, room)?;
     journal.version = 1;
+    // a talk picked up again is read from its first line under a new generation: a line kept already is the same line
+    let own = |e: &ChatEntry| Some((own_id(&e.id, provider)?.to_string(), e.role.clone(), e.text.clone()));
+    let mut kept: std::collections::HashSet<_> = journal.entries.iter().filter_map(own).collect();
     for entry in entries {
         entry.id = format!("{}-{generation}-{}", provider.command(), entry.id);
-        if !journal.entries.iter().any(|e| e.id == entry.id) {
+        if own(entry).is_some_and(|line| kept.insert(line)) {
             journal.entries.push(entry.clone());
         }
     }
@@ -1518,6 +1527,8 @@ mod tests {
         remember(&store, Room::Main, Cli::Claude, 1, &mut [entry("one")]).unwrap();
         remember(&store, Room::Main, Cli::Claude, 1, &mut [entry("one")]).unwrap();
         remember(&store, Room::Main, Cli::Codex, 2, &mut [entry("two")]).unwrap();
+        // the same talk picked up again, read whole by a later session: nothing stands twice
+        remember(&store, Room::Main, Cli::Claude, 7, &mut [entry("one")]).unwrap();
         let reopened = SettingsStore::open(&root);
         reopened.current.lock().unwrap().memory_folder = Some("memory-a".into());
         assert_eq!(history(&reopened, Room::Main).len(), 2);

@@ -197,7 +197,10 @@ fn go(app: &AppHandle, home: &Path, choice: &Choice, work: &Copy, task: &str, pr
         let _ = app.emit(EVENT, &work.branch);
     };
     let _ = home;
-    let account = codex_wall::work(&Ask { program, folder: Path::new(&work.copy), search: false, more, answer: &answer, words: &words, limit: LIMIT }, &heard, stop)?;
+    let account = codex_wall::work(&Ask { program, folder: Path::new(&work.copy), search: false, more, answer: &answer, words: &words, limit: LIMIT }, &heard, stop);
+    // its last words are kept in its house; the file they came in goes, however the work ended
+    let _ = std::fs::remove_file(&answer);
+    let account = account?;
     Ok((dream_dev::save(work, task, &choice.label_of(WORKER))?, account))
 }
 

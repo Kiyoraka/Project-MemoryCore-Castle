@@ -6,7 +6,7 @@
 use super::{media_paths, short, strip_insight, ChatEntry, Follower, WORK_DETAIL_LIMIT};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 fn home() -> Option<PathBuf> {
     Some(crate::env::home_dir()?.join(".gemini").join("antigravity-cli"))
@@ -27,7 +27,9 @@ pub fn id_of_record(record: &Path) -> Option<String> {
     crate::resume::is_id(id).then(|| id.to_string())
 }
 
-/// The record of the conversation `folder` is in, when it was written since `since` (a minute's grace for clocks).
+/// The record of the conversation `folder` is in, when it was written since the session began.
+/// Until a fresh session's first step the folder still names the talk before it, so no grace is given: that talk is
+/// Castle's already, and read again it would stand in Chat twice.
 pub fn newest_record(folder: &Path, since: SystemTime) -> Option<PathBuf> {
     newest_record_in(&home()?, folder, since)
 }
@@ -37,8 +39,7 @@ fn newest_record_in(home: &Path, folder: &Path, since: SystemTime) -> Option<Pat
     let wanted = folder.display().to_string();
     let id = last.as_object()?.iter().find(|(place, _)| super::codex::same_folder(place, &wanted))?.1.as_str()?;
     let record = record_in(home, id)?;
-    let floor = since.checked_sub(Duration::from_secs(60)).unwrap_or(since);
-    (record.metadata().and_then(|m| m.modified()).ok()? >= floor).then_some(record)
+    (record.metadata().and_then(|m| m.modified()).ok()? >= since).then_some(record)
 }
 
 fn word<'a>(step: &'a Value, name: &str) -> &'a str {
@@ -112,6 +113,7 @@ pub fn follower(path: PathBuf, since: SystemTime) -> Follower {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     /// A made-up talk with the real agy 1.6.4, its paths and ids changed.
     const RECORD: &str = include_str!("../../tests/fixtures/records/agy.jsonl");
@@ -149,10 +151,11 @@ mod tests {
         std::fs::write(logs.join("transcript_full.jsonl"), RECORD).unwrap();
         let (mine, other) = if cfg!(windows) { ("c:\\Made-Up\\Shop", "C:\\made-up\\shop\\") } else { ("/made-up/shop", "/made-up/shop/") };
         std::fs::write(home.join("cache").join("last_conversations.json"), serde_json::json!({ mine: ID, "elsewhere": "../../x" }).to_string()).unwrap();
-        let found = newest_record_in(&home, Path::new(other), SystemTime::now()).unwrap();
+        let (before, soon) = (SystemTime::now() - Duration::from_secs(5), SystemTime::now() + Duration::from_secs(2));
+        let found = newest_record_in(&home, Path::new(other), before).unwrap();
         assert_eq!(id_of_record(&found).as_deref(), Some(ID));
-        assert!(newest_record_in(&home, Path::new(other), SystemTime::now() + Duration::from_secs(600)).is_none(), "one from before this session is not its record");
-        assert!(newest_record_in(&home, Path::new("elsewhere"), SystemTime::now()).is_none() && newest_record_in(&home, Path::new("nowhere"), SystemTime::now()).is_none());
+        assert!(newest_record_in(&home, Path::new(other), soon).is_none(), "a talk that ended just before this session is not its record");
+        assert!(newest_record_in(&home, Path::new("elsewhere"), before).is_none() && newest_record_in(&home, Path::new("nowhere"), before).is_none());
         let _ = std::fs::remove_dir_all(&home);
     }
 }

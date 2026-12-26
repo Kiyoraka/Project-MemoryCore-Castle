@@ -109,7 +109,7 @@ export const hidesTell = (option) => !!option.tell && !/^no\b/i.test(option.labe
 const UP = '\x1b[A'
 const DOWN = '\x1b[B'
 function readTrust(all, raw, rows) {
-  const at = rows.findLastIndex((row) => /^[❯›>]?\s*yes,?\s+i trust this folder\b/i.test(row))
+  const at = rows.findLastIndex((row) => /^[❯›>]?\s*yes,?\s+i trust this (folder|repository|project)\b/i.test(row))
   if (at < 0 || at < rows.length - NEAR_BOTTOM) return null
   // the option block: the rows around it that are short lines with no sentence end, up to 4
   let first = at
@@ -127,8 +127,9 @@ function readTrust(all, raw, rows) {
   // the question sits a few paragraphs up (the folder and "Security guide" come between)
   const asked = rows.slice(Math.max(0, first - QUESTION_ROWS), first).findLast((row) => row.includes('?'))
   const { question } = splitQuestion(asked ? [asked] : [])
-  const folder = rows.slice(Math.max(0, first - QUESTION_ROWS), first).find((row) => /^[A-Za-z]:\\|^\//.test(row))
-  return { question: question || 'Do you trust this folder?', ...(folder ? { context: folder } : {}), options }
+  const folder = rows.slice(Math.max(0, first - QUESTION_ROWS), first).find((row) => /^[A-Za-z]:[\\/]|^\//.test(row))
+  // `trust`: words sent now would press Enter on whichever answer is marked, so Chat sends none
+  return { trust: true, question: question || 'Do you trust this folder?', ...(folder ? { context: folder } : {}), options }
 }
 const MARKED_ANY = /^[❯›>]\s*/
 

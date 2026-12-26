@@ -37,6 +37,7 @@ export function useDreamRun(tell, brain = useBrain()) {
       if (mine !== turn) return
       run.value = { ...run.value, visit: played.visit }
       card.value = played.card
+      tell('') // "still writing", said to a second press, is over
     } catch (reason) {
       if (mine === turn) tell(String(reason))
     } finally {

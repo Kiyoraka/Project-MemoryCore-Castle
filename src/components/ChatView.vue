@@ -11,7 +11,7 @@ import { MODES, readContext, readMode, SHIFT_TAB } from './modes.js'
 import { useChatMedia } from './useChatMedia.js'
 import { newVoices } from './voicequeue.js'
 import { saysLimit } from './brain/brain.js'
-import { enterDelay, typeLine } from './typeline.js'
+import { enterDelay, pressKeys, typeLine } from './typeline.js'
 import { pasted } from '../views/dev/devtabs.js'
 import ChatChoices from './ChatChoices.vue'
 import ChatComposer from './ChatComposer.vue'
@@ -107,13 +107,12 @@ function readMenu() {
     logAsk.value = ''
     return
   }
-  if (!isClaude.value) {
-    menu.value = null
-    logAsk.value = asksInLog(props.cli, props.readScreen(40))
-    return
-  }
-  const lines = props.readScreen(40)
-  menu.value = readChoices(lines)
+  // the whole screen: a question may stand at its top with nothing under it
+  const lines = props.readScreen(80)
+  logAsk.value = asksInLog(props.cli, lines)
+  // a first question is the Log's alone: its answers are never offered as buttons here
+  menu.value = isClaude.value && !logAsk.value ? readChoices(lines) : null
+  if (!isClaude.value) return
   // the mode, from the same screen: the lit pill follows Claude Code's own footer
   if (!modeBusy) mode.value = readMode(lines)
   // the context, from Castle's status line on the same screen; the last value stays while it is hidden
@@ -134,7 +133,8 @@ async function choose(number) {
   const keys = menu.value?.options?.find((option) => option.number === number)?.keys
   menu.value = null
   try {
-    await props.write(keys ?? String(number))
+    if (keys) await pressKeys(props.write, keys)
+    else await props.write(String(number))
   } catch {
     // The menu comes back on the next read.
   }
@@ -159,7 +159,7 @@ async function submitChoices() {
   if (!keys) return
   menu.value = null
   try {
-    await props.write(keys)
+    await pressKeys(props.write, keys)
   } catch {
     // The menu comes back on the next read.
   }
@@ -435,8 +435,18 @@ const placeholder = computed(() => {
 async function send(text) {
   if (!props.running) return false
   // its app stands at a first question: an Enter there would answer for the member
-  if (asksInLog(props.cli, props.readScreen(40)) === 'first-steps') {
+  const now = props.readScreen(80)
+  // nothing is drawn yet: words sent now would wait there and answer whatever its app asks first
+  if (now.length && now.every((line) => !line.trim())) {
+    sendProblem.value = `${props.companion} is still waking. Send this in a moment.`
+    return false
+  }
+  if (asksInLog(props.cli, now) === 'first-steps') {
     sendProblem.value = `${props.companion} has a first question for you in Log. Answer it there, then send this.`
+    return false
+  }
+  if (isClaude.value && readChoices(now)?.trust) {
+    sendProblem.value = 'Answer the question about the folder first, then send this.'
     return false
   }
   // An answer must reach the question showing now, never wait in the queue behind it.

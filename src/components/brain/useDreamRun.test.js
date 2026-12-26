@@ -56,6 +56,17 @@ describe("a dream brain's own run", () => {
     expect([d.run.value, d.card.value]).toEqual([null, null])
   })
 
+  it('clears its "still writing" once the beat is there', async () => {
+    const d = dream()
+    let done
+    api.realityStoryPlay.mockReturnValue(new Promise((r) => (done = r)))
+    await d.open(world, null)
+    d.say('1')
+    expect(said.at(-1)).toContain('still writing')
+    done({ visit: 'sky-kingdom/1', card: { beat: 1 } })
+    await vi.waitFor(() => expect(said.at(-1)).toBe(''))
+  })
+
   it('says why a beat failed and stays where it was', async () => {
     const d = dream()
     api.realityStoryBeat.mockResolvedValue({ beat: 4 })

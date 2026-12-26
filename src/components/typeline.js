@@ -27,3 +27,13 @@ export async function typeLine(write, text, wait = sleep) {
   await wait(enterDelay(text))
   await write(ENTER)
 }
+
+/** Keys that walk to an answer and press it: the arrows first, their Enter after a pause. Claude Code (Dec 2026) drops
+ *  an Enter that arrives together with the arrows, and the answer stayed unpressed. */
+export async function pressKeys(write, keys, wait = sleep) {
+  const walk = keys.endsWith(ENTER) ? keys.slice(0, -1) : keys
+  if (walk) await write(walk)
+  if (walk === keys) return
+  if (walk) await wait(ENTER_DELAY_MS)
+  await write(ENTER)
+}

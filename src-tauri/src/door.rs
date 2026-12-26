@@ -352,7 +352,8 @@ fn recall_index(conn: &mut Conn) -> Result<String, String> {
 
 /// The main companion this session runs on, as Castle names it to the session; None for anything else.
 fn written_by(cli: Option<String>) -> Option<String> {
-    cli.filter(|c| crate::settings::Cli::ALL.iter().any(|known| known.command() == c))
+    // the session knows its program's command (`agy`); the page is signed with the name Castle keeps (`gemini`)
+    cli.and_then(|c| crate::settings::Cli::ALL.into_iter().find(|known| known.command() == c)).map(|known| known.id().to_string())
 }
 
 fn diary_add(conn: &mut Conn, ask: &Ask) -> Result<String, String> {
