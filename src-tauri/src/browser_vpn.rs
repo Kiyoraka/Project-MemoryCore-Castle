@@ -149,6 +149,7 @@ fn run(args: &[String]) -> Result<String, String> {
 
 /// The adapter's address as Windows has it now.
 pub fn adapter_ip() -> Option<std::net::Ipv4Addr> {
+    // platform: windows-only - BROWSER's own VPN is offered on Windows alone (SoftEther's client)
     let mut cmd = Command::new("powershell");
     cmd.args(["-NoProfile", "-Command", &format!("(Get-NetIPAddress -InterfaceAlias '{WINDOWS_NIC}' -AddressFamily IPv4 -ErrorAction SilentlyContinue).IPAddress")]);
     let out = hidden(&mut cmd).output().ok()?;
@@ -238,6 +239,7 @@ pub fn setup(settings: &crate::settings::Settings) -> Result<Vpn, String> {
         "& '{}' /CLIENT localhost /CMD NicCreate {NIC} | Out-Null; Start-Sleep -Seconds 3; netsh interface ipv4 set interface \"{WINDOWS_NIC}\" metric=9999 | Out-Null",
         exe.display()
     );
+    // platform: windows-only - BROWSER's own VPN is offered on Windows alone (SoftEther's client)
     let mut cmd = Command::new("powershell");
     cmd.args([
         "-NoProfile",

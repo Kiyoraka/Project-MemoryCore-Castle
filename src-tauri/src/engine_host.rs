@@ -41,6 +41,7 @@ fn exe(settings: &Path, build: &str) -> Option<PathBuf> {
     let named = cfg!(debug_assertions).then(|| std::env::var_os(EXE_VAR)).flatten().map(PathBuf::from);
     let chosen = BUILDS.contains(&build).then(|| build_folder(settings, build).join(EXE));
     // scripts/castle-engine.mjs keeps each build in a folder of its own
+    // platform: windows-only - a developer's own build of the engine, which is Windows only
     let built = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default().join("castle-engine-build");
     let own = BUILDS.iter().filter(|_| cfg!(debug_assertions)).map(|b| built.join(b).join("release").join(EXE));
     [named, chosen].into_iter().flatten().chain(own).find(|p| p.is_file())

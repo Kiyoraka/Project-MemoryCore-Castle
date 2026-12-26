@@ -190,7 +190,7 @@ Your companion thinks with one program, your **main** (Settings > Companion > Th
 
 - **Codex** or **Claude**, on your own plan (whichever is not your main);
 - **Any provider** that speaks the OpenAI way: a name, its address, a key (kept for that address alone) and a model. DeepSeek, LM Studio and llama.cpp are filled in for you. A plain `http://` address works only on this computer or your home network;
-- **Castle engine**: a model of your own on your own computer, with no other program (Windows). Download the build for your card, choose the folder your `.gguf` models are in, and pick one. **Measure this computer** shows how large a window fits; what does not fit is dimmed.
+- **Castle engine**: a model of your own on your own computer, with no other program (Windows). Its download is not out yet; until then the card says so. Then: download the build for your card, choose the folder your `.gguf` models are in, and pick one. **Measure this computer** shows how large a window fits; what does not fit is dimmed.
 
 No brain ever steps in by itself. At your main's limit, Chat only offers the choice.
 
