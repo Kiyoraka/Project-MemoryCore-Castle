@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.17.0 - 2026-12-26
+
 - New: HOME > BRAIN. While your main companion rests, another brain can answer: Codex or Claude on your plan, or any OpenAI-style provider or local server. Castle's own engine, for a model of yours with no other program, has its place there already; its download follows in a later release. Each keeps a database of its own and a dream diary, and is told only the parts of the memory you tick.
 - New: Reality, a switch on Codex's row in HOME > BRAIN (Windows), off until you turn it on. In DEV it does one task alone in a full copy of your project, on a branch of its own, and you choose Merge or Drop; nothing is ever pushed. In STORY it tells its own run of one of your worlds, kept in its own database.
 - New: Gemini can be your companion's app (Windows). Castle installs Google's program and signs you in through your browser, with no terminal, and a free Google account is enough. Chat, the diary, Start fresh and changing apps work as with the others; Google's free servers can be slow.
