@@ -17,6 +17,8 @@ const MAX_DIFF: usize = 2 * 1024 * 1024;
 const LOG_PAGE: u32 = 50;
 
 const QUICK: Duration = Duration::from_secs(60);
+/// Said when git was stopped at its time limit.
+pub(crate) const TOO_LONG: &str = "git took too long.";
 const SLOW: Duration = Duration::from_secs(300);
 
 /// One changed file in the working tree.
@@ -143,6 +145,9 @@ pub(crate) fn run(folder: &Path, args: &[&str], timeout: Duration) -> Result<Ran
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
+    // its own process group, so a git stopped at the limit takes what it started with it
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
     let mut child = command.spawn().map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             "git is not installed on this computer.".to_string()
@@ -157,13 +162,13 @@ pub(crate) fn run(folder: &Path, args: &[&str], timeout: Duration) -> Result<Ran
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if start.elapsed() >= timeout => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("git took too long.".to_string());
+                // the whole tree: on Windows `git` may be a wrapper, and the real one would go on writing
+                crate::providers::end_process_tree(&mut child);
+                return Err(TOO_LONG.to_string());
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(15)),
             Err(_) => {
-                let _ = child.kill();
+                crate::providers::end_process_tree(&mut child);
                 return Err("git could not run.".to_string());
             }
         }
@@ -982,5 +987,20 @@ mod tests {
             println!("working diff of {}: {} bytes", file.path, text.len());
         }
         println!("github base {:?}", remote_commit_base(repo));
+    }
+
+    #[test]
+    fn the_time_limit_ends_all_that_git_started() {
+        let folder = std::env::temp_dir().join(format!("castle-git-limit-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        if run(&folder, &["--version"], QUICK).is_err() {
+            return; // no git on this computer
+        }
+        // git, a shell under it and a program under that: none may go on to write after Castle said it had stopped
+        let why = run(&folder, &["-c", "alias.slow=!sleep 4; echo late > late.txt", "slow"], Duration::from_secs(1)).map(|_| ()).unwrap_err();
+        assert_eq!(why, TOO_LONG);
+        std::thread::sleep(Duration::from_secs(6));
+        assert!(!folder.join("late.txt").exists(), "what git started went on");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
