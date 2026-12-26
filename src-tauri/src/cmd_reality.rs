@@ -37,6 +37,10 @@ pub struct Dream {
     pub state: String,
     pub account: String,
     pub unsaved: bool,
+    /// the branch the member stood on when the work began, "" when unknown
+    pub base: String,
+    /// the branch checked out now, "" when HEAD is on none: where a merge would go
+    pub into: String,
 }
 
 /// The work of this run of Castle, the newest last, and the stop of the one going on. What waits from before is read
@@ -128,7 +132,14 @@ pub async fn reality_list(folder: String, store: State<'_, SettingsStore>) -> Re
         }
         for w in house.and_then(|h| h.work(&me.id, None)).unwrap_or_default().into_iter().rev() {
             if w.place == top && !out.iter().any(|d| d.branch == w.branch) {
-                out.insert(0, Dream { project: w.place, branch: w.branch, brain: me.label.clone(), task: w.task, steps: Vec::new(), state: w.state, account: w.account, unsaved: false });
+                out.insert(0, Dream { project: w.place, branch: w.branch, brain: me.label.clone(), task: w.task, steps: Vec::new(), state: w.state, account: w.account, unsaved: false, base: String::new(), into: String::new() });
+            }
+        }
+        let into = dream_dev::branch_now(&project);
+        for d in &mut out {
+            d.into = into.clone();
+            if d.base.is_empty() {
+                d.base = Some(dream_dev::base_of(&project, &d.branch)).filter(|b| !b.is_empty()).unwrap_or_else(|| dream_dev::begun_on(&dream_dev::copy_of(&home, &d.branch)));
             }
         }
         Ok(out)
@@ -170,7 +181,8 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
                 return Err(why);
             }
         };
-        let dream = Dream { project: work.project.clone(), branch: work.branch.clone(), brain: me.label.clone(), task: task.clone(), steps: Vec::new(), state: "working".into(), account: String::new(), unsaved: work.unsaved };
+        let base = dream_dev::begun_on(Path::new(&work.copy));
+        let dream = Dream { into: base.clone(), base, project: work.project.clone(), branch: work.branch.clone(), brain: me.label.clone(), task: task.clone(), steps: Vec::new(), state: "working".into(), account: String::new(), unsaved: work.unsaved };
         DREAMS.lock().unwrap_or_else(|p| p.into_inner()).push(dream.clone());
         drop(copies);
         std::thread::spawn(move || {
@@ -311,7 +323,7 @@ pub async fn reality_changes(folder: String, branch: String, store: State<'_, Se
 
 /// The member's own Merge or Drop. Neither pushes; the row in the brain's house stays and says which it was.
 #[tauri::command]
-pub async fn reality_decide(folder: String, branch: String, merge: bool, app: AppHandle, store: State<'_, SettingsStore>) -> Result<(), String> {
+pub async fn reality_decide(folder: String, branch: String, merge: bool, into: Option<String>, app: AppHandle, store: State<'_, SettingsStore>) -> Result<(), String> {
     let (home, settings) = (store.folder().to_path_buf(), store.get());
     off_main(move || {
         let _one = DECIDING.lock().unwrap_or_else(|p| p.into_inner());
@@ -324,7 +336,7 @@ pub async fn reality_decide(folder: String, branch: String, merge: bool, app: Ap
             if dream_dev::not_saved_yet(&home, &branch) {
                 return Err("This work is not saved yet, so it cannot be merged. Press Try again first, or Drop it.".into());
             }
-            dream_dev::merge(&project, &branch)?;
+            dream_dev::merge(&project, &branch, into.as_deref())?;
             // the branch stays in the member's git; only the copy goes
             let _ = dream_dev::forget_copy(&home, &branch);
         } else {
