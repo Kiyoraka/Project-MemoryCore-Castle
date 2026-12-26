@@ -166,29 +166,42 @@ pub fn begin(settings: &Path, project: &Path, brain: &str, task: &str, day: &str
     Ok(Copy { project: from, copy: to, branch, unsaved })
 }
 
-/// `git add` goes through a junction, so before it every link in the copy is looked at: one that git would add or go
-/// through, and that leads outside the copy (or nowhere), is refused by name. The walk follows none, and leaves out
-/// what git ignores, so a deep node_modules is not read.
-fn no_way_out(copy: &Path) -> Result<(), String> {
-    let lost = |_| "The copy could not be looked through for links, so nothing was saved.".to_string();
+/// What `git add` gets wrong is looked for before it, in one walk of the copy that follows no link and leaves out what
+/// git ignores, so a deep node_modules is not read:
+/// - it goes through a junction: a link that leads outside the copy (or nowhere) is refused by name;
+/// - it cannot hold a repository within the repository, or files in a submodule's folder: both are refused;
+/// - it does not see a rename by letters' case alone where the disk takes no notice of case: those are given back,
+///   (the saved name, the name on disk), for `save` to tell it.
+fn look_over(copy: &Path) -> Result<Vec<(String, String)>, String> {
+    let lost = |_| "The copy could not be looked through, so nothing was saved.".to_string();
     let root = copy.canonicalize().map_err(lost)?;
     let list = |args: &[&str]| git(copy, &quiet(args), LONG);
     let ignored: HashSet<String> = list(&["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"])?.split_terminator('\0').map(|p| p.trim_end_matches('/').to_string()).collect();
     // "mode hash stage<tab>path" of every saved file
     let tracked = list(&["ls-files", "-z", "-s"])?;
     let tracked: Vec<(&str, &str)> = tracked.split_terminator('\0').filter_map(|l| l.split_once('\t')).collect();
-    let mut folders = vec![String::new()];
+    let own = |folder: &str| Err(format!("The brain put work in {folder}, a repository of its own or a submodule's folder, which a commit cannot hold. Nothing was saved. In the copy at {}, move what you want to keep out of that folder (a new repository: delete its .git instead), then press Try again.", copy.display()));
+    let (mut folders, mut on_disk) = (vec![String::new()], HashSet::new());
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(copy.join(&folder)).map_err(lost)? {
             let entry = entry.map_err(lost)?;
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
             let kind = entry.file_type().map_err(lost)?;
+            if name == ".git" && !folder.is_empty() && !tracked.iter().any(|(_, p)| p.starts_with(&format!("{folder}/"))) {
+                return own(&folder);
+            }
             if name == ".git" || (kind.is_dir() && ignored.contains(&path)) {
                 continue;
             }
+            on_disk.insert(path.clone());
             if kind.is_dir() {
-                folders.push(path);
+                // a submodule's folder may be there, and empty
+                if !tracked.iter().any(|(m, p)| m.starts_with("160000") && *p == path) {
+                    folders.push(path);
+                } else if std::fs::read_dir(entry.path()).map_err(lost)?.next().is_some() {
+                    return own(&path);
+                }
             } else if kind.is_symlink() {
                 let under = format!("{path}/");
                 // ignored counts only with nothing saved below it: git adds those changes however the folder is named
@@ -202,7 +215,8 @@ fn no_way_out(copy: &Path) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    let by_case: std::collections::HashMap<String, &String> = on_disk.iter().map(|p| (p.to_lowercase(), p)).collect();
+    Ok(tracked.iter().filter(|(_, p)| !on_disk.contains(*p)).filter_map(|(_, p)| Some((p.to_string(), by_case.get(&p.to_lowercase())?.to_string()))).collect())
 }
 
 /// Commits what the brain left in its copy (it cannot itself) and brings the branch, and only it, into the member's
@@ -210,7 +224,19 @@ fn no_way_out(copy: &Path) -> Result<(), String> {
 pub fn save(work: &Copy, title: &str, brain: &str) -> Result<bool, String> {
     ours(&work.branch)?;
     let (copy, project) = (Path::new(&work.copy), Path::new(&work.project));
-    no_way_out(copy)?;
+    // a name whose case alone changed is taken out and put in again as it is on disk, a few at a time
+    let renamed = look_over(copy)?;
+    for some in renamed.chunks(50) {
+        let mut args = quiet(&["update-index", "--force-remove", "--"]);
+        args.extend(some.iter().map(|(was, _)| was.as_str()));
+        git(copy, &args, LONG)?;
+    }
+    for some in renamed.chunks(50) {
+        // -f: it was saved although ignored, and stays so
+        let mut args = quiet(&["--literal-pathspecs", "add", "-f", "--"]);
+        args.extend(some.iter().map(|(_, is)| is.as_str()));
+        git(copy, &args, LONG)?;
+    }
     git(copy, &quiet(&["add", "-A"]), LONG)?;
     let staged = !run(copy, &quiet(&["diff", "--cached", "--quiet"]), LONG)?.ok;
     if staged {
@@ -1143,5 +1169,71 @@ mod tests {
         g(&project, &["branch", "-q", "-D", &work.branch]);
         assert_eq!(base_of(&project, &work.branch), "");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_rename_by_letters_case_alone_is_saved() {
+        let Some((root, project)) = made("casing") else { return };
+        g(&project, &["config", "core.ignorecase", if cfg!(any(windows, target_os = "macos")) { "true" } else { "false" }]);
+        put(&project, ".gitignore", "*.gen\n");
+        put(&project, "src/user.js", "u\n");
+        put(&project, "lib/deep/one.js", "1\n");
+        put(&project, "kept.gen", "saved although ignored\n");
+        g(&project, &["add", "-A"]);
+        g(&project, &["add", "-f", "kept.gen"]);
+        g(&project, &["commit", "-q", "-m", "first"]);
+        let work = begin(&root.join("settings"), &project, "codex", "casing", "20261225").unwrap();
+        let copy = PathBuf::from(&work.copy);
+        let rename = |from: &str, to: &str| std::fs::rename(copy.join(from), copy.join(to)).unwrap();
+        let files = || g(&project, &["ls-tree", "-r", "--name-only", &work.branch]);
+        // alone, it must not read as nothing changed
+        rename("src/user.js", "src/User.js");
+        assert!(save(&work, "t", "Codex").unwrap());
+        assert_eq!(files(), ".gitignore\nkept.gen\nlib/deep/one.js\nsrc/User.js\n");
+        rename("lib", "Lib");
+        rename("kept.gen", "Kept.gen");
+        put(&copy, "other.js", "o");
+        g(&project, &["branch", "-q", "-D", &work.branch]);
+        assert!(save(&work, "t", "Codex").unwrap());
+        assert_eq!(files(), ".gitignore\nKept.gen\nLib/deep/one.js\nother.js\nsrc/User.js\n");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn work_in_a_repository_of_its_own_is_never_thrown_away_unsaid() {
+        let Some((root, project)) = made("nested") else { return };
+        let Some((other_root, other)) = made("nested-lib") else { return };
+        put(&other, "l.txt", "1");
+        commit_all(&other);
+        put(&project, "a.txt", "a");
+        put(&project, ".gitignore", "node_modules/\n");
+        g(&project, &["-c", "protocol.file.allow=always", "submodule", "add", "-q", &other.display().to_string(), "libs"]);
+        commit_all(&project);
+        let settings = root.join("settings");
+        let begun = |task: &str| begin(&settings, &project, "codex", task, "20261225").unwrap();
+        // an empty submodule folder, and a repository git ignores, are no obstacle
+        let work = begun("plain");
+        let copy = PathBuf::from(&work.copy);
+        assert_eq!(std::fs::read_dir(copy.join("libs")).unwrap().count(), 0);
+        put(&copy, "node_modules/dep/.git/HEAD", "x");
+        put(&copy, "b.txt", "b");
+        assert!(save(&work, "t", "Codex").unwrap());
+        for (task, folder, commit) in [("repo", "app", true), ("bare", "tools/fresh", false), ("sub", "libs", false)] {
+            let work = begun(task);
+            let copy = PathBuf::from(&work.copy);
+            put(&copy, &format!("{folder}/main.js"), "WORK");
+            if folder != "libs" {
+                g(&copy.join(folder), &["init", "-q"]);
+            }
+            if commit {
+                g(&copy.join(folder), &["add", "-A"]);
+                g(&copy.join(folder), &["-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "-m", "i"]);
+            }
+            let why = save(&work, "t", "Codex").unwrap_err();
+            assert!(why.contains(folder) && why.contains("Try again"), "{task}: {why}");
+            assert!(!there(&project, &work.branch));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&other_root);
     }
 }
