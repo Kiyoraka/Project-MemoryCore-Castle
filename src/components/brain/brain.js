@@ -83,6 +83,13 @@ export const PROVIDER_STARTS = [
   { label: 'llama.cpp', base: 'http://127.0.0.1:8080/v1' },
 ]
 
+/** Keep the key (empty forgets it) for the typed address, then save the choice as typed: reading the saved one
+ *  back would put it over what was typed. */
+export async function keepKey(choice, key, providerKey, set) {
+  await providerKey(choice.provider.base, key)
+  return set(choice)
+}
+
 /** One line saying where a brain's words go. */
 export function roadWords(card) {
   if (!card.leaves) return 'Stays on your own computers.'
