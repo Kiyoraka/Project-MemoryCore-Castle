@@ -110,6 +110,7 @@ mod photo_files;
 mod music_studio;
 mod resume;
 mod quota;
+mod agy_rules;
 mod alerts;
 mod bridges;
 mod browser;

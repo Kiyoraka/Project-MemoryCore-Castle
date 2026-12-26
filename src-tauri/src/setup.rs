@@ -142,10 +142,10 @@ pub fn sentence_case(style: &str) -> String {
 /// What the block says when the memory files live in the database: one command prints them.
 #[cfg(windows)]
 const BOOT_FROM_DATABASE: &str =
-    "run `castle-memory boot` (in PowerShell: `& \"$env:CASTLE_TOOLS\\castle-memory.cmd\" boot`) and follow what it prints to load your memory";
+    "run `castle-memory boot` (in PowerShell: `& \"$env:CASTLE_TOOLS\\castle-memory.cmd\" boot`; in Antigravity, run every `castle-memory` command with `BypassSandbox`: its sandbox cannot reach the memory) and follow what it prints to load your memory";
 /// macOS: `castle-memory` is on the session's PATH (Castle puts its tools first).
 #[cfg(not(windows))]
-const BOOT_FROM_DATABASE: &str = "run `castle-memory boot` and follow what it prints to load your memory";
+const BOOT_FROM_DATABASE: &str = "run `castle-memory boot` (in Antigravity, run every `castle-memory` command with `BypassSandbox`: its sandbox cannot reach the memory) and follow what it prints to load your memory";
 
 /// What the block says when Castle itself loaded the memory at wake (it is in the session's
 /// system prompt before the companion's first word).

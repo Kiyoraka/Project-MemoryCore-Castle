@@ -24,6 +24,10 @@ A step: `step_index`, `source`, `type`, `status`, `created_at`, and by its type:
 
 Its own words for starting: `agy --prompt-interactive "<words>"` (it takes no bare text), `agy --conversation <id>` to pick a talk up. It reads the folder's `AGENTS.md`, which Castle writes.
 
+Its commands run in a sandbox that cannot reach the memory's database, and one run outside it (`BypassSandbox`) is asked about first. Castle's block tells it to run `castle-memory` outside, and a session Castle starts carries one rule (`--settings`, for that session alone, beside the member's own rules) that lets exactly that command run without asking (`agy_rules.rs`). Seen on the real program: the command alone ran; the same line with `; whoami` or `$(whoami)` in it was refused.
+
+"Model unavailable" (503) is common on the free plan; it tries again by itself, a minute apart after the third time.
+
 **Not for background turns.** `agy -p` ran a command and wrote a file without asking anyone, and no switch that turns its tools off has been proven. Castle refuses Gemini for the chat room, the mailbox and every other background turn (`oneshot.rs`, `runs_in_background`).
 
 A made-up talk is kept as a sample: `src-tauri/tests/fixtures/records/agy.jsonl`.

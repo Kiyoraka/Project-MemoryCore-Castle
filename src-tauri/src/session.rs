@@ -276,6 +276,11 @@ pub fn codex_search_args(settings: &Settings) -> Vec<String> {
     }
 }
 
+/// Gemini may run the memory's own command, and only that, without asking (agy_rules.rs).
+pub fn gemini_memory_args(store: &SettingsStore, settings: &Settings) -> Vec<String> {
+    if settings.cli == Cli::Gemini { crate::agy_rules::args(&store.folder()) } else { Vec::new() }
+}
+
 /// HOME's Remote Control (Settings > Companion), Claude Code only: `--remote-control <name>`, the
 /// name always given so the flag never takes the wake prompt as its name. Every wake of the main
 /// session goes through here, Start fresh's too, so the phone finds it under the same name. Pure.
@@ -762,6 +767,7 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     args.extend(agents_args(store, &settings));
     args.extend(launch_switch_args(&settings));
     args.extend(codex_search_args(&settings));
+    args.extend(gemini_memory_args(store, &settings));
     args.extend(remote_control_args(&settings, room));
     args.extend(isolation_args);
     // a conversation picked up again is not greeted a second time
