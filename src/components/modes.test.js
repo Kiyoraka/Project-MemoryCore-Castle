@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contextTone, pressesTo, readContext, readMode, SHIFT_TAB, WARM_FROM } from './modes.js'
+import { contextTone, modesShown, pressesTo, readContext, readMode, SHIFT_TAB, WARM_FROM } from './modes.js'
 
 const box = ['╭──────────────────────────────────────╮', '│ >                                    │', '╰──────────────────────────────────────╯']
 
@@ -8,7 +8,7 @@ describe('the mode from the Log screen', () => {
     expect(readMode([...box, '  ⏵⏵ accept edits on (shift+tab to cycle)'])).toBe('accept')
     expect(readMode([...box, '  ⏸ plan mode on (shift+tab to cycle)'])).toBe('plan')
     expect(readMode([...box, '  ⏵⏵ auto mode on (shift+tab to cycle)'])).toBe('auto')
-    expect(readMode([...box, '  ⏵⏵ bypass permissions on (shift+tab to cycle)'])).toBe('auto')
+    expect(readMode([...box, '  ⏵⏵ bypass permissions on (shift+tab to cycle)'])).toBe('bypass')
     expect(readMode([...box, '  ? for shortcuts'])).toBe('manual')
   })
 
@@ -17,6 +17,11 @@ describe('the mode from the Log screen', () => {
     expect(readMode(['Thinking...', 'Reading 3 files'])).toBe(null)
     expect(readMode([])).toBe(null)
     expect(readMode(null)).toBe(null)
+  })
+
+  it('offers Bypass only in a session that has it, and never calls it Auto', () => {
+    expect(modesShown(false).map((m) => m.id)).toEqual(['manual', 'accept', 'plan', 'auto'])
+    expect(modesShown(true).map((m) => m.id)).toEqual(['manual', 'accept', 'plan', 'auto', 'bypass'])
   })
 
   it('counts the presses along the cycle', () => {

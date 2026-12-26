@@ -12,20 +12,28 @@ export const MODES = [
   { id: 'auto', label: 'Auto' },
 ]
 
+// Bypass is in that cycle only when the session was started with it (after plan), so its pill shows only once the
+// footer has said it; in any other session no press would reach it.
+const BYPASS = { id: 'bypass', label: 'Bypass', about: 'Nothing is asked before it acts' }
+
+/** The pills to show; `bypass`: this session has shown that mode. */
+export const modesShown = (bypass) => (bypass ? [...MODES, BYPASS] : MODES)
+
 /** What the terminal receives for Shift+Tab. */
 export const SHIFT_TAB = '\u001b[Z'
 
 const SAYS = [
   ['accept', /accept edits on/i],
   ['plan', /plan mode on/i],
-  ['auto', /(auto mode on|auto-accept on|bypass permissions on)/i],
+  ['bypass', /bypass permissions on/i],
+  ['auto', /(auto mode on|auto-accept on)/i],
 ]
 // the prompt box or its hint line: the screen is at rest and readable
 const PROMPT = /(\? for shortcuts|shift\+tab to cycle|^\s*[>❯]\s|^[\s│|]*[>❯]\s|─{12,})/i
 
 /**
  * The mode the screen shows, from its last lines (newest last): 'manual' | 'accept' | 'plan' |
- * 'auto', or null when the footer can't be seen (starting, a question up, a long output).
+ * 'auto' | 'bypass', or null when the footer can't be seen (starting, a question up, a long output).
  */
 export function readMode(lines) {
   const tail = (lines ?? []).slice(-14)

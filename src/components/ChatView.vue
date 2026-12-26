@@ -7,7 +7,7 @@ import { isMac } from '../platform.js'
 import { isOwnAnswer, newestForm, readChoices, tellOf, withRecord } from './choices.js'
 import { buildItems, isMarker, openPlanFile, placeReactions, withReaction } from './chatItems.js'
 import { badgeChips, withDevChips } from './devchips.js'
-import { MODES, readContext, readMode, SHIFT_TAB } from './modes.js'
+import { modesShown, readContext, readMode, SHIFT_TAB } from './modes.js'
 import { useChatMedia } from './useChatMedia.js'
 import { newVoices } from './voicequeue.js'
 import { saysLimit } from './brain/brain.js'
@@ -188,6 +188,10 @@ async function answerFromBox(option, text) {
 
 const mode = ref(null)
 const modeProblem = ref('')
+// this session has shown bypass mode, so Shift+Tab can come back to it
+const hasBypass = ref(false)
+watch(mode, (now) => { if (now === 'bypass') hasBypass.value = true })
+const modes = computed(() => modesShown(hasBypass.value))
 let modeBusy = false
 const pause = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -197,7 +201,7 @@ async function setMode(target) {
   modeBusy = true
   modeProblem.value = ''
   try {
-    for (let press = 0; press < MODES.length; press += 1) {
+    for (let press = 0; press < modesShown(true).length; press += 1) {
       await props.write(SHIFT_TAB)
       await pause(300)
       const shown = readMode(props.readScreen(40))
@@ -218,6 +222,7 @@ watch(
   (on) => {
     if (on) return
     mode.value = null
+    hasBypass.value = false
     if (lastContext) {
       lastContext = null
       emit('context', null)
@@ -706,12 +711,12 @@ defineExpose({ poll, addPaths, addText })
     <div v-if="running && isClaude" class="modes" role="group" aria-label="Claude Code's mode">
       <span class="modes-label">MODE</span>
       <button
-        v-for="m in MODES"
+        v-for="m in modes"
         :key="m.id"
         class="mode"
-        :class="{ on: mode === m.id }"
+        :class="{ on: mode === m.id, warm: m.id === 'bypass' }"
         :disabled="!!menu"
-        :title="menu ? 'Answer the question first' : `Switch to ${m.label}`"
+        :title="menu ? 'Answer the question first' : `Switch to ${m.label}${m.about ? `. ${m.about}` : ''}`"
         @click="setMode(m.id)"
       >
         {{ m.label }}
@@ -765,6 +770,11 @@ button {
 .mode.on {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.mode.warm.on {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 26%, transparent);
 }
 
 .mode:disabled {
