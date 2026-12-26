@@ -132,8 +132,34 @@ pub fn save(work: &Copy, title: &str, brain: &str) -> Result<bool, String> {
     let (message, by) = (if title.is_empty() { "Work in a copy".to_string() } else { title }, format!("Dream brain: {brain}"));
     args.extend([message.as_str(), "-m", by.as_str()]);
     git(copy, &args, LONG)?;
+    carry_large(copy, project)?;
     git(project, &quiet(&["fetch", "-q", "--no-tags", "--no-write-fetch-head", &work.copy, &format!("refs/heads/{0}:refs/heads/{0}", work.branch)]), LONG)?;
     Ok(true)
+}
+
+/// Large files (Git LFS) the copy alone holds go into the project's store, each one checked against its name.
+fn carry_large(copy: &Path, project: &Path) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let store = |at: &Path| git(at, &["rev-parse", "--git-common-dir"], QUICK).map(|d| at.join(d.trim()).join("lfs").join("objects"));
+    let (from, to) = (store(copy)?, store(project)?);
+    // real folders and files only, never a link
+    let under = |dir: &Path, folders: bool| std::fs::read_dir(dir).into_iter().flatten().flatten().filter(move |e| e.file_type().is_ok_and(|k| if folders { k.is_dir() } else { k.is_file() })).map(|e| e.path()).collect::<Vec<_>>();
+    for file in under(&from, true).iter().flat_map(|a| under(a, true)).flat_map(|b| under(&b, false)) {
+        let Some(name) = file.file_name().and_then(|n| n.to_str()).filter(|n| n.len() == 64 && n.bytes().all(|b| b.is_ascii_hexdigit())) else { continue };
+        let home = to.join(&name[..2]).join(&name[2..4]);
+        if home.join(name).exists() {
+            continue;
+        }
+        let failed = |_| "A large file (Git LFS) could not be brought into your project. Look at the free space on its drive.".to_string();
+        let mut sum = Sha256::new();
+        std::fs::File::open(&file).and_then(|mut f| std::io::copy(&mut f, &mut sum)).map_err(failed)?;
+        if sum.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>() != name {
+            continue;
+        }
+        let half = home.join(format!("{name}.castle"));
+        std::fs::create_dir_all(&home).and_then(|_| std::fs::copy(&file, &half)).and_then(|_| std::fs::rename(&half, home.join(name))).map_err(failed)?;
+    }
+    Ok(())
 }
 
 /// What the branch changes against the project's own branch now.
@@ -162,17 +188,96 @@ fn named(why: &str) -> String {
     lines.take(6).collect::<Vec<_>>().join(", ")
 }
 
+/// One path the merge writes: the old commit's content and the merge's (None where that side has no file), and what
+/// stood on disk just before.
+struct Write {
+    path: String,
+    old: Option<String>,
+    new: Option<String>,
+    before: Option<Stamp>,
+}
+
+/// Enough to tell whether a path was written since: (a folder, its length, when).
+type Stamp = (bool, u64, Option<std::time::SystemTime>);
+
+fn stamp(at: &Path) -> Option<Stamp> {
+    at.symlink_metadata().ok().map(|m| (m.is_dir(), m.len(), m.modified().ok()))
+}
+
+fn writes(top: &Path, head: &str, tree: &str) -> Result<Vec<Write>, String> {
+    let out = git(top, &["diff-tree", "-r", "-z", "--no-renames", head, tree], LONG)?;
+    let mut parts = out.split_terminator('\0');
+    let mut all = Vec::new();
+    while let (Some(sides), Some(path)) = (parts.next(), parts.next()) {
+        // ":oldmode newmode oldid newid letter"; a submodule's line is no file of ours
+        let sides: Vec<&str> = sides.trim_start_matches(':').split(' ').collect();
+        let &[was, is, old, new, _] = sides.as_slice() else { return Err("git's list of what the merge changes could not be read.".into()) };
+        if was != "160000" && is != "160000" {
+            let file = |mode: &str, id: &str| (mode != "000000").then(|| id.to_string());
+            all.push(Write { path: path.into(), old: file(was, old), new: file(is, new), before: stamp(&top.join(path)) });
+        }
+    }
+    Ok(all)
+}
+
+/// After a merge that failed part way: each file git wrote goes back to the old commit, and only when it holds the
+/// merge's own content or is gone. One that holds anything else (saved meanwhile, or half written) is left and named.
+/// Nothing that was not written is looked at twice, so an edit git was told to overlook stays. Returns how many were
+/// put back, and what was left.
+fn undo(top: &Path, head: &str, tree: &str, writes: &[Write], new_folders: &[String]) -> (usize, Vec<String>) {
+    // a commit made meanwhile is never taken back
+    if !git(top, &["rev-parse", "HEAD"], QUICK).is_ok_and(|now| now.trim() == head) {
+        return (0, vec!["your branch (its commit changed while Merge ran)".into()]);
+    }
+    let index_is = |commit: &str| run(top, &quiet(&["diff", "--cached", "--quiet", commit]), LONG).is_ok_and(|r| r.ok);
+    // git got as far as writing its index, and no further
+    if !index_is(head) && index_is(tree) {
+        let _ = run(top, &quiet(&["reset", "-q", head]), LONG);
+    }
+    let (mut put, mut left) = (0, Vec::new());
+    let twin = |path: &str| writes.iter().find(|w| w.path != path && w.path.to_lowercase() == path.to_lowercase());
+    // what the merge added goes first, so that a file it made into a folder can come back
+    for adding in [true, false] {
+        for w in writes.iter().filter(|w| w.old.is_none() == adding) {
+            let at = top.join(&w.path);
+            let now = stamp(&at);
+            if now == w.before || now.is_some_and(|n| n.0) {
+                continue;
+            }
+            let holds = now.and_then(|_| git(top, &["hash-object", "--", &w.path], LONG).ok()).map(|id| id.trim().to_string());
+            let back = if adding {
+                // a rename by letters' case alone is mended from its other name
+                if now.is_none() || (w.before.is_some_and(|b| !b.0) && twin(&w.path).is_some()) {
+                    continue;
+                }
+                holds == w.new && std::fs::remove_file(&at).is_ok()
+            } else {
+                if holds == w.old {
+                    continue;
+                }
+                let merged = now.is_none() || holds == w.new || twin(&w.path).is_some_and(|t| holds == t.new);
+                merged && run(top, &quiet(&["--literal-pathspecs", "checkout", "-q", head, "--", &w.path]), LONG).is_ok_and(|r| r.ok)
+            };
+            if back { put += 1 } else { left.push(w.path.clone()) }
+        }
+        if adding {
+            // the folders made for them, the deepest first, while they are empty
+            for folder in new_folders.iter().rev() {
+                let _ = std::fs::remove_dir(top.join(folder));
+            }
+        }
+    }
+    (put, left)
+}
+
 /// The one thing git's own merge does not guard: where it adds a file and a folder on the way is a link or junction
 /// of the member's, it writes through it, out of the project. A symlink the project saved is replaced, not followed.
-fn through_links(project: &Path, head: &str, tree: &str) -> Result<Vec<String>, String> {
-    // names from git are from the top of the repository, which the project may be a folder of
-    let top = PathBuf::from(top_of(project)?);
-    let added = git(&top, &["diff-tree", "-r", "-z", "--no-renames", "--diff-filter=A", "--name-only", head, tree], LONG)?;
+fn through_links(top: &Path, head: &str, writes: &[Write]) -> Result<Vec<String>, String> {
     let mut links: Vec<String> = Vec::new();
-    for path in added.split_terminator('\0') {
+    for path in writes.iter().filter(|w| w.old.is_none()).map(|w| &w.path) {
         let link = path.match_indices('/').map(|(end, _)| &path[..end]).find(|part| top.join(part).symlink_metadata().is_ok_and(|m| m.is_symlink()));
         let Some(link) = link.filter(|l| links.len() < 6 && !links.iter().any(|known| known == l)) else { continue };
-        if !git(&top, &["--literal-pathspecs", "ls-tree", "--full-tree", head, "--", link], QUICK)?.starts_with("120000") {
+        if !git(top, &["--literal-pathspecs", "ls-tree", "--full-tree", head, "--", link], QUICK)?.starts_with("120000") {
             links.push(link.into());
         }
     }
@@ -182,6 +287,11 @@ fn through_links(project: &Path, head: &str, tree: &str) -> Result<Vec<String>, 
 /// Merges the branch into the one the member stands on, by their own press. Refused, with nothing touched, while
 /// they have unsaved work or when the two clash.
 pub fn merge(project: &Path, branch: &str) -> Result<(), String> {
+    merge_within(project, branch, LONG, &|| {})
+}
+
+/// `merge`, with git's time limit and what happens between the check and the merge in a test's hands.
+fn merge_within(project: &Path, branch: &str, limit: Duration, between: &dyn Fn()) -> Result<(), String> {
     ours(branch)?;
     if !there(project, branch) {
         return Err("That branch is not here any more.".into());
@@ -201,22 +311,48 @@ pub fn merge(project: &Path, branch: &str) -> Result<(), String> {
         return Err(if files.is_empty() { "This git could not try the merge first, so nothing was merged.".into() } else { format!("It clashes with your own changes in {}. Nothing was merged.", files.join(", ")) });
     }
     let tree = tried.stdout.lines().next().unwrap_or("").trim().to_string();
-    let links = through_links(project, &head, &tree)?;
+    // names from git are from the top of the repository, which the project may be a folder of
+    let top = PathBuf::from(top_of(project)?);
+    let writes = writes(&top, &head, &tree)?;
+    let links = through_links(&top, &head, &writes)?;
     if !links.is_empty() {
         return Err(format!("A link in this project leads elsewhere, and the merge would write through it: {}. Nothing was merged. Put a real folder there, then merge.", links.join(", ")));
     }
     // the merge commit is made without touching a file; the one step that writes is then git's own fast-forward,
     // which keeps ignored files and edits it was told to overlook, and refuses if anything changed meanwhile
     let commit = git(project, &quiet(&["commit-tree", &tree, "-p", &head, "-p", &theirs, "-m", &format!("Merge {branch}")]), QUICK)?.trim().to_string();
+    let lock = top.join(git(&top, &["rev-parse", "--git-path", "index.lock"], QUICK)?.trim());
+    let locked = lock.exists();
+    let mut new_folders: Vec<String> = writes.iter().filter(|w| w.old.is_none()).flat_map(|w| w.path.match_indices('/').map(|(end, _)| w.path[..end].to_string())).filter(|f| !top.join(f).is_dir()).collect();
+    new_folders.sort();
+    new_folders.dedup();
+    between();
     let forward = ["-c", "core.quotepath=false", "merge", "-q", "--ff-only", "--no-squash", "--no-autostash", "--no-overwrite-ignore", &commit];
-    if let Err(why) = git(project, &quiet(&forward), LONG) {
-        let names = named(&why);
-        return Err(if names.is_empty() { format!("{why}\nNothing was merged.") } else { format!("Merging would write over what you have in this project: {names}. Nothing was merged. Move or rename it, or commit it, then merge.") });
+    let Err(why) = git(project, &quiet(&forward), limit) else {
+        return if at("HEAD")? == commit { Ok(()) } else { Err("git did not move your branch to the merge. Look at `git status` before anything else.".into()) };
+    };
+    // stopped at the limit, the whole of git has ended (git.rs): a lock it left is nobody's
+    if why == crate::git::TOO_LONG && !locked {
+        let _ = std::fs::remove_file(&lock);
     }
-    if at("HEAD")? != commit {
-        return Err("git did not move your branch to the merge. Look at `git status` before anything else.".into());
+    if at("HEAD")? == commit {
+        return Err(format!("{why}\nThe merge went through all the same. Look at `git status`."));
     }
-    Ok(())
+    let names = named(&why);
+    // an edit git finds only now is one `git status` did not show: it was told to overlook that file
+    let look = if why.contains("local changes") { " git was told to overlook it: `git update-index --no-assume-unchanged` and its name first." } else { "" };
+    let refusal = format!("Merging would write over what you have in this project: {names}. Nothing was merged. Move or rename it, or commit it, then merge.{look}");
+    // git's own words for having stopped before it wrote anything: then nothing here is touched either
+    if !names.is_empty() && why.lines().any(|l| l == "Aborting" || l.ends_with("Cannot merge.")) {
+        return Err(refusal);
+    }
+    let (put, left) = undo(&top, &head, &tree, &writes, &new_folders);
+    Err(if left.is_empty() {
+        format!("{why}\nNothing was merged: your project is as it was.")
+    } else {
+        let short = &head[..head.len().min(10)];
+        format!("{why}\nThe merge failed half way ({put} put back) and your project is not back as it was. Left as they are, because they could not be put back or hold something new: {}. Its last commit before was {short}. Look at them first: `git reset --hard {short}` brings everything back, but loses edits you have not committed, and ones you told git to overlook, so copy those files elsewhere before.", left.iter().take(6).cloned().collect::<Vec<_>>().join(", "))
+    })
 }
 
 /// Forgets the branch and the copy, by the member's own press.
@@ -505,6 +641,167 @@ mod tests {
         let merged = g(&project, &["rev-parse", "HEAD"]);
         merge(&project, "dream/codex/conf").unwrap();
         assert_eq!(g(&project, &["rev-parse", "HEAD"]), merged);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Main with `files`, and a dream's branch that writes `theirs`.
+    fn two(tag: &str, files: &[(&str, &str)], theirs: &[(&str, &str)]) -> Option<(PathBuf, PathBuf, String)> {
+        let (root, project) = made(tag)?;
+        for (name, text) in files {
+            put(&project, name, text);
+        }
+        commit_all(&project);
+        let head = g(&project, &["rev-parse", "HEAD"]);
+        g(&project, &["checkout", "-q", "-b", "dream/codex/x"]);
+        for (name, text) in theirs {
+            put(&project, name, text);
+        }
+        commit_all(&project);
+        g(&project, &["checkout", "-q", "main"]);
+        Some((root, project, head))
+    }
+
+    fn slow_filter(project: &Path, smudge: &str) {
+        g(project, &["config", "filter.boom.clean", "cat"]);
+        g(project, &["config", "filter.boom.smudge", smudge]);
+        g(project, &["config", "filter.boom.required", "true"]);
+    }
+
+    fn overlook(project: &Path, name: &str) {
+        put(project, name, "MINE\n");
+        g(project, &["update-index", "--assume-unchanged", name]);
+    }
+
+    fn changed(project: &Path) -> String {
+        g(project, &["status", "--porcelain", "--untracked-files=all"])
+    }
+
+    // a required filter that cannot write the new content, as with a large file that never came
+    const NO_NEW: &str = "c=$(cat); case \"$c\" in *NEW*) exit 1;; esac; printf '%s\\n' \"$c\"";
+
+    #[test]
+    fn a_merge_that_fails_halfway_leaves_the_project_as_it_was() {
+        let Some((root, project, head)) = two("halfway", &[(".gitignore", ".env\n"), (".gitattributes", "*.bin filter=boom\n"), ("x.bin", "old\n"), ("local.conf", "shared\n")], &[("0new/deep/first.txt", "new"), ("x.bin", "NEW\n")]) else { return };
+        put(&project, ".env", "SECRET");
+        overlook(&project, "local.conf");
+        slow_filter(&project, NO_NEW);
+        let why = merge(&project, "dream/codex/x").unwrap_err();
+        assert!(why.contains("as it was"), "{why}");
+        assert_eq!((g(&project, &["rev-parse", "HEAD"]), changed(&project)), (head.clone(), String::new()), "{why}");
+        assert!(!project.join("0new").exists());
+        assert_eq!((read(&project, "x.bin"), read(&project, ".env"), read(&project, "local.conf")), ("old\n".into(), "SECRET".into(), "MINE\n".into()));
+
+        // a merge of the member's own, not committed yet, is left alone
+        g(&project, &["merge", "-q", "-s", "ours", "--no-commit", "--no-ff", "dream/codex/x"]);
+        let why = merge(&project, "dream/codex/x").unwrap_err();
+        assert!(why.contains("Nothing was merged") && project.join(".git/MERGE_HEAD").exists(), "{why}");
+        g(&project, &["merge", "--abort"]);
+
+        // one that cannot be undone says so, where it was, and what the way back would cost
+        g(&project, &["config", "filter.boom.smudge", "exit 1"]);
+        let why = merge(&project, "dream/codex/x").unwrap_err();
+        assert!(why.contains("not back as it was") && why.contains(&head[..10]) && why.contains("x.bin") && why.contains("copy those files"), "{why}");
+        assert_eq!((read(&project, ".env"), read(&project, "local.conf")), ("SECRET".into(), "MINE\n".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_branch_that_cannot_be_moved_after_the_files_were_written_is_undone() {
+        // files into folders and folders into files, so both ways round are mended
+        let Some((root, project, head)) = two("reflock", &[("a.txt", "a\n"), ("lib", "file\n"), ("d/y.txt", "y\n"), ("local.conf", "shared\n")], &[("a.txt", "A2\n")]) else { return };
+        g(&project, &["checkout", "-q", "dream/codex/x"]);
+        g(&project, &["rm", "-q", "-r", "lib", "d"]);
+        put(&project, "lib/x.js", "x");
+        put(&project, "d", "now a file");
+        commit_all(&project);
+        g(&project, &["checkout", "-q", "main"]);
+        overlook(&project, "local.conf");
+        put(&project, ".git/refs/heads/main.lock", "");
+        let why = merge(&project, "dream/codex/x").unwrap_err();
+        assert!(why.contains("as it was"), "{why}");
+        assert_eq!((g(&project, &["rev-parse", "HEAD"]), changed(&project)), (head, String::new()), "{why}");
+        assert_eq!((read(&project, "lib"), read(&project, "d/y.txt"), read(&project, "local.conf")), ("file\n".into(), "y\n".into(), "MINE\n".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_open_stops_the_merge_and_an_overlooked_edit_elsewhere_stays() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let Some((root, project, head)) = two("held", &[("a.txt", "a\n"), ("m.txt", "m\n"), ("over.conf", "shared\n")], &[("a.txt", "A2\n"), ("b/new.txt", "n\n"), ("m.txt", "M2\n")]) else { return };
+        overlook(&project, "over.conf");
+        // others may read it, none may delete it
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(project.join("m.txt")).unwrap();
+        let why = merge(&project, "dream/codex/x").unwrap_err();
+        drop(held);
+        assert!(why.contains("as it was"), "{why}");
+        assert_eq!((g(&project, &["rev-parse", "HEAD"]), changed(&project)), (head, String::new()), "{why}");
+        assert_eq!((read(&project, "a.txt"), read(&project, "over.conf"), project.join("b").exists()), ("a\n".into(), "MINE\n".into(), false));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn what_the_member_saves_while_merge_runs_is_theirs() {
+        let Some((root, project, head)) = two("meanwhile", &[("a.txt", "a\n")], &[("a.txt", "A2\n"), ("new.txt", "n\n")]) else { return };
+        // saved between the check and the merge: git refuses and nothing is touched
+        let why = merge_within(&project, "dream/codex/x", LONG, &|| {
+            put(&project, "a.txt", "MY EDIT\n");
+            put(&project, "new.txt", "MY NEW FILE\n");
+        })
+        .unwrap_err();
+        assert!(why.contains("Nothing was merged") && why.contains("new.txt"), "{why}");
+        assert_eq!((g(&project, &["rev-parse", "HEAD"]), read(&project, "a.txt"), read(&project, "new.txt")), (head, "MY EDIT\n".into(), "MY NEW FILE\n".into()));
+        let _ = std::fs::remove_dir_all(&root);
+
+        // saved while git was part way through a merge that then fails
+        let Some((root, project, _)) = two("during", &[(".gitattributes", "*.bin filter=boom\n"), ("a.txt", "a\n"), ("z.bin", "old\n")], &[("a.txt", "A2\n"), ("z.bin", "NEW\n")]) else { return };
+        slow_filter(&project, "c=$(cat); case \"$c\" in *NEW*) sleep 4; exit 1;; esac; printf '%s\\n' \"$c\"");
+        let at = project.join("a.txt");
+        let member = std::thread::spawn(move || {
+            // as soon as git has written it
+            for _ in 0..600 {
+                if std::fs::read_to_string(&at).is_ok_and(|t| t == "A2\n") {
+                    std::fs::write(&at, "MY EDIT DURING\n").unwrap();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let why = merge(&project, "dream/codex/x").unwrap_err();
+        member.join().unwrap();
+        assert!(why.contains("not back as it was") && why.contains("a.txt"), "{why}");
+        assert_eq!((read(&project, "a.txt"), read(&project, "z.bin")), ("MY EDIT DURING\n".into(), "old\n".into()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_merge_stopped_at_its_time_limit_stays_stopped() {
+        let Some((root, project, head)) = two("limit", &[(".gitattributes", "*.bin filter=boom\n"), ("a.txt", "a\n")], &[("a.txt", "A2\n"), ("z.bin", "NEW\n")]) else { return };
+        slow_filter(&project, "sleep 8; cat");
+        let why = merge_within(&project, "dream/codex/x", Duration::from_secs(3), &|| {}).unwrap_err();
+        assert!(why.starts_with(crate::git::TOO_LONG), "{why}");
+        std::thread::sleep(Duration::from_secs(8));
+        assert_eq!((g(&project, &["rev-parse", "HEAD"]), read(&project, "a.txt")), (head, "a\n".into()), "{why}");
+        assert!(!project.join(".git/index.lock").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn large_files_the_copy_alone_has_come_home_with_its_branch() {
+        let Some((root, project)) = made("lfs") else { return };
+        put(&project, "a.txt", "a");
+        commit_all(&project);
+        let work = begin(&root.join("settings"), &project, "codex", "big", "20261225").unwrap();
+        let copy = PathBuf::from(&work.copy);
+        let store = |id: &str, text: &str| put(&copy, &format!(".git/lfs/objects/{}/{}/{id}", &id[..2], &id[2..4]), text);
+        let good = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        let bad = "ab".repeat(32);
+        store(good, "hello");
+        store(&bad, "not what its name says");
+        put(&copy, "b.txt", "b");
+        assert!(save(&work, "big", "Codex").unwrap());
+        assert_eq!(read(&project, &format!(".git/lfs/objects/2c/f2/{good}")), "hello");
+        assert!(!project.join(format!(".git/lfs/objects/ab/ab/{bad}")).exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
