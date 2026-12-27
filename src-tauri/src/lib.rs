@@ -314,6 +314,8 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
         settings.solat = current.solat.clone();
         // Sweep's gear is saved only by its own command (sweep_settings_save)
         settings.sweep = current.sweep.clone();
+        // the torrents' limits are saved only by their own command (torrent_settings_save)
+        settings.torrents = current.torrents.clone();
         // the Sentinel's gear is saved only by its own command (sentinel_settings_save)
         settings.sentinel = current.sentinel.clone();
         // the credit widgets' figures, states and budget are kept by their own commands
@@ -865,6 +867,8 @@ macro_rules! castle_handlers {
                 browser_vpn::browser_vpn_disconnect,
                 torrents::torrent_choose_file,
                 torrents::torrents_list,
+                torrents::torrent_settings,
+                torrents::torrent_settings_save,
                 torrents::torrent_pause,
                 torrents::torrent_resume,
                 torrents::torrent_remove,

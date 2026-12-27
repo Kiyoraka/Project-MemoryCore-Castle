@@ -639,6 +639,9 @@ pub struct Settings {
     /// Sweep's gear: the look chosen by hand and whether the Recycle Bin starts ticked. Changed only
     /// by its own command (sweep_settings_save), never by the Settings page.
     pub sweep: crate::sweep::SweepSettings,
+    /// The torrents' speed and connection limits. Changed only by their own command
+    /// (torrent_settings_save), never by the Settings page.
+    pub torrents: crate::torrents::TorrentSettings,
     /// The Sentinel's gear: on, the model, how often it patrols. Changed only by its own command
     /// (sentinel_settings_save), never by the Settings page.
     pub sentinel: crate::sentinel::SentinelSettings,
@@ -946,6 +949,7 @@ impl Default for Settings {
             weather: crate::weather::WeatherSettings::default(),
             solat: crate::solat::SolatSettings::default(),
             sweep: crate::sweep::SweepSettings::default(),
+            torrents: crate::torrents::TorrentSettings::default(),
             sentinel: crate::sentinel::SentinelSettings::default(),
             credits: crate::credits::CreditsSaved::default(),
             comfy: crate::comfy::ComfySettings::default(),
@@ -1794,6 +1798,7 @@ mod tests {
             solat: crate::solat::SolatSettings { zone: "PRK02".into(), places: "Ipoh".into(), remind_minutes: 10 },
             weather: crate::weather::WeatherSettings { place: Some(crate::weather::Place { name: "Ipoh".into(), region: "Perak, Malaysia".into(), lat: 4.6, lon: 101.08 }), units: "imperial".into() },
             sweep: crate::sweep::SweepSettings { look: Some("broom".into()), recycle_bin: true },
+            torrents: crate::torrents::TorrentSettings { down_kb: 2048, up_kb: 100, peers: 40, dht: false },
             sentinel: crate::sentinel::SentinelSettings { on: true, model: Some("opus".into()), patrol_minutes: 30, network: true },
             credits: crate::credits::CreditsSaved { seedance_budget: Some(20.0), suno_peak: Some(800.0), ..Default::default() },
             comfy: crate::comfy::ComfySettings { on: true, address: "http://127.0.0.1:8188".into(), start: "start.bat".into(), model: "m.safetensors".into(), workflow: "qwen.json".into(), limit_minutes: 20, bindings: crate::comfy::Bindings { prompt: vec![crate::comfy::Target { node: "6".into(), input: "text".into() }], ..Default::default() } },

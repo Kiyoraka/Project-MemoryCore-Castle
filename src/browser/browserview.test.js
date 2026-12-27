@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { barOf, besideSheet, boundsOf, chipTitle, columnsOf, filterLogins, folderAsk, folderUrls } from './browserview.js'
-import { bytesWords, dlCard, dlFilter, dlRing, isMagnet, isVideoLink, tCard, timeLeft } from './browserview.js'
+import { bytesWords, dlCard, dlFilter, dlRing, isMagnet, isVideoLink, limitWords, speedKb, speedMb, tCard, timeLeft } from './browserview.js'
 import { ARTIFACTS, chipCount, dangerWords, dragWidths, fillLabel, groupOf, languageLabel, libraryTiles, moveSelection, newTabShortcuts, onScreen, sameLanguage, showTranslateRow, shownAddress, signInHint, singleTabs, siteOf, siteWarning, suggestionGroups, suggestionInput } from './browserview.js'
 
 describe('the new-tab page', () => {
@@ -378,6 +378,14 @@ describe('deleting bookmarks from the bar', () => {
 })
 
 describe('TORRENTS', () => {
+  it('reads a speed typed in MB and says what is limited', () => {
+    expect(['', '0', '1', '0,5', ' 2.5 '].map(speedKb)).toEqual([0, 0, 1024, 512, 2560])
+    expect(['fast', '-1', '1 MB'].map(speedKb)).toEqual([null, null, null])
+    expect([0, 512, 2560].map(speedMb)).toEqual(['', '0.5', '2.5'])
+    expect(limitWords({ downKb: 0, upKb: 0, peers: 0, dht: true })).toBe('No limits')
+    expect(limitWords({ downKb: 2048, upKb: 100, peers: 40 })).toBe('↓ 2 MB/s · ↑ 0.1 MB/s · 40 connections')
+  })
+
   const hash = '0123456789abcdef0123456789abcdef01234567'
 
   it('takes a magnet link and nothing else', () => {

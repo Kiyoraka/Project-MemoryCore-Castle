@@ -5,8 +5,9 @@
 // folder on a clean one. Every torrent waits in quarantine until the Sentinel has looked, and none
 // ever seeds.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { onTorrentsState, torrentAdd, torrentChooseFile, torrentOpenFolder, torrentPause, torrentRemove, torrentResume, torrentsList } from '../api/castle.js'
-import { isMagnet, tCard } from './browserview.js'
+import { onTorrentsState, torrentAdd, torrentChooseFile, torrentOpenFolder, torrentPause, torrentRemove, torrentResume, torrentSettings, torrentSettingsSave, torrentsList } from '../api/castle.js'
+import SettingSwitch from '../components/settings/SettingSwitch.vue'
+import { isMagnet, limitWords, speedKb, speedMb, tCard } from './browserview.js'
 
 const torrents = ref([])
 const magnet = ref('')
@@ -15,12 +16,30 @@ const problem = ref('')
 const removing = ref('')
 let unlisten = null
 
+// The Limits: speeds, connections and how peers are found. The fields hold what is typed until it is kept.
+const limits = ref(null)
+const limitsOpen = ref(false)
+const fields = ref({ down: '', up: '', peers: '' })
+function showLimits(s) {
+  limits.value = s
+  fields.value = { down: speedMb(s.downKb), up: speedMb(s.upKb), peers: s.peers ? String(s.peers) : '' }
+}
+
+const keepLimits = (dht = limits.value.dht) =>
+  act(async () => {
+    const downKb = speedKb(fields.value.down)
+    const upKb = speedKb(fields.value.up)
+    const peers = Number(String(fields.value.peers).trim())
+    if (downKb === null || upKb === null || !Number.isInteger(peers) || peers < 0) throw new Error('A limit is a number. Leave it empty for none.')
+    showLimits(await torrentSettingsSave({ downKb: Math.min(downKb, 1024 * 1024), upKb: Math.min(upKb, 1024 * 1024), peers: Math.min(peers, 500), dht }))
+  })
+
 async function act(work) {
   problem.value = ''
   try {
     await work()
   } catch (reason) {
-    problem.value = String(reason)
+    problem.value = reason?.message ?? String(reason)
   }
 }
 
@@ -44,6 +63,7 @@ const remove = (id, keepFiles) =>
   })
 
 onMounted(async () => {
+  torrentSettings().then(showLimits, () => {})
   torrents.value = await torrentsList().catch(() => [])
   unlisten = await onTorrentsState((list) => (torrents.value = list))
 })
@@ -57,7 +77,17 @@ onBeforeUnmount(() => unlisten?.())
     <button class="go" @click="add">Add</button>
     <button class="go quiet" title="Add a .torrent file from this computer" @click="chooseFile">File…</button>
   </div>
-  <p class="direct" title="For files you have the right to download.">Torrents connect directly from this computer, even while the browser's VPN is on. Each one waits in quarantine until the Sentinel has looked, and none is ever shared back.</p>
+  <p class="direct" title="For files you have the right to download.">Torrents connect directly from this computer, even while the browser's VPN is on. Each one waits in quarantine until the Sentinel has looked, and it stops sharing the moment it is downloaded.</p>
+  <template v-if="limits">
+    <button class="limits-button" type="button" :aria-expanded="limitsOpen" @click="limitsOpen = !limitsOpen"><span>Limits</span><small>{{ limitWords(limits) }}</small></button>
+    <form v-if="limitsOpen" class="limits" @submit.prevent="keepLimits()">
+      <label><span>Download speed</span><input v-model="fields.down" inputmode="decimal" placeholder="No limit" @change="keepLimits()" /><small>MB/s</small></label>
+      <label><span>Upload speed</span><input v-model="fields.up" inputmode="decimal" placeholder="No limit" @change="keepLimits()" /><small>MB/s</small></label>
+      <label><span>Connections for each torrent</span><input v-model="fields.peers" inputmode="numeric" placeholder="128" @change="keepLimits()" /><small></small></label>
+      <div class="row"><span>Find peers without a tracker (DHT)</span><SettingSwitch :model-value="limits.dht" label="Find peers without a tracker (DHT)" @update:model-value="keepLimits($event)" /></div>
+      <p class="when">A new speed settles within a minute. Connections (at least 20) count for the next torrent you add. For torrents already here, and for DHT, restart Castle. Without DHT a magnet link that names no tracker finds only peers on your own network.</p>
+    </form>
+  </template>
   <p v-if="problem" class="problem">{{ problem }}</p>
 
   <div class="cards">
@@ -145,6 +175,60 @@ onBeforeUnmount(() => unlisten?.())
 .problem {
   margin: 0;
   color: #e65a6e;
+}
+.limits-button {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.limits-button small,
+.limits small,
+.when {
+  color: var(--text-dim);
+}
+.limits {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.limits label,
+.limits .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.limits span {
+  flex: 1;
+}
+.limits input {
+  width: 84px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.limits small {
+  width: 34px;
+}
+.when {
+  margin: 0;
+  font-size: 12px;
 }
 .cards {
   display: flex;
