@@ -2,9 +2,10 @@
 // trust, a colour, its maker's terms) or an approval. Chat then says so, and sends nothing: an Enter there would answer
 // for the member, and terms are theirs alone to accept. Claude Code's questions are read whole by choices.js instead.
 
+// Gemini's own words for the folder question, whole: "do you trust me?" in a reply is talk.
 const FIRST_STEPS = {
   codex: /trust this folder\?/i,
-  gemini: /welcome to antigravity cli|choose your color scheme|terms of service & data use|do you trust/i,
+  gemini: /welcome to antigravity cli|choose your color scheme|terms of service & data use|do you trust the contents of this project\?|yes, i trust this folder/i,
 }
 const APPROVAL = {
   codex: /allow command|approve|apply (these )?changes|yes, proceed|\(y\/n\)|\[y\/n\]/i,
