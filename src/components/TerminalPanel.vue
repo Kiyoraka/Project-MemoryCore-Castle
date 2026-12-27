@@ -11,6 +11,7 @@ import BrainChat from './brain/BrainChat.vue'
 import BrainLog from './brain/BrainLog.vue'
 import BrainView from './brain/BrainView.vue'
 import { useBrain } from './brain/useBrain.js'
+import { lastRows } from './screenrows.js'
 import { isTerminalReply } from './terminalreply.js'
 import { openLink } from './links.js'
 import { isMac, modKey } from '../platform.js'
@@ -523,12 +524,11 @@ function screenLines(count = 25, { typed = false } = {}) {
   if (!term) return []
   const buffer = term.buffer.active
   const end = buffer.baseY + term.rows
-  const lines = []
-  for (let y = Math.max(0, end - count); y < end; y += 1) {
+  const rowAt = (y) => {
     const line = buffer.getLine(y)
-    lines.push(line ? (typed ? typedText(line) : line.translateToString(true)) : '')
+    return line ? (typed ? typedText(line) : line.translateToString(true)) : ''
   }
-  return lines
+  return lastRows(rowAt, buffer.baseY, end, count)
 }
 
 function typedText(line) {
