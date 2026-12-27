@@ -490,7 +490,6 @@ pub async fn brain_say(text: String, recent: Vec<Said>, local_time: String, at_m
             why
         })?;
         let done = now_ms().max(at_ms + 1);
-        let before = talk.iter().rev().find(|l| l.who == "companion").and_then(|l| Some((l.tokens_in?, l.tokens_out.unwrap_or(0))));
         let mut said = brain::shown(&answer.text);
         // a reply the engine stopped at the member's length ends at a whole sentence
         if words.is_some_and(|w| answer.tokens_out.unwrap_or(0) >= brain::tokens_for(w) as i64) {
@@ -502,7 +501,7 @@ pub async fn brain_say(text: String, recent: Vec<Said>, local_time: String, at_m
             who: "companion".into(),
             model: me.model.clone(),
             text: said,
-            tokens_in: brain::whole_read(answer.tokens_in, before, text.chars().count()),
+            tokens_in: answer.tokens_in,
             tokens_out: answer.tokens_out,
             ctx: (me.kind == "engine").then(|| choice.engine.window() as i64),
             ms: Some(done - asked),
