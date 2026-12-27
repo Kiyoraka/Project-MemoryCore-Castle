@@ -16,10 +16,10 @@ pub const NOTICE_START: &str = "[Castle, not your person]";
 static ARMED: AtomicU64 = AtomicU64::new(0);
 
 /// The notice typed into the session: one line, so the knock's Enter sends all of it. Pure.
-pub fn notice(percent: u8) -> String {
+pub fn notice(percent: u8, companion: &str) -> String {
     format!(
-        "{NOTICE_START} Your memory of this talk is {percent}% full. Your person may be on their phone through Remote Control and cannot see Castle's card: tell them in your own words, in a line or two, and ask whether to start fresh (nothing is lost: Chat keeps every word, you keep your memory and carry the latest talk). If they say yes, answer with this line alone on its own line and nothing after it: {}",
-        crate::unstick::FRESH_LINE
+        "{NOTICE_START} Your memory of this talk is {percent}% full. Your person may be on their phone through Remote Control and cannot see Castle's card: tell them in your own words, in a line or two, and ask whether to start fresh (nothing is lost: Chat keeps every word, you keep your memory and carry the latest talk). If they say yes, end your answer with one line of its own and nothing after it: your name in capitals, {}.",
+        crate::unstick::fresh_line_told(companion)
     )
 }
 
@@ -44,14 +44,15 @@ pub fn armed() -> u64 {
 #[tauri::command]
 pub async fn fresh_phone_notice(app: AppHandle, percent: u8) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if !on(&app.state::<SettingsStore>().get()) {
+        let settings = app.state::<SettingsStore>().get();
+        if !on(&settings) {
             return Ok(false);
         }
         let main = &app.state::<crate::session::MainHost>().0;
         let Some((id, _)) = main.started() else {
             return Ok(false);
         };
-        main.knock(&notice(percent.min(100)))?;
+        main.knock(&notice(percent.min(100), &settings.companion_label()))?;
         ARMED.store(id, Ordering::SeqCst);
         Ok(true)
     })
@@ -65,12 +66,37 @@ mod tests {
     use crate::settings::Settings;
 
     #[test]
-    fn the_notice_is_one_line_from_castle_that_names_the_fresh_line() {
-        let words = notice(85);
+    fn the_notice_is_one_line_from_castle_that_tells_the_fresh_line() {
+        let words = notice(85, "Lyra");
         assert!(words.starts_with(NOTICE_START), "Chat and the handoff leave it out");
         assert!(words.contains("85% full"));
-        assert!(words.ends_with(crate::unstick::FRESH_LINE), "the line she answers a yes with");
+        assert!(words.contains("LYRA, then the words \"ASKS: FRESH START\"") && !words.contains("ALICE"), "the line she answers a yes with");
         assert!(!words.contains('\n'), "one knock, one Enter");
+    }
+
+    #[test]
+    fn the_notice_on_the_screen_is_never_taken_for_her_answer() {
+        for name in ["Lyra", "ALICE", "Your companion", "Mei 2", "アリス"] {
+            let words = notice(85, name);
+            for width in 8..300 {
+                // broken at the spaces, as Claude Code does, and at the edge, as a terminal does
+                let (mut spaced, mut line) = (Vec::new(), String::new());
+                for word in words.split(' ') {
+                    if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
+                        spaced.push(std::mem::take(&mut line));
+                    }
+                    line = if line.is_empty() { word.into() } else { format!("{line} {word}") };
+                }
+                spaced.push(line);
+                let edge: Vec<String> = words.chars().collect::<Vec<_>>().chunks(width).map(|c| c.iter().collect()).collect();
+                for lines in [spaced, edge] {
+                    for end in 1..=lines.len() {
+                        assert!(!crate::unstick::asks_fresh(&lines[..end].join("\n")), "{name}, {width} wide:\n{}", lines[..end].join("\n"));
+                    }
+                }
+            }
+            assert!(crate::unstick::asks_fresh(&crate::unstick::fresh_line(name)), "her own answer is still read: {name}");
+        }
     }
 
     #[test]

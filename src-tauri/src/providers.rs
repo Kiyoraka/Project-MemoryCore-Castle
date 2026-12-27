@@ -1580,7 +1580,7 @@ mod tests {
         let mut real = entry("real");
         real.text = "Plan the quarterly invoice.".into();
         let mut notice = entry("notice");
-        notice.text = crate::phone_fresh::notice(85);
+        notice.text = crate::phone_fresh::notice(85, "Alice");
         assert!(castle_wrote(&notice), "Chat never shows it as the member's bubble");
         assert!(!castle_wrote(&real));
         let value = handoff(&[real, notice], Path::new("memory"));

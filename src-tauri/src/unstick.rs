@@ -151,6 +151,13 @@ pub fn fresh_line(companion: &str) -> String {
     format!("{name}{FRESH_ASK}")
 }
 
+/// That line told in a sentence, never written out: words typed into a session show on its screen, and a line
+/// break of the terminal could leave the ask standing alone there. Pure.
+pub fn fresh_line_told(companion: &str) -> String {
+    let line = fresh_line(companion);
+    format!("{}, then the words \"{}\"", line.strip_suffix(FRESH_ASK).unwrap_or(&line), FRESH_ASK.trim_start())
+}
+
 /// The line is the fresh-start ask and nothing else (a bullet or prompt mark before it is allowed): the
 /// Keep's words in any case, or a name in capitals and then the ask. A sentence or a line of code that
 /// merely mentions it has small letters before the ask, so it is not taken for it.
