@@ -342,6 +342,11 @@ export const comfyScan = () => invoke('comfy_scan')
 // Keeps the inputs the member ticked: { prompt, width, height, seed, steps }, each a list of { node, input }.
 export const comfyBind = (bindings) => invoke('comfy_bind', { bindings })
 export const weatherRead = (force = false) => invoke('weather_read', { force })
+// SOLAT: the prayer times of the zone chosen, from JAKIM. solatRead -> { zone, state, places, changed, remindMinutes, today,
+// day, tomorrow, message } or null until a zone is chosen; a zone is { code, state, places }.
+export const solatRead = (force = false) => invoke('solat_read', { force })
+export const solatZones = () => invoke('solat_zones')
+export const solatSave = (zone, remindMinutes) => invoke('solat_save', { zone, remindMinutes })
 
 // DISKS, HOME's drive-space card. diskDrives -> [{ mount, label, total, free (bytes), removable, media }]; read only.
 export const diskDrives = () => invoke('disk_drives')

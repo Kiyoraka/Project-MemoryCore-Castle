@@ -31,6 +31,7 @@ pub const SOURCES: &[Source] = &[
     Source { id: "market_round", label: "A MARKET round finished", about: "The companion's automatic trading round has ended. Rounds can be frequent, so this starts off.", room: "market", notify: false, sound: false, sound_name: "woodblock" },
     Source { id: "sentinel", label: "The Sentinel raised an alarm", about: "Something on this computer needs your eyes: protection or the firewall found off, a detection, a new account.", room: "home", notify: true, sound: true, sound_name: "bell" },
     Source { id: "torrent", label: "A torrent was checked", about: "The Sentinel looked at a finished torrent: clean and moved, or held in quarantine.", room: "browser", notify: true, sound: false, sound_name: "chord" },
+    Source { id: "solat", label: "A prayer time is near", about: "The Solat card's reminder, once you choose its minutes.", room: "home", notify: true, sound: false, sound_name: "bell" },
     Source { id: "picture_ready", label: "A picture is ready", about: "A drawing from APPEARANCE or STUDIO has finished, or could not be drawn.", room: "studio", notify: true, sound: false, sound_name: "chord" },
 ];
 
@@ -74,15 +75,20 @@ fn looking(app: &AppHandle, room: &str) -> bool {
 
 /// Something happened that this source's member may want to hear about.
 pub fn fire(app: &AppHandle, id: &str, title: &str, body: &str) {
+    let room = SOURCES.iter().find(|s| s.id == id).map_or("home", |s| s.room);
+    if !looking(app, room) {
+        fire_anywhere(app, id, title, body);
+    }
+}
+
+/// The same, even while the member looks at its room: news of the hour, that the room on screen does not call out.
+pub fn fire_anywhere(app: &AppHandle, id: &str, title: &str, body: &str) {
     let settings = app.state::<SettingsStore>().get();
     let rule = resolve(&settings, id);
     if !(rule.notify || rule.sound) {
         return;
     }
     let room = SOURCES.iter().find(|s| s.id == id).map_or("home", |s| s.room);
-    if looking(app, room) {
-        return;
-    }
     if rule.sound {
         crate::roomalert::beep(app, &rule.sound_name);
     }
