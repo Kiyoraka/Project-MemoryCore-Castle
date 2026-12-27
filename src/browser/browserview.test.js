@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { barOf, besideSheet, boundsOf, chipTitle, columnsOf, filterLogins, folderAsk, folderUrls } from './browserview.js'
-import { bytesWords, dlCard, dlFilter, dlRing, isMagnet, isVideoLink, limitWords, speedKb, speedMb, tCard, timeLeft } from './browserview.js'
+import { bytesWords, dlCard, dlFilter, dlRing, isMagnet, isVideoLink, chosenWords, limitWords, speedKb, speedMb, tCard, timeLeft } from './browserview.js'
 import { ARTIFACTS, chipCount, dangerWords, dragWidths, fillLabel, groupOf, languageLabel, libraryTiles, moveSelection, newTabShortcuts, onScreen, sameLanguage, showTranslateRow, shownAddress, signInHint, singleTabs, siteOf, siteWarning, suggestionGroups, suggestionInput } from './browserview.js'
 
 describe('the new-tab page', () => {
@@ -378,6 +378,14 @@ describe('deleting bookmarks from the bar', () => {
 })
 
 describe('TORRENTS', () => {
+  it('says what the ticked files come to, and that a torrent waits for the choice', () => {
+    const files = [{ index: 0, size: 1024 }, { index: 2, size: 2048 }, { index: 3, size: 4096 }]
+    expect(chosenWords(files, [0, 2])).toBe('2 of 3 files · 3.0 KB')
+    expect(chosenWords(files, [])).toBe('0 of 3 files · 0 B')
+    expect(tCard({ state: 'paused', choosing: true, size: 10, done: 0 })).toMatchObject({ chip: 'Choose files', canResume: false })
+    expect(tCard({ state: 'running', choosing: true, size: 10, done: 0 }).chip).toBe('Downloading')
+  })
+
   it('reads a speed typed in MB and says what is limited', () => {
     expect(['', '0', '1', '0,5', ' 2.5 '].map(speedKb)).toEqual([0, 0, 1024, 512, 2560])
     expect(['fast', '-1', '1 MB'].map(speedKb)).toEqual([null, null, null])

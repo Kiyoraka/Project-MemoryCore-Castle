@@ -1082,7 +1082,10 @@ export const downloadShow = (id) => invoke('download_show', { id })
 // TORRENTS (torrents.rs): every torrent in quarantine until the Sentinel has looked
 export const torrentAdd = (magnet, file) => invoke('torrent_add', { magnet: magnet ?? null, file: file ?? null })
 export const torrentsList = () => invoke('torrents_list')
-// the torrents' limits: { downKb, upKb (0 is no limit), peers (0 is the engine's own), dht }
+// a torrent's files: [{ index, path, size, wanted }], and the ones to download from now on (their indexes)
+export const torrentFiles = (id) => invoke('torrent_files', { id })
+export const torrentChoose = (id, files) => invoke('torrent_choose', { id, files })
+// the torrents' limits: { downKb, upKb (0 is no limit), peers (0 is the engine's own), dht, choose (ask for the files first) }
 export const torrentSettings = () => invoke('torrent_settings')
 export const torrentSettingsSave = (settings) => invoke('torrent_settings_save', { settings })
 // BROWSER's VPN (browser_vpn.rs): the member's own SoftEther server, only the browser uses it

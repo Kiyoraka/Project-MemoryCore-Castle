@@ -858,6 +858,8 @@ macro_rules! castle_handlers {
                 browser_vpn::browser_vpn_disconnect,
                 torrents::torrent_choose_file,
                 torrents::torrents_list,
+                torrents::torrent_files,
+                torrents::torrent_choose,
                 torrents::torrent_settings,
                 torrents::torrent_settings_save,
                 torrents::torrent_pause,

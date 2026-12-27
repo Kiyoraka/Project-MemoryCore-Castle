@@ -1430,6 +1430,10 @@ folder, never a clean one. Torrents connect directly from this computer, even wh
 VPN is on (much of a torrent's traffic cannot go through it); use them only for files you
 have the right to download. On a Mac there is no scanner Castle can ask, so every torrent stays
 held for you to open yourself. A private tab's torrent is never written in Castle's list, and it does not go on after a restart.
+**Files** on a card shows what a torrent brings: tick the ones you want and press **Download these**, as
+often as you like while it downloads. What you leave out is not downloaded, except the odd piece it
+shares with a file beside it, and is cleared from quarantine before the Sentinel looks. Switch on
+**Choose files before a torrent starts** and a torrent of more than one file waits for your choice.
 **Limits**, under the paste field, holds a download and an upload speed for all torrents together (in
 MB/s; empty is no limit), how many connections each torrent may open (20 to 500), and whether peers are also found
 without a tracker (DHT). A new speed settles within a minute; connections count for the next torrent you add; torrents

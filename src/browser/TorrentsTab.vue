@@ -4,10 +4,10 @@
 // pause, resume and remove (asked inline before files go), Open quarantine on a held one and Show in
 // folder on a clean one. Every torrent waits in quarantine until the Sentinel has looked, and none
 // ever seeds.
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { onTorrentsState, torrentAdd, torrentChooseFile, torrentOpenFolder, torrentPause, torrentRemove, torrentResume, torrentSettings, torrentSettingsSave, torrentsList } from '../api/castle.js'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onTorrentsState, torrentAdd, torrentChoose, torrentChooseFile, torrentFiles, torrentOpenFolder, torrentPause, torrentRemove, torrentResume, torrentSettings, torrentSettingsSave, torrentsList } from '../api/castle.js'
 import SettingSwitch from '../components/settings/SettingSwitch.vue'
-import { isMagnet, limitWords, speedKb, speedMb, tCard } from './browserview.js'
+import { bytesWords, chosenWords, isMagnet, limitWords, speedKb, speedMb, tCard } from './browserview.js'
 
 const torrents = ref([])
 const magnet = ref('')
@@ -25,14 +25,42 @@ function showLimits(s) {
   fields.value = { down: speedMb(s.downKb), up: speedMb(s.upKb), peers: s.peers ? String(s.peers) : '' }
 }
 
-const keepLimits = (dht = limits.value.dht) =>
+const keepLimits = (patch = {}) =>
   act(async () => {
     const downKb = speedKb(fields.value.down)
     const upKb = speedKb(fields.value.up)
     const peers = Number(String(fields.value.peers).trim())
     if (downKb === null || upKb === null || !Number.isInteger(peers) || peers < 0) throw new Error('A limit is a number. Leave it empty for none.')
-    showLimits(await torrentSettingsSave({ downKb: Math.min(downKb, 1024 * 1024), upKb: Math.min(upKb, 1024 * 1024), peers: Math.min(peers, 500), dht }))
+    showLimits(await torrentSettingsSave({ ...limits.value, downKb: Math.min(downKb, 1024 * 1024), upKb: Math.min(upKb, 1024 * 1024), peers: Math.min(peers, 500), ...patch }))
   })
+
+// The files of one torrent at a time, with the ones ticked. A torrent that waits for the choice opens by itself, once.
+const choosing = ref({ id: '', files: [], wanted: [] })
+const offered = new Set()
+const openFiles = (id) =>
+  act(async () => {
+    if (choosing.value.id === id) return void (choosing.value = { id: '', files: [], wanted: [] })
+    const files = await torrentFiles(id)
+    choosing.value = { id, files, wanted: files.filter((f) => f.wanted).map((f) => f.index) }
+  })
+const tickAll = () => {
+  const c = choosing.value
+  c.wanted = c.wanted.length === c.files.length ? [] : c.files.map((f) => f.index)
+}
+const keepFiles = () =>
+  act(async () => {
+    await torrentChoose(choosing.value.id, [...choosing.value.wanted])
+    choosing.value = { id: '', files: [], wanted: [] }
+  })
+watch(torrents, (list) => {
+  const waiting = list.find((t) => t.choosing && t.state === 'paused' && !offered.has(t.id))
+  if (waiting && !choosing.value.id) {
+    offered.add(waiting.id)
+    openFiles(waiting.id)
+  }
+  // finished or removed while its list was open
+  if (choosing.value.id && !list.some((t) => t.id === choosing.value.id && ['running', 'paused'].includes(t.state))) choosing.value = { id: '', files: [], wanted: [] }
+})
 
 async function act(work) {
   problem.value = ''
@@ -79,12 +107,13 @@ onBeforeUnmount(() => unlisten?.())
   </div>
   <p class="direct" title="For files you have the right to download.">Torrents connect directly from this computer, even while the browser's VPN is on. Each one waits in quarantine until the Sentinel has looked, and it stops sharing the moment it is downloaded.</p>
   <template v-if="limits">
+    <div class="ask-first"><span>Choose files before a torrent starts</span><SettingSwitch :model-value="limits.choose" label="Choose files before a torrent starts" @update:model-value="keepLimits({ choose: $event })" /></div>
     <button class="limits-button" type="button" :aria-expanded="limitsOpen" @click="limitsOpen = !limitsOpen"><span>Limits</span><small>{{ limitWords(limits) }}</small></button>
     <form v-if="limitsOpen" class="limits" @submit.prevent="keepLimits()">
       <label><span>Download speed</span><input v-model="fields.down" inputmode="decimal" placeholder="No limit" @change="keepLimits()" /><small>MB/s</small></label>
       <label><span>Upload speed</span><input v-model="fields.up" inputmode="decimal" placeholder="No limit" @change="keepLimits()" /><small>MB/s</small></label>
       <label><span>Connections for each torrent</span><input v-model="fields.peers" inputmode="numeric" placeholder="128" @change="keepLimits()" /><small></small></label>
-      <div class="row"><span>Find peers without a tracker (DHT)</span><SettingSwitch :model-value="limits.dht" label="Find peers without a tracker (DHT)" @update:model-value="keepLimits($event)" /></div>
+      <div class="row"><span>Find peers without a tracker (DHT)</span><SettingSwitch :model-value="limits.dht" label="Find peers without a tracker (DHT)" @update:model-value="keepLimits({ dht: $event })" /></div>
       <p class="when">A new speed settles within a minute. Connections (at least 20) count for the next torrent you add. For torrents already here, and for DHT, restart Castle. Without DHT a magnet link that names no tracker finds only peers on your own network.</p>
     </form>
   </template>
@@ -100,6 +129,18 @@ onBeforeUnmount(() => unlisten?.())
           <small class="line">{{ tCard(t).line }}</small>
           <span class="chip" :class="tCard(t).colour">{{ tCard(t).chip }}</span>
         </div>
+        <form v-if="choosing.id === t.id" class="files" @submit.prevent="keepFiles">
+          <ul>
+            <li v-for="f in choosing.files" :key="f.index">
+              <label :title="f.path"><input v-model="choosing.wanted" type="checkbox" :value="f.index" /><span>{{ f.path }}</span><small>{{ bytesWords(f.size) }}</small></label>
+            </li>
+          </ul>
+          <div class="ask">
+            <button type="submit" class="text" :disabled="!choosing.wanted.length">Download these</button>
+            <button type="button" class="text" @click="tickAll">{{ choosing.wanted.length === choosing.files.length ? 'None' : 'All' }}</button>
+            <small>{{ chosenWords(choosing.files, choosing.wanted) }}</small>
+          </div>
+        </form>
         <div v-if="removing === t.id" class="ask">
           <span>Remove {{ t.name }}?</span>
           <button v-if="t.state !== 'clean'" class="text" @click="remove(t.id, false)">Delete its files</button>
@@ -108,6 +149,7 @@ onBeforeUnmount(() => unlisten?.())
         </div>
       </div>
       <div class="buttons">
+        <button v-if="t.files > 1 && ['running', 'paused'].includes(t.state)" class="text" :aria-expanded="choosing.id === t.id" @click="openFiles(t.id)">Files</button>
         <button v-if="tCard(t).canPause" title="Pause" @click="act(() => torrentPause(t.id))">
           <svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12" /></svg>
         </button>
@@ -175,6 +217,52 @@ onBeforeUnmount(() => unlisten?.())
 .problem {
   margin: 0;
   color: #e65a6e;
+}
+.ask-first {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+}
+.files ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  scrollbar-width: var(--scrollbar-width);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+.files label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 4px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.files input {
+  flex: none;
+  accent-color: var(--accent);
+}
+.files label span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.files small {
+  flex: none;
+  color: var(--text-dim);
+}
+.text:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .limits-button {
   display: flex;
