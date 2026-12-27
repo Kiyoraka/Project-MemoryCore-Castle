@@ -84,6 +84,32 @@ fn dreams(settings: &Path) -> PathBuf {
     settings.join("dreams")
 }
 
+/// The folder of this branch's copy.
+pub fn copy_of(settings: &Path, branch: &str) -> PathBuf {
+    dreams(settings).join(branch.replace('/', "_"))
+}
+
+/// A file Castle keeps beside a copy, named after it.
+fn beside(copy: &Path, what: &str) -> PathBuf {
+    let mut name = copy.as_os_str().to_owned();
+    name.push(what);
+    name.into()
+}
+
+/// Finished work whose saving is not done yet has its account beside the copy, from before the first try until one
+/// succeeds: such a copy is the only place the work is.
+pub fn keep_account(work: &Copy, account: &str) -> Result<(), String> {
+    std::fs::write(beside(Path::new(&work.copy), ".kept.txt"), account).map_err(|_| "The account of the work could not be written beside its copy.".to_string())
+}
+
+pub fn account_saved(work: &Copy) {
+    let _ = std::fs::remove_file(beside(Path::new(&work.copy), ".kept.txt"));
+}
+
+pub fn not_saved_yet(settings: &Path, branch: &str) -> bool {
+    is_dream(branch) && beside(&copy_of(settings, branch), ".kept.txt").exists()
+}
+
 fn there(project: &Path, branch: &str) -> bool {
     run(project, &["rev-parse", "--verify", "-q", &format!("refs/heads/{branch}")], QUICK).is_ok_and(|r| r.ok)
 }
@@ -106,7 +132,9 @@ pub fn begin(settings: &Path, project: &Path, brain: &str, task: &str, day: &str
         for remote in git(&copy, &["remote"], QUICK)?.lines().map(str::trim).filter(|r| !r.is_empty()) {
             git(&copy, &["remote", "remove", remote], QUICK)?;
         }
-        git(&copy, &quiet(&["checkout", "-q", "-b", &branch]), QUICK)
+        git(&copy, &quiet(&["checkout", "-q", "-b", &branch]), QUICK)?;
+        // where the copy began, so a later try at saving still knows there is something to bring
+        git(&copy, &["update-ref", "refs/castle/base", "HEAD"], QUICK)
     })();
     if let Err(why) = made {
         let _ = std::fs::remove_dir_all(&copy);
@@ -162,9 +190,22 @@ pub fn save(work: &Copy, title: &str, brain: &str) -> Result<bool, String> {
     let (copy, project) = (Path::new(&work.copy), Path::new(&work.project));
     no_way_out(copy)?;
     git(copy, &quiet(&["add", "-A"]), LONG)?;
-    if run(copy, &quiet(&["diff", "--cached", "--quiet"]), LONG)?.ok {
+    let staged = !run(copy, &quiet(&["diff", "--cached", "--quiet"]), LONG)?.ok;
+    if staged {
+        commit(copy, project, title, brain)?;
+    }
+    // nothing to commit is not nothing to bring: an earlier try may have committed and got no further
+    // "nothing" is said only when both could be read and are the same: anything unsure keeps the copy
+    let at = |name: &str| git(copy, &["rev-parse", "-q", "--verify", name], QUICK).map_err(|_| "Castle could not tell whether anything was changed, so nothing was thrown away.".to_string());
+    if !staged && at("refs/castle/base")? == at("HEAD")? {
         return Ok(false);
     }
+    carry_large(copy, project)?;
+    git(project, &quiet(&["fetch", "-q", "--no-tags", "--no-write-fetch-head", &work.copy, &format!("HEAD:refs/heads/{}", work.branch)]), LONG)?;
+    Ok(true)
+}
+
+fn commit(copy: &Path, project: &Path, title: &str, brain: &str) -> Result<(), String> {
     // the member's own name as their project gives it; the message says whose work it is
     let who = |key: &str, or: &str| git(project, &["config", key], QUICK).map(|v| v.trim().to_string()).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| or.into());
     let (name, email) = (format!("user.name={}", who("user.name", "MemoryCore Castle")), format!("user.email={}", who("user.email", "castle@localhost")));
@@ -173,9 +214,7 @@ pub fn save(work: &Copy, title: &str, brain: &str) -> Result<bool, String> {
     let (message, by) = (if title.is_empty() { "Work in a copy".to_string() } else { title }, format!("Dream brain: {brain}"));
     args.extend([message.as_str(), "-m", by.as_str()]);
     git(copy, &args, LONG)?;
-    carry_large(copy, project)?;
-    git(project, &quiet(&["fetch", "-q", "--no-tags", "--no-write-fetch-head", &work.copy, &format!("refs/heads/{0}:refs/heads/{0}", work.branch)]), LONG)?;
-    Ok(true)
+    Ok(())
 }
 
 /// Large files (Git LFS) the copy alone holds go into the project's store, each one checked against its name.
@@ -399,19 +438,33 @@ fn merge_within(project: &Path, branch: &str, limit: Duration, between: &dyn Fn(
 /// Forgets the branch and the copy, by the member's own press.
 pub fn drop_dream(settings: &Path, project: &Path, branch: &str) -> Result<(), String> {
     ours(branch)?;
+    // the copy first: when it cannot go, nothing has changed
+    forget_copy(settings, branch)?;
     if there(project, branch) {
         git(project, &["branch", "-q", "-D", branch], QUICK)?;
     }
-    forget_copy(settings, branch)
+    Ok(())
 }
 
 /// Deletes the copy alone (after a merge): only ever a folder of this branch's name inside Castle's own dreams.
 pub fn forget_copy(settings: &Path, branch: &str) -> Result<(), String> {
     ours(branch)?;
-    let copy = dreams(settings).join(branch.replace('/', "_"));
-    if !copy.exists() {
-        return Ok(());
+    let copy = copy_of(settings, branch);
+    let aside = beside(&copy, ".gone");
+    if copy.exists() {
+        // renamed aside first: a file held open refuses that, and then nothing at all has changed. Half a copy left
+        // under its own name would be saved as if the brain had deleted the rest.
+        let _ = delete(&aside);
+        std::fs::rename(&copy, &aside).map_err(|_| "The copy could not be deleted. Close what still has it open.".to_string())?;
     }
+    let _ = std::fs::remove_file(beside(&copy, ".answer.txt"));
+    let _ = std::fs::remove_file(beside(&copy, ".kept.txt"));
+    // what will not go now is cleared later
+    let _ = delete(&aside);
+    Ok(())
+}
+
+fn delete(copy: &Path) -> std::io::Result<()> {
     // git writes its objects read-only, which Windows will not delete
     fn open(dir: &Path) {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -426,8 +479,11 @@ pub fn forget_copy(settings: &Path, branch: &str) -> Result<(), String> {
             }
         }
     }
-    open(&copy.join(".git"));
-    std::fs::remove_dir_all(&copy).map_err(|_| "The copy could not be deleted. Close what still has it open.".to_string())
+    // a .git that became a link is not gone into
+    if copy.join(".git").symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        open(&copy.join(".git"));
+    }
+    std::fs::remove_dir_all(copy)
 }
 
 /// A plain file's own rights; a link is left alone, so nothing outside the copy is ever changed.
@@ -922,6 +978,39 @@ mod tests {
         } else {
             eprintln!("this computer makes no symlinks without rights: the tracked link was not tried");
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn what_cannot_be_told_is_unsaved_never_nothing() {
+        let Some((root, project)) = made("unsure") else { return };
+        put(&project, "a.txt", "a");
+        commit_all(&project);
+        let work = begin(&root.join("settings"), &project, "codex", "unsure", "20261225").unwrap();
+        let copy = PathBuf::from(&work.copy);
+        put(&copy, ".git/refs/castle/base", "");
+        assert!(save(&work, "t", "Codex").is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_copy_that_cannot_be_deleted_whole_is_not_touched() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let Some((root, project)) = made("held-copy") else { return };
+        put(&project, "a.txt", "a");
+        put(&project, "z.txt", "z");
+        commit_all(&project);
+        let settings = root.join("settings");
+        let work = begin(&settings, &project, "codex", "held", "20261225").unwrap();
+        let copy = PathBuf::from(&work.copy);
+        keep_account(&work, "done").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(copy.join("z.txt")).unwrap();
+        assert!(drop_dream(&settings, &project, &work.branch).unwrap_err().contains("Close"));
+        assert!(copy.join("a.txt").exists() && copy.join(".git/HEAD").exists() && not_saved_yet(&settings, &work.branch));
+        drop(held);
+        drop_dream(&settings, &project, &work.branch).unwrap();
+        assert_eq!(std::fs::read_dir(dreams(&settings)).unwrap().count(), 0);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

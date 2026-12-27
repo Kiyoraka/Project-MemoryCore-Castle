@@ -967,6 +967,7 @@ macro_rules! castle_handlers {
                 cmd_reality::reality_stop,
                 cmd_reality::reality_changes,
                 cmd_reality::reality_decide,
+                cmd_reality::reality_save_again,
                 dream_room::reality_story_runs,
                 dream_room::reality_story_beat,
                 dream_room::reality_story_play,

@@ -77,7 +77,7 @@ pub struct LogRow {
     pub detail: String,
 }
 
-/// One piece of work in a project. `state`: `waiting`, `merged` or `dropped`.
+/// One piece of work in a project. `state`: `waiting`, `unsaved` (its copy is kept), `merged`, `dropped` or `nothing`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Work {
@@ -409,12 +409,12 @@ impl Houses {
         self.conn()?.exec_drop(format!("UPDATE `{db}`.`work` SET state = ?, state_at = ? WHERE place = ? AND branch = ?"), (state, at, place, branch)).map_err(down)
     }
 
-    /// Its work, newest first: one day's, or all that still waits when no day is named.
+    /// Its work, newest first: one day's, or all that still waits (saved or not) when no day is named.
     pub fn work(&self, id: &str, day: Option<&str>) -> Result<Vec<Work>, String> {
         let db = self.house(id)?;
         let sql = format!(
             "SELECT at, at_ms, place, branch, task, account, proof, state, state_at FROM `{db}`.`work` WHERE {} ORDER BY at_ms DESC",
-            if day.is_some() { "day = ?" } else { "state = ?" }
+            if day.is_some() { "day = ?" } else { "state IN (?, 'unsaved')" }
         );
         self.conn()?
             .exec_map(sql, (day.unwrap_or("waiting"),), |(at, at_ms, place, branch, task, account, proof, state, state_at)| Work { at, at_ms, place, branch, task, account, proof, state, state_at })
