@@ -1,7 +1,7 @@
 //! The video tool goes in as the member. yt-dlp asks a site as a stranger, so a video shown only to someone
 //! signed in (a Facebook reel, say) "could not be read". The browser's own cookies for that one site, read
 //! from a page that is not private, are handed to the tool in a Netscape cookie file beside it, and the file is
-//! deleted the moment the tool ends, whatever happened. A private tab's cookies are never written, a video
+//! deleted the moment the tool ends, whatever happened, and once more when Castle starts and when it quits. A private tab's cookies are never written, a video
 //! chosen in a private tab is asked for as a stranger, and no other site's cookies are in the file.
 
 use std::path::{Path, PathBuf};
@@ -53,8 +53,8 @@ impl Drop for CookieFile {
     }
 }
 
-/// Deletes cookie files a crash left in `folder`; called once, before this run writes its first.
-fn forget_old(folder: &Path) {
+/// Deletes the cookie files in `folder`: one a crash left, at the start, and any still there when Castle quits.
+pub fn forget_old(folder: &Path) {
     for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         if file.file_name().to_string_lossy().starts_with(NAME) {
             let _ = std::fs::remove_file(file.path());
@@ -65,8 +65,6 @@ fn forget_old(folder: &Path) {
 /// The browser's cookies for `url`, read from an open page that is not private, written in `folder` for the
 /// tool. None when no such page is open or the site has no cookie. Call it off the main thread.
 pub fn for_tool(app: &AppHandle, url: &str, folder: &Path) -> Option<CookieFile> {
-    static CLEARED: std::sync::Once = std::sync::Once::new();
-    CLEARED.call_once(|| forget_old(folder));
     let page = url.parse::<tauri::Url>().ok()?;
     let open: Vec<u32> = crate::browser::tabs(app).list.iter().filter(|t| !t.private).map(|t| t.id).collect();
     let view = open.into_iter().find_map(|id| app.get_webview(&crate::browser::tab_label(id)))?;
@@ -113,7 +111,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cookie_file_is_gone_when_the_run_ends_and_a_crashed_one_at_the_next() {
+    fn a_cookie_file_is_gone_when_the_run_ends_and_a_crashed_one_at_the_next_start() {
         let folder = std::env::temp_dir().join(format!("castle-cookies-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("cookies-1-1.txt");
