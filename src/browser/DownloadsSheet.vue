@@ -15,6 +15,8 @@ const props = defineProps({
   tab: { type: String, default: 'files' },
 })
 const emit = defineEmits(['close', 'update:tab'])
+// the tab a video was chosen in, so a private one stays private; 0 for a link pasted by hand
+const tabOf = (url) => (url === props.start?.url ? (props.start.tab ?? 0) : 0)
 const pick = (side) => emit('update:tab', side)
 
 const items = ref([])
@@ -33,7 +35,7 @@ async function add() {
   const url = link.value.trim()
   problem.value = ''
   if (!url) return
-  if (isVideoLink(url)) return askVideo(url, props.start?.tab ?? 0)
+  if (isVideoLink(url)) return askVideo(url, tabOf(url))
   try {
     await downloadAdd(url)
     link.value = ''
@@ -47,7 +49,7 @@ async function askVideo(url, tab) {
   try {
     tool.value = await videoToolState()
     if (!tool.value.installed) return
-    const f = await videoFormats(url)
+    const f = await videoFormats(url, tab)
     chooser.value = { url, title: f.title, choices: f.choices, pick: f.pick, tab }
   } catch (reason) {
     problem.value = String(reason)
@@ -63,7 +65,7 @@ async function getTool() {
   problem.value = ''
   try {
     tool.value = await videoToolGet()
-    if (link.value.trim()) await askVideo(link.value.trim(), props.start?.tab ?? 0)
+    if (link.value.trim()) await askVideo(link.value.trim(), tabOf(link.value.trim()))
   } catch (reason) {
     problem.value = String(reason)
   } finally {
@@ -75,7 +77,7 @@ async function startVideo() {
   const c = chooser.value
   if (!c) return
   try {
-    await videoAdd(c.url, c.pick, c.title || 'video')
+    await videoAdd(c.url, c.pick, c.title || 'video', c.tab)
     chooser.value = null
     link.value = ''
   } catch (reason) {

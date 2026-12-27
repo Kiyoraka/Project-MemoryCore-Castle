@@ -217,9 +217,16 @@ pub struct Formats {
     pub pick: String,
 }
 
-/// Whether a private tab shows this address: its video is asked for as a stranger, and never listed on disk.
-fn in_private_tab(app: &AppHandle, url: &str) -> bool {
-    crate::browser::tabs(app).list.iter().any(|t| t.private && t.url.as_deref() == Some(url))
+/// Whether a video is a private tab's: asked for as a stranger, and never listed on disk. The tab it was chosen in
+/// says so whatever page it shows by now, and a tab that is gone counts as private; `tab` 0 is a pasted link, private
+/// only while a private tab shows that address. Pure.
+fn is_private(list: &[crate::browser_tabs::Tab], tab: u32, url: &str) -> bool {
+    let chosen_in = tab != 0 && list.iter().find(|t| t.id == tab).is_none_or(|t| t.private);
+    chosen_in || list.iter().any(|t| t.private && t.url.as_deref() == Some(url))
+}
+
+fn from_private_tab(app: &AppHandle, tab: u32, url: &str) -> bool {
+    is_private(&crate::browser::tabs(app).list, tab, url)
 }
 
 fn cookies_for(app: &AppHandle, url: &str) -> Option<crate::downloads_cookies::CookieFile> {
@@ -229,7 +236,7 @@ fn cookies_for(app: &AppHandle, url: &str) -> Option<crate::downloads_cookies::C
 
 /// The qualities this video has, and the one to highlight.
 #[tauri::command]
-pub async fn video_formats(app: AppHandle, url: String, store: State<'_, crate::settings::SettingsStore>) -> Result<Formats, String> {
+pub async fn video_formats(app: AppHandle, url: String, tab: u32, store: State<'_, crate::settings::SettingsStore>) -> Result<Formats, String> {
     let tool = tool_path(&app);
     if !tool.is_file() {
         return Err("Get the video tool first.".into());
@@ -239,7 +246,7 @@ pub async fn video_formats(app: AppHandle, url: String, store: State<'_, crate::
     let json = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         keep_fresh(&tool);
         // the member's own sign-in for this one site, the file deleted when the tool ends
-        let cookies = if in_private_tab(&worker, &url) { None } else { cookies_for(&worker, &url) };
+        let cookies = if from_private_tab(&worker, tab, &url) { None } else { cookies_for(&worker, &url) };
         let mut cmd = Command::new(&tool);
         cmd.args(["-J", "--no-playlist", "--no-warnings"]);
         if let Some(file) = &cookies {
@@ -265,7 +272,7 @@ pub async fn video_formats(app: AppHandle, url: String, store: State<'_, crate::
 
 /// A video in the queue at the chosen quality (the pick remembered for next time).
 #[tauri::command]
-pub async fn video_add(app: AppHandle, url: String, choice: String, title: String, store: State<'_, crate::settings::SettingsStore>) -> Result<u64, String> {
+pub async fn video_add(app: AppHandle, url: String, choice: String, title: String, tab: u32, store: State<'_, crate::settings::SettingsStore>) -> Result<u64, String> {
     if !crate::browser_tabs::may_load(&url) || url == "about:blank" {
         return Err("That is not a web address.".into());
     }
@@ -278,7 +285,7 @@ pub async fn video_add(app: AppHandle, url: String, choice: String, title: Strin
     }
     let ext = if choice == "Audio MP3" { "mp3" } else { "mp4" };
     let name = format!("{}.{ext}", downloads::safe_name(&title));
-    let private = in_private_tab(&app, &url);
+    let private = from_private_tab(&app, tab, &url);
     Ok(downloads::add_item(&app, Item {
         private,
         url,
@@ -305,7 +312,7 @@ pub async fn video_from_page(app: AppHandle, id: u32) -> Result<u64, String> {
     let json = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(5))).await.map_err(|_| "The page did not answer.".to_string())?.map_err(|_| "The page took too long.".to_string())?;
     let sources: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
     let src = pick_video_src(&sources).ok_or("No downloadable video is on this page (it streams in pieces).")?;
-    let (private, referer) = app.state::<crate::browser::Browser>().0.lock().unwrap().list.iter().find(|t| t.id == id).map(|t| (t.private, t.url.clone().unwrap_or_default())).unwrap_or((false, String::new()));
+    let (private, referer) = app.state::<crate::browser::Browser>().0.lock().unwrap().list.iter().find(|t| t.id == id).map(|t| (t.private, t.url.clone().unwrap_or_default())).unwrap_or((true, String::new()));
     downloads::add_from_page(&app, &src, &referer, "", private, id)
 }
 
@@ -429,6 +436,19 @@ pub fn finished_file(reported: Option<&str>, folder: &Path, since: SystemTime) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_private_tabs_video_stays_private_when_its_page_moves_on_or_closes() {
+        let page = "https://example.org/watch?v=1";
+        let mut tabs = crate::browser_tabs::Tabs::default();
+        let open = tabs.open_with(Some(page.into()), false).unwrap();
+        let private = tabs.open_with(Some("https://example.org/next".into()), true).unwrap();
+        assert!(is_private(&tabs.list, private, page), "the private page moved on");
+        assert!(!is_private(&tabs.list, open, page) && !is_private(&tabs.list, 0, page));
+        assert!(is_private(&tabs.list, 0, "https://example.org/next"), "a pasted address a private tab shows");
+        tabs.list.retain(|t| t.id != private);
+        assert!(is_private(&tabs.list, private, page), "the private tab closed");
+    }
 
     #[test]
     fn the_real_file_is_found_even_when_the_tool_names_it_wrongly() {
