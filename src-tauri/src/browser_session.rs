@@ -129,7 +129,7 @@ fn file(app: &AppHandle) -> Option<PathBuf> {
 fn wanted(app: &AppHandle) -> bool {
     app.try_state::<crate::settings::SettingsStore>()
         .map(|s| {
-            let now = s.current.lock().unwrap();
+            let now = s.get();
             now.browser_restore && now.browser_remember
         })
         .unwrap_or(false)

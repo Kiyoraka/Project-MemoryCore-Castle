@@ -345,13 +345,7 @@ pub async fn video_add(app: AppHandle, url: String, choice: String, title: Strin
     if !crate::browser_tabs::may_load(&url) || url == "about:blank" {
         return Err("That is not a web address.".into());
     }
-    {
-        let mut next = store.get();
-        next.downloads_video_pick = Some(choice.clone());
-        if crate::settings::save(&store.path, &next).is_ok() {
-            *store.current.lock().unwrap() = next;
-        }
-    }
+    let _ = store.update(|s| s.downloads_video_pick = Some(choice.clone()));
     let ext = if choice == "Audio MP3" { "mp3" } else { "mp4" };
     let name = format!("{}.{ext}", downloads::safe_name(&title));
     let private = from_private_tab(&app, tab, &url);

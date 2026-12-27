@@ -5,7 +5,7 @@
 //! hide and show with Castle. Castle's own screen never gets a world window.
 
 use crate::screen;
-use crate::settings::{self, Settings, SettingsStore, WorldScreen};
+use crate::settings::{Settings, SettingsStore, WorldScreen};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Monitor, State, WebviewUrl, WebviewWindowBuilder};
 
@@ -169,12 +169,13 @@ pub const NO_START_SCREEN: &str = "(function(){var m=function(){var d=document.d
 #[tauri::command]
 pub async fn world_apply(app: AppHandle, screens: Vec<WorldScreen>, store: State<'_, SettingsStore>) -> Result<Vec<WorldScreen>, String> {
     crate::rooms::need(&store, "world")?;
-    let mut next = store.get();
-    next.world.screens = screens;
-    let next = next.normalized();
-    settings::save(&store.path, &next).map_err(|_| "The screens could not be saved.".to_string())?;
-    let saved = next.world.screens.clone();
-    *store.current.lock().unwrap() = next;
+    let saved = store
+        .update(|s| {
+            s.world.screens = screens;
+            *s = std::mem::take(s).normalized();
+            s.world.screens.clone()
+        })
+        .map_err(|_| "The screens could not be saved.".to_string())?;
     apply(&app, &saved).await?;
     Ok(saved)
 }
@@ -187,12 +188,12 @@ pub async fn castle_move_to_screen(app: AppHandle, index: usize, store: State<'_
     let monitors = app.available_monitors().map_err(|_| "The screens could not be read.".to_string())?;
     let monitor = monitors.get(index).ok_or("That screen is not connected.")?.clone();
     let window = app.get_window("main").ok_or("Castle's window is not open.")?;
-    let mut next = store.get();
-    next.castle_screen = monitor.name().cloned().unwrap_or_default();
-    settings::save(&store.path, &next).map_err(|_| "The screen could not be saved.".to_string())?;
-    let entries = next.world.screens.clone();
-    let worlds = windows_wanted(&next);
-    *store.current.lock().unwrap() = next;
+    let (entries, worlds) = store
+        .update(|s| {
+            s.castle_screen = monitor.name().cloned().unwrap_or_default();
+            (s.world.screens.clone(), windows_wanted(s))
+        })
+        .map_err(|_| "The screen could not be saved.".to_string())?;
     screen::fill_work_area(&window, &monitor).map_err(|_| "Castle could not be moved.".to_string())?;
     if worlds {
         apply(&app, &entries).await?;
@@ -216,17 +217,17 @@ pub fn place_saved(app: &AppHandle, window: &tauri::Window) -> bool {
 /// choice is still saved, but no world window opens for it.
 #[tauri::command]
 pub async fn world_music(app: AppHandle, music: Option<bool>, volume: Option<f32>, store: State<'_, SettingsStore>) -> Result<(), String> {
-    let mut next = store.get();
-    if let Some(music) = music {
-        next.world.music = music;
-    }
-    if let Some(volume) = volume {
-        next.world.volume = volume.clamp(0.0, 1.0);
-    }
-    settings::save(&store.path, &next).map_err(|_| "The music setting could not be saved.".to_string())?;
-    let entries = next.world.screens.clone();
-    let worlds = windows_wanted(&next);
-    *store.current.lock().unwrap() = next;
+    let (entries, worlds) = store
+        .update(|s| {
+            if let Some(music) = music {
+                s.world.music = music;
+            }
+            if let Some(volume) = volume {
+                s.world.volume = volume.clamp(0.0, 1.0);
+            }
+            (s.world.screens.clone(), windows_wanted(s))
+        })
+        .map_err(|_| "The music setting could not be saved.".to_string())?;
     if worlds {
         apply(&app, &entries).await?;
     }

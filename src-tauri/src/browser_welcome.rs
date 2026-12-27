@@ -31,14 +31,14 @@ fn memory_conn(store: &SettingsStore) -> Result<mysql::Conn, String> {
 }
 
 fn save_answer(store: &SettingsStore, step: &str, answer: &str, site_check: Option<bool>) -> Result<(), String> {
-    let mut next = store.get();
-    next.browser_welcome.insert(step.to_string(), answer.to_string());
-    if let Some(on) = site_check {
-        next.browser_site_check = on;
-    }
-    crate::settings::save(&store.path, &next).map_err(|_| "Your answer could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store
+        .update(|s| {
+            s.browser_welcome.insert(step.to_string(), answer.to_string());
+            if let Some(on) = site_check {
+                s.browser_site_check = on;
+            }
+        })
+        .map_err(|_| "Your answer could not be saved.".to_string())
 }
 
 #[tauri::command]
@@ -66,11 +66,7 @@ pub fn browser_welcome_answer(store: State<'_, SettingsStore>, step: String, ans
 /// Settings' Bring things from Chrome: every skipped step is offered again.
 #[tauri::command]
 pub fn browser_welcome_reopen(store: State<'_, SettingsStore>) -> Result<(), String> {
-    let mut next = store.get();
-    next.browser_welcome.retain(|_, answer| answer != "skip");
-    crate::settings::save(&store.path, &next).map_err(|_| "The welcome could not be opened again.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(|s| s.browser_welcome.retain(|_, answer| answer != "skip")).map_err(|_| "The welcome could not be opened again.".to_string())
 }
 
 #[tauri::command]

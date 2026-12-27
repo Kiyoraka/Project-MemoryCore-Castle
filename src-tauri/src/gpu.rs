@@ -222,10 +222,7 @@ pub async fn gpu_meters(store: State<'_, SettingsStore>, cache: State<'_, GpuCac
 #[tauri::command]
 pub async fn gpu_gauges_save(store: State<'_, SettingsStore>, cache: State<'_, GpuCache>, on: bool) -> Result<GpuView, String> {
     let chosen = GpuGauges { on };
-    let mut next = store.get();
-    next.gpu_gauges = chosen.clone();
-    crate::settings::save(&store.path, &next).map_err(|_| "The graphics-card gauges could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
+    store.update(|s| s.gpu_gauges = chosen.clone()).map_err(|_| "The graphics-card gauges could not be saved.".to_string())?;
     let readings = cache.last_or_once().await;
     Ok(view_of(&readings, &chosen))
 }

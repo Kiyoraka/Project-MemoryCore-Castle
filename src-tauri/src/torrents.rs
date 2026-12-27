@@ -817,11 +817,8 @@ pub fn torrent_settings(app: AppHandle) -> TorrentSettings {
 #[tauri::command]
 pub fn torrent_settings_save(app: AppHandle, settings: TorrentSettings) -> Result<TorrentSettings, String> {
     let store = app.state::<crate::settings::SettingsStore>();
-    let mut next = store.get();
-    next.torrents = settings.clean();
-    crate::settings::save(&store.path, &next).map_err(|_| "The limits could not be saved.".to_string())?;
-    let kept = next.torrents.clone();
-    *store.current.lock().unwrap() = next;
+    let kept = settings.clean();
+    store.update(|s| s.torrents = kept.clone()).map_err(|_| "The limits could not be saved.".to_string())?;
     for (engine, _) in sessions() {
         engine.ratelimits.set_download_bps(kept.limits().download_bps);
         engine.ratelimits.set_upload_bps(kept.limits().upload_bps);
