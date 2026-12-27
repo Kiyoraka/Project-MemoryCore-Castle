@@ -291,7 +291,7 @@ const KEPT_KINDS: [(&str, &str); 9] = [
     ("audio/mp4", "m4a"),
     ("audio/webm", "webm"),
 ];
-/// The room files kept, at most this many; the oldest go first.
+/// The room files kept, at most this many; those not asked for the longest go first.
 const FILES_ON_DISK: usize = 400;
 
 /// The file name a room file is kept under: its key cleaned, a hash of the key itself (two keys never share a
@@ -314,7 +314,13 @@ fn on_disk(folder: &std::path::Path, key: &str) -> Option<std::path::PathBuf> {
     KEPT_KINDS.iter().filter_map(|(kind, _)| kept_name(key, kind)).map(|n| folder.join(n)).find(|p| p.is_file())
 }
 
-/// Keeps the folder under its cap: the oldest files go first.
+/// A kept file asked for again counts as new, so `prune` never takes a face that is still shown before a picture
+/// nobody looked at since. Its time could not be set: it only goes a little earlier.
+fn used_now(file: &std::path::Path) {
+    let _ = std::fs::File::options().write(true).open(file).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+}
+
+/// Keeps the folder under its cap: the files not asked for the longest go first.
 fn prune(folder: &std::path::Path, keep: usize) {
     let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> =
         std::fs::read_dir(folder).into_iter().flatten().flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).filter(|(_, p)| p.is_file()).collect();
@@ -336,7 +342,10 @@ pub fn forget_files(store: &SettingsStore) {
 /// A room file kept once, let onto the asset protocol, and handed back as its path. Off the main thread.
 fn kept_file(app: &tauri::AppHandle, folder: &std::path::Path, key: &str, fetch: impl FnOnce() -> Result<(String, Vec<u8>), RoomRefusal>) -> Result<String, RoomRefusal> {
     let file = match on_disk(folder, key) {
-        Some(file) => file,
+        Some(file) => {
+            used_now(&file);
+            file
+        }
         None => {
             let (kind, bytes) = fetch()?;
             let name = kept_name(key, &kind).ok_or_else(|| refusal("wrongType", "That room file is of a kind Castle does not open."))?;
@@ -1427,8 +1436,10 @@ mod tests {
             std::fs::write(folder.join(format!("f{i}.png")), b"p").unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        // the oldest, asked for again: it stays, and the next oldest go
+        used_now(&folder.join("f0.png"));
         prune(&folder, 2);
-        assert!(!folder.join("f1.png").exists() && folder.join("f2.png").exists() && folder.join("f3.png").exists());
+        assert!(folder.join("f0.png").exists() && !folder.join("f1.png").exists() && !folder.join("f2.png").exists() && folder.join("f3.png").exists());
         let name = kept_name("file:7", "image/png").unwrap();
         std::fs::write(folder.join(&name), b"PNG").unwrap();
         assert!(on_disk(&folder, "file:7").is_some() && on_disk(&folder, "file:8").is_none());
