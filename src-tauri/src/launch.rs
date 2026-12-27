@@ -34,6 +34,7 @@ const CASTLE_OPTIONS: &[(&str, &str)] = &[
     ("--continue", "Castle picks the conversation up itself (Settings > Companion > When HOME wakes)"),
     ("-c", "Castle picks the conversation up itself (Settings > Companion > When HOME wakes)"),
     ("--session-id", "Castle names the session itself"),
+    ("--", "it ends the options, so everything Castle adds after it would be read as words"),
     ("--agents", "Castle hands your kept agents over itself (castle-memory agent on), and an agents file here would stop the session at once"),
 ];
 
@@ -293,6 +294,12 @@ mod tests {
         let many: Vec<String> = (0..ARGUMENTS_MAX + 3).map(|n| format!("--flag{n}")).collect();
         let (kept, refused) = checked_arguments(&many);
         assert_eq!((kept.len(), refused.len()), (ARGUMENTS_MAX, 3));
+    }
+
+    #[test]
+    fn the_end_of_options_is_not_the_members_to_add() {
+        assert!(argument_refusal("--").unwrap().contains("read as words"));
+        assert_eq!(checked_arguments(&[" -- ".into(), "--verbose".into()]).0, ["--verbose"]);
     }
 
     #[test]
