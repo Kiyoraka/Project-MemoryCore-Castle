@@ -1425,7 +1425,8 @@ opens no archive but notices a password-locked one, and Windows Defender scans t
 reason at all it is **clean** and moves to `Castle Torrents/<its name>`; with any reason it is
 **held** in quarantine, and its card says why, with **Open quarantine**. An alert tells you which
 (Settings > Alerts). A disk without room for the rest plus a gigabyte pauses it and says so. A
-torrent goes on after Castle restarts. **Remove** asks first, and deletes only its own quarantine
+torrent goes on after Castle restarts, and a check that closing Castle cut off is made again at the
+next start. **Remove** asks first, and deletes only its own quarantine
 folder, never a clean one. Torrents connect directly from this computer, even while the browser's
 VPN is on (much of a torrent's traffic cannot go through it); use them only for files you
 have the right to download. On a Mac there is no scanner Castle can ask, so every torrent stays

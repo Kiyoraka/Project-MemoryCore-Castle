@@ -26,6 +26,13 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - In a brain's chat you can send the next line while a voice or picture is made, Use main says why it was refused, and Put in chat and dropped files reach the chat on show (#203 to #205, thanks, SherlockianAsh).
 - Fixed: the sign-in file given to the video tool stayed on disk when Castle quit during a download (#192, thanks, SherlockianAsh).
 - Fixed: a brain missed the diary page of its last day, one with a long name could not write a page again, going back to Castle's engine quickly stopped its reply, and its token meter guessed too high (#199 to #202, thanks, SherlockianAsh).
+- Fixed: closing Castle while a finished torrent was being checked left it at "checking" for ever; the check is made again at the next start (#217, thanks, SherlockianAsh).
+- Fixed: in the setup, the other apps stayed locked after you left a running install, and the same app could be installed twice at once (#206, #207, thanks, SherlockianAsh).
+- Fixed: letters such as é or 月 could show broken in Chat, two sessions' pictures of one name were kept as one, and a reply to Gemini with "do you trust" in it stopped Chat from sending (#210, #213, #214, thanks, SherlockianAsh).
+- Fixed: words written for the story came back empty when they did not go through, and a brain's new run could open on an empty stage (#211, #212, thanks, SherlockianAsh).
+- A waiting change of app says when a drawing holds it (#215, thanks, SherlockianAsh).
+- Fixed: a computer that slept was reported as a frozen page, and the chat room could drop a face it still showed (#208, #216, thanks, SherlockianAsh).
+- For builders: Vite 8.3.8, past a critical advisory against its development server (it is not in the app), and a helper's release is never GitHub's latest (#209, #218, thanks, SherlockianAsh).
 - Fixed: DEV's Source showed every line of a new `.env` or key file that git does not ignore. It says "Kept private, not shown" now, staged or not, as FILES does (#140, thanks, SherlockianAsh).
 - Fixed: with an older git, work in Reality that only moved or renamed files was taken for nothing, and its copy was deleted. A backup of files that only moved was skipped until the next change.
 
