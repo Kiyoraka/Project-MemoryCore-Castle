@@ -246,9 +246,14 @@ pub fn settled(stored: &BTreeMap<String, bool>, switches: &BTreeMap<String, bool
     (rooms, missing)
 }
 
+/// One change of the rooms at a time, from the reading to the settings copy: the rows are written first, and no other save
+/// has to wait for the database meanwhile.
+static CHANGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// At launch, once the memory database answers: the table and the settings copy made the same,
 /// and whatever runs for a room the table says is removed is stopped.
 pub fn settle(app: &AppHandle, conn: &mut mysql::Conn) -> Result<(), String> {
+    let _one = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
     let store = app.state::<SettingsStore>();
     let before = store.get();
     let stored = load(conn)?;
@@ -257,14 +262,21 @@ pub fn settle(app: &AppHandle, conn: &mut mysql::Conn) -> Result<(), String> {
         save(conn, &rooms)?;
     }
     if rooms != before.rooms {
-        let mut next = before.clone();
-        next.rooms = rooms;
-        let next = next.normalized();
-        settings::save(&store.path, &next).map_err(|_| "The rooms could not be saved.".to_string())?;
-        *store.current.lock().unwrap() = next.clone();
+        let next = keep(&store, rooms)?;
         pause_changed(app, &before, &next);
     }
     Ok(())
+}
+
+/// The settings copy of the rooms; the settings after it.
+fn keep(store: &SettingsStore, rooms: BTreeMap<String, bool>) -> Result<settings::Settings, String> {
+    store
+        .update(|s| {
+            s.rooms = rooms;
+            *s = std::mem::take(s).normalized();
+            s.clone()
+        })
+        .map_err(|_| "The rooms could not be saved.".to_string())
 }
 
 /// Every lean Castle knows now: its own rooms' and the installed packs'.
@@ -378,14 +390,18 @@ pub async fn rooms_set(app: AppHandle, room: String, installed: bool, confirmed:
     if !confirmed_matches(&effect, &confirmed) {
         return Ok(SetOutcome { done: false, effect, rooms: before.rooms.clone() });
     }
-    let mut next = before.clone();
-    next.rooms = rooms_after(&before.rooms, &effect, installed);
-    let next = next.normalized();
-    if let Some(mut conn) = next.memory_folder.as_deref().and_then(|f| crate::store::source(std::path::Path::new(f))) {
-        save(&mut conn, &next.rooms)?;
-    }
-    settings::save(&store.path, &next).map_err(|_| "The rooms could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next.clone();
+    let (before, next) = {
+        let _one = CHANGING.lock().unwrap_or_else(|e| e.into_inner());
+        let before = store.get();
+        let mut next = before.clone();
+        next.rooms = rooms_after(&before.rooms, &effect, installed);
+        let next = next.normalized();
+        if let Some(mut conn) = next.memory_folder.as_deref().and_then(|f| crate::store::source(std::path::Path::new(f))) {
+            save(&mut conn, &next.rooms)?;
+        }
+        let next = keep(&store, next.rooms)?;
+        (before, next)
+    };
     pause_changed(&app, &before, &next);
     if !installed {
         if let Ok(base) = crate::packs::base_of(&app) {

@@ -375,11 +375,10 @@ pub async fn model_tab(cli: String, refresh: bool, store: tauri::State<'_, crate
 #[tauri::command]
 pub fn model_seat_set(cli: String, seat: String, model: Option<String>, effort: Option<String>, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<SeatChoice, String> {
     let cli = Cli::from_id(&cli).ok_or("That is not a CLI Castle knows.")?;
-    let next = with_choice(store.get(), cli, &seat, SeatChoice { model, effort })?;
-    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
-    let kept = choice_for(&next, cli, &seat);
-    *store.current.lock().unwrap() = next;
-    Ok(kept)
+    store.try_update("The choice could not be saved.", |s| {
+        *s = with_choice(s.clone(), cli, &seat, SeatChoice { model, effort })?;
+        Ok(choice_for(s, cli, &seat))
+    })
 }
 
 #[cfg(test)]

@@ -266,81 +266,108 @@ fn get_settings(store: State<SettingsStore>) -> SettingsView {
     view(&store)
 }
 
+/// The settings a page sends, with everything that is saved only by its own command taken from the settings as they are
+/// `now`: a page may hold an older copy, and must never write another part's choice back as it was.
+fn from_page(page: Settings, now: &Settings, running: bool) -> Settings {
+    let current = now.clone();
+    let mut settings = page.normalized();
+    if running {
+        // Provider changes go through the queued handoff, not stale room/settings snapshots.
+        settings.cli = current.cli;
+    }
+    // the companion's room key is Rust's to keep: a page holding an older copy never writes it back
+    settings.automations_paused = current.automations_paused;
+    settings.automations_commands = current.automations_commands;
+    settings.room_companion_key_id = current.room_companion_key_id;
+    settings.room_companion_name = current.room_companion_name;
+    // the database's port and kind are set by the engine's own buttons
+    settings.db_port = current.db_port;
+    settings.db_external = current.db_external;
+    // the screen Castle lives on is changed only by its own button
+    settings.castle_screen = current.castle_screen;
+    // the WORLD room's screens and the music are changed only by their own commands (world_apply,
+    // world_music): a Settings page holding an older copy must not bring an old music state back
+    settings.world = current.world;
+    // the DEV tab's projects folder is chosen only by its own command (dev_set_root)
+    settings.dev_root = current.dev_root;
+    // the DEV tabs and the recent list are kept by the DEV room's own commands, never by the Settings page
+    settings.dev_tabs = current.dev_tabs.clone();
+    settings.dev_tab_numbers = current.dev_tab_numbers.clone();
+    settings.dev_projects = current.dev_projects.clone();
+    // a project's run command and the found commands allowed are kept by the Run panel's own commands
+    settings.dev_run_commands = current.dev_run_commands.clone();
+    settings.dev_run_trusted = current.dev_run_trusted.clone();
+    // the gauges' gear is saved only by its own command (meter_watch_save)
+    settings.meter_watch = current.meter_watch;
+    // the rooms are saved only by rooms_set (their rows lead), the model seats only by model_seat_set
+    settings.rooms = current.rooms.clone();
+    settings.model_seats = current.model_seats.clone();
+    // the graphics-card gauges' switch is saved only by its own command (gpu_gauges_save)
+    settings.gpu_gauges = current.gpu_gauges.clone();
+    // the weather widget's place and units are saved only by its own command (weather_save)
+    settings.weather = current.weather.clone();
+    // the Solat card's zone and reminder are saved only by its own command (solat_save)
+    settings.solat = current.solat.clone();
+    // Sweep's gear is saved only by its own command (sweep_settings_save)
+    settings.sweep = current.sweep.clone();
+    // the torrents' limits are saved only by their own command (torrent_settings_save)
+    settings.torrents = current.torrents.clone();
+    // the Sentinel's gear is saved only by its own command (sentinel_settings_save)
+    settings.sentinel = current.sentinel.clone();
+    // the credit widgets' figures, states and budget are kept by their own commands
+    settings.credits = current.credits.clone();
+    // the member's ComfyUI is saved only by its own command (comfy_save)
+    settings.comfy = current.comfy.clone();
+    // the member's mailboxes are saved only by the inbox commands (inbox_add, inbox_remove)
+    settings.inbox_mailboxes = current.inbox_mailboxes.clone();
+    // who the phone bridges answer is changed only by their own Approve / Make me / Remove /
+    // Forget commands: a Settings page holding an older copy never un-approves anyone
+    settings.telegram_bridge_chat_id = current.telegram_bridge_chat_id.clone();
+    settings.discord_bridge_channel_id = current.discord_bridge_channel_id.clone();
+    settings.whatsapp_bridge_chat_id = current.whatsapp_bridge_chat_id.clone();
+    settings.whatsapp_bridge_me_name = current.whatsapp_bridge_me_name.clone();
+    settings.whatsapp_bridge_me_digits = current.whatsapp_bridge_me_digits.clone();
+    settings.whatsapp_guests = current.whatsapp_guests.clone();
+    // the downloader's last video quality is kept by its own command (video_add)
+    settings.downloads_video_pick = current.downloads_video_pick.clone();
+    // a browser tab's own window keeps its last place by itself (browser_out.rs)
+    settings.browser_out_place = current.browser_out_place;
+    // where Castle's window was, and its layout (screen.rs)
+    settings.window_layout = current.window_layout;
+    settings.window_layout_before = current.window_layout_before;
+    settings.window_bounds = current.window_bounds;
+    // the switches and logins with a command of their own: this computer as a node, a project's database, DEV's commits,
+    // Forge's proposals, the version last seen
+    settings.this_node = current.this_node;
+    settings.project_databases = current.project_databases;
+    settings.dev_auto_commit = current.dev_auto_commit;
+    settings.forge_proposals = current.forge_proposals;
+    settings.last_seen_version = current.last_seen_version;
+    // BROWSER's language, translated sites, welcome and VPN server
+    settings.browser_language = current.browser_language;
+    settings.browser_translate_sites = current.browser_translate_sites;
+    settings.browser_welcome = current.browser_welcome;
+    settings.browser_site_check = current.browser_site_check;
+    settings.browser_vpn_host = current.browser_vpn_host;
+    settings.browser_vpn_port = current.browser_vpn_port;
+    settings.browser_vpn_hub = current.browser_vpn_hub;
+    settings.browser_vpn_user = current.browser_vpn_user;
+    settings
+}
+
 #[tauri::command]
 fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>) -> Result<SettingsView, String> {
     if settings.memory_folder != store.get().memory_folder && (sessions_running(&app) || app.state::<providers::Images>().0.lock().unwrap().iter().any(|j| j.phase == "working")) {
         return Err("End active sessions and image work before changing the MemoryCore folder.".into());
     }
-    let changed_automations=settings.room_on("automations")!=store.get().room_on("automations");
-    let mut settings = settings.normalized();
-    if app.state::<session::MainHost>().0.is_running() {
-        // Provider changes go through the queued handoff, not stale room/settings snapshots.
-        settings.cli = store.get().cli;
-    }
-    // the companion's room key is Rust's to keep: a page holding an older copy never writes it back
-    {
-        let current = store.get();
-        settings.automations_paused = current.automations_paused;
-        settings.automations_commands = current.automations_commands;
-        settings.room_companion_key_id = current.room_companion_key_id;
-        settings.room_companion_name = current.room_companion_name;
-        // the database's port and kind are set by the engine's own buttons
-        settings.db_port = current.db_port;
-        settings.db_external = current.db_external;
-        // the screen Castle lives on is changed only by its own button
-        settings.castle_screen = current.castle_screen;
-        // the WORLD room's screens and the music are changed only by their own commands (world_apply,
-        // world_music): a Settings page holding an older copy must not bring an old music state back
-        settings.world = current.world;
-        // the DEV tab's projects folder is chosen only by its own command (dev_set_root)
-        settings.dev_root = current.dev_root;
-        // the DEV tabs and the recent list are kept by the DEV room's own commands, never by the Settings page
-        settings.dev_tabs = current.dev_tabs.clone();
-        settings.dev_tab_numbers = current.dev_tab_numbers.clone();
-        settings.dev_projects = current.dev_projects.clone();
-        // a project's run command and the found commands allowed are kept by the Run panel's own commands
-        settings.dev_run_commands = current.dev_run_commands.clone();
-        settings.dev_run_trusted = current.dev_run_trusted.clone();
-        // the gauges' gear is saved only by its own command (meter_watch_save)
-        settings.meter_watch = current.meter_watch;
-        // the rooms are saved only by rooms_set (their rows lead), the model seats only by model_seat_set
-        settings.rooms = current.rooms.clone();
-        settings.model_seats = current.model_seats.clone();
-        // the graphics-card gauges' switch is saved only by its own command (gpu_gauges_save)
-        settings.gpu_gauges = current.gpu_gauges.clone();
-        // the weather widget's place and units are saved only by its own command (weather_save)
-        settings.weather = current.weather.clone();
-        // the Solat card's zone and reminder are saved only by its own command (solat_save)
-        settings.solat = current.solat.clone();
-        // Sweep's gear is saved only by its own command (sweep_settings_save)
-        settings.sweep = current.sweep.clone();
-        // the torrents' limits are saved only by their own command (torrent_settings_save)
-        settings.torrents = current.torrents.clone();
-        // the Sentinel's gear is saved only by its own command (sentinel_settings_save)
-        settings.sentinel = current.sentinel.clone();
-        // the credit widgets' figures, states and budget are kept by their own commands
-        settings.credits = current.credits.clone();
-        // the member's ComfyUI is saved only by its own command (comfy_save)
-        settings.comfy = current.comfy.clone();
-        // the member's mailboxes are saved only by the inbox commands (inbox_add, inbox_remove)
-        settings.inbox_mailboxes = current.inbox_mailboxes.clone();
-        // who the phone bridges answer is changed only by their own Approve / Make me / Remove /
-        // Forget commands: a Settings page holding an older copy never un-approves anyone
-        settings.telegram_bridge_chat_id = current.telegram_bridge_chat_id.clone();
-        settings.discord_bridge_channel_id = current.discord_bridge_channel_id.clone();
-        settings.whatsapp_bridge_chat_id = current.whatsapp_bridge_chat_id.clone();
-        settings.whatsapp_bridge_me_name = current.whatsapp_bridge_me_name.clone();
-        settings.whatsapp_bridge_me_digits = current.whatsapp_bridge_me_digits.clone();
-        settings.whatsapp_guests = current.whatsapp_guests.clone();
-        // the downloader's last video quality is kept by its own command (video_add)
-        settings.downloads_video_pick = current.downloads_video_pick.clone();
-        // a browser tab's own window keeps its last place by itself (browser_out.rs)
-        settings.browser_out_place = current.browser_out_place;
-    }
-    settings::save(&store.path, &settings).map_err(|_| "The settings could not be saved.".to_string())?;
+    let running = app.state::<session::MainHost>().0.is_running();
+    let (settings, changed_automations) = store.update(|now| {
+        let changed_automations = settings.room_on("automations") != now.room_on("automations");
+        *now = from_page(settings, now, running);
+        (now.clone(), changed_automations)
+    }).map_err(|_| "The settings could not be saved.".to_string())?;
     *store.startup_note.lock().unwrap() = startup::sync(&app, settings.start_with_windows);
     browser_ads::apply(settings.browser_block_ads, &settings.browser_ads_block, &settings.browser_ads_allow);
-    *store.current.lock().unwrap() = settings;
     if changed_automations{automations::health::interrupt(&app);}
     *store.warning.lock().unwrap() = None;
     studio::allow_memory_folder(&app);
@@ -1419,4 +1446,35 @@ pub fn run() {
                 emulator::stop_all(&app.state::<emulator::Phones>());
             }
         });
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::*;
+
+    #[test]
+    fn a_page_with_an_older_copy_changes_only_what_is_its_own() {
+        let older = Settings { db_offer_seen: true, ..Settings::default() };
+        let now = Settings {
+            window_bounds: Some([1, 2, 900, 600]),
+            window_layout: "free".into(),
+            this_node: true,
+            dev_auto_commit: vec!["d:/shop".into()],
+            forge_proposals: false,
+            last_seen_version: Some("9.9.9".into()),
+            browser_language: "ms".into(),
+            browser_translate_sites: vec!["example.com".into()],
+            browser_welcome: [("history".to_string(), "yes".to_string())].into(),
+            browser_vpn_host: "vpn.example.com".into(),
+            browser_vpn_port: 5555,
+            telegram_bridge_chat_id: Some("42".into()),
+            ..Settings::default()
+        };
+        let kept = from_page(older, &now, false);
+        assert_eq!(kept.db_offer_seen, true, "the page's own change is taken");
+        // all else is as it is now: putting the page's one change into `now` gives the same settings
+        let mut want = now.clone().normalized();
+        want.db_offer_seen = true;
+        assert_eq!(serde_json::to_value(&kept).unwrap(), serde_json::to_value(&want).unwrap());
+    }
 }
