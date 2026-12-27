@@ -10,7 +10,8 @@
 //!   scanner. Clean moves the folder to `Castle Torrents/<name>` with Windows' internet mark on every
 //!   file; held stays in quarantine with its reasons. An alert says which (Settings > Alerts).
 //! - **The book**: `torrents.json` keeps what librqbit does not (the name, when it came, the verdict,
-//!   where it went); a private tab's torrent is never written there.
+//!   where it went); a private tab's torrent is never written there, and it runs in an engine of its own that keeps
+//!   nothing on disk, so it does not come back after a restart.
 //! - **Direct**: torrents connect from this computer; the panel says so.
 
 use librqbit::api::TorrentIdOrHash;
@@ -167,6 +168,22 @@ fn session() -> Option<Arc<Session>> {
 }
 
 static SESSION: OnceLock<Arc<Session>> = OnceLock::new();
+/// The private tabs' own engine, made at their first torrent.
+static PRIVATE: tokio::sync::OnceCell<Arc<Session>> = tokio::sync::OnceCell::const_new();
+
+/// The engine of private tabs keeps nothing: no list of its torrents, no progress, no DHT file. Pure.
+fn private_options() -> SessionOptions {
+    SessionOptions { persistence: None, fastresume: false, dht: Some(DhtSessionConfig { persistence: None, ..Default::default() }), ..Default::default() }
+}
+
+async fn private_session(quarantine: PathBuf) -> Result<Arc<Session>, String> {
+    PRIVATE.get_or_try_init(|| Session::new_with_opts(quarantine, private_options())).await.cloned().map_err(|e| format!("The torrent engine did not start: {e}"))
+}
+
+/// Both engines, each with whether it is the private one.
+fn sessions() -> Vec<(Arc<Session>, bool)> {
+    session().map(|s| (s, false)).into_iter().chain(PRIVATE.get().cloned().map(|s| (s, true))).collect()
+}
 
 fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -233,7 +250,7 @@ pub fn start(app: &AppHandle, settings_folder: PathBuf) {
         }
         let mut last = String::new();
         loop {
-            let cards = list_now(&app);
+            let cards = list_now();
             finish_completed(&app);
             let key = serde_json::to_string(&cards).unwrap_or_default();
             if key != last {
@@ -263,15 +280,17 @@ fn alert(app: &AppHandle, title: &str, body: &str) {
     crate::alerts::fire(app, "torrent", title, body);
 }
 
-fn handle_of(id: &str) -> Option<(usize, Arc<ManagedTorrent>)> {
-    let s = session()?;
-    s.with_torrents(|it| {
-        for (n, h) in it {
-            if h.info_hash().as_string() == id {
-                return Some((n, h.clone()));
+fn handle_of(id: &str) -> Option<(Arc<Session>, usize, Arc<ManagedTorrent>)> {
+    sessions().into_iter().find_map(|(s, _)| {
+        let found = s.with_torrents(|it| {
+            for (n, h) in it {
+                if h.info_hash().as_string() == id {
+                    return Some((n, h.clone()));
+                }
             }
-        }
-        None
+            None
+        });
+        found.map(|(n, h)| (s, n, h))
     })
 }
 
@@ -285,10 +304,10 @@ fn live_word(state: &TorrentStatsState) -> &'static str {
 }
 
 /// Every card: the session's torrents with the book's words, then the book's torrents that left the session.
-fn list_now(app: &AppHandle) -> Vec<TItem> {
+fn list_now() -> Vec<TItem> {
     let mut cards: Vec<TItem> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    if let Some(s) = session() {
+    for (s, private) in sessions() {
         let handles: Vec<Arc<ManagedTorrent>> = s.with_torrents(|it| it.map(|(_, h)| h.clone()).collect());
         for h in handles {
             let id = h.info_hash().as_string();
@@ -298,7 +317,7 @@ fn list_now(app: &AppHandle) -> Vec<TItem> {
                 let mut b = book().lock().unwrap();
                 if !b.entries.iter().any(|e| e.id == id) {
                     let path = b.quarantine.join(&id).display().to_string();
-                    b.entries.push(Entry { id: id.clone(), name: name.clone(), added: now_secs(), path, ..Entry::default() });
+                    b.entries.push(Entry { id: id.clone(), name: name.clone(), added: now_secs(), path, private, ..Entry::default() });
                 }
                 let e = b.entries.iter_mut().find(|e| e.id == id).unwrap();
                 if e.name.is_empty() && !name.is_empty() {
@@ -312,7 +331,7 @@ fn list_now(app: &AppHandle) -> Vec<TItem> {
                 e
             };
             if stats.total_bytes > 0 && entry.line.is_empty() && !stats.finished {
-                check_room(app, &id, &entry.path, stats.total_bytes.saturating_sub(stats.progress_bytes), &h);
+                check_room(&s, &id, &entry.path, stats.total_bytes.saturating_sub(stats.progress_bytes), &h);
             }
             let live = stats.live.as_ref();
             let speed = live.map(|l| (l.download_speed.mbps * 1024.0 * 1024.0) as u64).unwrap_or(0);
@@ -364,24 +383,26 @@ fn free_space(path: &Path) -> Option<u64> {
         .map(|d| d.available_space())
 }
 
-fn check_room(app: &AppHandle, id: &str, path: &str, need: u64, h: &Arc<ManagedTorrent>) {
+fn check_room(s: &Arc<Session>, id: &str, path: &str, need: u64, h: &Arc<ManagedTorrent>) {
     if let Some(free) = free_space(Path::new(path)) {
         if !room_ok(free, need) {
             with_entry(id, |e| e.line = "Not enough room on the disk - free some space, then press Resume".into());
-            if let Some(s) = session() {
-                let h = h.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = s.pause(&h).await;
-                });
-            }
-            let _ = app;
+            let (s, h) = (s.clone(), h.clone());
+            tauri::async_runtime::spawn(async move {
+                let _ = s.pause(&h).await;
+            });
         }
     }
 }
 
 /// A torrent that completed: out of the session (files kept, no seeding), then the Sentinel looks.
 fn finish_completed(app: &AppHandle) {
-    let Some(s) = session() else { return };
+    for (s, _) in sessions() {
+        finish_in(app, s);
+    }
+}
+
+fn finish_in(app: &AppHandle, s: Arc<Session>) {
     let done: Vec<(usize, String)> = s.with_torrents(|it| it.filter(|(_, h)| h.stats().finished).map(|(n, h)| (n, h.info_hash().as_string())).collect());
     for (n, id) in done {
         let fresh = with_entry(&id, |e| {
@@ -467,9 +488,33 @@ fn mark_all(folder: &Path, id: &str) {
 
 // ---------------------------------------------------------------- adding
 
+/// The torrents being added: a magnet is in no engine until its file list has come.
+static ADDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+struct Adding(String);
+
+impl Adding {
+    /// None while the same torrent is being added already, in either engine.
+    fn begin(id: &str) -> Option<Adding> {
+        let mut now = ADDING.lock().unwrap_or_else(|p| p.into_inner());
+        if now.iter().any(|a| a == id) {
+            return None;
+        }
+        now.push(id.into());
+        Some(Adding(id.into()))
+    }
+}
+
+impl Drop for Adding {
+    fn drop(&mut self) {
+        ADDING.lock().unwrap_or_else(|p| p.into_inner()).retain(|a| *a != self.0);
+    }
+}
+
 async fn add(app: &AppHandle, magnet: Option<String>, bytes: Option<Vec<u8>>, private: bool) -> Result<String, String> {
     let s = session().ok_or("The torrent engine is still starting - try again in a moment.")?;
     let quarantine = book().lock().unwrap().quarantine.clone();
+    let s = if private { private_session(quarantine.clone()).await? } else { s };
     let (add, id) = match (magnet, bytes) {
         (Some(m), _) => {
             let m = m.trim().to_string();
@@ -493,6 +538,8 @@ async fn add(app: &AppHandle, magnet: Option<String>, bytes: Option<Vec<u8>>, pr
         }
         (None, None) => return Err("Paste a magnet link first.".into()),
     };
+    // never the same torrent in both engines: they would write into one folder
+    let Some(_adding) = Adding::begin(&id) else { return Ok(id) };
     if id.len() == 40 && handle_of(&id).is_some() {
         return Ok(id);
     }
@@ -507,7 +554,7 @@ async fn add(app: &AppHandle, magnet: Option<String>, bytes: Option<Vec<u8>>, pr
         b.entries.push(Entry { id: id.clone(), name: h.name().unwrap_or_default(), added: now_secs(), path: folder.display().to_string(), private, ..Entry::default() });
         save(&b);
     }
-    tell(app, &list_now(app));
+    tell(app, &list_now());
     Ok(id)
 }
 
@@ -567,21 +614,19 @@ pub async fn torrent_choose_file(app: AppHandle) -> Result<Option<String>, Strin
 }
 
 #[tauri::command]
-pub fn torrents_list(app: AppHandle) -> Vec<TItem> {
-    list_now(&app)
+pub fn torrents_list() -> Vec<TItem> {
+    list_now()
 }
 
 #[tauri::command]
 pub async fn torrent_pause(id: String) -> Result<(), String> {
-    let s = session().ok_or("The torrent engine is still starting.")?;
-    let (_, h) = handle_of(&id).ok_or("That torrent is not running.")?;
+    let (s, _, h) = handle_of(&id).ok_or("That torrent is not running.")?;
     s.pause(&h).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn torrent_resume(id: String) -> Result<(), String> {
-    let s = session().ok_or("The torrent engine is still starting.")?;
-    let (_, h) = handle_of(&id).ok_or("That torrent is not running.")?;
+    let (s, _, h) = handle_of(&id).ok_or("That torrent is not running.")?;
     with_entry(&id, |e| e.line.clear());
     s.unpause(&h).await.map_err(|e| e.to_string())
 }
@@ -589,7 +634,7 @@ pub async fn torrent_resume(id: String) -> Result<(), String> {
 /// Remove a torrent: out of the session and the book; its files deleted unless he keeps them.
 #[tauri::command]
 pub async fn torrent_remove(app: AppHandle, id: String, keep_files: bool) -> Result<(), String> {
-    if let (Some(s), Some((n, _))) = (session(), handle_of(&id)) {
+    if let Some((s, n, _)) = handle_of(&id) {
         s.delete(TorrentIdOrHash::Id(n), !keep_files).await.map_err(|e| e.to_string())?;
     } else if !keep_files {
         // a held or failed torrent already out of the session: its quarantine folder only, never a released one
@@ -607,7 +652,7 @@ pub async fn torrent_remove(app: AppHandle, id: String, keep_files: bool) -> Res
         b.entries.retain(|e| e.id != id);
         save(&b);
     }
-    tell(&app, &list_now(&app));
+    tell(&app, &list_now());
     Ok(())
 }
 
@@ -673,6 +718,38 @@ mod tests {
         let taken = [base.join("Film"), base.join("Film (2)")];
         assert_eq!(free_folder(base, "Film", |p| taken.contains(&p.to_path_buf())), base.join("Film (3)"));
         assert_eq!(free_folder(base, "Other", |p| taken.contains(&p.to_path_buf())), base.join("Other"));
+    }
+
+    #[test]
+    fn a_private_tabs_torrent_is_not_kept_for_the_next_start() {
+        let mut file = b"d4:infod6:lengthi4e4:name5:a.txt12:piece lengthi16384e6:pieces20:".to_vec();
+        file.extend_from_slice(&[7; 20]);
+        file.extend_from_slice(b"ee");
+        let files_of = |folder: &Path| std::fs::read_dir(folder).map(|d| d.flatten().map(|f| f.file_name()).collect::<Vec<_>>()).unwrap_or_default();
+        tauri::async_runtime::block_on(async {
+            let dir = std::env::temp_dir().join(format!("castle-private-torrent-{}", std::process::id()));
+            let kept = dir.join("kept");
+            assert!(private_options().dht.is_some_and(|d| d.persistence.is_none()));
+            // no network in a test
+            let private = SessionOptions { dht: None, ..private_options() };
+            let normal = SessionOptions { dht: None, persistence: Some(SessionPersistenceConfig::Json { folder: Some(kept.clone()) }), fastresume: true, ..Default::default() };
+            for (options, written) in [(private, false), (normal, true)] {
+                let s = Session::new_with_opts(dir.join("files"), options).await.unwrap();
+                let add = AddTorrentOptions { paused: true, overwrite: true, ..Default::default() };
+                s.add_torrent(AddTorrent::from_bytes(file.clone()), Some(add)).await.unwrap().into_handle().unwrap();
+                assert_eq!(!files_of(&kept).is_empty(), written);
+                s.stop().await;
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_torrent_is_added_once_at_a_time() {
+        let first = Adding::begin("one").unwrap();
+        assert!(Adding::begin("one").is_none() && Adding::begin("other").is_some());
+        drop(first);
+        assert!(Adding::begin("one").is_some(), "an add that ended, well or not, lets the next one in");
     }
 
     /// Run by hand once: `cargo test torrents::tests::big_buck_bunny_downloads -- --ignored --nocapture`.
