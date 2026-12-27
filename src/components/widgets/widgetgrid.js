@@ -27,6 +27,7 @@ const SPANS = {
   gauges: { w: 2, h: 1, minW: 2, minH: 1 },
   weather: { w: 2, h: 2, minW: 2, minH: 1 },
   solat: { w: 2, h: 2, minW: 2, minH: 2 },
+  pet: { w: 2, h: 2, minW: 2, minH: 2 },
   disks: { w: 2, h: 2, minW: 2, minH: 1 },
   sentinel: { w: 2, h: 1, minW: 2, minH: 1 },
   automations: { w: 2, h: 2, minW: 2, minH: 2 },

@@ -19,6 +19,7 @@ const props = defineProps({
   // why the last `use` was refused
   refused: { type: String, default: '' },
 })
+const emit = defineEmits(['replied'])
 
 const talk = ref([])
 const growing = ref(null) // { atMs, text } while it writes
@@ -78,6 +79,7 @@ async function send(text) {
       // HOME's own lines are not even read unless the member ticked them
       const recent = props.state.choice.told.recent ? recentLines(await chatHistory()) : []
       const lines = await brainSay(text, recent, localTime(at), at.getTime())
+      emit('replied')
       keep([...talk.value, ...lines])
     } finally {
       sent.value = null

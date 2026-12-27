@@ -16,6 +16,7 @@ import {
   reportBusy,
   switchBusy,
   watchBackground,
+  restingWords,
 } from './busy.js'
 
 const NOW = Date.parse('2026-12-01T10:00:00Z')
@@ -221,5 +222,21 @@ describe('the background read', () => {
     await watch.refresh()
     expect(report).toHaveBeenCalledWith('automations', false)
     watch.stop()
+  })
+})
+
+describe('restingWords', () => {
+  const at = (s) => new Date(1000000 + s * 1000).toISOString()
+  const words = { id: 'a', role: 'companion', text: 'Done.', at: at(5) }
+  it('marks each new answer, and nothing while a tool step or the member came after it', () => {
+    expect(restingWords([words], 1000000)).not.toBe('')
+    expect(restingWords([words, { ...words, id: 'b', at: at(9) }], 1000000)).not.toBe(restingWords([words], 1000000))
+    expect(restingWords([words, { id: 'w', role: 'work', at: at(6) }], 1000000)).toBe('')
+    expect(restingWords([words, { id: 'm', role: 'member', at: at(6) }], 1000000)).toBe('')
+  })
+  it('never counts words from before Castle opened, or without a time', () => {
+    expect(restingWords([words], 1000000 + 60000)).toBe('')
+    expect(restingWords([{ ...words, at: undefined }], 0)).toBe('')
+    expect(restingWords([])).toBe('')
   })
 })

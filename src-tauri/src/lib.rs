@@ -83,6 +83,7 @@ mod ruler_seal;
 mod heart;
 mod disks;
 mod solat;
+mod pet;
 mod weather;
 mod meter_watch;
 mod mirror;
@@ -631,6 +632,8 @@ macro_rules! castle_handlers {
                 solat::solat_read,
                 solat::solat_zones,
                 solat::solat_save,
+                pet::pet_read,
+                pet::pet_save,
                 sweep::sweep_status,
                 sweep::sweep_measure,
                 worldsmith::pipe::worldsmith_status,

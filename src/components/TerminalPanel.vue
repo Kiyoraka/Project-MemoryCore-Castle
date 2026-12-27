@@ -84,8 +84,8 @@ const props = defineProps({
 })
 // (DEV) `view`: 'chat' | 'log' when the panel switched itself; `running`: the session started or
 // ended; `state`: a fresh dev state from Wake; `busy`: the companion is working (Chat's typing
-// bubble); `context`: the session's context ({ percent, tokens }) when it changes, null once it ends
-const emit = defineEmits(['settings', 'setup', 'view', 'running', 'state', 'busy', 'context'])
+// bubble); `replied`: an answer is there (the companion's, or a brain's); `context`: the session's context ({ percent, tokens }) when it changes, null once it ends
+const emit = defineEmits(['settings', 'setup', 'view', 'running', 'state', 'busy', 'replied', 'context'])
 
 const isDev = props.devSlot !== null && props.devSlot !== undefined
 const isNode = !isDev && !!props.node?.node && !!props.node?.session
@@ -614,7 +614,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
     </div>
     <!-- kept while another tab shows: its draft, and a reply on its way, live in it -->
     <div v-if="dreaming()" v-show="view === 'chat'" class="chat-area">
-      <BrainChat ref="brainChat" :key="dreaming().kind + dreaming().model + dreaming().label" :state="brain.state.value" :card="dreaming()" :companion="companion" :visible="view === 'chat' && shown" :use="brain.use" :refused="brain.problem.value" />
+      <BrainChat ref="brainChat" :key="dreaming().kind + dreaming().model + dreaming().label" :state="brain.state.value" :card="dreaming()" :companion="companion" :visible="view === 'chat' && shown" :use="brain.use" :refused="brain.problem.value" @replied="emit('replied')" />
     </div>
     <div v-show="view === 'chat' && !dreaming()" class="chat-area">
       <ChatView
@@ -630,6 +630,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
         @show-log="setView('log')"
         @limit="atLimit = $event"
         @busy="busy = $event; emit('busy', $event)"
+        @replied="emit('replied')"
         @context="contextPercent = $event?.percent ?? null; emit('context', $event)"
       />
     </div>
