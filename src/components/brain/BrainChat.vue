@@ -8,6 +8,7 @@ import ImageViewer from '../ImageViewer.vue'
 import { buildItems } from '../chatItems.js'
 import { brainClear, brainCompact, brainMedia, brainSay, brainTalk, chatHistory, mediaLink, onBrainStream } from '../../api/castle.js'
 import { entriesOf, localTime, meterOf, recentLines } from './brain.js'
+import { oneAtATime } from './oneAtATime.js'
 
 const props = defineProps({
   state: { type: Object, required: true },
@@ -20,8 +21,11 @@ const props = defineProps({
 const talk = ref([])
 const growing = ref(null) // { atMs, text } while it writes
 const sent = ref(null) // the member's line on its way
-const busy = ref('') // 'answer' | 'clear' | 'compact' | 'voice' | 'picture'
 const problem = ref('')
+const say = (words) => (problem.value = words)
+const { now: busy, run: doing } = oneAtATime(say) // 'answer' | 'clear' | 'compact'
+// a voice or a picture is made beside the talk: the next line can go meanwhile
+const { now: making, run: makeOne } = oneAtATime(say) // 'voice' | 'picture'
 const list = ref(null)
 const media = ref({})
 const durations = ref({})
@@ -31,6 +35,7 @@ const player = new Audio()
 player.onended = () => (playing.value = null)
 let stop = null
 let gone = false
+let spokenNext = null // a reply whose voice waits for the one being made
 
 const label = computed(() => props.card.label)
 const entries = computed(() => {
@@ -55,22 +60,6 @@ async function read() {
   }
   await nextTick()
   list.value?.toBottom()
-}
-
-/** One press at a time; its reason stays under the box. */
-async function doing(what, work) {
-  if (busy.value) return false
-  busy.value = what
-  problem.value = ''
-  try {
-    await work()
-    return true
-  } catch (reason) {
-    problem.value = String(reason)
-    return false
-  } finally {
-    busy.value = ''
-  }
 }
 
 async function send(text) {
@@ -109,11 +98,19 @@ const compact = () => doing('compact', async () => { await brainCompact(); keep(
 
 async function make(kind, line) {
   if (!line) return
-  await doing(kind, async () => {
+  // a reply that came while another is being made is spoken after it: the newest one
+  if (making.value) {
+    if (kind === 'voice') spokenNext = line
+    return
+  }
+  await makeOne(kind, async () => {
     const path = await brainMedia(kind, line.atMs)
     keep(talk.value.map((l) => (l.who === 'companion' && l.atMs === line.atMs ? { ...l, [kind]: path } : l)))
     if (kind === 'voice') play({ path })
   })
+  const next = spokenNext
+  spokenNext = null
+  if (next && !gone) make('voice', next)
 }
 function play(entry) {
   if (gone) return // a voice that was still being made when the brain was left
@@ -156,14 +153,14 @@ onBeforeUnmount(() => {
       @open-picture="viewer = $event" @toggle-voice="toggle" @play-voice="play"
     />
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
-    <ChatComposer :running="!busy || busy === 'voice' || busy === 'picture'" :placeholder="busy === 'answer' ? `${label} is answering…` : `Talk to ${label}`" :companion="label" :media="media" :load-path="() => {}" :pixels-of="async () => null" :send="send" :visible="visible" />
+    <ChatComposer :running="!busy" :placeholder="busy === 'answer' ? `${label} is answering…` : `Talk to ${label}`" :companion="label" :media="media" :load-path="() => {}" :pixels-of="async () => null" :send="send" :visible="visible" />
     <div class="strip">
       <span v-if="meter?.percent != null" class="meter" :title="`${meter.tokens.toLocaleString()} tokens`"><i :style="{ width: meter.percent + '%' }"></i><b>{{ meter.percent }}%</b></span>
       <span v-else-if="meter" class="tokens">{{ meter.tokens.toLocaleString() }} tokens</span>
       <span class="spacer"></span>
-      <button v-if="state.choice.pictures && state.canDraw && lastReply && !lastReply.picture" :disabled="!!busy" @click="make('picture', lastReply)">{{ busy === 'picture' ? 'Drawing…' : 'Draw this' }}</button>
-      <button :disabled="!!busy || !talk.length" title="Fold the talk into short notes and go on" @click="compact">{{ busy === 'compact' ? 'Folding…' : 'Compact' }}</button>
-      <button :disabled="!!busy || !talk.length" title="Begin a fresh talk. This one stays in its house" @click="clear">Clear</button>
+      <button v-if="state.choice.pictures && state.canDraw && lastReply && !lastReply.picture" :disabled="!!busy || !!making" @click="make('picture', lastReply)">{{ making === 'picture' ? 'Drawing…' : 'Draw this' }}</button>
+      <button :disabled="!!busy || !!making || !talk.length" title="Fold the talk into short notes and go on" @click="compact">{{ busy === 'compact' ? 'Folding…' : 'Compact' }}</button>
+      <button :disabled="!!busy || !!making || !talk.length" title="Begin a fresh talk. This one stays in its house" @click="clear">Clear</button>
     </div>
     <ImageViewer v-if="viewer" :pictures="[{ path: viewer, name: viewer.split(/[\\/]/).pop(), url: media[viewer] }]" :start="0" @close="viewer = null" />
   </div>
