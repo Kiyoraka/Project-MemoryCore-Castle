@@ -199,6 +199,11 @@ fn has_head(folder: &Path) -> Result<bool, String> {
     Ok(run(folder, &["rev-parse", "--verify", "-q", "HEAD"], QUICK)?.ok)
 }
 
+/// Whether the last commit holds this file.
+fn in_head(folder: &Path, path: &str) -> Result<bool, String> {
+    git(folder, &["ls-tree", "--name-only", "HEAD", "--", path], QUICK).map(|text| !text.trim().is_empty())
+}
+
 // ---------------------------------------------------------------- parsers
 
 /// Reads `git status --porcelain=v1 -b` (the non -z form).
@@ -485,6 +490,17 @@ fn cap(mut text: String) -> String {
     text
 }
 
+/// What Source says in place of the lines of a new file FILES would not open.
+fn private_diff(path: &str) -> String {
+    format!("diff --git a/{path} b/{path}\nnew file\n--- /dev/null\n+++ b/{path}\nKept private, not shown. Leave it out of the commit, or add it to .gitignore.\n")
+}
+
+/// Whether FILES keeps this file closed: by the name asked for, or by the real one a link points at.
+fn is_private(folder: &Path, path: &str) -> bool {
+    let named = |p: &Path| p.file_name().is_some_and(|n| crate::tree::is_private_name(&n.to_string_lossy()));
+    named(Path::new(path)) || folder.join(path).canonicalize().is_ok_and(|real| named(&real))
+}
+
 /// An untracked file shown as a diff where every line is new.
 fn added_file_diff(folder: &Path, path: &str) -> Result<String, String> {
     let file = std::fs::File::open(folder.join(path)).map_err(|_| format!("{path} could not be read."))?;
@@ -544,9 +560,17 @@ pub fn diff(folder: &Path, path: &str, commit: Option<&str>) -> Result<String, S
             }
             return Ok(cap(text));
         }
+        if is_private(folder, path) {
+            return Ok(private_diff(path));
+        }
         return added_file_diff(folder, path);
     }
-    if has_head(folder)? {
+    let head = has_head(folder)?;
+    // staged but in no commit yet: as new as an untracked one, and git's own diff would show every line
+    if is_private(folder, path) && !(head && in_head(folder, path)?) {
+        return Ok(private_diff(path));
+    }
+    if head {
         let text = git(folder, &["diff", "--no-color", "HEAD", "--", path], QUICK)?;
         return Ok(cap(text));
     }
@@ -950,6 +974,29 @@ mod tests {
         std::fs::write(work.join("a.txt"), "two\n").unwrap();
         let changed = diff(&work, "a.txt", None).unwrap();
         assert!(changed.contains("-one") && changed.contains("+two"));
+
+        // a new key file is never shown, staged or not; one the project already holds, and an ordinary new file, are
+        let kept = |path: &str| {
+            let text = diff(&work, path, None).unwrap();
+            assert!(!text.contains("SECRET-WORDS"), "{text}");
+            text.contains("Kept private, not shown")
+        };
+        for name in [".env", "server.key"] {
+            std::fs::write(work.join(name), "TOKEN=SECRET-WORDS\n").unwrap();
+            assert!(kept(name), "{name} untracked");
+            git(&work, &["add", "--", name], QUICK).unwrap();
+            assert!(kept(name), "{name} staged");
+            git(&work, &["rm", "-q", "--cached", "--", name], QUICK).unwrap();
+            std::fs::remove_file(work.join(name)).unwrap();
+        }
+        std::fs::write(work.join("notes.txt"), "hello\n").unwrap();
+        assert!(diff(&work, "notes.txt", None).unwrap().contains("+hello"));
+        std::fs::remove_file(work.join("notes.txt")).unwrap();
+        std::fs::write(work.join(".env.example"), "PORT=1\n").unwrap();
+        commit(&work, &[".env.example".to_string()], "example").unwrap();
+        std::fs::write(work.join(".env.example"), "PORT=2\n").unwrap();
+        assert!(diff(&work, ".env.example", None).unwrap().contains("+PORT=2"), "already in the project");
+        git(&work, &["checkout", "-q", "--", ".env.example"], QUICK).unwrap();
 
         assert_eq!(remote_commit_base(&work), None, "no origin yet");
         let origin_text = origin.to_string_lossy().into_owned();

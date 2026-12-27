@@ -19,6 +19,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: `--` as a startup argument and CLAUDE_CONFIG_DIR as a session variable are refused with the reason; they left a session broken or Chat empty (#185, #186, thanks, SherlockianAsh).
 - Fixed: git that ran past its time limit went on in the background (#171, thanks, SherlockianAsh).
 - Security: Codex's closed runs leave your own command rules out, and words of a mail or a guest that Codex repeats can no longer open its wall (#169, #170, thanks, SherlockianAsh).
+- Fixed: DEV's Source showed every line of a new `.env` or key file that git does not ignore. It says "Kept private, not shown" now, staged or not, as FILES does (#140, thanks, SherlockianAsh).
 - Fixed: with an older git, work in Reality that only moved or renamed files was taken for nothing, and its copy was deleted. A backup of files that only moved was skipped until the next change.
 
 ## 0.17.0 - 2026-12-26

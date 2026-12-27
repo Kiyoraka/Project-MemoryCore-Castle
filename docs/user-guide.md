@@ -1024,6 +1024,8 @@ In a DEV tab your companion looks before it touches anything it has not read yet
 
 Your companion commits when you ask (*"commit this"*): only the files of the task it finished, named one by one, with a message saying what changed and why. It never stages a secret file and never pushes. To let it commit each finished task by itself in one project, open **⋯** beside the project under **PROJECTS** and tick **Commit finished work by itself** (off for every project until you tick it). It starts with that project's next session; untick it to go back to commits on request.
 
+**Source**, the button on a DEV tab, shows the changed files: click one to see its lines, tick the ones you want and write a message to commit them yourself. A new secret file (`.env`, a key, `credentials`) says **Kept private, not shown** in place of its lines, as FILES does, so nothing secret lands on your screen. If you see it in the list, git does not ignore it yet: leave it unticked, or add its name to `.gitignore`.
+
 ### DEV tabs in HOME's chat
 
 When your companion in HOME talks about one of the DEV tabs (she briefed it, it reported back to her, or she is passing on how it is doing), her line carries a small chip naming that tab and what it wants from you:
