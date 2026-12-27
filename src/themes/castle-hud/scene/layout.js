@@ -15,7 +15,7 @@ export const FLEX = {
   LOUT: { side: 'L', cap: 1, home: ['today', 'notes', 'calendar'] },
   LIN: { side: 'L', cap: 1, home: ['automations', 'projects', 'diary'] },
   LCOL: { side: 'L', cap: 2, home: ['sentinel', 'growth', 'backup', 'database'] },
-  LBOT: { side: 'L', cap: 1, home: ['weather'] },
+  LBOT: { side: 'L', cap: 1, home: ['weather', 'solat'] },
   RIN: { side: 'R', cap: 1, home: ['usage'] },
   ROUT: { side: 'R', cap: 1, home: ['disks'] },
   RBOT: { side: 'R', cap: 1, home: ['credit-openai', 'credit-seedance', 'credit-suno', 'credit-elevenlabs'] },

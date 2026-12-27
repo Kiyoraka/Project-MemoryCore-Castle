@@ -127,7 +127,7 @@ function shutWhenOpen() {
 }
 
 let whereIs = {} // widget id -> the card it is on now (a borrowed widget sits on another card)
-const NAMES = { clock: 'Clock', gauges: 'Gauges', weather: 'Weather', disks: 'Disks', sentinel: 'Sentinel', automations: 'Automations', calendar: 'Calendar', sweep: 'Sweep', usage: 'Usage', today: 'Today', projects: 'Projects', diary: 'Diary', growth: 'Growth', backup: 'Backup', database: 'Database', 'credit-openai': 'OpenAI', 'credit-seedance': 'Seedance', 'credit-suno': 'Suno', 'credit-elevenlabs': 'ElevenLabs' }
+const NAMES = { clock: 'Clock', gauges: 'Gauges', weather: 'Weather', solat: 'Solat', disks: 'Disks', sentinel: 'Sentinel', automations: 'Automations', calendar: 'Calendar', sweep: 'Sweep', usage: 'Usage', today: 'Today', projects: 'Projects', diary: 'Diary', growth: 'Growth', backup: 'Backup', database: 'Database', 'credit-openai': 'OpenAI', 'credit-seedance': 'Seedance', 'credit-suno': 'Suno', 'credit-elevenlabs': 'ElevenLabs' }
 
 let home = null
 let panel = null

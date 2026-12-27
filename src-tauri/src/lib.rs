@@ -81,6 +81,7 @@ mod seal_keys;
 mod ruler_seal;
 mod heart;
 mod disks;
+mod solat;
 mod weather;
 mod meter_watch;
 mod mirror;
@@ -306,6 +307,8 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
         settings.gpu_gauges = current.gpu_gauges.clone();
         // the weather widget's place and units are saved only by its own command (weather_save)
         settings.weather = current.weather.clone();
+        // the Solat card's zone and reminder are saved only by its own command (solat_save)
+        settings.solat = current.solat.clone();
         // Sweep's gear is saved only by its own command (sweep_settings_save)
         settings.sweep = current.sweep.clone();
         // the Sentinel's gear is saved only by its own command (sentinel_settings_save)
@@ -593,6 +596,9 @@ macro_rules! castle_handlers {
                 weather::weather_save,
                 weather::weather_here,
                 weather::weather_read,
+                solat::solat_read,
+                solat::solat_zones,
+                solat::solat_save,
                 sweep::sweep_status,
                 sweep::sweep_measure,
                 worldsmith::pipe::worldsmith_status,
@@ -1265,6 +1271,7 @@ pub fn run() {
             tray::install(app.handle())?;
             app.manage(page_watch::PageWatch::default());
             page_watch::start(app.handle().clone());
+            solat::start(app.handle().clone());
             backup::start_diary_watcher(app.handle());
             studio::start_notice_watcher(app.handle());
             studio::allow_memory_folder(app.handle());
