@@ -543,6 +543,23 @@ try {
   server.close();
 }
 
+// the WhatsApp helper lives only as long as the Castle that holds its input open
+{
+  const helper = spawn(process.execPath, [path.join(here, 'castle-whatsapp.cjs')], {
+    cwd: root,
+    env: { ...process.env, WA_AUTH_DIR: path.join(root, 'wa-auth'), WA_MEDIA_DIR: path.join(root, 'wa-media'), WA_PORT: '0', WA_WITH_CASTLE: '1' },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const ended = new Promise((done) => helper.once('exit', (code) => done(code)));
+  const within = (ms, what) => Promise.race([what, new Promise((done) => setTimeout(() => done('waited'), ms))]);
+  const up = await within(20000, new Promise((done) => helper.stdout.once('data', () => done('up'))));
+  report(up === 'up' && helper.exitCode === null, 'whatsapp helper: runs while Castle holds its input open', String(up));
+  helper.stdin.destroy();
+  const code = await within(5000, ended);
+  report(code === 0, 'whatsapp helper: ends when Castle is gone', `exit ${code}`);
+  if (code === 'waited') helper.kill();
+}
+
 console.log('');
 try {
   fs.rmSync(root, { recursive: true, force: true });

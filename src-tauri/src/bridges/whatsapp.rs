@@ -315,7 +315,9 @@ fn ensure_started(app: &AppHandle, store: &SettingsStore, state: &WhatsAppState)
         .env("WA_MEDIA_DIR", media_dir(store))
         .stdout(log.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null()))
         .stderr(Stdio::from(log))
-        .stdin(Stdio::null());
+        // the helper ends when this pipe closes, so it never outlives a Castle that crashed or was ended by force
+        .env("WA_WITH_CASTLE", "1")
+        .stdin(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -324,6 +326,11 @@ fn ensure_started(app: &AppHandle, store: &SettingsStore, state: &WhatsAppState)
     let child = command.spawn().map_err(|_| "The WhatsApp helper could not be started.".to_string())?;
     *state.child.lock().unwrap() = Some(child);
     Ok(())
+}
+
+/// Castle quits: the helper goes with it.
+pub fn stop_with_castle(app: &AppHandle) {
+    stop(&app.state::<WhatsAppState>());
 }
 
 fn stop(state: &WhatsAppState) {

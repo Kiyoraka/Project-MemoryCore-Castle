@@ -149562,6 +149562,13 @@ var server = import_node_http.default.createServer(async (req, res) => {
     json(res, 500, { error: String(error?.message ?? error) });
   }
 });
+if (process.env.WA_WITH_CASTLE === "1") {
+  const over = () => process.exit(0);
+  process.stdin.on("end", over);
+  process.stdin.on("close", over);
+  process.stdin.on("error", over);
+  process.stdin.resume();
+}
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`castle-whatsapp listening on 127.0.0.1:${PORT}`);
 });

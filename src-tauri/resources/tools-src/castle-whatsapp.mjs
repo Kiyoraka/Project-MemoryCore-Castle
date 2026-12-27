@@ -174,6 +174,16 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
+// Castle holds the other end of this helper's input open. When Castle goes, however it goes (a crash, a forced end),
+// that end closes and the helper ends too: left alone it would ask WhatsApp for a new code for ever.
+if (process.env.WA_WITH_CASTLE === '1') {
+  const over = () => process.exit(0)
+  process.stdin.on('end', over)
+  process.stdin.on('close', over)
+  process.stdin.on('error', over)
+  process.stdin.resume()
+}
+
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`castle-whatsapp listening on 127.0.0.1:${PORT}`)
 })

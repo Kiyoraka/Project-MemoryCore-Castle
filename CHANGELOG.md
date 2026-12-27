@@ -37,6 +37,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - A waiting change of app says when a drawing holds it (#215, thanks, SherlockianAsh).
 - Fixed: a computer that slept was reported as a frozen page, and the chat room could drop a face it still showed (#208, #216, thanks, SherlockianAsh).
 - For builders: Vite 8.3.8, past a critical advisory against its development server (it is not in the app), and a helper's release is never GitHub's latest (#209, #218, thanks, SherlockianAsh).
+- Fixed: the WhatsApp helper went on in the background after Castle crashed or was ended by force, asking WhatsApp for a new code for ever. It ends with Castle now.
 - Fixed: a secure web socket (the Discord bridge, COMMAND's sessions) could end before it connected (#223, thanks, SherlockianAsh).
 - Fixed: DEV's Source showed every line of a new `.env` or key file that git does not ignore. It says "Kept private, not shown" now, staged or not, as FILES does (#140, thanks, SherlockianAsh).
 - Fixed: with an older git, work in Reality that only moved or renamed files was taken for nothing, and its copy was deleted. A backup of files that only moved was skipped until the next change.
