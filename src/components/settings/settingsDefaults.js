@@ -31,6 +31,7 @@ export const SETTINGS_DEFAULTS = {
   keeperSpeaks: true,
   tellTime: true,
   wakeBrief: true,
+  wakeNoteTokens: 0,
   forgeProposals: true,
   devAutoCommit: [],
   devRunCommands: [],

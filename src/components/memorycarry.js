@@ -25,3 +25,34 @@ export function carried(weights = []) {
   const waking = weights.filter((w) => w.wakes && !w.sleeps).reduce((sum, w) => sum + (w.tokens ?? 0), 0)
   return { files, sections, waking }
 }
+
+// The lighter wake: only the newest session notes wake, up to a number of tokens (0: everything)
+export const WAKE_NOTES_FIRST = 8000
+export const WAKE_NOTES_RANGE = 'Give a whole number of tokens from 1,000 to 100,000.'
+
+/** The typed number ("8,000"), or null when it is not one in range. */
+export function wakeNotesNumber(text) {
+  const plain = String(text).replace(/[\s,]/g, '')
+  const n = /^\d+$/.test(plain) ? Number(plain) : 0
+  return n >= 1000 && n <= 100000 ? n : null
+}
+
+/** "auto", "always" or "sleep". */
+export function noteChoice(w) {
+  return w.sleeps ? 'sleep' : w.always ? 'always' : 'auto'
+}
+
+/** An automatic note left asleep because newer ones took the room. */
+export function noRoom(w) {
+  return noteChoice(w) === 'auto' && !w.wakes
+}
+
+/** Runs jobs one after another, so an older answer never lands after a newer one. */
+export function inOrder() {
+  let last = Promise.resolve()
+  return (job) => {
+    const next = last.then(job)
+    last = next.catch(() => {})
+    return next
+  }
+}

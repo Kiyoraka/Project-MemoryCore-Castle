@@ -637,7 +637,7 @@ export const diaryStamp = () => invoke('diary_stamp')
 export const dbStatus = () => invoke('db_status')
 // Settings > Database > What your companion carries (memory_weight.rs): every memory file and session section, weighed
 export const memoryWeights = () => invoke('memory_weights')
-export const memorySectionSleep = (heading, sleeps) => invoke('memory_section_sleep', { heading, sleeps })
+export const memorySectionWake = (heading, choice) => invoke('memory_section_wake', { heading, choice })
 export const memorySectionCap = (heading, cap) => invoke('memory_section_cap', { heading, cap })
 // Dreams (dream.rs): proposals the member accepts or undoes; the companion never decides
 export const dreamChanges = () => invoke('dream_changes')

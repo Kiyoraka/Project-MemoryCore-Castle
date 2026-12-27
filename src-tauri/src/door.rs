@@ -198,7 +198,10 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
             memdb::migrate(conn)?;
             Ok(crate::dream::lines(&crate::dream::list(conn)?))
         }
-        ["memory", "weigh"] => Ok(crate::memory_weight::weigh_lines(&crate::memory_weight::weights(conn)?)),
+        ["memory", "weigh"] => {
+            let limit = crate::settings::from_disk().unwrap_or_default().wake_note_tokens;
+            Ok(crate::memory_weight::weigh_lines(&crate::memory_weight::weights(conn, limit)?))
+        }
         ["story", rest @ ..] => crate::memory_rows::story_door(conn, ask, rest),
         ["media", rest @ ..] => crate::memory_rows::media_door(conn, ask, memory, rest),
         ["song", rest @ ..] => crate::memory_rows::song_door(conn, ask, rest),

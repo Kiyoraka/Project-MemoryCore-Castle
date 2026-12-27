@@ -19,7 +19,7 @@ pub const HOST: &str = "127.0.0.1";
 pub const ENV_KEYS: [&str; 5] = ["MEMORY_DB_HOST", "MEMORY_DB_PORT", "MEMORY_DB_NAME", "MEMORY_DB_USER", "MEMORY_DB_PASSWORD"];
 
 /// The migrations, in order. A released file is never edited; a change is a new entry.
-pub const MIGRATIONS: [(&str, &str); 49] = [
+pub const MIGRATIONS: [(&str, &str); 50] = [
     ("001_core", include_str!("../resources/schema/001_core.sql")),
     ("002_imported_files", include_str!("../resources/schema/002_imported_files.sql")),
     ("003_memory_skills", include_str!("../resources/schema/003_memory_skills.sql")),
@@ -69,6 +69,7 @@ pub const MIGRATIONS: [(&str, &str); 49] = [
     ("047_decrees", include_str!("../resources/schema/047_decrees.sql")),
     ("048_browser_bookmarks_gone", include_str!("../resources/schema/048_browser_bookmarks_gone.sql")),
     ("049_diary_written_by", include_str!("../resources/schema/049_diary_written_by.sql")),
+    ("050_wakes_always", include_str!("../resources/schema/050_wakes_always.sql")),
 ];
 
 /// How to reach one database.
@@ -367,6 +368,8 @@ mod tests {
         assert!(MIGRATIONS[41].0 == "042_skill_proposals" && MIGRATIONS[41].1.starts_with("CREATE TABLE skill_proposals"), "no comment before the first statement");
         assert!(MIGRATIONS[42].0 == "043_companion_heart" && MIGRATIONS[42].1.starts_with("CREATE TABLE companion_heart"), "no comment before the first statement");
         assert_eq!(statements(MIGRATIONS[42].1).len(), 1, "one statement; its comment comes after and is dropped");
+        assert!(MIGRATIONS[49].0 == "050_wakes_always" && MIGRATIONS[49].1.starts_with("ALTER TABLE session_sections"), "no comment before the first statement");
+        assert_eq!(statements(MIGRATIONS[49].1).len(), 1);
     }
 
     #[test]
