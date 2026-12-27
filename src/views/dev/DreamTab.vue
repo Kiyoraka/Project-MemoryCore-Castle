@@ -2,9 +2,8 @@
 // Another brain at work in a DEV project (Kiyo's pick castle-dream-dev-tab-1): its steps on the left, its branch, what
 // it changed and See changes · Merge · Drop on the right. It works in a copy; the member's own files are untouched
 // until they press Merge, and nothing here ever pushes.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DiffView from './DiffView.vue'
-import { onRealityWork, realityChanges, realityDecide, realityList, realityStart, realityStop } from '../../api/castle.js'
+import { useReality } from './useReality.js'
 
 const props = defineProps({
   folder: { type: String, required: true },
@@ -12,78 +11,7 @@ const props = defineProps({
   brain: { type: String, default: 'Codex' },
   shown: { type: Boolean, default: true },
 })
-const works = ref([])
-const branch = ref('') // the one on show; '' is a new task
-const changes = ref(null)
-const task = ref('')
-const busy = ref('')
-const problem = ref('')
-const asking = ref(false) // Drop asks once
-const diff = ref(null)
-const work = computed(() => works.value.find((w) => w.branch === branch.value) ?? null)
-const working = computed(() => work.value?.state === 'working')
-const STATE = { working: 'Working…', waiting: 'Done', nothing: 'Nothing to change', failed: 'Not finished', stopped: 'Stopped' }
-
-async function read() {
-  try {
-    const list = await realityList(props.folder)
-    works.value = list
-    if (!list.some((w) => w.branch === branch.value)) branch.value = list.at(-1)?.branch ?? ''
-  } catch (reason) {
-    problem.value = String(reason)
-  }
-}
-async function readChanges() {
-  changes.value = null
-  asking.value = false
-  if (work.value?.state !== 'waiting') return
-  const mine = branch.value
-  try {
-    const answer = await realityChanges(props.folder, mine)
-    if (mine === branch.value) changes.value = answer
-  } catch (reason) {
-    problem.value = String(reason)
-  }
-}
-watch(() => props.folder, () => { branch.value = ''; works.value = []; problem.value = ''; read() })
-watch(() => `${branch.value} ${work.value?.state}`, readChanges, { immediate: true })
-let stop = null
-let gone = false
-onMounted(async () => {
-  read()
-  const off = await onRealityWork(read).catch(() => null)
-  if (gone) off?.()
-  else stop = off
-})
-onBeforeUnmount(() => {
-  gone = true
-  stop?.()
-})
-
-async function doing(what, run) {
-  if (busy.value) return
-  busy.value = what
-  problem.value = ''
-  try {
-    await run()
-  } catch (reason) {
-    problem.value = String(reason)
-  } finally {
-    busy.value = ''
-  }
-}
-const start = () => doing('start', async () => {
-  const made = await realityStart(props.folder, task.value)
-  task.value = ''
-  await read()
-  branch.value = made.branch
-})
-const decide = (merge) => doing(merge ? 'merge' : 'drop', async () => {
-  await realityDecide(props.folder, branch.value, merge)
-  branch.value = ''
-  await read()
-})
-const end = () => doing('stop', () => realityStop())
+const { works, branch, changes, task, busy, problem, asking, diff, work, working, STATE, start, decide, end } = useReality(() => props.folder)
 </script>
 
 <template>
