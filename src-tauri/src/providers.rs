@@ -142,8 +142,9 @@ pub fn remember(
     // the whole journal, so where Chat's shown talk begins is carried over, never reset by a write
     let mut journal = read_journal(store, room)?;
     journal.version = 1;
-    // a talk picked up again is read from its first line under a new generation: a line kept already is the same line
-    let own = |e: &ChatEntry| Some((own_id(&e.id, provider)?.to_string(), e.role.clone(), e.text.clone()));
+    // a talk picked up again is read from its first line under a new generation: a line kept already is the same line.
+    // Files are counted afresh in every session, so two of one name are told apart by where they are.
+    let own = |e: &ChatEntry| Some((own_id(&e.id, provider)?.to_string(), e.role.clone(), e.text.clone(), e.path.clone()));
     let mut kept: std::collections::HashSet<_> = journal.entries.iter().filter_map(own).collect();
     for entry in entries {
         entry.id = format!("{}-{generation}-{}", provider.command(), entry.id);
@@ -1539,6 +1540,24 @@ mod tests {
         assert!(history(&store, Room::Story).is_empty());
         store.current.lock().unwrap().memory_folder = Some("memory-b".into());
         assert!(history(&store, Room::Main).is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+    #[test]
+    fn two_sessions_pictures_of_one_name_are_both_kept() {
+        let root = temp("one-name");
+        let store = SettingsStore::open(&root);
+        store.current.lock().unwrap().memory_folder = Some("memory-names".into());
+        let picture = |folder: &str| {
+            let mut e = entry("media-1");
+            (e.role, e.text, e.path) = ("picture".into(), "scene.png".into(), Some(format!("{folder}/scene.png")));
+            e
+        };
+        remember(&store, Room::Main, Cli::Claude, 1, &mut [picture("monday")]).unwrap();
+        remember(&store, Room::Main, Cli::Claude, 2, &mut [picture("tuesday")]).unwrap();
+        // the first talk picked up again: its picture is the one kept already
+        remember(&store, Room::Main, Cli::Claude, 3, &mut [picture("monday")]).unwrap();
+        let paths: Vec<_> = history(&store, Room::Main).into_iter().filter_map(|e| e.path).collect();
+        assert_eq!(paths, ["monday/scene.png", "tuesday/scene.png"]);
         let _ = std::fs::remove_dir_all(root);
     }
     #[test]
