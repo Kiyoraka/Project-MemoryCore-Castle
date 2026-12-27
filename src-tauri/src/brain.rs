@@ -470,16 +470,6 @@ pub fn tokens_for(words: u32) -> u32 {
     words * 5 / 2 + 200
 }
 
-/// The whole window after a turn: an engine that kept what it read reports only the new part, so a smaller number
-/// than before is added to what was there. Pure.
-pub fn whole_read(reported: Option<i64>, before: Option<(i64, i64)>, letters: usize) -> Option<i64> {
-    let now = reported?;
-    Some(match before {
-        Some((read, wrote)) if now < read => read + wrote + (letters as i64 + 3) / 4,
-        _ => now,
-    })
-}
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Answer {
     pub text: String,
@@ -552,7 +542,8 @@ fn take_piece(line: &str, into: &mut Answer) -> Result<bool, String> {
         return Err(format!("The brain answered: {}", cut_to(e, 200)));
     }
     let number = |a: &str, b: &str| v.pointer(a).or_else(|| v.pointer(b)).and_then(Value::as_i64);
-    into.tokens_in = number("/usage/prompt_tokens", "/prompt_eval_count").or(into.tokens_in);
+    // the whole prompt: the engine's `prompt_eval_count` is only the part it had not read before
+    into.tokens_in = number("/usage/prompt_tokens", "/prompt_tokens").or(into.tokens_in);
     into.tokens_out = number("/usage/completion_tokens", "/eval_count").or(into.tokens_out);
     let piece = v.pointer("/choices/0/delta/content").or_else(|| v.pointer("/choices/0/message/content")).or_else(|| v.pointer("/message/content")).and_then(Value::as_str).unwrap_or("");
     into.text.push_str(piece);
@@ -721,8 +712,6 @@ mod tests {
         assert_eq!(shown("[Friday 7:10 PM] Hello"), "Hello");
         assert_eq!(shown("[a note] stays"), "[a note] stays");
         assert_eq!(whole_sentences("One. Two is cut he"), "One.");
-        assert_eq!(whole_read(Some(50), Some((900, 80)), 40), Some(990));
-        assert_eq!((whole_read(Some(950), Some((900, 80)), 40), whole_read(None, None, 1)), (Some(950), None));
     }
 
     #[test]
@@ -734,8 +723,8 @@ mod tests {
         assert_eq!(a, Answer { text: "Hello".into(), tokens_in: Some(12), tokens_out: Some(3) });
         let mut b = Answer::default();
         take_piece(r#"{"message":{"content":"Hi"},"done":false}"#, &mut b).unwrap();
-        take_piece(r#"{"done":true,"prompt_eval_count":7,"eval_count":2}"#, &mut b).unwrap();
-        assert_eq!(b, Answer { text: "Hi".into(), tokens_in: Some(7), tokens_out: Some(2) });
+        take_piece(r#"{"done":true,"prompt_eval_count":7,"prompt_tokens":907,"eval_count":2}"#, &mut b).unwrap();
+        assert_eq!(b, Answer { text: "Hi".into(), tokens_in: Some(907), tokens_out: Some(2) });
         assert!(take_piece(r#"data: {"error":{"message":"no balance"}}"#, &mut b).unwrap_err().contains("no balance"));
         assert_eq!(scrub("bad key sk-12345", Some("sk-12345")), "bad key ****");
     }
