@@ -517,10 +517,11 @@ fn memory_body(conn: &mut impl Queryable, with_decrees: bool) -> Result<Option<S
     let files: Vec<(String, String)> = conn
         .query("SELECT path, body FROM memory_files WHERE boot_order IS NOT NULL ORDER BY boot_order, path")
         .map_err(sql("Reading the memory"))?;
-    // the sections the member put to sleep stay out of the wake and are named at its end
+    let settings = crate::settings::from_disk().unwrap_or_default();
+    // the sections put to sleep, or past the member's limit, stay out of the wake and are named at its end
     // (session_text stays whole: the move-in check and the room shelf read all of it)
     let whole = session_text(conn)?;
-    let (session, sleeping) = crate::memory_weight::waking_session(conn).unwrap_or((whole.clone(), Vec::new()));
+    let (session, left_out) = crate::memory_weight::waking_session(conn, settings.wake_note_tokens).unwrap_or((whole.clone(), String::new()));
     if files.is_empty() && whole.is_empty() {
         return Ok(None);
     }
@@ -534,15 +535,14 @@ fn memory_body(conn: &mut impl Queryable, with_decrees: bool) -> Result<Option<S
         body.push_str(&mood_block(&mood));
     }
     // what it feels right now, under the mood (heart.rs); the member may keep it without a heart
-    let settings = crate::settings::from_disk().unwrap_or_default();
     if settings.heart_on {
         if let Ok(live) = crate::heart::live(conn) {
             body.push_str(&crate::heart::heart_block(&live, settings.heart_heavy_aloud));
         }
     }
     // how much woke with her, in one line (memory_weight.rs); a failed weighing costs nothing
-    body.push_str(&crate::memory_weight::sleeping_block(&sleeping));
-    if let Ok(weights) = crate::memory_weight::weights(conn) {
+    body.push_str(&left_out);
+    if let Ok(weights) = crate::memory_weight::weights(conn, settings.wake_note_tokens) {
         body.push_str(&crate::memory_weight::wake_line(&weights));
     }
     Ok(Some(body))

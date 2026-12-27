@@ -87,7 +87,8 @@ pub struct Synced {
 /// Files, traits, decrees, sections.
 type Waking = (Vec<(String, String)>, String, String, Vec<(String, String)>);
 
-/// What wakes at home, read from the memory database: files (not the session file), traits, decrees, sections.
+/// What a node is given, read from the memory database: files that wake (not the session file), traits, decrees, and every
+/// section not put to sleep. The member's limit on notes is for home; a node picks what wakes there itself (wake.rs).
 fn waking(conn: &mut mysql::Conn) -> Result<Waking, String> {
     let files: Vec<(String, String)> = conn
         .query("SELECT path, body FROM memory_files WHERE boot_order IS NOT NULL ORDER BY boot_order, path")

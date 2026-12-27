@@ -885,7 +885,7 @@ macro_rules! castle_handlers {
                 recall::memory_recall,
                 books::memory_books,
                 memory_weight::memory_weights,
-                memory_weight::memory_section_sleep,
+                memory_weight::memory_section_wake,
                 memory_weight::memory_section_cap,
                 dream::dream_changes,
                 dream::dream_accept,

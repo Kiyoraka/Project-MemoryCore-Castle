@@ -370,6 +370,8 @@ pub struct Settings {
     /// Waking the companion hands it a short brief from the memory database (briefing.rs): the last
     /// diary page, the reminders due, each active project's next task.
     pub wake_brief: bool,
+    /// How many tokens of session notes wake, newest first; the rest are listed by title. 0: all of them.
+    pub wake_note_tokens: u32,
     /// The companion may propose skills (forge.rs); each waits for the member's Approve. Mirrored into
     /// the memory database's castle_switches for the door.
     pub forge_proposals: bool,
@@ -836,6 +838,7 @@ impl Default for Settings {
             keeper_speaks: true,
             tell_time: true,
             wake_brief: true,
+            wake_note_tokens: 0,
             forge_proposals: true,
             dev_auto_commit: Vec::new(),
             display_clock: false,
@@ -966,6 +969,7 @@ impl Settings {
         self.room_pictures_per_day = self.room_pictures_per_day.min(5);
         if !["low", "medium"].contains(&self.room_picture_quality.as_str()) { self.room_picture_quality = "low".into(); }
         self.room_voices_per_day = self.room_voices_per_day.min(5);
+        if self.wake_note_tokens != 0 { self.wake_note_tokens = self.wake_note_tokens.clamp(1_000, 100_000); }
         // an ElevenLabs voice id is letters and digits; anything else is no choice (the default voice)
         self.room_voice_id = self.room_voice_id.take().map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric()));
         fn clean(value: Option<String>) -> Option<String> {
@@ -1609,6 +1613,17 @@ mod tests {
     }
 
     #[test]
+    fn every_note_wakes_unless_the_member_sets_a_limit() {
+        let of = |json: &str| serde_json::from_str::<Settings>(json).unwrap().normalized().wake_note_tokens;
+        assert_eq!(Settings::default().wake_note_tokens, 0);
+        assert_eq!(of(r#"{"setupDone":true}"#), 0);
+        assert_eq!(of(r#"{"wakeNoteTokens":0}"#), 0);
+        assert_eq!(of(r#"{"wakeNoteTokens":5}"#), 1_000);
+        assert_eq!(of(r#"{"wakeNoteTokens":8000}"#), 8_000);
+        assert_eq!(of(r#"{"wakeNoteTokens":4000000}"#), 100_000);
+    }
+
+    #[test]
     fn a_missing_file_gives_the_defaults_with_start_up_off() {
         let folder = temp_folder("missing");
         let (settings, warning) = load(&folder.join(FILE_NAME));
@@ -1660,6 +1675,7 @@ mod tests {
             keeper_speaks: false,
             tell_time: false,
             wake_brief: false,
+            wake_note_tokens: 8_000,
             forge_proposals: false,
             dev_auto_commit: vec!["D:/Projects/shop".into()],
             display_clock: true,
