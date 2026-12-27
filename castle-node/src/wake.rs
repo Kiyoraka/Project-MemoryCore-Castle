@@ -7,7 +7,7 @@
 
 use std::collections::HashSet;
 
-use crate::memory::{Item, KINDS};
+use crate::memory::{Item, DECREES_KEY, KINDS};
 
 /// The ceiling for the whole text, named files included.
 pub const BUDGET: usize = 240_000;
@@ -28,7 +28,7 @@ pub fn machine_name() -> String {
 }
 
 /// A file key with either slash and any letter case.
-fn normal(key: &str) -> String {
+pub(crate) fn normal(key: &str) -> String {
     key.replace('\\', "/").trim().trim_matches('/').to_lowercase()
 }
 
@@ -43,12 +43,19 @@ pub fn compose_within(all: &[Item], project: &str, wake_files: &[String], machin
     let wake: HashSet<String> = wake_files.iter().map(|k| normal(k)).filter(|k| !k.is_empty()).collect();
     let header = header(project, machine);
     let mut loaded: HashSet<(&str, &str)> = HashSet::new();
+    // The member's decrees go above everything, whole, and the rest has what is left of the budget.
+    let mut decrees = String::new();
+    if let Some(item) = all.iter().find(|i| i.kind == "file" && i.key == DECREES_KEY) {
+        decrees = format!("{}\n\n", item.content.trim());
+        loaded.insert((&item.kind, &item.key));
+    }
+    let budget = budget.saturating_sub(decrees.len());
     // The asleep list is reserved for at its longest (nothing loaded), so loading never pushes the total over the budget.
     let reserved: usize = asleep_lines(all, &loaded).iter().map(String::len).sum();
     let mut available = budget.saturating_sub(header.len() + ASLEEP_HEADING.len() + reserved);
     let mut text = header;
 
-    for file in all.iter().filter(|i| i.kind == "file" && wake.contains(&normal(&i.key))) {
+    for file in all.iter().filter(|i| i.kind == "file" && i.key != DECREES_KEY && wake.contains(&normal(&i.key))) {
         let rendered = render(file);
         if rendered.len() > available {
             continue;
@@ -93,7 +100,7 @@ pub fn compose_within(all: &[Item], project: &str, wake_files: &[String], machin
         }
         text.truncate(cut);
     }
-    Some(text)
+    Some(decrees + &text)
 }
 
 /// Each sleeping file by name; each other kind (sleeping session sections too) as one line with its count.
@@ -204,5 +211,21 @@ mod tests {
         // With too little room it stays asleep and is listed.
         let tight = compose_within(&all, "scratch", &["main/big.md".into()], "home-server", 20_000, SECTION_CAP).unwrap();
         assert!(!tight.contains("BBBB") && tight.contains("- file/main/big.md (about 50000 characters)"));
+    }
+
+    #[test]
+    fn the_decrees_wake_first_and_whole_whatever_the_budget() {
+        let mut all = memory();
+        let words = format!("===== your person's decrees =====\n- Decree 1: {}", "Ask first. ".repeat(60));
+        all.push(item("file", DECREES_KEY, &format!("\n{words}\n")));
+        for budget in [200, 900, 2_000, 60_000] {
+            let text = compose_within(&all, "scratch", &["main/big.md".into(), DECREES_KEY.into()], "home-server", budget, SECTION_CAP).unwrap();
+            assert!(text.starts_with(&format!("{}\n\n", words.trim())), "{budget}: {text:.80}");
+            assert_eq!(text.matches("Decree 1:").count(), 1);
+            assert!(!text.contains(DECREES_KEY), "never listed as asleep");
+            assert!(text.len() <= budget.max(words.len() + 2), "{budget}: the rest gives way, {}", text.len());
+        }
+        let text = compose(&all, "scratch", &[], "home-server").unwrap();
+        assert!(text.contains("# Your memory on this node") && text.contains("- file/main/core.md (about"));
     }
 }
