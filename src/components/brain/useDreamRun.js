@@ -16,6 +16,7 @@ export function useDreamRun(tell, brain = useBrain()) {
   const run = ref(null) // { world, visit }: the one on stage
   const card = ref(null)
   const busy = ref(false)
+  let refused = false // a new run was refused: its words go once the last beat is written
   let turn = 0 // a beat that arrives after the member left is kept in the house, never put on another stage
 
   async function ask(world) {
@@ -42,11 +43,19 @@ export function useDreamRun(tell, brain = useBrain()) {
       if (mine === turn) tell(String(reason))
     } finally {
       busy.value = false
+      if (refused && mine !== turn) tell('')
+      refused = false
     }
   }
 
   /** The run put on stage: the world to show, or null when it could not be opened. */
   async function open(world, visit) {
+    // a new run needs its opening written now; a stage without one would stay empty
+    if (!visit && busy.value) {
+      refused = true
+      tell(`${teller.value} is still writing the last one. Begin the new run when it is done.`)
+      return null
+    }
     const mine = ++turn
     card.value = null
     if (visit) {
