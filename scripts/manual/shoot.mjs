@@ -71,7 +71,8 @@ async function click(page, at) {
 const KEYS = { Escape: 27, Enter: 13, Tab: 9 }
 async function key(page, name) {
   const pressed = { key: name, code: name, windowsVirtualKeyCode: KEYS[name] }
-  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...pressed })
+  // a button takes Enter only with its character
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...pressed, ...(name === 'Enter' ? { text: '\r' } : {}) })
   await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...pressed })
 }
 

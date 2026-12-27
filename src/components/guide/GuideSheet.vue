@@ -19,7 +19,8 @@ const chapters = readGuide(guideText)
 const pages = pagesOf(chapters)
 const page = shallowRef(findPage(chapters, ROOM_PAGE[props.room]) ?? pages[0])
 const opened = ref(page.value.chapter.id) // the chapter unfolded in the list
-const folded = ref(false)
+// a narrow window (half a small screen) begins with the chapters folded to their icons
+const folded = ref(window.innerWidth < 700)
 const step = ref(0)
 const zoom = ref(null)
 const query = ref('')
@@ -42,6 +43,12 @@ function show(next) {
   query.value = ''
   nextTick(() => main.value?.scrollTo({ top: 0 }))
 }
+/** Enter in the search opens the first place found, and the keys go on in its page. */
+function openFirst() {
+  if (!found.value.length) return
+  show(found.value[0])
+  main.value?.focus({ preventScroll: true })
+}
 const toggle = (chapter) => {
   if (folded.value) {
     folded.value = false
@@ -59,7 +66,7 @@ watch(step, () => (zoom.value = null))
 <template>
   <ModalSheet tag="GUIDE" :title="`${page.chapter.title}${page.section.title === page.chapter.title ? '' : ` › ${page.section.title}`}`" wide @close="close">
     <template #head>
-      <input v-model="query" class="find" type="search" placeholder="Search every feature" aria-label="Search the guide" maxlength="80" spellcheck="false" />
+      <input v-model="query" class="find" type="search" placeholder="Search every feature" aria-label="Search the guide" maxlength="80" spellcheck="false" @keydown.enter="openFirst" />
     </template>
     <div class="guide" :class="{ folded }">
       <nav class="chapters" aria-label="Chapters">
@@ -80,7 +87,7 @@ watch(step, () => (zoom.value = null))
         <button type="button" class="fold" :title="folded ? 'Show the names' : 'Fold to icons'" :aria-label="folded ? 'Show the names' : 'Fold to icons'" @click="folded = !folded">{{ folded ? '»' : '«' }}</button>
       </nav>
 
-      <div ref="main" class="page">
+      <div ref="main" class="page" tabindex="-1">
         <section v-if="query.trim()" class="results" aria-live="polite">
           <p class="count">{{ found.length ? `${found.length} ${found.length === 1 ? 'place' : 'places'}` : 'Nothing in the guide says that. Try one word.' }}</p>
           <button v-for="p in found" :key="p.section.id" type="button" class="hit" @click="show(p)"><strong>{{ p.section.title }}</strong><span>{{ p.chapter.title }}</span></button>
@@ -171,6 +178,7 @@ ul { list-style: none; }
 .fold { align-self: flex-start; width: 34px; color: var(--text-dim); text-align: center !important; }
 
 /* the page */
+.page:focus { outline: none; }
 .page { min-height: 0; overflow-y: auto; padding: 18px 24px 22px; scrollbar-width: var(--scrollbar-width); scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
 .page > * + * { margin-top: 18px; }
 .words { max-width: 78ch; }
