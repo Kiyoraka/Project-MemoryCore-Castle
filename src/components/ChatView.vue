@@ -446,7 +446,7 @@ async function send(text) {
     return false
   }
   if (isClaude.value && readChoices(now)?.trust) {
-    sendProblem.value = 'Answer the question about the folder first, then send this.'
+    sendProblem.value = 'Answer the question above first, then send this.'
     return false
   }
   // An answer must reach the question showing now, never wait in the queue behind it.
