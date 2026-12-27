@@ -110,6 +110,26 @@ pub fn not_saved_yet(settings: &Path, branch: &str) -> bool {
     is_dream(branch) && beside(&copy_of(settings, branch), ".kept.txt").exists()
 }
 
+/// The branch checked out in `project`, or "" when HEAD is on none.
+pub fn branch_now(project: &Path) -> String {
+    git(project, &["symbolic-ref", "-q", "HEAD"], QUICK).ok().and_then(|r| r.trim().strip_prefix("refs/heads/").map(String::from)).unwrap_or_default()
+}
+
+/// Where `begin` notes the branch the member stood on: in the project's own config, which git clears with the branch.
+fn base_key(branch: &str) -> String {
+    format!("branch.{branch}.castle-base")
+}
+
+/// The branch the member stood on when this dream's work began, or "" when unknown.
+pub fn base_of(project: &Path, branch: &str) -> String {
+    git(project, &["config", "--get", &base_key(branch)], QUICK).map(|b| b.trim().to_string()).unwrap_or_default()
+}
+
+/// The same as the copy keeps it, for while the branch is not in the project yet.
+pub fn begun_on(copy: &Path) -> String {
+    git(copy, &["config", "--get", "castle.base"], QUICK).map(|b| b.trim().to_string()).unwrap_or_default()
+}
+
 fn there(project: &Path, branch: &str) -> bool {
     run(project, &["rev-parse", "--verify", "-q", &format!("refs/heads/{branch}")], QUICK).is_ok_and(|r| r.ok)
 }
@@ -126,6 +146,7 @@ pub fn begin(settings: &Path, project: &Path, brain: &str, task: &str, day: &str
     let copy = dreams(settings).join(branch.replace('/', "_"));
     std::fs::create_dir_all(dreams(settings)).map_err(|_| "A folder for the copy could not be made.".to_string())?;
     let (from, to) = (top.display().to_string(), copy.display().to_string());
+    let base = branch_now(&top);
     let made = (|| {
         // --no-hardlinks: not one file is shared with the member's own .git
         git(dreams(settings).as_path(), &quiet(&["clone", "-q", "--no-hardlinks", "--no-tags", "--single-branch", "--", &from, &to]), LONG)?;
@@ -134,7 +155,8 @@ pub fn begin(settings: &Path, project: &Path, brain: &str, task: &str, day: &str
         }
         git(&copy, &quiet(&["checkout", "-q", "-b", &branch]), QUICK)?;
         // where the copy began, so a later try at saving still knows there is something to bring
-        git(&copy, &["update-ref", "refs/castle/base", "HEAD"], QUICK)
+        git(&copy, &["update-ref", "refs/castle/base", "HEAD"], QUICK)?;
+        git(&copy, &["config", "castle.base", &base], QUICK)
     })();
     if let Err(why) = made {
         let _ = std::fs::remove_dir_all(&copy);
@@ -202,6 +224,8 @@ pub fn save(work: &Copy, title: &str, brain: &str) -> Result<bool, String> {
     }
     carry_large(copy, project)?;
     git(project, &quiet(&["fetch", "-q", "--no-tags", "--no-write-fetch-head", &work.copy, &format!("HEAD:refs/heads/{}", work.branch)]), LONG)?;
+    // the branch is in the project now; without this note its base is only unknown
+    let _ = git(project, &["config", &base_key(&work.branch), &begun_on(copy)], QUICK);
     Ok(true)
 }
 
@@ -364,17 +388,27 @@ fn through_links(top: &Path, head: &str, writes: &[Write]) -> Result<Vec<String>
     Ok(links)
 }
 
-/// Merges the branch into the one the member stands on, by their own press. Refused, with nothing touched, while
-/// they have unsaved work or when the two clash.
-pub fn merge(project: &Path, branch: &str) -> Result<(), String> {
-    merge_within(project, branch, LONG, &|| {})
+/// Merges the branch into the one the member stands on, by their own press. `into` is the branch their press was
+/// meant for: when it is given and they stand elsewhere or on no branch, nothing is touched. Refused too while they
+/// have unsaved work or when the two clash.
+pub fn merge(project: &Path, branch: &str, into: Option<&str>) -> Result<(), String> {
+    merge_within(project, branch, into, LONG, &|| {})
 }
 
 /// `merge`, with git's time limit and what happens between the check and the merge in a test's hands.
-fn merge_within(project: &Path, branch: &str, limit: Duration, between: &dyn Fn()) -> Result<(), String> {
+fn merge_within(project: &Path, branch: &str, into: Option<&str>, limit: Duration, between: &dyn Fn()) -> Result<(), String> {
     ours(branch)?;
     if !there(project, branch) {
         return Err("That branch is not here any more.".into());
+    }
+    if let Some(meant) = into {
+        let on = branch_now(project);
+        if on.is_empty() {
+            return Err("Your project is not on a branch (a detached HEAD). Check out the branch you want the work in, then merge.".into());
+        }
+        if meant != on {
+            return Err(format!("Your project is on {on} now, not {meant}. Nothing was merged. Check out {meant} again, or look once more and merge into {on}."));
+        }
     }
     if !git(project, &["status", "--porcelain"], QUICK)?.trim().is_empty() {
         return Err("You have unsaved changes in this project. Commit them first, then merge.".into());
@@ -534,7 +568,7 @@ mod tests {
         assert!(is_dream("dream/codex/20261225-fix-prices"));
         for bad in ["main", "dream/codex", "dream/codex/../main", "dream/codex/a b", "dream//x", "dream/codex/-D", "xdream/codex/a", "dream/codex/a/b"] {
             assert!(!is_dream(bad), "{bad}");
-            assert!(merge(Path::new("."), bad).is_err() && drop_dream(Path::new("."), Path::new("."), bad).is_err() && changes(Path::new("."), bad).is_err());
+            assert!(merge(Path::new("."), bad, None).is_err() && drop_dream(Path::new("."), Path::new("."), bad).is_err() && changes(Path::new("."), bad).is_err());
         }
     }
 
@@ -584,10 +618,10 @@ mod tests {
         assert_eq!(seen.files.iter().map(|f| (f.path.as_str(), f.added, f.removed)).collect::<Vec<_>>(), [("new.js", Some(1), Some(0)), ("prices.js", Some(1), Some(1))]);
         assert!(seen.diff.contains("+TWO"));
 
-        assert!(merge(&project, &work.branch).unwrap_err().contains("unsaved"));
+        assert!(merge(&project, &work.branch, None).unwrap_err().contains("unsaved"));
         g(&["add", "-A"]);
         g(&["commit", "-q", "-m", "notes"]);
-        merge(&project, &work.branch).unwrap();
+        merge(&project, &work.branch, None).unwrap();
         assert_eq!(std::fs::read_to_string(project.join("prices.js")).unwrap(), "one\nTWO\nthree\n");
         assert!(!project.join("hook-ran.txt").exists() && !copy.join("hook-ran.txt").exists());
 
@@ -599,7 +633,7 @@ mod tests {
         write(&project, "prices.js", "one\nMINE\nthree\n");
         g(&["commit", "-qam", "mine"]);
         let head = g(&["rev-parse", "HEAD"]);
-        assert!(merge(&project, &other.branch).unwrap_err().contains("prices.js"));
+        assert!(merge(&project, &other.branch, None).unwrap_err().contains("prices.js"));
         assert_eq!((g(&["rev-parse", "HEAD"]), std::fs::read_to_string(project.join("prices.js")).unwrap()), (head, "one\nMINE\nthree\n".to_string()));
 
         drop_dream(&settings, &project, &other.branch).unwrap();
@@ -681,7 +715,7 @@ mod tests {
                 put(&project, name, "MINE");
             }
             let head = g(&project, &["rev-parse", "HEAD"]);
-            let why = merge(&project, branch).unwrap_err();
+            let why = merge(&project, branch, None).unwrap_err();
             assert!(why.contains(named) && why.contains("Nothing was merged"), "{branch}: {why}");
             assert_eq!(g(&project, &["rev-parse", "HEAD"]), head);
             for name in mine {
@@ -702,7 +736,7 @@ mod tests {
         std::fs::create_dir_all(&project.join("logs")).unwrap();
         link_dir(&project.join("out"), &outside);
         branch_adding_in_a_clone(&root, &project, "dream/codex/link", "out/new.txt");
-        assert!(merge(&project, "dream/codex/link").unwrap_err().contains("out"));
+        assert!(merge(&project, "dream/codex/link", None).unwrap_err().contains("out"));
         assert!(!outside.join("new.txt").exists());
 
         // the project opened at a folder inside the repository: the names are from the top
@@ -710,7 +744,7 @@ mod tests {
         commit_all(&project);
         branch_adding(&project, "dream/codex/sub", &["web/.env"]);
         put(&project, "web/.env", "MINE");
-        assert!(merge(&project.join("web"), "dream/codex/sub").unwrap_err().contains("web/.env"));
+        assert!(merge(&project.join("web"), "dream/codex/sub", None).unwrap_err().contains("web/.env"));
         assert_eq!(read(&project, "web/.env"), "MINE");
 
         // what the merge itself replaces or renames is no obstacle
@@ -723,7 +757,7 @@ mod tests {
         g(&project, &["mv", "-f", "Readme.md", "README.md"]);
         commit_all(&project);
         g(&project, &["checkout", "-q", "main"]);
-        merge(&project, "dream/codex/turn").unwrap();
+        merge(&project, "dream/codex/turn", None).unwrap();
         assert_eq!(read(&project, "lib/x.js"), "x");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -754,16 +788,16 @@ mod tests {
         g(&project, &["update-index", "--assume-unchanged", "a.conf"]);
         put(&project, "a.conf", "MINE\n");
         let head = g(&project, &["rev-parse", "HEAD"]);
-        let why = merge(&project, "dream/codex/conf").unwrap_err();
+        let why = merge(&project, "dream/codex/conf", None).unwrap_err();
         assert!(why.contains("a.conf") && why.contains("Nothing was merged"), "{why}");
         assert_eq!((g(&project, &["rev-parse", "HEAD"]), read(&project, "a.conf")), (head.clone(), "MINE\n".into()));
         // without the edit it is a merge commit of the two, and a second press changes nothing
         g(&project, &["update-index", "--no-assume-unchanged", "a.conf"]);
         put(&project, "a.conf", "shared\n");
-        merge(&project, "dream/codex/conf").unwrap();
+        merge(&project, "dream/codex/conf", None).unwrap();
         assert_eq!(g(&project, &["log", "-1", "--format=%P %s"]).trim(), format!("{} {} Merge dream/codex/conf", head.trim(), g(&project, &["rev-parse", "dream/codex/conf"]).trim()));
         let merged = g(&project, &["rev-parse", "HEAD"]);
-        merge(&project, "dream/codex/conf").unwrap();
+        merge(&project, "dream/codex/conf", None).unwrap();
         assert_eq!(g(&project, &["rev-parse", "HEAD"]), merged);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -809,7 +843,7 @@ mod tests {
         put(&project, ".env", "SECRET");
         overlook(&project, "local.conf");
         slow_filter(&project, NO_NEW);
-        let why = merge(&project, "dream/codex/x").unwrap_err();
+        let why = merge(&project, "dream/codex/x", None).unwrap_err();
         assert!(why.contains("as it was"), "{why}");
         assert_eq!((g(&project, &["rev-parse", "HEAD"]), changed(&project)), (head.clone(), String::new()), "{why}");
         assert!(!project.join("0new").exists());
@@ -817,13 +851,13 @@ mod tests {
 
         // a merge of the member's own, not committed yet, is left alone
         g(&project, &["merge", "-q", "-s", "ours", "--no-commit", "--no-ff", "dream/codex/x"]);
-        let why = merge(&project, "dream/codex/x").unwrap_err();
+        let why = merge(&project, "dream/codex/x", None).unwrap_err();
         assert!(why.contains("Nothing was merged") && project.join(".git/MERGE_HEAD").exists(), "{why}");
         g(&project, &["merge", "--abort"]);
 
         // one that cannot be undone says so, where it was, and what the way back would cost
         g(&project, &["config", "filter.boom.smudge", "exit 1"]);
-        let why = merge(&project, "dream/codex/x").unwrap_err();
+        let why = merge(&project, "dream/codex/x", None).unwrap_err();
         assert!(why.contains("not back as it was") && why.contains(&head[..10]) && why.contains("x.bin") && why.contains("copy those files"), "{why}");
         assert_eq!((read(&project, ".env"), read(&project, "local.conf")), ("SECRET".into(), "MINE\n".into()));
         let _ = std::fs::remove_dir_all(&root);
@@ -841,7 +875,7 @@ mod tests {
         g(&project, &["checkout", "-q", "main"]);
         overlook(&project, "local.conf");
         put(&project, ".git/refs/heads/main.lock", "");
-        let why = merge(&project, "dream/codex/x").unwrap_err();
+        let why = merge(&project, "dream/codex/x", None).unwrap_err();
         assert!(why.contains("as it was"), "{why}");
         assert_eq!((g(&project, &["rev-parse", "HEAD"]), changed(&project)), (head, String::new()), "{why}");
         assert_eq!((read(&project, "lib"), read(&project, "d/y.txt"), read(&project, "local.conf")), ("file\n".into(), "y\n".into(), "MINE\n".into()));
@@ -856,7 +890,7 @@ mod tests {
         overlook(&project, "over.conf");
         // others may read it, none may delete it
         let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(project.join("m.txt")).unwrap();
-        let why = merge(&project, "dream/codex/x").unwrap_err();
+        let why = merge(&project, "dream/codex/x", None).unwrap_err();
         drop(held);
         assert!(why.contains("as it was"), "{why}");
         assert_eq!((g(&project, &["rev-parse", "HEAD"]), changed(&project)), (head, String::new()), "{why}");
@@ -868,7 +902,7 @@ mod tests {
     fn what_the_member_saves_while_merge_runs_is_theirs() {
         let Some((root, project, head)) = two("meanwhile", &[("a.txt", "a\n")], &[("a.txt", "A2\n"), ("new.txt", "n\n")]) else { return };
         // saved between the check and the merge: git refuses and nothing is touched
-        let why = merge_within(&project, "dream/codex/x", LONG, &|| {
+        let why = merge_within(&project, "dream/codex/x", None, LONG, &|| {
             put(&project, "a.txt", "MY EDIT\n");
             put(&project, "new.txt", "MY NEW FILE\n");
         })
@@ -891,7 +925,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
         });
-        let why = merge(&project, "dream/codex/x").unwrap_err();
+        let why = merge(&project, "dream/codex/x", None).unwrap_err();
         member.join().unwrap();
         assert!(why.contains("not back as it was") && why.contains("a.txt"), "{why}");
         assert_eq!((read(&project, "a.txt"), read(&project, "z.bin")), ("MY EDIT DURING\n".into(), "old\n".into()));
@@ -902,7 +936,7 @@ mod tests {
     fn a_merge_stopped_at_its_time_limit_stays_stopped() {
         let Some((root, project, head)) = two("limit", &[(".gitattributes", "*.bin filter=boom\n"), ("a.txt", "a\n")], &[("a.txt", "A2\n"), ("z.bin", "NEW\n")]) else { return };
         slow_filter(&project, "sleep 8; cat");
-        let why = merge_within(&project, "dream/codex/x", Duration::from_secs(3), &|| {}).unwrap_err();
+        let why = merge_within(&project, "dream/codex/x", None, Duration::from_secs(3), &|| {}).unwrap_err();
         assert!(why.starts_with(crate::git::TOO_LONG), "{why}");
         std::thread::sleep(Duration::from_secs(8));
         assert_eq!((g(&project, &["rev-parse", "HEAD"]), read(&project, "a.txt")), (head, "a\n".into()), "{why}");
@@ -1069,6 +1103,45 @@ mod tests {
         assert!(!at.join("dream_codex_20261225-used.gone").exists(), "what was set aside to be deleted goes");
         assert_eq!(read(&outside, "mine.txt"), "MINE");
         assert!(there(&project, "dream/codex/20261225-left"), "a branch is never deleted here");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_merge_goes_into_the_branch_the_member_means() {
+        let Some((root, project)) = made("base") else { return };
+        put(&project, "a.txt", "a");
+        commit_all(&project);
+        let settings = root.join("settings");
+        let work = begin(&settings, &project, "codex", "one", "20261225").unwrap();
+        put(Path::new(&work.copy), "b.txt", "b");
+        assert!(save(&work, "one", "Codex").unwrap());
+        assert_eq!((base_of(&project, &work.branch), branch_now(&project)), ("main".to_string(), "main".to_string()));
+        // the member moved on: what was meant is no longer what is checked out
+        g(&project, &["checkout", "-q", "-b", "other"]);
+        let head = g(&project, &["rev-parse", "HEAD"]);
+        let why = merge(&project, &work.branch, Some("main")).unwrap_err();
+        assert!(why.contains("other") && why.contains("main") && why.contains("Nothing was merged"), "{why}");
+        g(&project, &["checkout", "-q", "--detach"]);
+        for into in [Some("other"), Some("")] {
+            assert!(merge(&project, &work.branch, into).unwrap_err().contains("detached"));
+        }
+        assert_eq!((g(&project, &["rev-parse", "HEAD"]), branch_now(&project)), (head, String::new()));
+        assert!(!project.join("b.txt").exists());
+        // no base for a copy begun on no branch
+        let loose = begin(&settings, &project, "codex", "two", "20261225").unwrap();
+        put(Path::new(&loose.copy), "c.txt", "c");
+        assert!(save(&loose, "two", "Codex").unwrap());
+        assert_eq!(base_of(&project, &loose.branch), "");
+        g(&project, &["checkout", "-q", "other"]);
+        merge(&project, &work.branch, Some("other")).unwrap();
+        assert!(project.join("b.txt").exists());
+        // git takes the note away with the branch
+        g(&project, &["checkout", "-q", "--detach"]);
+        merge(&project, &loose.branch, None).unwrap();
+        assert!(project.join("c.txt").exists(), "a press that names no branch merges as it always did");
+        g(&project, &["checkout", "-q", "other"]);
+        g(&project, &["branch", "-q", "-D", &work.branch]);
+        assert_eq!(base_of(&project, &work.branch), "");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
