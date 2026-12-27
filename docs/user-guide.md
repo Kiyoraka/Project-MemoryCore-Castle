@@ -1419,7 +1419,7 @@ on TORRENTS and press **Add**, or press **File…** for a `.torrent` from this c
 you click on a page, or a `.torrent` a page downloads, goes there by itself and the panel opens on it.
 Each torrent downloads into its own folder, `Castle Torrents/Quarantine` inside your downloads folder,
 and nothing it brings leaves that folder before the Sentinel has looked: when it finishes, it stops
-at once (Castle never seeds, so nothing is sent back up), the Sentinel reads its file list (a program
+at once (Castle never seeds: parts go to others only while it downloads), the Sentinel reads its file list (a program
 hidden in a film, an album, a font pack or a book, a name that hides its real ending, an empty film),
 opens no archive but notices a password-locked one, and Windows Defender scans the folder. With no
 reason at all it is **clean** and moves to `Castle Torrents/<its name>`; with any reason it is
@@ -1430,6 +1430,10 @@ folder, never a clean one. Torrents connect directly from this computer, even wh
 VPN is on (much of a torrent's traffic cannot go through it); use them only for files you
 have the right to download. On a Mac there is no scanner Castle can ask, so every torrent stays
 held for you to open yourself. A private tab's torrent is never written in Castle's list, and it does not go on after a restart.
+**Limits**, under the paste field, holds a download and an upload speed for all torrents together (in
+MB/s; empty is no limit), how many connections each torrent may open (20 to 500), and whether peers are also found
+without a tracker (DHT). A new speed settles within a minute; connections count for the next torrent you add; torrents
+already in the list, and DHT, follow when Castle starts again.
 
 ### Passwords
 

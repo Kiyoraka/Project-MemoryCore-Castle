@@ -15,6 +15,7 @@
 //! - **Direct**: torrents connect from this computer; the panel says so.
 
 use librqbit::api::TorrentIdOrHash;
+use librqbit::limits::LimitsConfig;
 use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -38,6 +39,55 @@ fn dht_in(folder: &Path) -> DhtSessionConfig {
         ..Default::default()
     }
 }
+
+/// What the member chose for the torrents (the panel's Limits). 0 is no limit, or for the connections the engine's own 128.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TorrentSettings {
+    /// KB a second (1,024 bytes), over all torrents together
+    pub down_kb: u32,
+    /// while a torrent downloads; a finished one sends nothing
+    pub up_kb: u32,
+    /// connections for each torrent
+    pub peers: u16,
+    /// peers found through other peers (the DHT), beside the torrent's own trackers
+    pub dht: bool,
+}
+
+impl Default for TorrentSettings {
+    fn default() -> Self {
+        Self { down_kb: 0, up_kb: 0, peers: 0, dht: true }
+    }
+}
+
+impl TorrentSettings {
+    /// Kept inside what works: a speed under one block a second (16 KB) would stop every peer, and with
+    /// only a few connections the addresses that never answer hold every place (seen with 10 on a real torrent).
+    fn clean(self) -> Self {
+        let speed = |kb: u32| if kb == 0 { 0 } else { kb.clamp(50, 1024 * 1024) };
+        Self { down_kb: speed(self.down_kb), up_kb: speed(self.up_kb), peers: if self.peers == 0 { 0 } else { self.peers.clamp(20, 500) }, dht: self.dht }
+    }
+
+    fn limits(&self) -> LimitsConfig {
+        let bytes = |kb: u32| std::num::NonZeroU32::new(kb.saturating_mul(1024));
+        LimitsConfig { upload_bps: bytes(self.up_kb), download_bps: bytes(self.down_kb) }
+    }
+
+    /// Always said, so that a cleared field gives the next torrent the engine's own number and not the last start's.
+    fn peer_limit(&self) -> Option<usize> {
+        Some(if self.peers > 0 { self.peers.into() } else { 128 })
+    }
+
+    /// An engine's options with the member's choices in them.
+    fn within(&self, options: SessionOptions) -> SessionOptions {
+        SessionOptions { ratelimits: self.limits(), peer_limit: self.peer_limit(), dht: options.dht.filter(|_| self.dht), ..options }
+    }
+}
+
+fn chosen(app: &AppHandle) -> TorrentSettings {
+    app.state::<crate::settings::SettingsStore>().get().torrents.clean()
+}
+
 /// The room kept free on the disk beyond the torrent itself.
 pub const ROOM_SPARE: u64 = 1024 * 1024 * 1024;
 /// The longest magnet link taken.
@@ -178,8 +228,8 @@ fn private_options() -> SessionOptions {
     SessionOptions { persistence: None, fastresume: false, dht: Some(DhtSessionConfig { persistence: None, ..Default::default() }), ..Default::default() }
 }
 
-async fn private_session(quarantine: PathBuf) -> Result<Arc<Session>, String> {
-    PRIVATE.get_or_try_init(|| Session::new_with_opts(quarantine, private_options())).await.cloned().map_err(|e| format!("The torrent engine did not start: {e}"))
+async fn private_session(quarantine: PathBuf, chosen: &TorrentSettings) -> Result<Arc<Session>, String> {
+    PRIVATE.get_or_try_init(|| Session::new_with_opts(quarantine, chosen.within(private_options()))).await.cloned().map_err(|e| format!("The torrent engine did not start: {e}"))
 }
 
 /// Both engines, each with whether it is the private one.
@@ -235,12 +285,12 @@ pub fn start(app: &AppHandle, settings_folder: PathBuf) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let opts = SessionOptions {
+        let opts = chosen(&app).within(SessionOptions {
             persistence: Some(SessionPersistenceConfig::Json { folder: Some(settings_folder.join(SESSION_FOLDER)) }),
             fastresume: true,
             dht: Some(dht_in(&settings_folder)),
             ..Default::default()
-        };
+        });
         match Session::new_with_opts(quarantine, opts).await {
             Ok(s) => {
                 let _ = SESSION.set(s);
@@ -550,7 +600,7 @@ impl Drop for Adding {
 async fn add(app: &AppHandle, magnet: Option<String>, bytes: Option<Vec<u8>>, private: bool) -> Result<String, String> {
     let s = session().ok_or("The torrent engine is still starting - try again in a moment.")?;
     let quarantine = book().lock().unwrap().quarantine.clone();
-    let s = if private { private_session(quarantine.clone()).await? } else { s };
+    let s = if private { private_session(quarantine.clone(), &chosen(app)).await? } else { s };
     let (add, id) = match (magnet, bytes) {
         (Some(m), _) => {
             let m = m.trim().to_string();
@@ -580,7 +630,7 @@ async fn add(app: &AppHandle, magnet: Option<String>, bytes: Option<Vec<u8>>, pr
         return Ok(id);
     }
     let folder = quarantine.join(if id.len() == 40 { id.clone() } else { format!("t{}", now_secs()) });
-    let opts = AddTorrentOptions { output_folder: Some(folder.display().to_string()), overwrite: true, ..Default::default() };
+    let opts = AddTorrentOptions { output_folder: Some(folder.display().to_string()), overwrite: true, peer_limit: chosen(app).peer_limit(), ..Default::default() };
     let resp = s.add_torrent(add, Some(opts)).await.map_err(|e| format!("The torrent could not start: {e}"))?;
     let h = resp.into_handle().ok_or("The torrent could not start.")?;
     let id = h.info_hash().as_string();
@@ -652,6 +702,29 @@ pub async fn torrent_choose_file(app: AppHandle) -> Result<Option<String>, Strin
 #[tauri::command]
 pub fn torrents_list() -> Vec<TItem> {
     list_now()
+}
+
+/// The panel's Limits.
+#[tauri::command]
+pub fn torrent_settings(app: AppHandle) -> TorrentSettings {
+    chosen(&app)
+}
+
+/// Keeps the Limits. The speeds hold from now on (blocks already asked for still come); the connections from the next torrent added; those of older torrents, and
+/// the way peers are found, from Castle's next start. The Settings page never overwrites them.
+#[tauri::command]
+pub fn torrent_settings_save(app: AppHandle, settings: TorrentSettings) -> Result<TorrentSettings, String> {
+    let store = app.state::<crate::settings::SettingsStore>();
+    let mut next = store.get();
+    next.torrents = settings.clean();
+    crate::settings::save(&store.path, &next).map_err(|_| "The limits could not be saved.".to_string())?;
+    let kept = next.torrents.clone();
+    *store.current.lock().unwrap() = next;
+    for (engine, _) in sessions() {
+        engine.ratelimits.set_download_bps(kept.limits().download_bps);
+        engine.ratelimits.set_upload_bps(kept.limits().upload_bps);
+    }
+    Ok(kept)
 }
 
 #[tauri::command]
@@ -798,6 +871,26 @@ mod tests {
                 assert_eq!(!files_of(&kept).is_empty(), written);
                 s.stop().await;
             }
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn the_limits_reach_the_engine_and_stay_inside_what_works() {
+        let old: TorrentSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old, TorrentSettings { down_kb: 0, up_kb: 0, peers: 0, dht: true }, "a settings file from before has no limits");
+        let as_before = old.within(private_options());
+        assert_eq!((as_before.ratelimits, as_before.peer_limit, as_before.dht.is_some()), (LimitsConfig::default(), Some(128), true));
+        let odd = TorrentSettings { down_kb: 1, up_kb: u32::MAX, peers: 2, dht: false }.clean();
+        assert_eq!(odd, TorrentSettings { down_kb: 50, up_kb: 1024 * 1024, peers: 20, dht: false });
+        tauri::async_runtime::block_on(async {
+            let dir = std::env::temp_dir().join(format!("castle-torrent-limits-{}", std::process::id()));
+            // no network in a test: the DHT is off by the member's own choice
+            let s = Session::new_with_opts(dir.clone(), odd.within(private_options())).await.unwrap();
+            assert!(s.get_dht().is_none());
+            assert_eq!(s.ratelimits.get_config(), odd.limits());
+            assert_eq!((s.ratelimits.get_download_bps().map(|b| b.get()), s.peer_limit), (Some(50 * 1024), Some(20)));
+            s.stop().await;
             let _ = std::fs::remove_dir_all(&dir);
         });
     }

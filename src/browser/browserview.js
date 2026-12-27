@@ -320,6 +320,21 @@ export function isMagnet(text) {
   return t.length <= 4000 && t.startsWith('magnet:?') && t.includes('xt=urn:btih:') && !/\s/.test(t)
 }
 
+/** A speed typed in MB a second as the KB kept: empty or 0 is no limit, and null when it is not a number. */
+export function speedKb(text) {
+  const mb = Number(String(text ?? '').trim().replace(',', '.'))
+  return Number.isFinite(mb) && mb >= 0 ? Math.round(mb * 1024) : null
+}
+
+/** The KB kept, as MB for the field; no limit is an empty field. */
+export const speedMb = (kb) => (kb ? String(Math.round((kb / 1024) * 100) / 100) : '')
+
+/** The Limits button's words: what is limited now. */
+export function limitWords(s) {
+  const parts = [s?.downKb && `↓ ${speedMb(s.downKb)} MB/s`, s?.upKb && `↑ ${speedMb(s.upKb)} MB/s`, s?.peers && `${s.peers} connections`].filter(Boolean)
+  return parts.join(' · ') || 'No limits'
+}
+
 // each state's chip and colour, in the downloader's own colours; the Sentinel checking wears the accent
 const T_CHIPS = {
   metadata: ['Finding the file list', 'mint'],
