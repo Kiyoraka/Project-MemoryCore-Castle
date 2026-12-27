@@ -726,7 +726,7 @@ pub fn sweep_status(store: tauri::State<'_, crate::settings::SettingsStore>) -> 
 /// The projects whose Rust build caches SWEEP may look at, from the member's settings.
 fn know_projects(store: &crate::settings::SettingsStore) {
     let list = {
-        let settings = store.current.lock().unwrap();
+        let settings = store.get();
         let owned = settings.dev_projects.iter().filter(|p| !p.trim().is_empty()).map(PathBuf::from).collect();
         (projects_of(&settings.dev_projects, settings.dev_root.as_deref(), settings.memory_folder.as_deref()), owned)
     };
@@ -777,10 +777,7 @@ pub async fn sweep_deep(app: tauri::AppHandle) -> Result<Option<Cleaned>, String
 /// The gear's choices, saved alone (the Settings page never overwrites them).
 #[tauri::command]
 pub fn sweep_settings_save(store: tauri::State<'_, crate::settings::SettingsStore>, look: Option<String>, recycle_bin: bool) -> Result<SweepStatus, String> {
-    let mut next = store.get();
-    next.sweep = SweepSettings { look: clean_look(look), recycle_bin };
-    crate::settings::save(&store.path, &next).map_err(|_| "Sweep's settings could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
+    store.update(|s| s.sweep = SweepSettings { look: clean_look(look), recycle_bin }).map_err(|_| "Sweep's settings could not be saved.".to_string())?;
     Ok(status_of(&store))
 }
 

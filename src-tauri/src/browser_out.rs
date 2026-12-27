@@ -176,15 +176,9 @@ fn saved_place(app: &AppHandle) -> Option<OutPlace> {
 /// A window of its own's last place kept in the settings (only when it changed).
 fn save_place(app: &AppHandle, place: OutPlace) {
     let store = app.state::<SettingsStore>();
-    let snapshot = {
-        let mut current = store.current.lock().unwrap();
-        if current.browser_out_place == Some(place) {
-            return;
-        }
-        current.browser_out_place = Some(place);
-        current.clone()
-    };
-    let _ = crate::settings::save(&store.path, &snapshot);
+    if store.get().browser_out_place != Some(place) {
+        let _ = store.update(|s| s.browser_out_place = Some(place));
+    }
 }
 
 /// Every move and resize bumps this; the place is written once the window has rested a moment.

@@ -418,10 +418,8 @@ pub async fn solat_save(app: AppHandle, zone: String, remind_minutes: u8) -> Res
         if store.get().solat.zone != code && !zones.iter().any(|z| z.code == code) {
             times(&code, day_in_malaysia(Utc::now()), &ask_jakim)?;
         }
-        let mut next = store.get();
-        next.solat = SolatSettings { places: zone_of(&zones, &code).places, zone: code, remind_minutes: if REMIND.contains(&remind_minutes) { remind_minutes } else { 0 } };
-        crate::settings::save(&store.path, &next).map_err(|_| "The zone could not be saved.".to_string())?;
-        *store.current.lock().unwrap() = next;
+        let chosen = SolatSettings { places: zone_of(&zones, &code).places, zone: code, remind_minutes: if REMIND.contains(&remind_minutes) { remind_minutes } else { 0 } };
+        store.update(|s| s.solat = chosen).map_err(|_| "The zone could not be saved.".to_string())?;
         Ok(look(&store, false))
     })
     .await

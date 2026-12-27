@@ -407,10 +407,7 @@ pub fn meter_watch_get(store: State<SettingsStore>) -> MeterWatch {
 #[tauri::command]
 pub fn meter_watch_save(store: State<SettingsStore>, on: bool, cpu: u8, memory: u8) -> Result<MeterWatch, String> {
     let watch = MeterWatch { on, cpu, memory }.bounded();
-    let mut next = store.get();
-    next.meter_watch = watch;
-    crate::settings::save(&store.path, &next).map_err(|_| "The gear could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
+    store.update(|s| s.meter_watch = watch).map_err(|_| "The gear could not be saved.".to_string())?;
     Ok(watch)
 }
 

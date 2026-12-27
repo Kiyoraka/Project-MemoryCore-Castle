@@ -559,10 +559,7 @@ pub fn browser_translate_settings(store: State<'_, SettingsStore>) -> TranslateS
 #[tauri::command]
 pub fn browser_translate_language(code: String, store: State<'_, SettingsStore>) -> Result<String, String> {
     language_name(&code).ok_or("That language is not on the list.")?;
-    let mut next = store.get();
-    next.browser_language = code.clone();
-    crate::settings::save(&store.path, &next).map_err(|_| "The language could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
+    store.update(|s| s.browser_language = code.clone()).map_err(|_| "The language could not be saved.".to_string())?;
     Ok(code)
 }
 
@@ -589,12 +586,12 @@ pub fn browser_translate_site(app: AppHandle, id: u32, on: bool, store: State<'_
     if host.is_empty() {
         return Err("Open a page first.".into());
     }
-    let mut next = store.get();
-    next.browser_translate_sites = sites_after(&next.browser_translate_sites, &host, on);
-    crate::settings::save(&store.path, &next).map_err(|_| "The site could not be saved.".to_string())?;
-    let sites = next.browser_translate_sites.clone();
-    *store.current.lock().unwrap() = next;
-    Ok(sites)
+    store
+        .update(|s| {
+            s.browser_translate_sites = sites_after(&s.browser_translate_sites, &host, on);
+            s.browser_translate_sites.clone()
+        })
+        .map_err(|_| "The site could not be saved.".to_string())
 }
 
 /// A page that finished loading on a site kept as Always is translated by itself (never while

@@ -9,7 +9,7 @@
 //! `<user folder>\Projects`, made and kept as their choice the first time a project goes in it.
 
 use crate::env;
-use crate::settings::{self, Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore};
 use serde::Serialize;
 use std::fs;
 use std::io::Read;
@@ -476,11 +476,7 @@ pub fn dev_root(store: State<SettingsStore>) -> ProjectsFolder {
 }
 
 fn save_root(store: &SettingsStore, folder: String) -> Result<(), String> {
-    let mut next = store.get();
-    next.dev_root = Some(folder);
-    settings::save(&store.path, &next).map_err(|_| "The projects folder could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(|s| s.dev_root = Some(folder)).map_err(|_| "The projects folder could not be saved.".to_string())
 }
 
 /// Chooses the projects folder (it must be an existing folder).

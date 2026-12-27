@@ -1150,7 +1150,7 @@ pub fn load(path: &Path) -> (Settings, Option<String>) {
 }
 
 /// Writes beside the file first and then swaps it in, so a crash never leaves half a file.
-pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
+fn save(path: &Path, settings: &Settings) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -1258,7 +1258,8 @@ pub struct DbLogin {
 /// The settings the running Castle holds, and where they are kept.
 pub struct SettingsStore {
     pub path: PathBuf,
-    pub current: Mutex<Settings>,
+    /// Private, like `save`: `update` is the only way to change the settings, so no save can go around it.
+    current: Mutex<Settings>,
     /// Held by one change from its read to its save (`update`), so two never start from the same copy. Reading (`get`) does
     /// not wait for it.
     changing: Mutex<()>,

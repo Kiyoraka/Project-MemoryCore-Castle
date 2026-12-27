@@ -383,13 +383,15 @@ pub async fn browser_vpn_server(app: tauri::AppHandle, host: String, port: u16, 
         crate::key::save(PASSWORD_KEY, &password)?;
     }
     let store = app.state::<crate::settings::SettingsStore>();
-    let mut settings = store.get();
-    settings.browser_vpn_host = server.host;
-    settings.browser_vpn_port = server.port;
-    settings.browser_vpn_hub = server.hub;
-    settings.browser_vpn_user = server.user;
-    crate::settings::save(&store.path, &settings).map_err(|_| "Your server could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = settings.clone();
+    let settings = store
+        .update(|s| {
+            s.browser_vpn_host = server.host;
+            s.browser_vpn_port = server.port;
+            s.browser_vpn_hub = server.hub;
+            s.browser_vpn_user = server.user;
+            s.clone()
+        })
+        .map_err(|_| "Your server could not be saved.".to_string())?;
     tauri::async_runtime::spawn_blocking(move || state(&settings)).await.map_err(|_| "The VPN could not be read.".to_string())
 }
 

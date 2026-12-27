@@ -1,6 +1,6 @@
 //! How much of the screen Castle takes. Every sizing decision lives here.
 
-use crate::settings::{self, SettingsStore};
+use crate::settings::SettingsStore;
 use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, Result, Window};
 
 /// How much of its screen Castle takes (Settings' `window_layout`).
@@ -62,12 +62,12 @@ fn before_of(app: &AppHandle) -> Layout {
 
 fn save_layout(app: &AppHandle, layout: Layout, before: Layout) -> std::result::Result<(), String> {
     let store = app.state::<SettingsStore>();
-    let mut next = store.get();
-    next.window_layout = layout.as_setting().into();
-    next.window_layout_before = before.as_setting().into();
-    settings::save(&store.path, &next).map_err(|_| "The window layout could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store
+        .update(|s| {
+            s.window_layout = layout.as_setting().into();
+            s.window_layout_before = before.as_setting().into();
+        })
+        .map_err(|_| "The window layout could not be saved.".to_string())
 }
 
 fn layout_of(app: &AppHandle) -> (Layout, Option<[i32; 4]>) {
@@ -297,12 +297,7 @@ fn remember_bounds(app: &AppHandle, window: &Window, saved: Option<[i32; 4]>) {
     if saved == Some(now) || window.is_maximized().unwrap_or(false) {
         return;
     }
-    let store = app.state::<SettingsStore>();
-    let mut next = store.get();
-    next.window_bounds = Some(now);
-    if settings::save(&store.path, &next).is_ok() {
-        *store.current.lock().unwrap() = next;
-    }
+    let _ = app.state::<SettingsStore>().update(|s| s.window_bounds = Some(now));
 }
 
 #[cfg(test)]

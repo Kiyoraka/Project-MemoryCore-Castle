@@ -282,11 +282,7 @@ fn set_info(app: &AppHandle, slot: usize, change: impl FnOnce(&mut RunInfo)) {
 }
 
 fn save(store: &SettingsStore, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
-    let mut next = store.get();
-    change(&mut next);
-    crate::settings::save(&store.path, &next).map_err(|_| "The run command could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(change).map_err(|_| "The run command could not be saved.".to_string())
 }
 
 /// Starts the tab's run with `command`. A found command not yet allowed comes back with its question

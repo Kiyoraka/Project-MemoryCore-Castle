@@ -13,7 +13,7 @@ use crate::env;
 use crate::key;
 use crate::pty::{self, PtyHost};
 use crate::session::{self, SessionStatus};
-use crate::settings::{self, Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -112,12 +112,9 @@ fn state(store: &SettingsStore, hosts: &DevHosts) -> DevState {
     DevState { tabs, projects, memory_folder: settings.memory_folder.clone() }
 }
 
+const UNSAVED: &str = "The DEV tabs could not be saved.";
 fn save(store: &SettingsStore, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
-    let mut next = store.get();
-    change(&mut next);
-    settings::save(&store.path, &next).map_err(|_| "The DEV tabs could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(change).map_err(|_| UNSAVED.to_string())
 }
 
 /// The boot file for a tab: the work note, then the memory when the database holds it. None for
@@ -169,16 +166,15 @@ fn prepare_boot(store: &SettingsStore, settings: &Settings, slot: usize, project
 /// folders it is on for, after the change. It reaches the companion at that project's next wake.
 #[tauri::command]
 pub fn dev_auto_commit(folder: String, on: bool, store: tauri::State<SettingsStore>) -> Result<Vec<String>, String> {
-    let mut next = store.get();
-    let same = |f: &String| crate::settings::same_folder(f, &folder);
-    next.dev_auto_commit.retain(|f| !same(f));
-    if on {
-        next.dev_auto_commit.push(folder.trim_end_matches(['/', '\\']).to_string());
-    }
-    crate::settings::save(&store.path, &next).map_err(|_| "The switch could not be saved.".to_string())?;
-    let list = next.dev_auto_commit.clone();
-    *store.current.lock().unwrap() = next;
-    Ok(list)
+    store
+        .update(|s| {
+            s.dev_auto_commit.retain(|f| !crate::settings::same_folder(f, &folder));
+            if on {
+                s.dev_auto_commit.push(folder.trim_end_matches(['/', '\\']).to_string());
+            }
+            s.dev_auto_commit.clone()
+        })
+        .map_err(|_| "The switch could not be saved.".to_string())
 }
 
 fn wake(app: &AppHandle, store: &SettingsStore, hosts: &DevHosts, slot: usize, cols: u16, rows: u16) -> Result<(), String> {
@@ -263,8 +259,12 @@ pub fn dev_state(store: State<SettingsStore>, hosts: State<DevHosts>) -> DevStat
     // a session open in a project that is not on the list (bug #5): put the project back, so it
     // can be selected and its files read
     let current = store.get();
-    if let Some(projects) = dev_tabs::with_open_tabs(&current.dev_projects, &current.dev_tabs) {
-        let _ = save(&store, |s| s.dev_projects = projects);
+    if dev_tabs::with_open_tabs(&current.dev_projects, &current.dev_tabs).is_some() {
+        let _ = save(&store, |s| {
+            if let Some(projects) = dev_tabs::with_open_tabs(&s.dev_projects, &s.dev_tabs) {
+                s.dev_projects = projects;
+            }
+        });
     }
     state(&store, &hosts)
 }
@@ -277,12 +277,13 @@ pub fn dev_open(folder: String, store: State<SettingsStore>, hosts: State<DevHos
     if let Some(why) = dev_tabs::refusal(Path::new(&folder), memory.as_deref()) {
         return Err(why);
     }
-    let slot = dev_tabs::slot_for(&settings.dev_tabs, &folder)?;
-    save(&store, |s| {
+    store.try_update(UNSAVED, |s| {
+        let slot = dev_tabs::slot_for(&s.dev_tabs, &folder)?;
         if s.dev_tabs.get(slot).cloned().flatten().is_none() {
             place(s, slot, &folder);
         }
         s.dev_projects = dev_tabs::remembered(&s.dev_projects, &folder);
+        Ok(())
     })?;
     Ok(state(&store, &hosts))
 }
@@ -304,10 +305,11 @@ pub fn dev_new_session(folder: String, store: State<SettingsStore>, hosts: State
     if let Some(why) = dev_tabs::refusal(Path::new(&folder), memory.as_deref()) {
         return Err(why);
     }
-    let slot = dev_tabs::free_slot(&settings.dev_tabs)?;
-    save(&store, |s| {
+    store.try_update(UNSAVED, |s| {
+        let slot = dev_tabs::free_slot(&s.dev_tabs)?;
         place(s, slot, &folder);
         s.dev_projects = dev_tabs::remembered(&s.dev_projects, &folder);
+        Ok(())
     })?;
     Ok(state(&store, &hosts))
 }
@@ -327,7 +329,7 @@ pub async fn dev_servers(store: State<'_, SettingsStore>, hosts: State<'_, DevHo
 }
 
 /// Ends the session in `slot` and frees its tab: its project stays on the list.
-fn end_session(s: &mut Settings, slot: usize, hosts: &DevHosts, chats: &DevChats, phones: &crate::emulator::Phones, runs: &crate::phone_run::PhoneRuns, dev_runs: &crate::dev_run::DevRuns) {
+fn end_session(slot: usize, hosts: &DevHosts, chats: &DevChats, phones: &crate::emulator::Phones, runs: &crate::phone_run::PhoneRuns, dev_runs: &crate::dev_run::DevRuns) {
     if let Some(host) = hosts.0.get(slot) {
         host.kill();
     }
@@ -341,6 +343,10 @@ fn end_session(s: &mut Settings, slot: usize, hosts: &DevHosts, chats: &DevChats
     if let Some(chat) = chats.0.get(slot) {
         chat.clear();
     }
+}
+
+/// The tab `slot` empty again, once its session ended.
+fn empty_tab(s: &mut Settings, slot: usize) {
     s.dev_tab_numbers = dev_tabs::numbers(&s.dev_tabs, &s.dev_tab_numbers);
     s.dev_tabs = dev_tabs::with_tab(&s.dev_tabs, slot, None);
     s.dev_tab_numbers = dev_tabs::with_number(&s.dev_tab_numbers, s.dev_tabs.len(), slot, 0);
@@ -349,7 +355,8 @@ fn end_session(s: &mut Settings, slot: usize, hosts: &DevHosts, chats: &DevChats
 #[tauri::command]
 pub fn dev_close_tab(slot: usize, store: State<SettingsStore>, hosts: State<DevHosts>, chats: State<DevChats>, phones: State<crate::emulator::Phones>, runs: State<crate::phone_run::PhoneRuns>, dev_runs: State<crate::dev_run::DevRuns>) -> Result<DevState, String> {
     host(&hosts, slot)?;
-    save(&store, |s| end_session(s, slot, &hosts, &chats, &phones, &runs, &dev_runs))?;
+    end_session(slot, &hosts, &chats, &phones, &runs, &dev_runs);
+    save(&store, |s| empty_tab(s, slot))?;
     Ok(state(&store, &hosts))
 }
 
@@ -357,9 +364,13 @@ pub fn dev_close_tab(slot: usize, store: State<SettingsStore>, hosts: State<DevH
 /// is ever left without its project. The folder and its files are not touched.
 #[tauri::command]
 pub fn dev_remove_project(folder: String, store: State<SettingsStore>, hosts: State<DevHosts>, chats: State<DevChats>, phones: State<crate::emulator::Phones>, runs: State<crate::phone_run::PhoneRuns>, dev_runs: State<crate::dev_run::DevRuns>) -> Result<DevState, String> {
+    let slots = dev_tabs::slots_of(&store.get().dev_tabs, &folder);
+    for &slot in &slots {
+        end_session(slot, &hosts, &chats, &phones, &runs, &dev_runs);
+    }
     save(&store, |s| {
-        for slot in dev_tabs::slots_of(&s.dev_tabs, &folder) {
-            end_session(s, slot, &hosts, &chats, &phones, &runs, &dev_runs);
+        for &slot in &slots {
+            empty_tab(s, slot);
         }
         s.dev_projects = dev_tabs::forgotten(&s.dev_projects, &folder);
     })?;

@@ -271,11 +271,8 @@ pub fn weather_save(store: tauri::State<'_, crate::settings::SettingsStore>, pla
         Some(place) => Some(clean_place(place).ok_or_else(|| "That place is not on the map.".to_string())?),
         None => None,
     };
-    let mut next = store.get();
-    next.weather = WeatherSettings { place, units: units_of(&units).into() };
-    crate::settings::save(&store.path, &next).map_err(|_| "The weather settings could not be saved.".to_string())?;
-    let saved = next.weather.clone();
-    *store.current.lock().unwrap() = next;
+    let saved = WeatherSettings { place, units: units_of(&units).into() };
+    store.update(|s| s.weather = saved.clone()).map_err(|_| "The weather settings could not be saved.".to_string())?;
     forget();
     Ok(saved)
 }
