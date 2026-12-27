@@ -1423,7 +1423,7 @@ torrent goes on after Castle restarts. **Remove** asks first, and deletes only i
 folder, never a clean one. Torrents connect directly from this computer, even while the browser's
 VPN is on (much of a torrent's traffic cannot go through it); use them only for files you
 have the right to download. On a Mac there is no scanner Castle can ask, so every torrent stays
-held for you to open yourself. A private tab's torrent is never written in Castle's list.
+held for you to open yourself. A private tab's torrent is never written in Castle's list, and it does not go on after a restart.
 
 ### Passwords
 
