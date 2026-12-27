@@ -14,9 +14,10 @@ export function sceneLoader(theme, scenes = SCENES) {
 }
 
 // Whether this theme's scene places HOME's widgets itself, so the member's sizes and Arrange
-// apply only under other themes (Settings > Home says so).
+// apply only under other themes (Settings > Home says so). A scene that only draws behind the member's own
+// arrangement says "scenePlaces": false.
 export function placesWidgets(theme, scenes = SCENES) {
-  return sceneLoader(theme, scenes) !== null
+  return theme?.scenePlaces !== false && sceneLoader(theme, scenes) !== null
 }
 
 // A mounted scene may place HOME's widgets itself (its own layout). It sets this while it runs and

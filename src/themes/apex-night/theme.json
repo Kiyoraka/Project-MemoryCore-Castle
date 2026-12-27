@@ -1,0 +1,90 @@
+{
+  "id": "apex-night",
+  "name": "Apex Night",
+  "description": "A black and chrome muscle car parked on a wet neon street: headlight beams in the fog, rain on the puddles, humming neon, clear glass cards and an instrument cluster for your meters.",
+  "wallpaper": "wallpaper.jpg",
+  "wallpaperPosition": "center",
+  "scene": true,
+  "widgetStyle": "glass",
+  "widgetClose": "power",
+  "portrait": "panel",
+  "gaugeLook": "speedometer",
+  "sweep": {
+    "look": "bar"
+  },
+  "loader": {
+    "brand": "APEX NIGHT",
+    "accent": "#ff3b2f",
+    "quips": [
+      "Warming the engine.",
+      "Polishing the chrome.",
+      "Waiting for the green light."
+    ],
+    "quipsMode": "add"
+  },
+  "colors": {
+    "--background": "#070608",
+    "--bar-background": "rgba(9, 8, 11, 0.88)",
+    "--panel-background": "rgba(15, 14, 18, 0.80)",
+    "--widget-background": "rgba(15, 14, 18, 0.76)",
+    "--line": "rgba(255, 255, 255, 0.17)",
+    "--text": "#f6f3f1",
+    "--text-dim": "#b9b2b0",
+    "--accent": "#ff3b2f",
+    "--accent-2": "#ff9a3d",
+    "--accent-3": "#7fd4ff",
+    "--hover": "rgba(255, 59, 47, 0.16)",
+    "--glass-blur": "8px",
+    "--gauge-redline": "#ff3b2f",
+    "--gauge-needle": "#ff5a3c"
+  },
+  "panel": {
+    "left": "1.6%",
+    "top": "3%",
+    "bottom": "3%",
+    "width": "29%"
+  },
+  "widgets": {
+    "clock": {
+      "left": "34%",
+      "top": "3%"
+    },
+    "sweep": {
+      "right": "2%",
+      "top": "82%"
+    },
+    "usage": {
+      "right": "2%",
+      "top": "3%"
+    },
+    "today": {
+      "right": "2%",
+      "top": "18%"
+    },
+    "projects": {
+      "right": "2%",
+      "top": "48%"
+    },
+    "growth": {
+      "right": "24%",
+      "top": "3%"
+    },
+    "diary": {
+      "right": "2%",
+      "top": "70%"
+    },
+    "backup": {
+      "right": "2%",
+      "bottom": "4%"
+    },
+    "database": {
+      "right": "13%",
+      "bottom": "4%"
+    },
+    "gauges": {
+      "left": "34%",
+      "top": "62%"
+    }
+  },
+  "scenePlaces": false
+}

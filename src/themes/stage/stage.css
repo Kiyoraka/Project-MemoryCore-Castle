@@ -1,0 +1,146 @@
+/* What every stage theme shares: the scene box, the dials in the GAUGES card, the folding chat, clear cards,
+   rest, and the rules that keep each card's content inside it. The look (edges, colours) is the theme's. */
+.stage-scene, .stage-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* the instrument cluster fills Castle's own GAUGES card and grows with it; no card behind it */
+.home[data-stage] .widget.gauges { padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; container-type: size; overflow: visible; }
+.home[data-stage] .widget.gauges::after, .home[data-stage] .widget.gauges > :is(.dial, .ring, .gauge):not(.gpu) { display: none; }
+.stage-dials { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-end; gap: 1.5cqw; --d: min(35cqw, 100cqh - 26px); }
+.home[data-stage] .stage-dials .big-dial { width: calc(var(--d) * 0.8); flex: none; }
+.home[data-stage] .stage-dials .big-dial svg { width: 100%; height: auto; aspect-ratio: 1; display: block; }
+.home[data-stage] .stage-dials .big-dial.cpu { width: var(--d); }
+/* side by side in a wide card; drag the card tall and narrow and they stack */
+@container (max-aspect-ratio: 1.05) { .home[data-stage] .stage-dials { flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; --d: min(94cqw, (100cqh - 74px) / 2.6); } }
+/* the grid may use the strip down to the Manage widgets button; the chat over the whole screen covers the cards */
+.home[data-stage]:not(.arranging) .widget-grid { min-height: calc(97% - 8px); box-sizing: border-box; padding-bottom: 48px; }
+.home[data-stage]:has(.terminal-panel.wide) :is(.widget-grid, .manage-widgets) { visibility: hidden; }
+/* the chat: a minimise button beside Castle's own wide button, and the slim tab it folds to */
+.home[data-stage] .tabs .stage-fold { border: 0; background: none; color: var(--text-dim); cursor: pointer; display: grid; place-items: center; padding: 4px 8px; }
+.home[data-stage] .stage-fold svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.home[data-stage] .stage-fold:hover { color: var(--text); }
+.home[data-stage] .terminal-panel.wide .stage-fold, .home[data-folded] .terminal-panel .handle { display: none; }
+.home[data-folded] .terminal-panel:not(.wide) { width: 54px !important; padding: 0; overflow: hidden; }
+.home[data-folded] .terminal-panel:not(.wide) > :not(.stage-open) { visibility: hidden; width: calc(var(--stage-chat, 440px) - 22px); flex-shrink: 0; margin-left: 16px; }
+.home[data-folded] .terminal-panel:not(.wide) > .body { flex-shrink: 1; }
+.home[data-folded] .terminal-panel:not(.wide) > .header { margin-top: 14px; }
+.home[data-folded] .terminal-panel:not(.wide) > .body { margin-bottom: 14px; }
+.home[data-stage] .stage-open { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 0; border: 0; border-radius: inherit; background: none; color: var(--text); cursor: pointer; }
+.home[data-stage] .stage-open:hover { background: var(--hover); }
+.home[data-stage] .stage-open svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.home[data-stage] .stage-open span { writing-mode: vertical-rl; font-size: 12px; font-style: italic; font-weight: 700; letter-spacing: 0.2em; }
+.home[data-stage] .stage-open i { position: absolute; top: 14px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
+/* a card turns solid under the pointer or the keyboard, and the chat while it is in use */
+.home[data-stage] .widget-slot:is(:hover, :focus-within) > .widget:not(.gauges), .home[data-stage] .terminal-panel:is(:hover, :focus-within), .home[data-stage].arranging .widget:not(.gauges) { --glass: 0.74; }
+.home[data-stage] .terminal-panel:not(:has(.asleep)) { --glass: 0.62; }
+.home[data-stage] .terminal-panel.wide { --glass: 0.9; }
+.home[data-stage] .terminal-panel :is(.body, .chat-area, .asleep) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.home[data-stage] .widget { --text-dim: var(--stage-dim, #d5d0cf); }
+.home[data-stage] .terminal-panel { --text-dim: var(--stage-dim, #d5d0cf); }
+/* rest: the cards step back, the clock and the dials stay */
+.home[data-stage] :is(.widget-slot, .terminal-panel, .manage-widgets) { transition: opacity 0.35s; }
+.home[data-rest] .widget-slot:not([data-widget='clock'], [data-widget='gauges']), .home[data-rest] .manage-widgets, .home[data-rest='all'] .terminal-panel { opacity: 0.07; transition: opacity 1.8s; }
+.home[data-rest] :is(.widget-close, .gear) { opacity: 0 !important; }
+.home[data-rest] .widget.clock { background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; --glass: 0; border-color: transparent; box-shadow: none; }
+.home[data-rest] .widget-slot[data-widget='clock']::after { opacity: 0; }
+
+/* ---- every card's content sits inside its card, whatever size it is given ---- */
+.home[data-stage] .widget-slot { container: card / size; }
+.home[data-stage] .widget-slot .widget:not(.gauges) { padding: 11px 15px 12px; scrollbar-width: thin; }
+.home[data-stage] .widget h3 { margin: 0 0 7px; padding: 0 26px 6px 0; font-size: 12.5px; line-height: 1.3; }
+.home[data-stage] .widget > .head { padding-right: 28px; min-height: 18px; }
+.home[data-stage] .widget :is(p, ul, dl) { margin-block: 0; }
+/* a full list never also says it is empty */
+.home[data-stage] .widget.today ul + .empty { display: none; }
+.home[data-stage] .widget :is(.today, .projects) ul.scroll { gap: 6px; }
+/* lists take the room between the title and the button; the button never leaves the card */
+.home[data-stage] .widget:is(.automations-card, .calendar-card) { display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
+.home[data-stage] .widget:is(.automations-card, .calendar-card) > * { flex: none; }
+.home[data-stage] .widget:is(.automations-card, .calendar-card) > .open { margin-top: auto; align-self: flex-start; padding: 4px 12px; font-size: 12px; }
+.home[data-stage] .automations-card > .notes { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 5px; align-content: start; scrollbar-width: thin; }
+.home[data-stage] .automations-card .line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.home[data-stage] .calendar-card > .notes { flex: 0 1 auto; min-height: 20px; overflow-y: auto; display: grid; gap: 3px; scrollbar-width: thin; }
+.home[data-stage] .calendar-card > .next { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.home[data-stage] .calendar-card :is(.dim, .line, .what, .at) { font-size: 12px; line-height: 1.35; }
+.home[data-stage] .calendar-card .at { white-space: nowrap; }
+.home[data-stage] .calendar-card li { padding-block: 1px; }
+/* USAGE: the reset time is always whole; the bar gives way */
+.home[data-stage] .usage .bar-row { display: grid; grid-template-columns: 20px minmax(16px, 1fr) 32px max-content; gap: 6px; align-items: center; }
+.home[data-stage] .usage .bar-row > * { width: auto; min-width: 0; margin: 0; }
+.home[data-stage] .usage .note { font-size: 11px; overflow: visible; white-space: nowrap; }
+.home[data-stage] .usage .cli { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 4px 8px; margin: 0 0 8px; }
+.home[data-stage] .usage .name { width: auto; min-width: 0; font-size: 12.5px; }
+.home[data-stage] .usage .bars { min-width: 0; }
+/* SWEEP fills its card instead of a fixed width, clear of its two corner buttons */
+.home[data-stage] .sweep.widget { padding: 0 !important; }
+.home[data-stage] .sweep .bar-look { width: 100%; padding: 12px 15px; }
+.home[data-stage] .sweep .bar-look .top { padding-right: 52px; }
+.home[data-stage] .sweep .go { padding: 4px 14px; }
+/* SENTINEL */
+.home[data-stage] .sentinel .said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; line-height: 1.32; margin-top: 4px; }
+.home[data-stage] .sentinel .lines { display: flex; flex-flow: row wrap; gap: 0 12px; margin-top: 5px; }
+.home[data-stage] .sentinel .line { font-size: 11.5px; }
+/* WEATHER: one row high = now, place and facts side by side; two rows = the coming days too */
+.home[data-stage] .weather { overflow: hidden; }
+.home[data-stage] .weather:has(> .now) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-content: space-between; }
+.home[data-stage] .weather > .now { grid-row: 1 / 3; margin: 0; align-items: center; }
+.home[data-stage] .weather > .place { grid-column: 2; margin: 0; padding-right: 48px; align-self: end; font-size: 12.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.home[data-stage] .weather > .facts { grid-column: 2; margin: 0; padding: 0; border: 0; display: flex; gap: 14px; }
+.home[data-stage] .weather > .facts dt { font-size: 9.5px; }
+.home[data-stage] .weather > .facts dd { font-size: 12.5px; white-space: nowrap; }
+.home[data-stage] .weather > .days { grid-column: 1 / 3; margin: 0; padding: 7px 0 0; }
+.home[data-stage] .weather > .credit { grid-column: 1 / 3; margin: 0; justify-self: end; font-size: 9.5px; line-height: 1; padding-right: 10px; }
+@container card (height < 180px) {
+  .home[data-stage] .weather > .days { display: none; }
+.home[data-stage] .weather > .now .big-icon { width: 44px; height: 44px; }
+.home[data-stage] .weather > .credit { grid-column: 2; }
+.home[data-stage] .weather > .now { grid-row: 1 / 4; }
+  .home[data-stage] .widget-slot .widget:not(.gauges, .sweep, .clock) { padding: 9px 14px; }
+.home[data-stage] .widget h3 { margin-bottom: 5px; padding-bottom: 4px; }
+  .home[data-stage] .usage .cli { margin-bottom: 2px; gap: 0 8px; }
+.home[data-stage] .usage .name { font-size: 12px; }
+.home[data-stage] .usage .bar-row { line-height: 14px; font-size: 11.5px; min-height: 0; padding: 0; }
+.home[data-stage] .usage .bars { display: grid; gap: 1px; }
+  .home[data-stage] .card :is(.facts, .empty) { font-size: 12px; line-height: 1.3; }
+.home[data-stage] .card > button { margin-top: 5px; padding: 3px 10px; font-size: 11.5px; }
+}
+@container card (width < 260px) { .home[data-stage] .widget h3 { letter-spacing: 0.05em; font-size: 11.5px; padding-right: 20px; }
+.home[data-stage] .widget h3 .icon { margin-right: 6px; }
+.home[data-stage] .widget.growth .growth-line { flex-wrap: wrap; font-size: 12px; gap: 0 6px; }
+.home[data-stage] .widget.clock .time { font-size: 30px; }
+.home[data-stage] .usage .cli { grid-template-columns: 1fr; } }
+/* second pass: full cards at 1366 wide */
+.home[data-stage] .automations-card > .notes { grid-template-columns: minmax(0, 1fr); }
+.home[data-stage] .automations-card .notes li { min-width: 0; padding-block: 0; }
+.home[data-stage] .automations-card .top { display: flex; gap: 8px; justify-content: space-between; }
+.home[data-stage] .automations-card .top strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; }
+.home[data-stage] .automations-card :is(.line, .state) { font-size: 11.5px; line-height: 1.35; margin: 0; }
+.home[data-stage] .automations-card .state { flex: none; }
+.home[data-stage] .calendar-card { gap: 4px !important; }
+.home[data-stage] .calendar-card .sub { display: none; }
+.home[data-stage] .calendar-card :is(.next, .plain) { gap: 2px; }
+.home[data-stage] .calendar-card li { padding-block: 0; }
+.home[data-stage] .calendar-card .dim { font-size: 11.5px; }
+.home[data-stage] .calendar-card .what { min-width: 0; }
+.home[data-stage] .weather > .facts { gap: 10px; min-width: 0; }
+.home[data-stage] .weather > .facts dt { letter-spacing: 0; font-size: 9px; }
+.home[data-stage] .weather > .place { letter-spacing: 0.02em; text-transform: none; padding-right: 44px; font-size: 12px; }
+.home[data-stage] .weather > .now { gap: 10px; }
+.home[data-stage] .weather:has(> .now) { column-gap: 14px; }
+.home[data-stage] .weather > .days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
+.home[data-stage] .weather > .days li { min-width: 0; padding: 0; gap: 2px; }
+@container card (height < 180px) { .home[data-stage] .weather > .now .big-icon { width: 34px; height: 34px; }
+.home[data-stage] .weather > .days { display: none; } }
+@container card (height > 180px) { .home[data-stage] .weather > .now .big-icon { width: 46px; height: 46px; }
+.home[data-stage] .automations-card .runner-health p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } }
+.home[data-stage] .automations-card :is(.runner-health.ok strong, .state.ok) { color: var(--stage-ok, #7fe0a8); }
+.home[data-stage] .weather > .place { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.25; }
+@container card (width < 300px) { .home[data-stage] .weather > .facts { gap: 7px; }
+.home[data-stage] .weather > .facts :is(dt, dd) { font-size: 11px; }
+.home[data-stage] .weather > .facts dt { font-size: 8.5px; }
+.home[data-stage] .weather:has(> .now) { column-gap: 9px; }
+.home[data-stage] .usage .cli { grid-template-columns: 72px minmax(0, 1fr); gap: 0 5px; }
+.home[data-stage] .usage .bar-row { gap: 4px; grid-template-columns: 18px minmax(12px, 1fr) 30px max-content; }
+.home[data-stage] .usage .note { font-size: 10.5px; } }
+/* a tall weather card: the facts get their own row across the card */
+@container card (height > 300px) { .home[data-stage] .weather > .now { grid-row: 1; }
+.home[data-stage] .weather > .facts { grid-column: 1 / 3; justify-content: space-between; }
+.home[data-stage] .weather > .facts dd { font-size: 14px; } }
