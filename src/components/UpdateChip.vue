@@ -8,7 +8,7 @@
 // been left alone: nothing busy (busy.js) and no key, click or wheel for ten minutes. A countdown
 // chip comes first, with Not now; any input or busy source stops it (autoupdate.js).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { automationList, imageJobs, installCopies, providerSwitchStatus, updateCheck, updateInstall } from '../api/castle.js'
+import { automationList, brainBusy, imageJobs, installCopies, providerSwitchStatus, updateCheck, updateInstall } from '../api/castle.js'
 import { copiesChip, copiesLine } from './copies.js'
 import { armed, createCountdown } from './autoupdate.js'
 import { busyNow, busyTimes, quietSince, reportBusy, watchBackground } from './busy.js'
@@ -93,7 +93,7 @@ const gateInput = () => {
 }
 
 let background = null
-// The last look before the restart: pictures, automations and the provider read again.
+// The last look before the restart: pictures, automations, the provider and the brains read again.
 async function autoInstall() {
   await background?.refresh()
   const { busy } = busyNow()
@@ -129,7 +129,7 @@ watch(
       tick()
       return
     }
-    background = watchBackground({ images: imageJobs, automations: automationList, providerSwitch: providerSwitchStatus })
+    background = watchBackground({ images: imageJobs, automations: automationList, providerSwitch: providerSwitchStatus, brains: brainBusy })
     clock = setInterval(tick, 1000)
     tick()
   },

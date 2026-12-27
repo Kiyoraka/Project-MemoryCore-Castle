@@ -315,6 +315,18 @@ pub async fn reality_save_again(folder: String, branch: String, app: AppHandle, 
     .await
 }
 
+/// Whether a brain is at work in a copy now.
+pub(crate) fn working() -> bool {
+    STOP.lock().unwrap_or_else(|p| p.into_inner()).is_some()
+}
+
+#[cfg(test)]
+pub(crate) fn while_working(look: impl FnOnce()) {
+    *STOP.lock().unwrap() = Some(Arc::new(AtomicBool::new(false)));
+    look();
+    *STOP.lock().unwrap() = None;
+}
+
 /// Ends the work going on; its copy and branch go.
 #[tauri::command]
 pub fn reality_stop() {

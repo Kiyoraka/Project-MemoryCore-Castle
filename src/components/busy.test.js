@@ -187,6 +187,18 @@ describe('the background read', () => {
     expect(busyNow().busy).toBe(false)
   })
 
+  it('a brain at work is busy, asked again right before the restart', async () => {
+    let working = false
+    const watch = watchBackground({ brains: async () => working })
+    await watch.refresh()
+    expect(busyNow().busy).toBe(false)
+    working = true
+    await watch.refresh()
+    expect(busyNow().reasons).toEqual(['brains'])
+    watch.stop()
+    expect(busyNow().busy).toBe(false)
+  })
+
   it('a reader that fails counts as not busy', async () => {
     const report = vi.fn()
     const watch = watchBackground({ automations: async () => { throw new Error('no database') } }, { report })

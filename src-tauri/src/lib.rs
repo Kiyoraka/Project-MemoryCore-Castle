@@ -947,6 +947,7 @@ macro_rules! castle_handlers {
                 update::diary_stamp,
                 page_watch::page_beat,
                 cmd_brain::brain_state,
+                cmd_brain::brain_busy,
                 cmd_brain::brain_make_houses,
                 cmd_brain::brain_set,
                 cmd_brain::brain_provider_key,
