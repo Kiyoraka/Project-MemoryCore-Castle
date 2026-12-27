@@ -72,6 +72,7 @@ mod link;
 mod memdb;
 mod maker_install;
 mod maker_signin;
+mod memplace;
 mod market;
 mod markup;
 mod sentinel;
@@ -1034,6 +1035,10 @@ macro_rules! castle_handlers {
                 db::db_memory,
                 db::db_restore,
                 db::db_export,
+                memplace::db_place,
+                memplace::db_place_check,
+                memplace::db_place_switch,
+                memplace::db_place_back,
                 db::db_skills,
                 db::db_skill_stub,
                 db::db_skill_stub_all,

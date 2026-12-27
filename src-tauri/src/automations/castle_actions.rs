@@ -494,13 +494,8 @@ pub(super) fn bounded_connection(memory: &Path, limit: Duration) -> Result<Conn,
         .map_err(|_| "The memory database configuration is unavailable.")?;
     let a = crate::memdb::access_from_env(&text)
         .ok_or("The memory database configuration is incomplete.")?;
-    let opts = mysql::OptsBuilder::new()
-        .ip_or_hostname(Some(crate::memdb::HOST))
-        .tcp_port(a.port)
-        .db_name(Some(a.name))
-        .user(Some(a.user))
-        .pass(Some(a.password))
-        .prefer_socket(false)
+    // the same address and encryption as every other connection to her memory
+    let opts = crate::memdb::opts_for(&a, Some(&a.name))
         .tcp_connect_timeout(Some(limit.min(Duration::from_secs(5))))
         .read_timeout(Some(limit))
         .write_timeout(Some(limit));

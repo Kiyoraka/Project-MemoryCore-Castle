@@ -210,7 +210,8 @@ pub fn log(text: &str) {
 /// The companion's database port, from the memory's .env.
 fn db_port(memory: &Path) -> Option<u16> {
     let text = std::fs::read_to_string(memory.join(".env")).ok()?;
-    crate::memdb::access_from_env(&text).map(|a| a.port)
+    // a database elsewhere listens on another computer: this computer's ports say nothing of it
+    crate::memdb::access_from_env(&text).filter(|a| crate::memdb::on_this_computer(&a.host)).map(|a| a.port)
 }
 
 /// Minutes since the last patrol started, if there was one.

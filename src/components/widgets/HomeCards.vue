@@ -25,7 +25,7 @@ async function untick(id) {
   tickError.value = ''
   try { await ticks.undo(id) } catch (e) { tickError.value = String(e?.message ?? e) }
 }
-const db = computed(() => databaseCard(props.database?.engine ?? null, props.database?.memory ?? null))
+const db = computed(() => databaseCard(props.database?.engine ?? null, props.database?.memory ?? null, undefined, props.database?.place ?? null))
 
 // TODAY: a reminder the member types themselves (a member's report, Dec 12 2026)
 const adding = ref(false)

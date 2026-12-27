@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allSkillsLine, canAnswer, card, thisComputer, installButton, installLine, megabytes, moveLine, nextStep, progressLine, proposalKind, proposalLine, setupStepLabel, shouldOffer, skillSize, steps } from './database.js'
+import { allSkillsLine, canAnswer, card, checkedLine, elsewhere, switchPlan, thisComputer, installButton, installLine, megabytes, moveLine, nextStep, progressLine, proposalKind, proposalLine, setupStepLabel, shouldOffer, skillSize, steps } from './database.js'
 
 const none = { state: 'notInstalled', external: null }
 const stopped = { state: 'stopped', port: 3307 }
@@ -157,5 +157,50 @@ describe('a proposed skill', () => {
     expect(canAnswer({ state: 'approved' })).toBe(false)
     expect(canAnswer({ state: 'declined' })).toBe(false)
     expect(canAnswer(null)).toBe(false)
+  })
+})
+
+describe('a memory database elsewhere', () => {
+  const far = { place: '100.64.0.7:3306', onThisComputer: false, encrypted: true }
+  const none = { diary: 0, files: 0, reminders: 0, projects: 0 }
+  const some = { diary: 12, files: 3, reminders: 0, projects: 1 }
+
+  it('has two steps, and never asks to install or start an engine here', () => {
+    expect(elsewhere(far)).toBe(true)
+    expect(elsewhere({ place: 'this computer, port 3306', onThisComputer: true, knownServer: true })).toBe(false)
+    expect(elsewhere({ place: 'this computer, port 3310', onThisComputer: true, knownServer: false }), 'a container').toBe(true)
+    expect(elsewhere(null)).toBe(false)
+    const gone = { place: 'this computer, port 3306', onThisComputer: true, knownServer: false, previous: null }
+    expect(nextStep({ state: 'notInstalled' }, empty, gone), 'the engine is gone: Install is offered again').toBe('install')
+    expect(nextStep({ state: 'notInstalled' }, empty, { ...gone, previous: 'this computer, port 3307' }), 'a container that is stopped').toBe('reach')
+    const engine = { state: 'missing' }
+    expect(steps(engine, { name: 'n', reachable: false }, false, far).map((s) => s.id)).toEqual(['reach', 'move'])
+    expect(steps(engine, { name: 'n', reachable: false }, false, far)[0].label).toBe('Lives at 100.64.0.7:3306, encrypted')
+    expect(nextStep(engine, { name: 'n', reachable: false }, far)).toBe('reach')
+    expect(nextStep(engine, { name: 'n', reachable: true, movedIn: false }, far)).toBe('move')
+    expect(nextStep(engine, { name: 'n', reachable: true, movedIn: true }, far)).toBe(null)
+    // here, as it always was
+    expect(nextStep(engine, null, null)).toBe('install')
+    // the HOME card never asks to set up or start an engine for a memory elsewhere
+    expect(card(engine, { name: 'n', reachable: true, movedIn: true }, false, far)).toEqual({ line: 'n · 100.64.0.7:3306 · encrypted', button: null })
+    expect(card(engine, { name: 'n', reachable: false }, false, far).line).toBe('100.64.0.7:3306 is not answering.')
+  })
+
+  it('says what a check found', () => {
+    expect(checkedLine({ place: 'db.example.com:3306', server: '11.4.4-MariaDB', encrypted: true, cipher: 'TLS_AES_256_GCM_SHA384', there: none })).toBe(
+      'db.example.com:3306 answered · 11.4.4-MariaDB · encrypted (TLS_AES_256_GCM_SHA384) · empty',
+    )
+    expect(checkedLine({ place: 'this computer, port 3310', server: '11.4', encrypted: false, there: some })).toContain('not encrypted · already holds a memory: 12 diary entries, 3 files')
+  })
+
+  it('never copies over a memory: the button says what it will do first', () => {
+    expect(switchPlan({ same: true }, 'Lyra').action).toBe(null)
+    expect(switchPlan({ same: true, changed: true }, 'Lyra').action, 'a new password for the same place').toBe('save')
+    expect(switchPlan({ there: none, here: some }, 'Lyra')).toEqual({ action: 'switch', line: expect.stringContaining('copies Lyra') })
+    expect(switchPlan({ there: some, here: some }, 'Lyra').action).toBe('use-there')
+    expect(switchPlan({ there: some, here: null }, 'Lyra')).toEqual({ action: 'use-there', line: expect.stringContaining('used as it is') })
+    expect(switchPlan({ there: { ...none, other: 3 }, here: some }, 'Lyra').action, 'a memory with no diary yet').toBe('use-there')
+    expect(checkedLine({ place: 'p', server: 's', there: none, unfinished: true })).toContain('cut off')
+    expect(switchPlan({ there: none, here: none }, 'Lyra').line).toContain('starts there')
   })
 })

@@ -664,6 +664,13 @@ export const dbMovePreview = () => invoke('db_move_preview')
 export const dbMoveIn = () => invoke('db_move_in')
 export const dbRestore = () => invoke('db_restore')
 export const dbExport = (to) => invoke('db_export', { to })
+// Where the memory lives: dbPlace -> { place, host, port, name, user, tlsCa, onThisComputer, knownServer, encrypted, previous }
+// (never the password); dbPlaceCheck(place) -> { place, encrypted, cipher, server, there, here, same, changed, unfinished }, place being
+// { host, port, name, user, password, tlsCa }; dbPlaceSwitch(place, useThere) and dbPlaceBack() -> a line.
+export const dbPlace = () => invoke('db_place')
+export const dbPlaceCheck = (place) => invoke('db_place_check', { place })
+export const dbPlaceSwitch = (place, useThere = false) => invoke('db_place_switch', { place, useThere })
+export const dbPlaceBack = () => invoke('db_place_back')
 // the way back: the memory becomes files in its folder again and the database is emptied
 export const dbMoveOut = () => invoke('db_move_out')
 // the memory's skills -> [{ plugin, name, description, stubbed, fullBytes, stubBytes, flows }]; a

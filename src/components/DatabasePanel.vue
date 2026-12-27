@@ -4,14 +4,14 @@
 // HOME card's sheet and setup's last step. Optional: a memory kept in files works as before.
 import { computed, onMounted, ref, watch } from 'vue'
 import {
-  chooseFolder, dbCreate, dbExport, dbMemory, dbMoveIn, dbMoveOut, dbMovePreview, dbRestore, dbSkills, dbSkillStub, dbSkillStubAll, dbSkillProposals, dbSkillProposalDecide, dbForgeSwitch, dbStart, dbStatus, dbStop, dbUseExisting,
+  chooseFolder, dbCreate, dbExport, dbMemory, dbPlace, dbPlaceBack, dbPlaceCheck, dbPlaceSwitch, dbMoveIn, dbMoveOut, dbMovePreview, dbRestore, dbSkills, dbSkillStub, dbSkillStubAll, dbSkillProposals, dbSkillProposalDecide, dbForgeSwitch, dbStart, dbStatus, dbStop, dbUseExisting,
   getSettings, saveSettings,
 } from '../api/castle.js'
 import { installState, runInstall, runningInstall } from '../composables/useDbInstall.js'
 import HelpTip from './HelpTip.vue'
 import SettingConfirm from './settings/SettingConfirm.vue'
 import { valueOf } from './settings/settingsDefaults.js'
-import { allSkillsLine, canAnswer, installButton, installLine, moveLine, nextStep, proposalLine, skillSize, steps as stepsOf, thisComputer } from './database.js'
+import { allSkillsLine, canAnswer, checkedLine, elsewhere, installButton, installLine, moveLine, nextStep, proposalLine, skillSize, steps as stepsOf, switchPlan, thisComputer } from './database.js'
 
 const here = thisComputer()
 
@@ -36,11 +36,17 @@ const keepRunning = ref(false)
 const bootAtWake = ref(true)
 const sure = ref(false)
 const sureOut = ref(false)
+// where the memory lives (never the password), and the form for a database elsewhere
+const place = ref(null)
+const form = ref({ host: '', port: 3306, name: '', user: '', password: '', tlsCa: '' })
+const checked = ref(null)
 let settings = null
 
 const engine = computed(() => view.value?.engine ?? null)
-const steps = computed(() => stepsOf(engine.value, memory.value))
-const next = computed(() => nextStep(engine.value, memory.value))
+const far = computed(() => elsewhere(place.value, engine.value, memory.value))
+const steps = computed(() => stepsOf(engine.value, memory.value, undefined, place.value))
+const next = computed(() => nextStep(engine.value, memory.value, place.value))
+const plan = computed(() => switchPlan(checked.value, props.companion))
 const own = computed(() => engine.value && engine.value.state !== 'external')
 
 async function attempt(label, work) {
@@ -60,6 +66,7 @@ async function attempt(label, work) {
 async function check() {
   try {
     view.value = await dbStatus()
+    place.value = await dbPlace()
     memory.value = await dbMemory()
     keepRunning.value = view.value.keepRunning
     preview.value = next.value === 'move' ? await dbMovePreview() : null
@@ -205,6 +212,43 @@ async function toggleBoot() {
   }
 }
 
+// A database elsewhere: the form starts from where the memory lives now (the password is typed again).
+function fillForm() {
+  const p = place.value
+  if (!p?.place || form.value.host) return
+  form.value = { host: p.host ?? '', port: p.port ?? 3306, name: p.name ?? '', user: p.user ?? '', password: '', tlsCa: p.tlsCa ?? '' }
+}
+
+function typed() {
+  const f = form.value
+  return { host: f.host, port: Number(f.port) || 0, name: f.name, user: f.user, password: f.password, tlsCa: f.tlsCa || null }
+}
+
+// Any change to the form makes the last check stale: the switch waits for a check of what is typed.
+watch(form, () => (checked.value = null), { deep: true })
+
+async function checkPlace() {
+  const found = await attempt('Checking that database…', () => dbPlaceCheck(typed()))
+  checked.value = found
+  if (found) done.value = checkedLine(found)
+}
+
+async function switchPlace(useThere) {
+  const line = await attempt(useThere ? 'Switching…' : 'Copying and checking…', () => dbPlaceSwitch(typed(), useThere))
+  if (line) {
+    form.value = { ...form.value, password: '' }
+    checked.value = null
+    done.value = `${line} Start a new conversation with ${props.companion} to use it.`
+  }
+  await check()
+}
+
+async function placeBack() {
+  const line = await attempt('Going back…', dbPlaceBack)
+  if (line) done.value = line
+  await check()
+}
+
 async function toggleKeep() {
   if (!settings) return
   settings = { ...settings, dbKeepRunning: keepRunning.value }
@@ -227,7 +271,7 @@ onMounted(async () => {
 
 <template>
   <div class="database">
-    <h4 class="with-tip">Memory database <HelpTip :text="`Keep ${companion}'s memory in a database on this computer instead of in loose files: faster to search, every change kept, nothing to tidy. It is optional, and nothing leaves ${here}.`" /></h4>
+    <h4 class="with-tip">Memory database <HelpTip :text="`Keep ${companion}'s memory in a database on this computer instead of in loose files: faster to search, every change kept, nothing to tidy. It is optional, and ${far ? `it lives where you put it, at ${place.place}` : `nothing leaves ${here}`}.`" /></h4>
 
     <ol class="steps">
       <li v-for="step in steps" :key="step.id" :class="{ ok: step.ok }">
@@ -244,6 +288,10 @@ onMounted(async () => {
         <button :disabled="!!busy" @click="useExisting">Use the database already on {{ here }}</button>
         <span class="hint">A MySQL / MariaDB is answering on port {{ engine.external }} (XAMPP, for example).</span>
       </div>
+    </template>
+
+    <template v-else-if="next === 'reach'">
+      <p class="next">{{ place.place }} is not answering. Check that the server is running and that this computer may reach it, then press Check again; or go back to the database before below.</p>
     </template>
 
     <template v-else-if="next === 'start'">
@@ -288,10 +336,10 @@ onMounted(async () => {
     </template>
 
     <template v-else-if="engine">
-      <p class="facts">{{ memory?.name }} · port {{ engine.port }} · running</p>
+      <p class="facts">{{ memory?.name }} · {{ far ? `${place.place}${place.encrypted ? ' · encrypted' : ''}` : `port ${engine.port}` }} · running</p>
       <div class="row">
         <button :disabled="!!busy" @click="exportOut">Export to markdown…</button>
-        <button v-if="own" :disabled="!!busy" @click="stop">Stop</button>
+        <button v-if="own && !far" :disabled="!!busy" @click="stop">Stop</button>
       </div>
 
       <label class="toggle" title="Claude Code only. With Codex, or with this off, the companion loads the memory with one command after waking.">
@@ -344,7 +392,45 @@ onMounted(async () => {
       </template>
     </template>
 
-    <label v-if="own && next !== 'install'" class="toggle">
+    <details class="back place" @toggle="fillForm">
+      <summary>Where {{ companion }}'s memory lives{{ place?.place ? `: ${place.place}` : '' }}</summary>
+      <p class="hint">
+        The memory can live in a database on {{ here }}, or elsewhere: a Docker container, another computer of yours, or a cloud's MariaDB.
+        Away from {{ here }} the connection is always encrypted, and Castle refuses a server that does not offer it.
+      </p>
+      <ul class="hint kinds">
+        <li><b>Docker on {{ here }}</b>: address 127.0.0.1 and the port the container publishes.</li>
+        <li><b>Another computer</b>: its address (a Tailscale address keeps it off the open internet), with TLS turned on in that server.</li>
+        <li><b>A cloud</b>: the address and port the provider gives; its certificate file when it signs its own.</li>
+      </ul>
+      <p class="hint">Make the database and its user there first, with every right on that one database.<HelpTip text="Castle makes the tables itself. The dream brains' houses are not copied: they stay with the database before, and new ones are made there." /></p>
+      <div class="row">
+        <input v-model="form.host" aria-label="Address" placeholder="address (db.example.com or 100.64.0.7)" />
+        <input v-model.number="form.port" class="short" type="number" aria-label="Port" placeholder="3306" />
+      </div>
+      <div class="row">
+        <input v-model="form.name" aria-label="Database" placeholder="database name" />
+        <input v-model="form.user" aria-label="User" placeholder="user" />
+        <input v-model="form.password" type="password" aria-label="Password" placeholder="password" autocomplete="new-password" />
+      </div>
+      <div class="row">
+        <input v-model="form.tlsCa" class="wide" aria-label="Certificate file" placeholder="certificate file of the server's own authority (optional, a .pem)" />
+        <HelpTip text="Only for a server that signs its own certificate. The certificate must carry the address you wrote above, name or number, or Castle refuses it." />
+      </div>
+      <div class="row">
+        <button :disabled="!!busy" @click="checkPlace">Check that database</button>
+        <button v-if="plan.action === 'switch'" class="primary" :disabled="!!busy" @click="switchPlace(false)">Move {{ companion }}'s memory there</button>
+        <button v-else-if="plan.action === 'save'" class="primary" :disabled="!!busy" @click="switchPlace(false)">Save the new login</button>
+        <SettingConfirm v-else-if="plan.action === 'use-there'" label="Use what is there" sure="Switch to it" :disabled="!!busy" @confirm="switchPlace(true)" />
+      </div>
+      <p v-if="checked" class="hint">{{ plan.line }}</p>
+      <div v-if="place?.previous" class="row">
+        <SettingConfirm :label="`Back to ${place.previous}`" sure="Go back" :disabled="!!busy" @confirm="placeBack" />
+        <HelpTip :text="`The database before, as Castle left it. What was written since stays where it is now.`" />
+      </div>
+    </details>
+
+    <label v-if="own && next !== 'install' && !far" class="toggle">
       <input v-model="keepRunning" type="checkbox" @change="toggleKeep" /> Keep the database running when Castle is closed
     </label>
 
@@ -457,6 +543,21 @@ h4 {
 }
 .skill-name {
   min-width: 180px;
+}
+.kinds {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+.place > * + * {
+  margin-top: 8px;
+}
+.place input.short {
+  max-width: 110px;
+}
+.place input.wide {
+  max-width: 540px;
 }
 .row {
   display: flex;

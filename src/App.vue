@@ -95,7 +95,7 @@ import { version as appVersion } from '../package.json'
 import NoticeToasts from './components/NoticeToasts.vue'
 import MeterAlert from './components/MeterAlert.vue'
 import AmbientMusic from './components/AmbientMusic.vue'
-import { entitlementNow, avatarGet, backupNow, backupStatus, dbMemory, dbStart, dbStatus, getSettings, onAutomations, onCalendar, hideCastle, telegramBridgeStatus, discordBridgeStatus, whatsappBridgeStatus, keyStatus, memoryHome, saveSettings, onBackupDone, onStoryOutput, versionSeen } from './api/castle.js'
+import { entitlementNow, avatarGet, backupNow, backupStatus, dbMemory, dbPlace, dbStart, dbStatus, getSettings, onAutomations, onCalendar, hideCastle, telegramBridgeStatus, discordBridgeStatus, whatsappBridgeStatus, keyStatus, memoryHome, saveSettings, onBackupDone, onStoryOutput, versionSeen } from './api/castle.js'
 import { DEFAULT_THEME_ID, applyTheme, builtInThemes, chooseTheme, fromUserFolders, placeStyle, skinClass } from './themes/loader.js'
 
 // The rooms across the top. A room whose MemoryCore feature is not installed stays hidden
@@ -775,7 +775,7 @@ async function loadDatabase() {
     const status = await dbStatus()
     databaseBytes.value = status.downloadBytes
     databaseSource.value = status.source ?? 'download'
-    database.value = { engine: status.engine, memory: await dbMemory() }
+    database.value = { engine: status.engine, memory: await dbMemory(), place: await dbPlace().catch(() => null) }
   } catch {
     database.value = null
     return
