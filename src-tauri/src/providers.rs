@@ -1236,6 +1236,14 @@ pub fn provider_switch_cancel(control: State<Control>) -> Result<(), String> {
     Ok(())
 }
 
+/// What a queued switch waits for, in words. Pure.
+fn waits_for(target: Cli, current: Cli, drawing: bool) -> String {
+    if drawing {
+        return format!("{} takes over as soon as the picture being drawn is done. Switch now waits for it too.", target.label());
+    }
+    format!("{} takes over as soon as {} has finished its reply.", target.label(), current.label())
+}
+
 #[tauri::command]
 pub fn provider_switch(target: Cli, control: State<Control>, store: State<SettingsStore>) -> Result<Switch, String> {
     eprintln!("MemoryCore Castle: a switch to {} was asked", target.label());
@@ -1255,7 +1263,7 @@ pub fn provider_switch(target: Cli, control: State<Control>, store: State<Settin
     *state = Switch {
         target: Some(target),
         phase: "queued".into(),
-        message: format!("{} takes over as soon as {} has finished its reply.", target.label(), store.get().cli.label()),
+        message: waits_for(target, store.get().cli, false),
         at_once: false,
     };
     Ok(state.clone())
@@ -1316,14 +1324,14 @@ pub fn start(app: &AppHandle) {
         let Some(target) = target else { continue };
         let store = app.state::<SettingsStore>();
         let host = app.state::<MainHost>();
-        if app
-            .state::<Images>()
-            .0
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|j| j.holds_session())
+        let drawing = app.state::<Images>().0.lock().unwrap().iter().any(|j| j.holds_session());
         {
+            let mut state = control.0.lock().unwrap();
+            if state.target == Some(target) {
+                state.message = waits_for(target, store.get().cli, drawing);
+            }
+        }
+        if drawing {
             continue;
         }
         let ready = || safe_boundary(&store, &host.0) || has_not_begun(&store, &host.0);
@@ -1551,6 +1559,12 @@ mod tests {
         assert!(remember(&store, Room::Main, Cli::Claude, 1, &mut [entry("one")]).is_err());
         assert_eq!(std::fs::read(file).unwrap(), b"broken");
         let _ = std::fs::remove_dir_all(root);
+    }
+    #[test]
+    fn a_waiting_switch_names_what_it_waits_for() {
+        assert!(waits_for(Cli::Claude, Cli::Codex, false).contains("Codex has finished its reply"));
+        let drawing = waits_for(Cli::Claude, Cli::Codex, true);
+        assert!(drawing.contains("the picture being drawn") && drawing.contains("Switch now waits"), "{drawing}");
     }
     #[test]
     fn a_session_nobody_typed_into_can_be_switched_but_a_started_turn_cannot() {
