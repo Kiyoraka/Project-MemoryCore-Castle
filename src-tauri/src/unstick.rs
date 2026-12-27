@@ -33,6 +33,8 @@ const EVERY: Duration = Duration::from_secs(15);
 const TAIL_BYTES: usize = 16 * 1024;
 /// How many of the last non-empty lines are judged.
 const TAIL_LINES: usize = 12;
+/// How far up the screen a question may reach, its descriptions counted.
+const QUESTION_LINES: usize = 30;
 /// At most this many compacts...
 const CAP: usize = 3;
 /// ...within this many seconds.
@@ -204,6 +206,22 @@ pub fn asks_choice(screen_plain: &str) -> bool {
         line.trim_start().starts_with(['❯', '>']) && rest.split_once('.').is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
     };
     lines.len() - footer <= 2 && lines[..footer].iter().any(choice)
+}
+
+/// True when the session shows a question to pick an answer for: one of the menus above, or a permission or a
+/// question of the companion's own ("Do you want to proceed?" with a marked `❯ 1. Yes`). An Enter typed now would
+/// answer it. The menu counts only at the end of the screen, with no prompt of its own after it. Pure.
+pub fn waits_for_answer(screen_plain: &str) -> bool {
+    let lines: Vec<&str> = tail_lines(screen_plain, QUESTION_LINES).iter().map(|l| l.trim_matches(|c: char| c.is_whitespace() || "│┃║╭╮╰╯─━┌┐└┘".contains(c))).filter(|l| !l.is_empty()).collect();
+    let unmarked = |line: &str| line.trim_start_matches(['❯', '›', '>']).trim_start().to_lowercase();
+    let option = |line: &str| {
+        let rest = unmarked(line);
+        let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        !number.is_empty() && number.len() <= 2 && rest[number.len()..].starts_with(['.', ')']) || rest.starts_with("yes, i trust") || rest.starts_with("no, exit")
+    };
+    let Some(marked) = lines.iter().rposition(|l| l.starts_with(['❯', '›', '>']) && option(l)) else { return false };
+    let last = lines.iter().rposition(|l| option(l)).unwrap_or(marked);
+    lines.iter().filter(|l| option(l)).count() >= 2 && lines.len() - last <= 8 && !lines[marked + 1..].iter().any(|l| l.starts_with(['❯', '›', '>']))
 }
 
 /// The home chat's line while the session waits on one of Claude Code's menus in the Log.
@@ -554,6 +572,11 @@ fn now_secs() -> u64 {
 /// The plain end of a running Claude Code session's screen; None for any other session.
 pub fn claude_screen(host: &PtyHost) -> Option<String> {
     (host.is_running() && host.provider() == Some(Cli::Claude)).then(|| plain(screen_tail(&host.snapshot())))
+}
+
+/// Whether this session, whoever it runs, shows a question now.
+pub fn asks_now(host: &PtyHost) -> bool {
+    host.is_running() && waits_for_answer(&plain(screen_tail(&host.snapshot())))
 }
 
 /// Tells a panel its line (`slot` None for the home chat; an empty line clears it).
@@ -950,6 +973,26 @@ mod tests {
         assert_eq!(tab.compacts, vec![0, 1, 2]);
         // the member moves the tab on: its gave-up line is cleared
         assert_eq!(step(&mut tab, &screen(&["> a new word\r\n", BOX]), 70), Action::Clear);
+    }
+
+    #[test]
+    fn a_question_is_seen_while_it_waits_and_not_after() {
+        let ask = "● Bash(cargo test)\r\n╭──────╮\r\n│ Do you want to proceed?   │\r\n│ ❯ 1. Yes   │\r\n│   2. Yes, and don't ask again   │\r\n│   3. No, and tell Claude what to do   │\r\n╰──────╯\r\n";
+        assert!(waits_for_answer(&plain(ask)));
+        assert!(waits_for_answer(&plain(&format!("{ask}Esc to cancel · Tab to amend\r\n"))));
+        // the cursor on a later answer
+        assert!(waits_for_answer("Which?\n  1. A\n     a description\n❯ 2. B\n  3. C\nEnter to select"));
+        assert!(waits_for_answer("Do you trust the files?\n  No, exit\n❯ Yes, I trust this folder\n"));
+        // answered: its own prompt came back
+        assert!(!waits_for_answer(&plain(&format!("{ask}● Done.\r\n──────\r\n❯ \r\n──────\r\n"))));
+        // as Claude Code 2.1.357 drew it, read raw: the footer runs on after the last answer, and so does what comes next
+        let real = "Bash command\n Create directory shop\n ❯ 1. Yes\n   2. Yes, and always allow access toC:\\shop from this project\n   3. Yes, and switch to auto mode\n   4. No tab to amend · ctrl+x r to report unwanted prompt · esc to cancel";
+        assert!(waits_for_answer(real));
+        assert!(!waits_for_answer(&format!("{real}●Interrupted · What should Claude do instead?────\n❯ \n────\n  ⏸ manual mode on · ? for shortcuts")));
+        // a list the companion wrote, and a member's line that begins with a number
+        assert!(!waits_for_answer("1. one\n2. two\n3. three\n❯ \n"));
+        assert!(!waits_for_answer("● Ready.\n❯ 1. do this first\n"));
+        assert!(!waits_for_answer(""));
     }
 
     #[test]
