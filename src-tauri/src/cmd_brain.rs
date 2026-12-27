@@ -266,6 +266,14 @@ pub async fn brain_models(kind: String, store: State<'_, SettingsStore>) -> Resu
     .await
 }
 
+/// How often the engine was left while its pages are still being written.
+static LEAVING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Whether the engine ends now that it was left and its pages are done. Pure.
+fn engine_may_rest(others: bool, choice: &Choice) -> bool {
+    !others && choice.answering != "engine"
+}
+
 /// Who answers in HOME's chat from now on: a brain, or the main companion again (`kind` empty).
 #[tauri::command]
 pub async fn brain_use(kind: String, app: AppHandle, store: State<'_, SettingsStore>) -> Result<BrainState, String> {
@@ -292,11 +300,19 @@ pub async fn brain_use(kind: String, app: AppHandle, store: State<'_, SettingsSt
                     }
                     // its pages of the day and of the one it last had, beside this press and never holding it
                     let (folder, settings, choice) = (folder.clone(), settings.clone(), choice.clone());
+                    if was.kind == "engine" {
+                        LEAVING.fetch_add(1, Ordering::SeqCst);
+                    }
                     std::thread::spawn(move || {
                         last_page(&folder, &settings, &choice, &was, &today());
                         let _ = write_diary(&folder, &settings, &choice, &was, &today(), false);
                         if was.kind == "engine" {
-                            crate::engine_host::stop();
+                            // no other page of its own is on its way, and the member did not go back to it meanwhile
+                            let _one = CHOOSING.lock().unwrap_or_else(|p| p.into_inner());
+                            let others = LEAVING.fetch_sub(1, Ordering::SeqCst) > 1;
+                            if engine_may_rest(others, &brain::load(&folder)) {
+                                crate::engine_host::stop();
+                            }
                         }
                     });
                 }
@@ -778,5 +794,13 @@ mod tests {
         });
         assert_eq!(std::fs::read_dir(brain::folder(&folder).join("turns")).map(|d| d.count()).unwrap_or(0), 0, "a turn's folder goes after it");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_engine_rests_only_when_nobody_needs_it() {
+        let now = |kind: &str| Choice { answering: kind.into(), ..Choice::default() };
+        assert!(engine_may_rest(false, &now("")) && engine_may_rest(false, &now("codex")));
+        assert!(!engine_may_rest(false, &now("engine")), "it answers again");
+        assert!(!engine_may_rest(true, &now("")), "another page is being written");
     }
 }
