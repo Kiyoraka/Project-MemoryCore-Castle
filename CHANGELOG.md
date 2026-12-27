@@ -19,6 +19,13 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: `--` as a startup argument and CLAUDE_CONFIG_DIR as a session variable are refused with the reason; they left a session broken or Chat empty (#185, #186, thanks, SherlockianAsh).
 - Fixed: git that ran past its time limit went on in the background (#171, thanks, SherlockianAsh).
 - Security: Codex's closed runs leave your own command rules out, and words of a mail or a guest that Codex repeats can no longer open its wall (#169, #170, thanks, SherlockianAsh).
+- BROWSER's VPN switch closes the connections pages already had on the other line, and after a drop pages wait until the VPN is back or you switch it off, also during a new setup or a failed connection (#189, #194, thanks, SherlockianAsh).
+- Private tabs leave less behind: a video stays private when its page moves on or closes, a torrent does not come back after a restart, and Windows' mark on a file no longer names its address (#190, #193, #195, thanks, SherlockianAsh).
+- Update by itself waits while a brain is at work or a file is coming down in BROWSER (#191, #196, thanks, SherlockianAsh).
+- When your main companion is back, its note names every brain that answered and waits while it is asking you something (#197, #198, thanks, SherlockianAsh).
+- In a brain's chat you can send the next line while a voice or picture is made, Use main says why it was refused, and Put in chat and dropped files reach the chat on show (#203 to #205, thanks, SherlockianAsh).
+- Fixed: the sign-in file given to the video tool stayed on disk when Castle quit during a download (#192, thanks, SherlockianAsh).
+- Fixed: a brain missed the diary page of its last day, one with a long name could not write a page again, going back to Castle's engine quickly stopped its reply, and its token meter guessed too high (#199 to #202, thanks, SherlockianAsh).
 - Fixed: DEV's Source showed every line of a new `.env` or key file that git does not ignore. It says "Kept private, not shown" now, staged or not, as FILES does (#140, thanks, SherlockianAsh).
 - Fixed: with an older git, work in Reality that only moved or renamed files was taken for nothing, and its copy was deleted. A backup of files that only moved was skipped until the next change.
 

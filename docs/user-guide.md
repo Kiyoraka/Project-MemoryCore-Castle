@@ -196,9 +196,11 @@ No brain ever steps in by itself. At your main's limit, Chat only offers the cho
 
 **What a brain may read.** It is always told your two names. Everything else is a tick: who your companion is and its look are on at first; the diary, what is going on now, your projects, what it knows of you and HOME's last lines are off. The card says when what it is told leaves your computers. A brain has no tools: it cannot open a file, run anything or look something up.
 
-**Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house.
+**Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house. You can send the next line while a voice or a picture is still being made. A brain reads words only: **Put in chat** goes to its box, and a file you drop is not taken.
 
-**Its dream diary.** When the day turns, or when you go back to your main, a brain writes a short page of the day: what you talked about (from three lines of yours on), and the work it did and the story it told with Reality on. DIARY shows it under the day's own page as **While she slept**, never as your companion's words.
+**When your main is back**, it gets one note: which brains answered while it rested, and how many lines each. The note waits while your main is asking you something.
+
+**Its dream diary.** When the day turns, or when you go back to your main, a brain writes a short page of the last day it was here: what you talked about (from three lines of yours on), and the work it did and the story it told with Reality on. DIARY shows it under the day's own page as **While she slept**, never as your companion's words.
 
 **Reality: Codex works too (Windows).** In Codex's row is a switch, **Reality**, off until you turn it on. It opens two things, and everything Codex keeps of them stays in its own house:
 
@@ -1406,7 +1408,11 @@ ring while something is running) opens its panel beside the pages:
   pick. A page with a video shows **Download video** in its toolbar. ffmpeg (if installed) joins the
   picture and the sound. For your own videos, ones you have the right to keep, and offline viewing.
   DRM-protected video is never taken.
-- A private tab's downloads are never written to the list.
+- A private tab's downloads are never written to the list. Windows still warns that the file came from
+  the internet, but the mark does not say from where. A video chosen in a private tab stays private when
+  its page moves on or the tab closes.
+- When Castle quits, downloads stop, and the sign-in file the video tool was given is deleted. Press
+  **Resume** next time.
 
 **Torrents.** The Downloads panel has two sides, **FILES** and **TORRENTS**. Paste a magnet link
 on TORRENTS and press **Add**, or press **File…** for a `.torrent` from this computer. A magnet link
@@ -1587,7 +1593,9 @@ Client** you install from softether.org. Castle never offers a list of strangers
 Every page goes through a small proxy Castle runs on this computer from the moment it opens, so the
 switch never reloads a tab: with the VPN off it connects straight out, with it on it leaves only
 through the VPN, and while the VPN is connecting or has dropped the pages wait rather than slip back
-onto your own line. Switch it off to go back. The browser's video calls cannot reveal your own address
+onto your own line. A new setup or a failed connection does not end that waiting: it ends when
+the VPN is back or you press **Switch the VPN off**, which is there whenever the VPN has dropped. Switching it on or off closes
+what the pages had open on the other line, so one that was still loading may need a reload. The browser's video calls cannot reveal your own address
 around it either.
 
 ### Blocking ads
