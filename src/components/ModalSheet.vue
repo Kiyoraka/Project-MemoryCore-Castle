@@ -8,6 +8,8 @@ const props = defineProps({
   tag: { type: String, default: '' },
   title: { type: String, default: '' },
   bodyKey: { type: String, default: '' },
+  // nearly the whole screen, and the content lays itself out and scrolls by itself (GUIDE)
+  wide: { type: Boolean, default: false },
 })
 const emit = defineEmits(['close'])
 const body = ref(null)
@@ -58,7 +60,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div class="sheet-backdrop" role="dialog" aria-modal="true" :aria-label="title || tag" @click.self="emit('close')">
-      <article ref="win" class="sheet-window">
+      <article ref="win" class="sheet-window" :class="{ wide }">
         <header class="sheet-head">
           <span v-if="tag" class="sheet-tag">{{ tag }}</span>
           <span class="sheet-title">{{ title }}</span>
@@ -99,6 +101,16 @@ onBeforeUnmount(() => {
   color: var(--text, #f3efff);
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.5);
   text-align: left;
+}
+
+.sheet-window.wide {
+  width: 94vw;
+  height: 90vh;
+}
+
+.wide .sheet-body {
+  overflow: hidden;
+  padding: 0;
 }
 
 .sheet-head {

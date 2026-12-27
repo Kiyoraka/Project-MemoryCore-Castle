@@ -13,6 +13,9 @@ const props = defineProps({
 const blocks = computed(() => parseBlocks(props.text))
 // a chat (ChatView) lets a table open in its own window to be answered; elsewhere no button
 const openTable = inject('chatTable', null)
+// the guide (GuideSheet) opens its own links, [x](#a-heading); elsewhere such a link stays plain words
+const openAnchor = inject('openAnchor', null)
+const isAnchor = (link) => !!openAnchor && !!link?.startsWith('#')
 </script>
 
 <template>
@@ -27,14 +30,14 @@ const openTable = inject('chatTable', null)
           <thead>
             <tr>
               <th v-for="(cell, c) in block.head" :key="c">
-                <template v-for="(span, s) in parseSpans(cell)" :key="s"><code v-if="span.code">{{ span.text }}</code><a v-else-if="linkWay(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" :title="span.link" v-bind="linkEvents(span.link)">{{ span.text }}</a><strong v-else-if="span.bold">{{ span.text }}</strong><em v-else-if="span.em">{{ span.text }}</em><span v-else :title="span.link">{{ span.text }}</span></template>
+                <template v-for="(span, s) in parseSpans(cell)" :key="s"><code v-if="span.code">{{ span.text }}</code><a v-else-if="linkWay(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" :title="span.link" v-bind="linkEvents(span.link)">{{ span.text }}</a><a v-else-if="isAnchor(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" @click.prevent="openAnchor(span.link)">{{ span.text }}</a><strong v-else-if="span.bold">{{ span.text }}</strong><em v-else-if="span.em">{{ span.text }}</em><span v-else :title="span.link">{{ span.text }}</span></template>
               </th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(row, r) in block.rows" :key="r">
               <td v-for="(cell, c) in row" :key="c">
-                <template v-for="(span, s) in parseSpans(cell)" :key="s"><code v-if="span.code">{{ span.text }}</code><a v-else-if="linkWay(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" :title="span.link" v-bind="linkEvents(span.link)">{{ span.text }}</a><strong v-else-if="span.bold">{{ span.text }}</strong><em v-else-if="span.em">{{ span.text }}</em><span v-else :title="span.link">{{ span.text }}</span></template>
+                <template v-for="(span, s) in parseSpans(cell)" :key="s"><code v-if="span.code">{{ span.text }}</code><a v-else-if="linkWay(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" :title="span.link" v-bind="linkEvents(span.link)">{{ span.text }}</a><a v-else-if="isAnchor(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" @click.prevent="openAnchor(span.link)">{{ span.text }}</a><strong v-else-if="span.bold">{{ span.text }}</strong><em v-else-if="span.em">{{ span.text }}</em><span v-else :title="span.link">{{ span.text }}</span></template>
               </td>
             </tr>
           </tbody>
@@ -47,7 +50,7 @@ const openTable = inject('chatTable', null)
         :style="block.kind === 'item' ? { paddingLeft: 16 + block.depth * 16 + 'px' } : null"
       >
         <span v-if="block.kind === 'item'" class="marker" aria-hidden="true">{{ block.box ? (block.checked ? '☑' : '☐') : block.number || '•' }}</span>
-        <template v-for="(span, s) in parseSpans(block.text)" :key="s"><code v-if="span.code">{{ span.text }}</code><a v-else-if="linkWay(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" :title="span.link" v-bind="linkEvents(span.link)">{{ span.text }}</a><strong v-else-if="span.bold">{{ span.text }}</strong><em v-else-if="span.em">{{ span.text }}</em><span v-else :class="{ link: span.link }" :title="span.link">{{ span.text }}</span></template>
+        <template v-for="(span, s) in parseSpans(block.text)" :key="s"><code v-if="span.code">{{ span.text }}</code><a v-else-if="linkWay(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" :title="span.link" v-bind="linkEvents(span.link)">{{ span.text }}</a><a v-else-if="isAnchor(span.link)" class="link" :class="{ bold: span.bold, em: span.em }" :href="span.link" @click.prevent="openAnchor(span.link)">{{ span.text }}</a><strong v-else-if="span.bold">{{ span.text }}</strong><em v-else-if="span.em">{{ span.text }}</em><span v-else :class="{ link: span.link }" :title="span.link">{{ span.text }}</span></template>
       </component>
     </template>
   </div>

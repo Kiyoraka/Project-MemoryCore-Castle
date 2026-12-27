@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import TopBar from './components/TopBar.vue'
 import TerminalPanel from './components/TerminalPanel.vue'
@@ -83,6 +83,8 @@ import ThemeSound from './components/ThemeSound.vue'
 import ThemeScene from './components/ThemeScene.vue'
 import { scenePlace } from './themes/scenes.js'
 import WhatsNew from './components/WhatsNew.vue'
+// the guide's words and pictures load only when it is opened
+const GuideSheet = defineAsyncComponent(() => import('./components/guide/GuideSheet.vue'))
 import { sectionFor, unseenSections } from './components/changelog.js'
 import { moveTab, orderTabs } from './components/taborder.js'
 import { WIDGETS, closeButton, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, switchPatch, hasItsKey, roomIsOn, restsIn } from './components/widgets/widgetplaces.js'
@@ -570,6 +572,8 @@ const onArrangeKey = (event) => event.key === 'Escape' && arranging.value && (ar
 // "What's new" after an update: the sections since the version last seen, once. The very first
 // launch only records the version. dev only: ?whatsnew=<version> shows that version's notes.
 const whatsNew = ref(null)
+// the room the guide was opened from, or null while it is closed; dev only: ?guide=<room>
+const guide = ref(import.meta.env.DEV ? new URLSearchParams(location.search).get('guide') : null)
 let whatsNewChecked = false
 async function checkWhatsNew(lastSeen) {
   if (whatsNewChecked) return
@@ -1007,6 +1011,7 @@ watch(settingsStamp, () => {
       @reorder="reorderTabs"
       @settings="openSettings"
       @sentinel="sentinelOpen = true"
+      @guide="guide = active"
       @hide="hideCastle().catch(() => {})"
     />
     <main class="screen">
@@ -1138,9 +1143,11 @@ watch(settingsStamp, () => {
         @saved="settingsSaved"
         @setup="settingsOpen = false; openSetup()"
         @whatsnew="showWhatsNew"
+        @guide="settingsOpen = false; guide = active"
         @open-room="(room) => { settingsOpen = false; if (tabs.some((t) => t.id === room)) active = room }"
       />
       <WhatsNew v-if="whatsNew" :version="whatsNew.version" :sections="whatsNew.sections" @close="whatsNew = null; loadDatabase()" />
+      <GuideSheet v-if="guide !== null" :room="guide" @close="guide = null" />
       <DatabaseOffer v-if="databaseOffer" :companion="companion" :download-bytes="databaseBytes" :source="databaseSource" @close="closeDatabaseOffer" @changed="loadHome" />
       <ModalSheet v-if="backupOpen" tag="BACKUP" title="Keep the memory safe" @close="backupOpen = false; loadBackup()">
         <BackupPanel :companion="companion" />

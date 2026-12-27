@@ -4,6 +4,9 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- New: the guide is inside Castle. Press ? in the top bar and it opens at the room you are in: steps with a picture of what to press, what appears and what to do when it does not, a table of everything in the room, and a search over every feature. APPS is the first room written this way; the others follow.
+- Fixed: with an older git, work in Reality that only moved or renamed files was taken for nothing, and its copy was deleted. A backup of files that only moved was skipped until the next change.
+
 ## 0.17.0 - 2026-12-26
 
 - New: HOME > BRAIN. While your main companion rests, another brain can answer: Codex or Claude on your plan, or any OpenAI-style provider or local server. Castle's own engine, for a model of yours with no other program, has its place there already; its download follows in a later release. Each keeps a database of its own and a dream diary, and is told only the parts of the memory you tick.

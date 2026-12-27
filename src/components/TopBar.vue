@@ -29,7 +29,7 @@ const props = defineProps({
   // the room on show can move into a window of its own: { out, title }, or null when it stays here
   move: { type: Object, default: null },
 })
-const emit = defineEmits(['select', 'settings', 'hide', 'reorder', 'sentinel', 'move'])
+const emit = defineEmits(['select', 'settings', 'hide', 'reorder', 'sentinel', 'move', 'guide'])
 
 // How much of the screen Castle takes: full screen in its own Space, the whole visible frame,
 // half of it, or a size the member drags.
@@ -190,6 +190,7 @@ onBeforeUnmount(() => {
       <button v-if="move" class="action" :title="move.title" :aria-label="move.title" :aria-pressed="move.out" @click="$emit('move')">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path v-if="move.out" d="M13.5 9.5v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3M14 2 8.5 7.5M8.5 3.5v4h4" /><path v-else d="M13.5 9.5v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3M8.5 7.5 14 2M10 2h4v4" /></svg>
       </button>
+      <button class="action guide" title="Guide: how this room works" aria-label="Guide" @click="$emit('guide')"><span aria-hidden="true">?</span></button>
       <button class="action" title="Settings" aria-label="Settings" @click="$emit('settings')">&#9881;</button>
       <button class="action" :title="hideLabel" :aria-label="hideLabel" @click="$emit('hide')">&#8211;</button>
     </div>
@@ -335,6 +336,19 @@ button {
   font-size: 16px;
   border-radius: 6px;
   color: var(--text-dim);
+}
+
+.action.guide span {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin: 0 auto;
+  border: 1.4px solid currentColor;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .action:hover {

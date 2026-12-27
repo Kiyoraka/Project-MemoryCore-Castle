@@ -11,6 +11,7 @@ describe('App.vue', () => {
     expect(used).toContain('CalendarWidget')
   })
   it.each(used)('imports <%s>', (name) => {
-    expect(source.includes(`import ${name} from '`)).toBe(true)
+    // or brought in when it is first shown (GuideSheet: its words and pictures are not needed before)
+    expect(source.includes(`import ${name} from '`) || source.includes(`const ${name} = defineAsyncComponent(() => import('`)).toBe(true)
   })
 })

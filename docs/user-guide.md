@@ -2,7 +2,7 @@
 
 MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It opens your own MemoryCore folder, runs **Claude Code**, **Codex** or **Gemini** inside it, and gives your companion a home on your screen.
 
-![HOME in the Constellation theme](screenshots/home.jpg)
+![HOME in the Constellation theme](screenshots/home.webp)
 
 ## Contents
 
@@ -455,7 +455,45 @@ Your themes live in Castle's settings folder (`%APPDATA%\com.memorycore.castle\t
 
 ### APPS
 
-Every room on one page of tiles, in groups. The top bar holds only HOME, APPS and the rooms you pinned; click a tile to open any other room, and use the small pin on a tile to put a room in the top bar (or take it out). Settings › Rooms › Look › Top bar has the same pins as switches. A room you open that is not pinned shows as a tab while you are in it.
+Every room of Castle on one page.
+
+1. **Press APPS.**
+   - **What to press:** **APPS** in the top bar, or **Ctrl+K** (Cmd+K on a Mac) from any room.
+   - **What appears:** Every room as a tile, in groups. The rooms already in your top bar show a small pin.
+   - **If it does not:** In DEV, Ctrl+K belongs to the terminal. Press **APPS** in the top bar there.
+
+   ![APPS open, with a ring around APPS in the top bar](manual/apps-1.webp)
+2. **Type the room's name.**
+   - **What to press:** Just type. The search box takes the letters by itself; `cal` is enough for Calendar.
+   - **What appears:** Only the rooms that match. **Esc** empties the box.
+   - **If it does not:** *No room called that* means the room has another name, or was removed in **Settings › Rooms › Library**.
+
+   ![The search box with cal typed in it, and the Calendar tile alone below](manual/apps-2.webp)
+3. **Open the room.**
+   - **What to press:** Its tile, or **Enter** to open the first one shown.
+   - **What appears:** The room. While you are in it, it has a tab in the top bar, even when it is not pinned.
+   - **If it does not:** BROWSER and ARTIFACTS may open a window of their own; look for it on the taskbar.
+
+   ![A ring around the Calendar tile](manual/apps-3.webp)
+4. **Keep it in the top bar.**
+   - **What to press:** The small pin at the tile's top right corner, or **P** when the tile is chosen with the arrow keys.
+   - **What appears:** The room's tab stays in the top bar. Press the pin again to take it out.
+   - **If it does not:** Point at the tile first: the pin of a room that is not pinned shows only then. HOME has no pin, it is always there.
+
+   ![A ring around the pin of the Calendar tile](manual/apps-4.webp)
+
+| Nr | Name | What it does | How to |
+|---|---|---|---|
+| 1 | **APPS** in the top bar | Opens this page from any room | Step 1 |
+| 2 | **Search rooms** | Shows only the rooms whose name you type | Step 2 |
+| 3 | **A room's tile** | Opens the room. Point at it to read what the room is for | Step 3 |
+| 4 | **The pin** | Keeps the room in the top bar, or takes it out | Step 4 |
+|   | **A small number or dot** | Something waits in that room: a failed or paused automation, a chat waiting for your approval, something new in CHAT or STORY, or something to look at in CALENDAR | Open the tile |
+|   | **The ? beside APPS** | The keys of this page in a few words | Point at it |
+|   | **Arrow keys** | Move from tile to tile | ← ↑ → ↓ |
+|   | **Back** | Leaves APPS for the room you came from | Esc |
+
+**Good to know.** Every room on one page of tiles, in groups. The top bar holds only HOME, APPS and the rooms you pinned; click a tile to open any other room, and use the small pin on a tile to put a room in the top bar (or take it out). Settings › Rooms › Look › Top bar has the same pins as switches. A room you open that is not pinned shows as a tab while you are in it.
 
 Press **Ctrl+K** (Cmd+K on a Mac) anywhere to open APPS, type to find a room, and press **Enter** to open the first match. The arrow keys move between tiles, **P** pins or unpins the tile, and **Esc** goes back. (In DEV, Ctrl+K is left to the terminal.) A small number or dot on a tile says something is waiting there: a failed or paused automation, a chat waiting for your approval, something new in CHAT or STORY, or something that needs a look in CALENDAR.
 

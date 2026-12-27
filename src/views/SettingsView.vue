@@ -50,7 +50,7 @@ const props = defineProps({
   version: { type: String, default: '' },
   updateLine: { type: String, default: '' },
 })
-const emit = defineEmits(['close', 'saved', 'setup', 'whatsnew', 'open-room', 'arrange'])
+const emit = defineEmits(['close', 'saved', 'setup', 'whatsnew', 'open-room', 'arrange', 'guide'])
 
 // The few words that name the computer's own parts: Windows' wording, or the Mac's.
 const words = isMac
@@ -479,6 +479,7 @@ onMounted(async () => {
             <SettingGroup id="castle" :title="edition.name">
               <SettingRow id="version" :label="`Version ${version}`.trim()" :description="updateLine || 'Castle looks for a new version every few hours.'">
                 <button @click="emit('whatsnew')">What's new</button>
+                <button @click="emit('guide')">Guide</button>
                 <button @click="releasesPage().then(openUrl).catch(() => {})">All releases</button>
               </SettingRow>
               <SettingRow v-if="userType === 'RULER' && edition.public" id="castle-name" label="Your Castle's name" description="As a ruler, name your Castle: the top bar says MEMORYCORE and your name. Empty, it says RULER." tip="Only a ruler can name their Castle. It changes the title in the top bar only - never the program, its folders or anything a member sees of you elsewhere. Letters, digits and spaces, up to 20.">
