@@ -275,7 +275,8 @@ pub fn member_pictures(text: &str) -> Vec<String> {
 pub struct Follower {
     pub path: PathBuf,
     offset: u64,
-    partial: String,
+    /// The half-written last line, as bytes: a read may end inside a letter.
+    partial: Vec<u8>,
     /// Files count as the companion's only when written since the session started.
     since: SystemTime,
     /// Paths named before their files existed, with when they were first seen.
@@ -296,7 +297,7 @@ impl Follower {
         Self {
             path,
             offset: 0,
-            partial: String::new(),
+            partial: Vec::new(),
             since,
             pending: Vec::new(),
             shown: std::collections::HashSet::new(),
@@ -372,11 +373,12 @@ impl Follower {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
         self.offset += bytes.len() as u64;
-        self.partial.push_str(&String::from_utf8_lossy(&bytes));
+        self.partial.extend(bytes);
 
         let mut entries = Vec::new();
-        while let Some(end) = self.partial.find('\n') {
-            let line: String = self.partial.drain(..=end).collect();
+        while let Some(end) = self.partial.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = self.partial.drain(..=end).collect();
+            let line = String::from_utf8_lossy(&line);
             let line = line.trim_end();
             for mut entry in (self.parse)(line) {
                 if entry.role == "member" {
@@ -405,6 +407,29 @@ impl Follower {
         // Files that finished after their lines were read.
         entries.extend(self.settle_pending());
         Ok(entries)
+    }
+}
+
+#[cfg(test)]
+mod follower_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn a_read_that_ends_inside_a_letter_loses_nothing() {
+        let file = std::env::temp_dir().join(format!("castle-follower-{}.jsonl", std::process::id()));
+        let line = "月明かり, naïve ✓\n".as_bytes();
+        let said = |text: &str| vec![ChatEntry { id: "1".into(), role: "companion".into(), text: text.into(), at: None, path: None, pictures: Vec::new(), state: None }];
+        // cut after every byte of the line, inside a letter or not
+        for cut in 1..line.len() {
+            std::fs::write(&file, &line[..cut]).unwrap();
+            let mut follower = Follower::new(file.clone(), SystemTime::now(), said, |_| Vec::new());
+            assert!(follower.read_new().unwrap().is_empty(), "a half line waits");
+            std::fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(&line[cut..]).unwrap();
+            let read: Vec<String> = follower.read_new().unwrap().into_iter().map(|e| e.text).collect();
+            assert_eq!(read, ["月明かり, naïve ✓"], "cut at {cut}");
+        }
+        let _ = std::fs::remove_file(file);
     }
 }
 
