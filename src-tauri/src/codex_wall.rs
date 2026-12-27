@@ -5,7 +5,8 @@
 //!
 //! - **Its tools are off.** No shell, no apps, no plugins, no browser, no picture reading, and no host to run
 //!   any tool in (`code_mode_host`) unless the run searches the web. The member's own Codex settings are not
-//!   read either: they name other tool servers, which run outside any wall.
+//!   read either: they name other tool servers, which run outside any wall. Nor are their command rules: Codex
+//!   runs a command they once allowed outside the wall (seen Dec 27 2026 with Codex 0.179.0).
 //! - **The wall** (Windows): the system's own process isolation (MXC), closed but for the run's own folder,
 //!   which it may read. Where Windows has none, and on a Mac, Codex's read-only sandbox stands in its place;
 //!   with the tools off the same made-up secret stayed unread there too.
@@ -76,7 +77,7 @@ pub struct Ask<'a> {
 
 /// Pure: the arguments of one run.
 pub fn args(search: bool, walled: bool, unknown: &BTreeSet<String>, more: &[String], answer: &Path) -> Vec<String> {
-    let mut out: Vec<String> = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config"].map(String::from).to_vec();
+    let mut out: Vec<String> = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules"].map(String::from).to_vec();
     let mut set = |value: String| out.extend(["-c".to_string(), value]);
     set(format!("web_search=\"{}\"", if search { "live" } else { "disabled" }));
     for name in CLOSED.iter().chain((!search).then_some(&TOOL_HOST)).filter(|n| !unknown.contains(**n)) {
@@ -156,7 +157,7 @@ pub const NO_WORK_WALL: &str = "This Windows has no process isolation (MXC) yet,
 
 /// Pure: the arguments of one piece of work. The shell is on, everything that reaches past the folder is off.
 pub fn work_args(unknown: &BTreeSet<String>, more: &[String], answer: &Path) -> Vec<String> {
-    let mut out: Vec<String> = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-c", "web_search=\"disabled\""].map(String::from).to_vec();
+    let mut out: Vec<String> = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules", "-c", "web_search=\"disabled\""].map(String::from).to_vec();
     for name in CLOSED.iter().filter(|n| !SHELLS.contains(n) && !unknown.contains(**n)) {
         out.extend(["-c".into(), format!("features.{name}=false")]);
     }
@@ -332,7 +333,7 @@ mod tests {
         for walled in [true, false] {
             let args = built(false, walled, &[]);
             assert_eq!(args[0], "exec");
-            for want in ["--ignore-user-config", "--ephemeral", "web_search=\"disabled\"", "features.shell_tool=false", "features.unified_exec=false", "features.apps=false", "features.plugins=false", "features.view_image=false", "features.code_mode_host=false"] {
+            for want in ["--ignore-user-config", "--ignore-rules", "--ephemeral", "web_search=\"disabled\"", "features.shell_tool=false", "features.unified_exec=false", "features.apps=false", "features.plugins=false", "features.view_image=false", "features.code_mode_host=false"] {
                 assert!(args.contains(&want.to_string()), "{want}");
             }
             assert_eq!(args[args.len() - 5..], ["-m", "gpt-5", "--output-last-message", "answer.txt", "-"].map(String::from));
@@ -385,7 +386,7 @@ mod tests {
     fn work_has_its_shell_and_nothing_that_reaches_out() {
         let args = work_args(&BTreeSet::new(), &[], Path::new("a.txt"));
         assert!(!args.iter().any(|a| a.contains("shell_tool") || a.contains("unified_exec") || a.contains(TOOL_HOST) || a == "--sandbox"));
-        for want in ["windows.sandbox=mxc", "web_search=\"disabled\"", "features.apps=false", "features.plugins=false", "features.computer_use=false", "--ignore-user-config"] {
+        for want in ["windows.sandbox=mxc", "web_search=\"disabled\"", "features.apps=false", "features.plugins=false", "features.computer_use=false", "--ignore-user-config", "--ignore-rules"] {
             assert!(args.contains(&want.to_string()), "{want}");
         }
         assert!(!WORK_ENV.iter().any(|n| ["KEY", "TOKEN", "SECRET", "CASTLE", "MEMORY"].iter().any(|bad| n.contains(bad))));
