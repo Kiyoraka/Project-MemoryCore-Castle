@@ -22,6 +22,8 @@ use tauri::{AppHandle, Manager, State};
 const MAIN_WINDOW: &str = "main";
 /// Silence this long, with the window shown at least this long, is a freeze.
 pub const FREEZE_AFTER: Duration = Duration::from_secs(10);
+/// Two looks, two seconds apart, that lie this far from each other had the computer asleep between them.
+const ASLEEP_AFTER: Duration = Duration::from_secs(5);
 /// How long the profiler listens once a freeze is seen.
 const PROFILE_FOR: Duration = Duration::from_secs(5);
 /// How many profiles stay in `freezes\`.
@@ -67,6 +69,13 @@ pub fn page_beat(app: AppHandle, watch: State<PageWatch>, tab: Option<String>, s
 pub fn silent_for(last_beat: Option<Instant>, shown_since: Option<Instant>, now: Instant) -> Option<Duration> {
     let (beat, shown) = (last_beat?, shown_since?);
     Some(now.saturating_duration_since(beat.max(shown)))
+}
+
+/// Since when the window counts as shown. A look that comes far too late means the computer slept in between:
+/// the page slept with it, so its time starts again. Pure.
+fn shown_from(shown: bool, since: Option<Instant>, looked: Instant, now: Instant) -> Option<Instant> {
+    let slept = now.saturating_duration_since(looked) >= ASLEEP_AFTER;
+    shown.then(|| since.filter(|_| !slept).unwrap_or(now))
 }
 
 /// The beats before a freeze as the line shows them: how many seconds before `now`, the tab and the page's
@@ -155,16 +164,13 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let mut shown_since: Option<Instant> = None;
         loop {
+            let looked = Instant::now();
             std::thread::sleep(Duration::from_secs(2));
             let shown = app
                 .get_webview_window(MAIN_WINDOW)
                 .map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true))
                 .unwrap_or(false);
-            shown_since = match (shown, shown_since) {
-                (true, None) => Some(Instant::now()),
-                (true, since) => since,
-                (false, _) => None,
-            };
+            shown_since = shown_from(shown, shown_since, looked, Instant::now());
             let watch = app.state::<PageWatch>();
             let (beat, tab) = match watch.last.lock().unwrap().clone() {
                 Some((at, tab)) => (Some(at), tab),
@@ -499,6 +505,23 @@ mod tests {
         assert_eq!(silent_for(None, Some(at(0)), at(12)), None);
         // a beat after the clock read never underflows
         assert_eq!(silent_for(Some(at(13)), Some(at(0)), at(12)), Some(Duration::ZERO));
+    }
+
+    #[test]
+    fn a_computer_that_slept_is_not_a_frozen_page() {
+        let t0 = Instant::now();
+        let at = |s: u64| t0 + Duration::from_secs(s);
+        // awake: the time shown runs on, look after look
+        assert_eq!(shown_from(true, Some(at(0)), at(20), at(22)), Some(at(0)));
+        // asleep for an hour between two looks: the page gets its time again
+        let woke = shown_from(true, Some(at(0)), at(20), at(3620));
+        assert_eq!(woke, Some(at(3620)));
+        assert_eq!(silent_for(Some(at(19)), woke, at(3622)), Some(Duration::from_secs(2)));
+        // a short sleep counts too
+        assert_eq!(shown_from(true, Some(at(0)), at(20), at(27)), Some(at(27)));
+        // shown just now, and hidden
+        assert_eq!(shown_from(true, None, at(20), at(22)), Some(at(22)));
+        assert_eq!(shown_from(false, Some(at(0)), at(20), at(22)), None);
     }
 
     #[test]
