@@ -461,6 +461,8 @@ const guideCells = computed(() => {
   for (let y = 0; y < gridRows.value + 1; y++) for (let x = 0; x < gridCols.value; x++) out.push({ key: `${x}-${y}`, ...boxOf({ x, y, w: 1, h: 1 }, gridGeo.value) })
   return out
 })
+// the scrollbar stands in the margin beside the cards, never on them (the margin is 2% of HOME)
+const gridBox = computed(() => ({ ...gridArea.value, width: gridArea.value.width + Math.min(12, Math.round(homeSize.value.width * 0.02)) }))
 const px = (box) => ({ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` })
 
 function slotStyle(id) {
@@ -1035,7 +1037,7 @@ watch(settingsStamp, () => {
         >
           <template #header="{ running, busy }"><CompanionHeader :name="companion" :avatar="avatar" :running="running" :busy="busy" /></template>
         </TerminalPanel>
-        <div ref="gridEl" class="widget-grid" :class="{ snap: snapOn, free: !snapOn }" :style="px(gridArea)">
+        <div ref="gridEl" class="widget-grid" :class="{ snap: snapOn, free: !snapOn }" :style="px(gridBox)">
         <div class="grid-canvas" :style="gridCanvasStyle">
         <div v-for="g in guideCells" :key="g.key" class="grid-guide" :style="px(g)" aria-hidden="true"></div>
         <div
