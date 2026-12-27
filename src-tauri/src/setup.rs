@@ -442,6 +442,13 @@ pub fn install_args(npm_cli: &Path, package: &str) -> Vec<std::ffi::OsString> {
     vec![npm_cli.as_os_str().to_owned(), "install".into(), "--global".into(), package.into(), "--no-fund".into(), "--no-audit".into()]
 }
 
+/// The PATH an install runs with: the folder of the Node that runs npm comes first. A package's own installer calls `node`
+/// by its name, and a member with only Castle's own Node has none on theirs. Pure.
+pub fn install_path(node: &Path, base: &std::ffi::OsStr) -> std::ffi::OsString {
+    let Some(folder) = node.parent().filter(|f| !f.as_os_str().is_empty()) else { return base.to_owned() };
+    std::env::join_paths(std::iter::once(folder.to_path_buf()).chain(std::env::split_paths(base))).unwrap_or_else(|_| base.to_owned())
+}
+
 /// Plain words for an install that failed, from the last lines npm wrote.
 pub fn install_failure_words(label: &str, said: &str) -> String {
     let low = said.to_lowercase();
@@ -504,6 +511,7 @@ pub fn install_cli(cli: Cli, progress: impl Fn(&str) + Send + Sync + 'static) ->
     let mut command = Command::new(&node);
     command
         .args(install_args(&npm_cli, package))
+        .env("PATH", install_path(&node, &std::env::var_os("PATH").unwrap_or_default()))
         .env("NO_UPDATE_NOTIFIER", "1")
         .env("npm_config_update_notifier", "false")
         .stdin(std::process::Stdio::null())
@@ -768,6 +776,15 @@ mod tests {
         std::fs::write(root.join("main").join("identity-core.md"), "# [AI_NAME]\nbe [RELATIONSHIP_STYLE] for [YOUR_NAME]\n").unwrap();
         std::fs::write(root.join("main").join("notes.txt"), "[AI_NAME] stays in non-md files").unwrap();
         root
+    }
+
+    #[test]
+    fn an_install_finds_the_node_that_runs_it_by_name() {
+        let base = std::env::join_paths(["other", "more"]).unwrap();
+        let path = install_path(&Path::new("own-node").join("node.exe"), &base);
+        assert_eq!(std::env::split_paths(&path).collect::<Vec<_>>(), ["own-node", "other", "more"].map(std::path::PathBuf::from));
+        assert_eq!(install_path(Path::new("node"), &base), base, "a bare name is on the PATH already");
+        assert_eq!(std::env::split_paths(&install_path(&Path::new("n").join("node"), std::ffi::OsStr::new(""))).next(), Some("n".into()));
     }
 
     #[test]
