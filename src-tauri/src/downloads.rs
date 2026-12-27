@@ -541,9 +541,29 @@ pub fn add(app: &AppHandle, url: &str, referer: &str, cookies: &str, private: bo
     Ok(id)
 }
 
+/// Castle is quitting: nothing new starts.
+static LEAVING: AtomicBool = AtomicBool::new(false);
+
+/// Castle quits: every download stops where it is, and the queue rests.
+pub fn leave() {
+    LEAVING.store(true, Ordering::SeqCst);
+    for (_, stop) in book().lock().unwrap_or_else(|p| p.into_inner()).stops.iter() {
+        stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Castle stays after all: the queue may go on.
+#[cfg_attr(not(feature = "official"), allow(dead_code))]
+pub fn stay() {
+    LEAVING.store(false, Ordering::SeqCst);
+}
+
 /// Starts queued downloads while fewer than three run.
 fn pump(app: &AppHandle) {
     loop {
+        if LEAVING.load(Ordering::SeqCst) {
+            return;
+        }
         let next = {
             let b = book().lock().unwrap();
             if b.items.iter().filter(|i| i.state == "running").count() >= RUNNING {

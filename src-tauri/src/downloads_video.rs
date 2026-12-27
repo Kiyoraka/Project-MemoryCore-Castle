@@ -15,7 +15,7 @@ use std::time::SystemTime;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
 
@@ -147,7 +147,13 @@ impl NoWindow for Command {
 /// Ends the video tool and everything it started. yt-dlp is a launcher that starts the real tool (and
 /// ffmpeg) as children: ending the launcher alone left the download running and holding the output.
 fn end_tree(child: &mut std::process::Child) {
-    let pid = child.id().to_string();
+    end_pid(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn end_pid(pid: u32) {
+    let pid = pid.to_string();
     #[cfg(windows)]
     {
         let _ = Command::new("taskkill").args(["/PID", &pid, "/T", "/F"]).creation_flags_no_window().status(); // platform: windows-only
@@ -156,8 +162,69 @@ fn end_tree(child: &mut std::process::Child) {
     {
         let _ = Command::new("kill").args(["-KILL", &format!("-{pid}")]).status();
     }
-    let _ = child.kill();
-    let _ = child.wait();
+}
+
+/// The video tools running now. One left behind when Castle quits would go on alone, and it writes its cookie file
+/// again as it ends.
+struct Tools(Mutex<(bool, Vec<u32>)>);
+
+static TOOLS: Tools = Tools::new();
+
+impl Tools {
+    const fn new() -> Tools {
+        Tools(Mutex::new((false, Vec::new())))
+    }
+
+    /// Starts a tool and keeps count of it until `Running` is dropped; none starts once Castle is quitting.
+    fn begin(&self, cmd: &mut Command) -> std::io::Result<(std::process::Child, Running<'_>)> {
+        let mut tools = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if tools.0 {
+            return Err(std::io::Error::other("Castle is quitting"));
+        }
+        let child = cmd.spawn()?;
+        tools.1.push(child.id());
+        let running = Running(self, child.id());
+        Ok((child, running))
+    }
+
+    fn leaving(&self) -> bool {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).0
+    }
+
+    fn end_all(&self) {
+        let mut tools = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        tools.0 = true;
+        tools.1.drain(..).for_each(end_pid);
+    }
+}
+
+struct Running<'a>(&'a Tools, u32);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.0 .0.lock().unwrap_or_else(|p| p.into_inner()).1.retain(|pid| *pid != self.1);
+    }
+}
+
+/// At Castle's start: a cookie file a crash left goes.
+pub fn start(app: &AppHandle) {
+    if let Some(folder) = tool_path(app).parent() {
+        crate::downloads_cookies::forget_old(folder);
+    }
+}
+
+/// Castle stays after all (an update that could not be installed): downloads may start again.
+#[cfg_attr(not(feature = "official"), allow(dead_code))]
+pub fn stay() {
+    TOOLS.0.lock().unwrap_or_else(|p| p.into_inner()).0 = false;
+    downloads::stay();
+}
+
+/// Castle quits: no download starts any more, every video tool ends, and no cookie file stays.
+pub fn leave(app: &AppHandle) {
+    downloads::leave();
+    TOOLS.end_all();
+    start(app);
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -252,7 +319,9 @@ pub async fn video_formats(app: AppHandle, url: String, tab: u32, store: State<'
         if let Some(file) = &cookies {
             cmd.arg("--cookies").arg(file.path());
         }
-        let out = cmd.arg(&url).creation_flags_no_window().output().map_err(|_| "The video tool could not start.".to_string())?;
+        cmd.arg(&url).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags_no_window();
+        let (child, _running) = TOOLS.begin(&mut cmd).map_err(|_| "The video tool could not start.".to_string())?;
+        let out = child.wait_with_output().map_err(|_| "The video tool stopped.".to_string())?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
             return Err(if err.contains("DRM") { "This video is DRM-protected - it cannot be downloaded.".into() } else { "The video tool could not read this link.".into() });
@@ -352,7 +421,12 @@ pub fn run(app: &AppHandle, item: &Item, stop: Arc<AtomicBool>) -> Result<bool, 
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .creation_flags_no_window();
-    let mut child = cmd.spawn().map_err(|_| "The video tool could not start.".to_string())?;
+    let (mut child, _running) = match TOOLS.begin(&mut cmd) {
+        Ok(started) => started,
+        // quitting: it waits, paused, for the next start
+        Err(_) if TOOLS.leaving() => return Ok(false),
+        Err(_) => return Err("The video tool could not start.".into()),
+    };
     let stdout = child.stdout.take().ok_or("The video tool gave no answer.")?;
     let id = item.id;
     let final_path = Arc::new(std::sync::Mutex::new(None::<String>));
@@ -511,6 +585,27 @@ mod tests {
         assert_eq!(sum_for(sums, "yt-dlp.exe").as_deref(), Some("bbbb2222"));
         assert_eq!(sum_for(sums, "yt-dlp_macos").as_deref(), Some("cccc"));
         assert_eq!(sum_for(sums, "nope.exe"), None);
+    }
+
+    #[test]
+    fn a_tool_ends_with_castle_and_none_starts_after() {
+        let long = || {
+            // platform: windows-only - ping waits there, sleep elsewhere
+            let mut cmd = if cfg!(windows) { Command::new("ping") } else { Command::new("sleep") };
+            cmd.args(if cfg!(windows) { &["-n", "60", "127.0.0.1"][..] } else { &["60"][..] }).stdout(Stdio::null()).creation_flags_no_window();
+            cmd
+        };
+        let tools = Tools::new();
+        let (mut done, running) = tools.begin(&mut long()).unwrap();
+        end_tree(&mut done);
+        drop(running);
+        assert!(tools.0.lock().unwrap().1.is_empty(), "one that ended is off the list");
+        let began = std::time::Instant::now();
+        let (mut child, _running) = tools.begin(&mut long()).unwrap();
+        tools.end_all();
+        child.wait().unwrap();
+        assert!(began.elapsed() < Duration::from_secs(30), "ended, not waited for");
+        assert!(tools.begin(&mut long()).is_err());
     }
 
     #[test]

@@ -1247,6 +1247,7 @@ pub fn run() {
             browser_session::start(app.handle());
             // the browser's downloads list, from the settings folder
             downloads::start(app.handle(), config.clone());
+            downloads_video::start(app.handle());
             torrents::start(app.handle(), config.clone());
             // BROWSER's road: its local proxy is up before the first page, so the VPN switch never rebuilds a tab (Windows)
             #[cfg(windows)]
@@ -1374,6 +1375,7 @@ pub fn run() {
             // The companion's sessions belong to Castle: when Castle ends, so do they.
             if let RunEvent::Exit = event {
                 browser_session::leave();
+                downloads_video::leave(app);
                 // the game let go and every frozen value stopped before the helper ends (Translate's
                 // Auto and its overlay go with it)
                 worldsmith::pipe::stop(app);
