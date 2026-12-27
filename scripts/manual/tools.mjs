@@ -14,8 +14,10 @@ export const WINDOW_BROWSER_ARGS = '--disable-features=msWebOOUI,msPdfOOUI,msSma
 // What Windows itself needs. Everything else stays behind, so no key kept in a variable reaches a picture.
 const PASSED_ON = ['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'OS']
 
-/** The practice Castle's folders, all under one `root`; a first run (`first`) has settings of its own beside the usual ones. */
-export function places(root, first = false) {
+/** The practice Castle's folders, all under one `root`; a first run (`first`) has a home and folders of its own, for the usual
+ *  one's memory lives in its database by then. */
+export function places(base, first = false) {
+  const root = first ? win32.join(base, 'First') : base
   const home = win32.join(root, 'Rin')
   return {
     root,
@@ -23,9 +25,11 @@ export function places(root, first = false) {
     roaming: win32.join(home, 'AppData', 'Roaming'),
     local: win32.join(home, 'AppData', 'Local'),
     temp: win32.join(home, 'AppData', 'Local', 'Temp'),
-    settings: win32.join(root, first ? 'settings-first' : 'settings'),
+    settings: win32.join(root, 'settings'),
     database: win32.join(root, 'database'),
     memory: win32.join(home, 'Lyra'),
+    // where Install puts the companion's app; a first run does not find it yet, as on a new computer
+    programs: first ? null : win32.join(home, 'AppData', 'Roaming', 'npm'),
   }
 }
 
@@ -40,7 +44,7 @@ export function practiceEnv(own, at, port) {
   const windows = env.SystemRoot ?? 'C:\\Windows'
   return {
     ...env,
-    PATH: [win32.join(windows, 'System32'), windows, win32.join(windows, 'System32', 'Wbem'), win32.join(windows, 'System32', 'WindowsPowerShell', 'v1.0')].join(';'),
+    PATH: [win32.join(windows, 'System32'), windows, win32.join(windows, 'System32', 'Wbem'), win32.join(windows, 'System32', 'WindowsPowerShell', 'v1.0'), at.programs].filter(Boolean).join(';'),
     USERNAME: 'Rin',
     USERPROFILE: at.home,
     HOME: at.home,

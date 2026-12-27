@@ -196,7 +196,6 @@ async function during(how, work) {
     await wait(2000)
     await work(castle)
   } finally {
-    castle.page.close()
     await castle.stop()
   }
 }
@@ -219,8 +218,9 @@ const NAMES = (inside) => `(() => {
   return out
 })()`
 
-async function features(castle, only, data) {
-  const each = [...new Set([...tabLabels(), ...WIDGETS.map((w) => w.name)])]
+// `each`: what is said of every room, card or reminder alike is one name ("Mark done: …")
+async function features(castle, only, { data = [], each: more = [] }) {
+  const each = [...new Set([...tabLabels(), ...WIDGETS.map((w) => w.name), 'Lyra', ...more])]
   const { page } = castle
   const kept = json('features.json', { rooms: {}, settings: {} })
   await rest(page)
@@ -264,11 +264,11 @@ async function main(args) {
     console.log(`${shot.id}: ${await shoot(castle, shot, own)} KB`)
     lock[shot.id] = screenPrint(shot, source)
   }
-  if (args.includes('--features')) await during({}, (castle) => features(castle, list, all.data))
+  if (args.includes('--features')) await during({ posed: all.settings }, (castle) => features(castle, list, all))
   else {
     const usual = wanted.filter((s) => !s.castle)
     if (usual.length)
-      await during({}, async (castle) => {
+      await during({ posed: all.settings }, async (castle) => {
         for (const shot of usual) {
           try {
             await rest(castle.page)

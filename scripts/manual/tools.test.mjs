@@ -26,6 +26,8 @@ describe('the practice Castle', () => {
 
   it('can open as a Castle never opened before', () => {
     expect(firstSettings(at)).toEqual({ memoryFolder: at.memory, setupDone: false, startWithWindows: false })
+    const first = places(at.root, true)
+    for (const folder of ['home', 'settings', 'database', 'memory']) expect(first[folder].startsWith(`${at.root}\\First\\`) && first[folder] !== at[folder], folder).toBe(true)
   })
 
   it('has every room added, the ones the core leaves out at first among them', () => {

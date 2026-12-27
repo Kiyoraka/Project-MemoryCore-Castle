@@ -45,6 +45,18 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 
 Nothing else: the helpers that make pictures, voice, songs, video and worlds bring what they need (see The helpers below).
 
+### This guide, inside Castle
+
+Press **?** at the top right, beside the Settings gear. The guide opens at the room you are in.
+
+- On the left are the chapters; press one to open its pages. **«** folds them to icons, so the page has more room.
+- A page with steps shows one large picture at a time, with what to press, what appears and what to do when it does not. **Next step** goes on; press the picture to see it larger.
+- Under the steps, a table names everything on that screen, with the numbers from the picture.
+- **Search every feature** finds any word in the whole guide; Enter opens the first place found.
+- **Esc** closes it. **Settings > About > Guide** opens it too.
+
+It ships inside Castle, so it works without the internet and always speaks of the version you have.
+
 ### The start-up screen
 
 When Castle opens it shows a start-up screen: a picture, a funny line, a progress bar, what it is loading (your settings, your theme, your memory, the backup, the memory database, the helpers, STUDIO's gallery, APPEARANCE's wardrobe, WORLD's screens and LIBRARY's shelves) and the version of Castle. Castle does its loading here, so that every room is already full when you open it instead of loading when you arrive. The first start after an update may take a little longer while Castle makes small copies of your STUDIO pictures; later starts are quick. If something is slow, Castle opens anyway after a while and finishes in the background. A theme can dress the screen with its own picture and words (see Themes below).
@@ -184,6 +196,20 @@ Settings > Companion > **Thinks with** > **Gemini**. No terminal is needed: **In
 
 **When you change the app**, the new one takes over as soon as the reply being written is finished. **Switch now** does not wait for the reply, but a picture Codex is drawing is always finished first.
 
+### How much your companion asks
+
+With **Claude Code**, the small buttons under the message box say how much your companion asks before it acts. The lit one is the mode it is in; press another to change it while it is awake.
+
+| Mode | What it means |
+|------|---------------|
+| **Manual** | It asks before each step that changes something |
+| **Accept edits** | It changes files without asking, and asks for the rest |
+| **Plan** | It only looks and writes a plan; nothing is changed until you say yes |
+| **Auto** | It works on by itself and asks when something looks risky |
+| **Bypass** | Nothing is asked before it acts. This one shows only in a session that was started that way |
+
+**The warning about bypass.** When a session starts in bypass mode, Claude Code asks *Run in Bypass Permissions mode?* first. Chat shows the question as a card: **No, exit** ends the session, **Yes, I accept** goes on. Say yes only on a computer and in projects you trust, because nothing is checked before a command runs. If you already accepted this in your own Claude Code, Castle remembers your answer and does not ask again. It never turns bypass on by itself.
+
 ### BRAIN: another mind answers while she rests
 
 Your companion thinks with one program, your **main** (Settings > Companion > Thinks with). It alone writes the memory and the diary. When it rests, because its plan's limit is reached or because you like, another brain can answer in HOME's chat. Open the **BRAIN** tab, choose one and press **Use**:
@@ -196,7 +222,7 @@ No brain ever steps in by itself. At your main's limit, Chat only offers the cho
 
 **What a brain may read.** It is always told your two names. Everything else is a tick: who your companion is and its look are on at first; the diary, what is going on now, your projects, what it knows of you and HOME's last lines are off. The card says when what it is told leaves your computers. A brain has no tools: it cannot open a file, run anything or look something up.
 
-**Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house. You can send the next line while a voice or a picture is still being made. A brain reads words only: **Put in chat** goes to its box, and a file you drop is not taken.
+**Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house. You can send the next line while a voice or a picture is still being made. A brain reads words only: **Put in chat** goes to its box, and a file you drop is not taken. When **Use** cannot give the chat back to your main yet, while a reply is still being written for example, the reason stands under the box.
 
 **When your main is back**, it gets one note: which brains answered while it rested, and how many lines each. The note waits while your main is asking you something.
 
@@ -249,7 +275,7 @@ The first time Castle opens, it walks you through six short steps. Nothing here 
 
    ![The first step of the setup, with the button that chooses the folder ringed](manual/first-run-1.webp)
 2. **Choose the app your companion thinks with.**
-   - **What to press:** **Claude Code**, **Codex** or (on Windows) **Gemini**: the one you have an account with. If it says *not installed yet*, press **Install** under it.
+   - **What to press:** **Claude Code**, **Codex** or (on Windows) **Gemini**: the one you have an account with. If it says *not installed yet*, press **Install** under it. One app installs at a time.
    - **What appears:** The button says *Installing…* and shows the line it is on. It can take a few minutes.
    - **If it does not:** Read the line that appears under the button, check the internet and press **Try again**. The command under **Or in a terminal** does the same by hand. An app that installs from its maker's own page has **Open install page** instead: install it there, then press **Check again**.
 
@@ -393,21 +419,55 @@ After that:
 
 ## 6. HOME
 
-HOME is your desktop. Your companion's panel is on the left; the cards on the right read your memory and update by themselves every minute. In **WIDGETS** (chapter 14) you choose which cards show, how big they are, and where they sit.
+HOME is your desktop. Your companion's panel is on the left; the cards on the right read your memory and update by themselves every minute.
+
+1. **Look around HOME.**
+   - **What to press:** Nothing yet. Your companion lives on the left; your cards are on the right. **Manage widgets** at the bottom right is where you choose them.
+   - **What appears:** The time, today's reminders, your projects, your newest diary page and more.
+   - **If it does not:** A card with nothing to show says so in a friendly line. When there are more cards than fit, turn the wheel over HOME to reach them.
+
+   ![HOME with the companion on the left, the cards on the right and Manage widgets ringed](manual/home-1.webp)
+2. **Choose your cards.**
+   - **What to press:** **Manage widgets**, then tick **On** beside a card you want. The numbers under it (2×1, 2×2) are its size.
+   - **What appears:** The card is on HOME at once. The small **✕** in a card's corner switches it off again.
+   - **If it does not:** Read the line under the card's name: some wait for a key, or for their room to be on.
+
+   ![The Home page of Settings, with a card's switch ringed](manual/home-2.webp)
+3. **Put them where you like.**
+   - **What to press:** **Arrange on HOME**, then drag a card, or its corner to make it bigger. Press **Done** when it pleases you.
+   - **What appears:** Dashed cells show where a card can go. Cards move by whole cells and never cover each other. They stay there in every theme.
+   - **If it does not:** Some themes place the cards themselves, and in a narrow window HOME cannot be arranged: make Castle wider. **Reset the layout** puts everything back.
+
+   ![HOME while it is being arranged, with a card ringed and Done at the bottom](manual/home-3.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Your companion** | Their picture, name and mood, with **CHAT**, **LOG**, **PROFILE** and **BRAIN** | [Chat and Log](#2-chat-and-log) |
+| 2 | **Wake** and **Start fresh** | Starts your companion, or begins a new talk | [Waking](#waking-your-companion) |
+| 3 | **The message box** | **Message to** your companion, and **Send** | [Chat](#chat) |
+| 4 | **Save diary**, **Save project** | Quick actions, typed for you | [Quick actions](#3-quick-actions) |
+| 5 | **Fill the screen** | Gives the companion's panel the whole window | The two arrows beside the tabs |
+| 6 | **Manage widgets** | Which cards show, their size and their place | Step 2 |
+| 7 | **Add** a reminder, a **New note** | On the TODAY and NOTES cards. The circle beside a reminder is **Mark done** | Type, then press **Add** |
+| 8 | **Set up**, **Set up backup** | Your memory database and your backup, until each is there | [Backing up](#5-backing-up-your-memory) |
+| 9 | **Solat** | Prayer times in Malaysia | [Prayer times](#prayer-times-on-home) |
+| 10 | **Pet** | A small animal that keeps you company | [A pet](#a-pet-on-home) |
+| 11 | **Sweep** | Frees space on your computer | [Sweep](#sweep) |
+| 12 | A card's gear and **✕** | Its own **settings**, **Gauge settings** for one, and **Switch off** | Hover the card |
 
 ### The companion panel
 
 At the top: your companion's picture (or the glowing crystal), their name, and the app they think with (**Claude Code**, **Codex** or **Gemini**). Under it are the quick actions, then **CHAT** and **LOG** (see chapters 2 and 3).
 
-### The cards
+### What each card shows
 
 | Card | What it shows | Where it comes from |
 |------|---------------|---------------------|
 | **Clock** | The time and date | Your computer |
 | **CPU / RAM / graphics cards** | How busy your computer is: the processor, the memory and, with an NVIDIA card, one gauge for each graphics card (up to four). Hover a card's gauge for its full name, memory and temperature. The small gear opens **Gauge settings**: **Show graphics cards** switches them off, and the CPU and RAM watch lives there too. A theme may draw these gauges as speedometer dials (a needle and a red line from 80%) or glowing energy rings, and then each drive of DISKS becomes a dial beside them | Your computer (the cards are read with `nvidia-smi`, which comes with the NVIDIA driver; without one no graphics gauges show) |
 | **Weather** | The weather where you are: the temperature, how it feels, humidity and wind, today's high and low and the next four days. The small gear sets the place: **Use my location** (Windows asks you first; only a spot rounded to about 1 km is kept, on this computer) or a city you search for, and °C or °F | Your place, sent to [Open-Meteo](https://open-meteo.com/), a free weather service that needs no account or key. Only a city name you type or the rounded coordinates leave your computer |
-| **Solat** | The prayer times of your zone in Malaysia: the next prayer and how long until it, the day's times and the Hijri date. Off until you switch it on in WIDGETS. The small gear picks the zone (search a town, a state or a code; a new zone JAKIM does not list yet can be typed by its code) and a reminder 5 to 30 minutes before each prayer, while Castle is open (its sound is in Settings > Alerts, **A prayer time is near**). The next three months are kept on this computer, so the card works offline; with no time for today it says so, and Castle never works one out itself. If JAKIM changes which places your zone covers, the card tells you to check it | [JAKIM e-solat](https://www.e-solat.gov.my/). Only the zone's code is sent |
-| **Pet** | A small animal that follows the pointer near its card, naps when nothing happens, plays with yarn and is glad when your companion answers in Chat. Off until you switch it on in WIDGETS. **Let it out** and it walks over HOME (it never takes a click); **Call it home** brings it back. The small gear picks the pet: black cat, orange cat, fox, kitsune, nine-tailed, Shiba Inu or husky, or up to twelve of your own (shape, markings, one to nine tails, colours, a glow, or a picture of yours). If your system asks for less motion it sits still | Drawn by Castle; your own pets stay on your computer |
+| **Solat** | The prayer times of your zone in Malaysia, the next one first. Off until you switch it on (see [Prayer times](#prayer-times-on-home)) | [JAKIM e-solat](https://www.e-solat.gov.my/). Only the zone's code is sent |
+| **Pet** | A small animal that keeps you company: black cat, orange cat, fox, kitsune, nine-tailed, Shiba Inu, husky, or your own. Off until you switch it on (see [A pet](#a-pet-on-home)) | Drawn by Castle; your own pets stay on your computer |
 | **Disks** | Every drive of your computer with a bar for how full it is (amber from 85%, red from 95%) and how much is free of its size. Read only: Sweep is the widget that frees space. | Your computer |
 | **Automations** | What your automations last reported (a result, a failure, a phone delivery that did not arrive) and whether they are paused, with a button to open AUTOMATIONS. Shown while the AUTOMATIONS room is on. | Your automations |
 | **Calendar** | Event reminders (including ones missed while Castle was closed), each with a dismiss button, and the next few events, with a button to open CALENDAR. Shown while the CALENDAR room is on. | Your calendar |
@@ -424,6 +484,56 @@ At the top: your companion's picture (or the glowing crystal), their name, and t
 A card with nothing to show yet says so in a friendly line - for example, a new memory's DIARY card reminds you to press **Save diary** after a talk. When there are more cards than fit, HOME scrolls: turn the wheel anywhere over HOME, even over the TODAY or PROJECTS list once it reaches its end.
 
 About the **USAGE** card's login: to show Claude Code's limits, Castle reads the login Claude Code already saved on this computer, only to ask Anthropic for your usage - it is never stored or sent anywhere else. Codex's usage is read from Codex's own files on your computer. You can turn off either one in **Settings › Companion**, or the whole USAGE card in **WIDGETS** (Castle then asks neither app).
+
+### Prayer times on HOME
+
+The **Solat** card shows the prayer times of your zone in Malaysia. The times are JAKIM's own.
+
+1. **Switch the card on.**
+   - **What to press:** **Manage widgets** on HOME, then **On** beside **Solat**.
+   - **What appears:** The Solat card on HOME, with a **Choose a zone** button.
+   - **If it does not:** Turn the wheel over HOME: the card may stand below the others.
+
+   ![The Solat card's switch ringed in Settings](manual/solat-1.webp)
+2. **Choose your zone and a reminder.**
+   - **What to press:** **Choose a zone** the first time, later the small gear on the card. Type your town, your state or a code such as SGR01, and press your zone. Under it, choose how many minutes before each prayer you want to be reminded.
+   - **What appears:** The list grows shorter as you type. The zone you press is kept at once.
+   - **If it does not:** Try a bigger town nearby. A new zone that JAKIM does not list yet can be typed by its code, and Castle asks JAKIM for it.
+
+   ![The Solat settings, with the zone search ringed and the reminder minutes under it](manual/solat-2.webp)
+3. **Read the times.**
+   - **What to press:** Nothing. The next prayer stands in large letters, with how long until it.
+   - **What appears:** All the day's times and the Hijri date.
+   - **If it does not:** The card needs the internet the first time. After that it keeps three months, so it works offline. When it has no time for today it says so; Castle never works one out itself.
+
+   ![The Solat card on HOME](manual/solat-3.webp)
+
+The reminder comes while Castle is open. Its sound is in **Settings > Alerts**, under **A prayer time is near**. Only your zone's code is ever sent, to JAKIM alone. If JAKIM changes which places your zone covers, the card asks you to check it.
+
+### A pet on HOME
+
+The **Pet** card holds a small animal that follows your pointer, naps when nothing happens, and is glad when your companion answers.
+
+1. **Meet it.**
+   - **What to press:** **Manage widgets** on HOME, then **On** beside **Pet**. Move your pointer near the card.
+   - **What appears:** The pet looks at you and comes along. **Throw the yarn** gives it a ball to play with.
+   - **If it does not:** If your computer is set to show less motion, the pet sits still and the two buttons are away.
+
+   ![The Pet card on HOME, with the black cat](manual/pet-1.webp)
+2. **Choose another, or make your own.**
+   - **What to press:** The small gear on the card. Press one of the seven pets. Or make one under **Make your own**: its shape, markings, tails and colours, then **Keep this pet**. **Use my picture** takes a picture of yours.
+   - **What appears:** The pet you chose, at once. You can keep up to twelve of your own.
+   - **If it does not:** A picture must be a PNG, WebP, GIF or JPEG. One with a clear background looks best, and an animated one keeps its first picture.
+
+   ![The Pet settings, with the seven pets ringed and the maker under them](manual/pet-2.webp)
+3. **Let it out.**
+   - **What to press:** **Let it out**. **Call it home** brings it back.
+   - **What appears:** The pet walks over HOME after your pointer. It never takes a click, so everything under it works as before.
+   - **If it does not:** Move the pointer: it follows you, and naps when you rest.
+
+   ![The pet out for a walk over HOME, with Call it home ringed](manual/pet-3.webp)
+
+Your own pets are kept on your computer.
 
 ### Sweep
 

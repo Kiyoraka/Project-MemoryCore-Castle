@@ -1,6 +1,38 @@
 {
-  "data": ["Portfolio site", "Study notes", "Finish portfolio homepage", "Review study notes", "The day we planned the garden", "star-garden", "Star Garden", "Gentle Curiosity", "Quiet Warmth", "Playful Teasing", "Steady Honesty", "Shy When Praised"],
+  "each": ["Water the tomatoes", "Finish the portfolio homepage", "Call Mum"],
+  "data": ["Portfolio site", "Study notes", "The day we planned the garden", "star-garden", "Star Garden", "Gentle Curiosity", "Quiet Warmth", "Playful Teasing", "Steady Honesty", "Shy When Praised"],
+  "written": ["home"],
+  "settings": {
+    "theme": "constellation",
+    "widgetsOn": ["solat", "pet"],
+    "widgetsOff": ["disks", "usage", "sentinel", "automations", "calendar", "sweep"],
+    "showUsageCard": false,
+    "gpuGauges": { "on": false },
+    "solat": { "zone": "WLY01", "places": "", "remindMinutes": 10 },
+    "widgetGrid": {
+      "clock": { "x": 0, "y": 0, "w": 2, "h": 1 },
+      "today": { "x": 0, "y": 1, "w": 2, "h": 2 },
+      "notes": { "x": 0, "y": 3, "w": 2, "h": 2 },
+      "solat": { "x": 2, "y": 0, "w": 2, "h": 2 },
+      "projects": { "x": 2, "y": 2, "w": 2, "h": 2 },
+      "diary": { "x": 2, "y": 4, "w": 2, "h": 1 },
+      "pet": { "x": 4, "y": 0, "w": 2, "h": 2 },
+      "gauges": { "x": 4, "y": 2, "w": 2, "h": 1 },
+      "growth": { "x": 4, "y": 3, "w": 2, "h": 1 },
+      "backup": { "x": 4, "y": 4, "w": 1, "h": 1 },
+      "database": { "x": 5, "y": 4, "w": 1, "h": 1 }
+    }
+  },
   "shots": [
+    {"id": "home-1", "steps": [], "settle": 1500, "clip": {"height": 900}, "marks": [{"at": ".terminal-panel", "n": 1, "pad": 2}, {"at": ".widget.today", "n": 2, "pad": 3}, {"at": ".manage-widgets", "n": 3, "pad": 5, "now": true}], "screen": ["src/App.vue", "src/components/TerminalPanel.vue", "src/components/widgets/HomeCards.vue"]},
+    {"id": "home-2", "steps": [{"settings": "widgets"}], "marks": [{"at": ".widgets-room .actions .primary", "n": 1, "pad": 5}, {"at": "article.card:has(input[aria-label='Show Clock on HOME']) .switch", "n": 2, "pad": 5, "now": true, "left": true}, {"at": "article.card:has(input[aria-label='Show Clock on HOME']) .sizes", "n": 3, "pad": 4, "left": true}], "screen": ["src/views/WidgetsView.vue"]},
+    {"id": "home-3", "steps": [{"settings": "widgets"}, {"click": ".widgets-room .actions .primary"}, {"wait": ".arranging"}], "settle": 900, "clip": {"height": 900}, "marks": [{"at": ".widget-slot:has(.widget.today)", "n": 1, "pad": 3, "now": true}, {"at": ".arrange-bar", "n": 2, "pad": 3}, {"at": ".arrange-bar .primary", "n": 3, "pad": 4}], "screen": ["src/App.vue"]},
+    {"id": "solat-1", "steps": [{"settings": "widgets"}], "marks": [{"at": "article.card:has(input[aria-label='Show Solat on HOME']) .switch", "n": 1, "pad": 5, "now": true, "left": true}], "screen": ["src/views/WidgetsView.vue"]},
+    {"id": "solat-2", "steps": [{"click": ".solat .gear"}, {"type": "kuala"}], "settle": 900, "marks": [{"at": ".solat .gear", "n": 1, "pad": 5}, {"at": ".solat-panel input", "n": 2, "pad": 4, "now": true}, {"at": ".solat-panel .minutes", "n": 3, "pad": 4}], "screen": ["src/components/widgets/SolatWidget.vue"]},
+    {"id": "solat-3", "steps": [], "settle": 1200, "marks": [{"at": ".widget.solat", "n": 1, "pad": 3, "now": true}], "screen": ["src/components/widgets/SolatWidget.vue"]},
+    {"id": "pet-1", "steps": [{"hover": ".widget.pet .room"}], "settle": 1500, "marks": [{"at": ".widget.pet", "n": 1, "pad": 3, "now": true}], "screen": ["src/components/widgets/PetWidget.vue", "src/components/widgets/pet.js"]},
+    {"id": "pet-2", "steps": [{"click": ".pet .gear"}], "settle": 900, "marks": [{"at": ".pet .gear", "n": 1, "pad": 5}, {"at": ".pet-panel .kinds", "n": 2, "pad": 4, "now": true}, {"at": ".pet-panel .made", "n": 3, "pad": 4, "left": true}], "screen": ["src/components/widgets/PetWidget.vue", "src/components/widgets/pet.js"]},
+    {"id": "pet-3", "steps": [{"click": ".widget.pet .acts button:first-child"}, {"hover": ".widget.notes"}], "settle": 6000, "marks": [{"at": ".widget.pet .acts button:first-child", "n": 1, "pad": 5, "now": true}], "screen": ["src/components/widgets/PetWidget.vue", "src/components/widgets/pet.js"]},
     {
       "id": "first-run-1",
       "castle": "first",
