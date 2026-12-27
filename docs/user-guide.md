@@ -1449,7 +1449,7 @@ ring while something is running) opens its panel beside the pages:
   its page moves on or the tab closes.
 - When Castle quits, downloads stop, and the sign-in file the video tool was given is deleted. Press
   **Resume** next time.
-
+
 **Torrents.** The Downloads panel has two sides, **FILES** and **TORRENTS**. Paste a magnet link
 on TORRENTS and press **Add**, or press **File…** for a `.torrent` from this computer. A magnet link
 you click on a page, or a `.torrent` a page downloads, goes there by itself and the panel opens on it.
