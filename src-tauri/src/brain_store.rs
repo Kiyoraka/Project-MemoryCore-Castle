@@ -269,6 +269,11 @@ impl Houses {
         house_name(&self.access.name, id)
     }
 
+    /// Whether two ids are one house: a long one is listed by its cut name.
+    pub fn same_house(&self, a: &str, b: &str) -> bool {
+        matches!((self.house(a), self.house(b)), (Ok(a), Ok(b)) if a == b)
+    }
+
     /// The brain's house, made when it is not there yet (its first turn).
     pub fn ensure(&self, brain: &Brain) -> Result<(), String> {
         let db = self.house(&brain.id)?;
@@ -476,6 +481,17 @@ mod tests {
         assert!(a.len() <= NAME_MOST && b.len() <= NAME_MOST && a != b, "{a} {b}");
         assert!(a.starts_with("lyra_memorycoredb_dream_"));
         assert!(house_name(&"n".repeat(60), "codex").is_err(), "a house never loses its prefix");
+    }
+
+    #[test]
+    fn a_long_brain_is_known_by_its_listed_name() {
+        let houses = Houses::new(Access { port: 0, name: "lyra_memorycoredb".into(), user: String::new(), password: String::new() });
+        let id = house_id("provider", &format!("vendor/{}", "very-long-model-".repeat(5)), "OpenRouter");
+        let db = house_name("lyra_memorycoredb", &id).unwrap();
+        let listed = &db[prefix("lyra_memorycoredb").len()..];
+        assert_ne!(listed, id);
+        assert!(houses.same_house(listed, &id) && houses.same_house("codex", "codex"));
+        assert!(!houses.same_house(listed, &format!("{id}2")) && !houses.same_house("", ""));
     }
 
     #[test]

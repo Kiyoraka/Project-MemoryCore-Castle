@@ -658,7 +658,7 @@ pub(crate) fn yesterdays_page(folder: &Path, settings: &Settings, choice: &Choic
 fn brain_of(choice: &Choice, houses: &Houses, id: &str) -> Result<Brain, String> {
     let kept = houses.brains()?.into_iter().find(|b| b.id == id).ok_or("That brain has no house here.")?;
     let now = choice.brain(&kept.kind);
-    if now.id == kept.id { Ok(now) } else { Err(format!("{} is not set up now, so it cannot write. Choose its model again first.", kept.label)) }
+    if houses.same_house(&now.id, &kept.id) { Ok(now) } else { Err(format!("{} is not set up now, so it cannot write. Choose its model again first.", kept.label)) }
 }
 
 #[tauri::command]
