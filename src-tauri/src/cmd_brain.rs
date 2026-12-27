@@ -234,7 +234,7 @@ pub async fn brain_set(choice: Choice, app: AppHandle, store: State<'_, Settings
         {
             let _one = CHOOSING.lock().unwrap_or_else(|p| p.into_inner());
             let now = brain::load(&folder);
-            brain::save(&folder, &Choice { answering: now.answering, reality: now.reality, ..choice })?;
+            brain::save(&folder, &Choice { answering: now.answering, reality: now.reality, rested_at_ms: now.rested_at_ms, ..choice })?;
         }
         let _ = app.emit(CHANGED_EVENT, ());
         Ok(state(&folder, &settings))
@@ -282,6 +282,9 @@ pub async fn brain_use(kind: String, app: AppHandle, store: State<'_, SettingsSt
             houses(&settings)?.ensure(&choice.brain(&kind))?;
         }
         if left != kind {
+            if left.is_empty() {
+                choice.rested_at_ms = now_ms();
+            }
             choice.answering = kind.clone();
             brain::save(&folder, &choice)?;
             if let Ok(houses) = houses(&settings) {
@@ -289,7 +292,7 @@ pub async fn brain_use(kind: String, app: AppHandle, store: State<'_, SettingsSt
                     let was = choice.brain(&left);
                     log(&houses, &was.id, "left", if kind.is_empty() { settings.cli.label() } else { &kind });
                     if kind.is_empty() {
-                        tell_main(&app, &settings, &choice, &was, &houses);
+                        tell_main(&app, &settings, &choice, &houses);
                     }
                     // its page of the day, beside this press and never holding it
                     let (folder, settings, choice) = (folder.clone(), settings.clone(), choice.clone());
@@ -326,13 +329,26 @@ fn when_answered(session: impl Fn() -> Option<u64>, asks: impl Fn() -> bool, wai
     false
 }
 
+/// The days from `ms` to `day`, oldest first: a week at most, and that day alone when the time is not known.
+fn days_since(ms: i64, day: &str) -> Vec<String> {
+    let first = if ms > 0 { stamp(ms)[..10].to_string() } else { day.to_string() };
+    (0..7).rev().map(|n| day_before(day, n)).filter(|d| *d >= first).collect()
+}
+
 /// The main companion, when it is awake, hears once who answered while it rested.
-fn tell_main(app: &AppHandle, settings: &Settings, choice: &Choice, was: &Brain, houses: &Houses) {
-    let (day, id) = (today(), &was.id);
-    // the lines since it came in today, by its own log
-    let since = houses.log_of_day(id, &day).unwrap_or_default().iter().rev().find(|r| r.kind == "came").map_or(0, |r| r.at_ms);
-    let talk: Vec<TalkLine> = houses.talk_of_day(id, &day).unwrap_or_default().into_iter().filter(|l| l.at_ms >= since).collect();
-    if let Some(note) = brain::back_note(&was.label, &talk, choice.tell_main_words, &names(settings)) {
+fn tell_main(app: &AppHandle, settings: &Settings, choice: &Choice, houses: &Houses) {
+    // every brain that answered since the main went to rest, whatever is set up now, by its own house
+    let days = days_since(choice.rested_at_ms, &today());
+    let who: Vec<(String, Vec<TalkLine>)> = houses
+        .brains()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|b| {
+            let talk = days.iter().flat_map(|day| houses.talk_of_day(&b.id, day).unwrap_or_default()).filter(|l| l.at_ms >= choice.rested_at_ms).collect();
+            (if matches!(b.kind.as_str(), "provider" | "engine") { format!("{} on {}", b.label, b.model) } else { b.label }, talk)
+        })
+        .collect();
+    if let Some(note) = brain::back_note(&who, choice.tell_main_words, &names(settings)) {
         let app = app.clone();
         std::thread::spawn(move || {
             let host = &app.state::<crate::session::MainHost>().0;
@@ -774,6 +790,15 @@ mod tests {
         assert!(!when_answered(|| at.get(), || true, || at.set(Some(8))), "another session took its place");
         at.set(None);
         assert!(!when_answered(|| at.get(), || false, || {}), "nobody is awake");
+    }
+
+    #[test]
+    fn the_days_since_the_main_rested_are_at_most_a_week() {
+        use chrono::TimeZone;
+        let at = |d| chrono::Local.with_ymd_and_hms(2026, 12, d, 23, 0, 0).unwrap().timestamp_millis();
+        assert_eq!(days_since(at(26), "2026-12-27"), ["2026-12-26", "2026-12-27"]);
+        assert_eq!(days_since(0, "2026-12-27"), ["2026-12-27"], "an older choice does not know the time");
+        assert_eq!(days_since(at(1), "2026-12-27").len(), 7);
     }
 
     #[test]
