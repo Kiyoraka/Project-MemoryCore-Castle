@@ -66,7 +66,7 @@ If the download cannot happen (no internet, for example), Castle still opens and
 
 ### Update by itself
 
-**Settings > About > Update by itself** is off by default. Turned on, Castle installs a new signed version by itself, but only when you have been away for 10 minutes and nothing is running: no message waiting for your companion's answer, no DEV tab at work (a commit or push included), no picture being drawn, no brain answering or at work, no automation and no Sweep clean. First a countdown chip shows on the top bar for one minute; press **Not now**, or touch Castle at all, and it waits until you have been away again. Castle then restarts on the new version. Your memory, settings and keys stay as they are. A copy you built yourself never updates by itself, and an update that failed once is not tried again by itself.
+**Settings > About > Update by itself** is off by default. Turned on, Castle installs a new signed version by itself, but only when you have been away for 10 minutes and nothing is running: no message waiting for your companion's answer, no DEV tab at work (a commit or push included), no picture being drawn, no brain answering or at work, no file or video coming down in BROWSER, no automation and no Sweep clean. First a countdown chip shows on the top bar for one minute; press **Not now**, or touch Castle at all, and it waits until you have been away again. Castle then restarts on the new version. Your memory, settings and keys stay as they are. A copy you built yourself never updates by itself, and an update that failed once is not tried again by itself.
 
 ### Problem reports
 

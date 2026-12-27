@@ -12,6 +12,7 @@
 //   automations          an automation run, or its delivery, still going
 //   switch               the companion's provider being switched
 //   brains               a brain of BRAIN at work: a reply, Reality's task, a story's next beat (brain_busy)
+//   downloads            a file or video coming down in BROWSER, or waiting its turn
 //   sweep                a Sweep clean, Deep clean or Developer clean
 // and `lastInput` is the time of the member's last key, click or wheel anywhere in Castle's window.
 // The pure parts are exported for the tests; the reactive store is what UpdateChip reads.
@@ -22,6 +23,7 @@ import { isMarker } from './chatItems.js'
 export const ANSWER_WAIT_MS = 10 * 60 * 1000
 
 const IMAGE_ACTIVE = new Set(['queued', 'working', 'switching'])
+const DOWNLOAD_ACTIVE = new Set(['queued', 'running', 'native'])
 const AUTOMATION_ACTIVE = new Set(['running', 'sending', 'delivery_sending'])
 
 // ---------- The pure parts ----------
@@ -51,6 +53,9 @@ export const imagesBusy = (jobs) => (Array.isArray(jobs) ? jobs : []).some((job)
 
 /** An automation whose newest run, or its delivery, is still going (automation_list). */
 export const automationsBusy = (list) => (Array.isArray(list?.jobs) ? list.jobs : []).some((job) => AUTOMATION_ACTIVE.has(job?.lastStatus))
+
+/** A file or a video is coming down, or waits its turn (downloads_list). */
+export const downloadsBusy = (items) => (Array.isArray(items) ? items : []).some((item) => DOWNLOAD_ACTIVE.has(item?.state))
 
 /** A brain is at work (brain_busy). */
 export const brainsBusy = (said) => said === true
@@ -133,7 +138,7 @@ export function attachWindow(target) {
 if (typeof window !== 'undefined') attachWindow(window)
 
 /**
- * The sources Castle only knows by asking (pictures, automations, a provider switch, a brain at work), read now and
+ * The sources Castle only knows by asking (pictures, automations, a provider switch, a brain at work, downloads), read now and
  * every `every` ms until stopped. `sources` maps each key to an async reader; a reader that fails
  * counts as not busy (no database, no automation running).
  */
@@ -143,6 +148,7 @@ export function watchBackground(sources, { every = 30 * 1000, report = reportBus
     automations: [sources.automations, automationsBusy],
     switch: [sources.providerSwitch, switchBusy],
     brains: [sources.brains, brainsBusy],
+    downloads: [sources.downloads, downloadsBusy],
   }
   async function refresh() {
     await Promise.all(
