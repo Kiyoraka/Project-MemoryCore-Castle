@@ -180,6 +180,9 @@ pub struct Vpn {
     /// what is happening now: "", "setting up", "connecting", "dropped"
     pub doing: String,
     pub problem: Option<String>,
+    /// switched on by the member and not off since: the pages never go on the member's own line meanwhile
+    #[serde(skip)]
+    pub wanted: bool,
 }
 
 static NOW: Mutex<Option<Vpn>> = Mutex::new(None);
@@ -198,12 +201,31 @@ fn with<T>(f: impl FnOnce(&mut Vpn) -> T) -> T {
     said
 }
 
-/// The road the pages take in this state (pure): through the adapter only while connected; asked for (connecting
-/// or dropped) but not up: none, the proxy fails closed.
+impl Vpn {
+    /// A setup or a try to connect ended: a VPN that is still wanted is down, not off. Pure.
+    fn rest(&mut self) {
+        self.doing = if self.wanted && !self.connected { "dropped".into() } else { String::new() };
+    }
+
+    /// What SoftEther says now: up, or down since it was up. Pure.
+    fn heard(&mut self, up: bool) {
+        if self.connected && !up {
+            self.doing = "dropped".into();
+        }
+        self.connected = up;
+        self.wanted |= up;
+        if self.doing.is_empty() || (up && self.doing == "dropped") {
+            self.rest();
+        }
+    }
+}
+
+/// The road the pages take in this state (pure): through the adapter only while connected; wanted, connecting or
+/// dropped but not up: none, the proxy fails closed.
 fn road_of(v: &Vpn) -> Road {
     match v.ip.as_deref().and_then(|i| i.parse().ok()) {
         Some(ip) if v.connected => Road::Through(ip),
-        _ if v.connected || v.doing == "connecting" || v.doing == "dropped" => Road::Refuse,
+        _ if v.connected || v.wanted || v.doing == "connecting" || v.doing == "dropped" => Road::Refuse,
         _ => Road::Direct,
     }
 }
@@ -231,17 +253,11 @@ pub fn state(settings: &crate::settings::Settings) -> Vpn {
         v.ready = ready;
         v.server = server_from(settings);
         v.has_password = has_password;
-        if v.connected && !up {
-            v.doing = "dropped".into();
-        }
-        v.connected = up;
+        v.heard(up);
         if up {
             // an address that could not be read this once stays the last one: binding to one that is gone only fails
             if let Some(ip) = adapter_ip() {
                 v.ip = Some(ip.to_string());
-            }
-            if v.doing == "dropped" {
-                v.doing.clear();
             }
         }
         v.clone()
@@ -265,7 +281,7 @@ pub fn setup(settings: &crate::settings::Settings) -> Result<Vpn, String> {
         &format!("Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-Command',\"{}\"", script.replace('"', "`\"")),
     ]);
     let done = hidden(&mut cmd).output().map_err(|e| e.to_string());
-    with(|v| v.doing.clear());
+    with(Vpn::rest);
     done?;
     let now = state(settings);
     if now.ready {
@@ -294,7 +310,7 @@ pub fn connect(settings: &crate::settings::Settings) -> Result<Vpn, String> {
         if i > 0 {
             if let Err(why) = r {
                 with(|v| {
-                    v.doing.clear();
+                    v.rest();
                     v.problem = Some(why.clone());
                 });
                 return Err(why);
@@ -315,7 +331,8 @@ pub fn connect(settings: &crate::settings::Settings) -> Result<Vpn, String> {
             return Ok(with(|v| {
                 v.connected = ip_now.is_some();
                 v.ip = ip_now.map(|i| i.to_string());
-                v.doing.clear();
+                v.wanted = true; // the session is up, with or without an address yet
+                v.rest();
                 if ip_now.is_none() {
                     v.problem = Some("Connected, but the adapter got no address.".into());
                 }
@@ -326,7 +343,8 @@ pub fn connect(settings: &crate::settings::Settings) -> Result<Vpn, String> {
     let _ = run(&["AccountDisconnect".into(), ACCOUNT.into()]);
     let why = "Your server did not answer in time - check its address, port and hub.".to_string();
     with(|v| {
-        v.doing.clear();
+        v.connected = false;
+        v.rest();
         v.problem = Some(why.clone());
     });
     Err(why)
@@ -337,6 +355,7 @@ pub fn disconnect() -> Vpn {
     let _ = run(&["AccountDisconnect".into(), ACCOUNT.into()]);
     with(|v| {
         v.connected = false;
+        v.wanted = false;
         v.ip = None;
         v.doing.clear();
         v.clone()
@@ -404,6 +423,33 @@ mod tests {
         assert_eq!(at(true, "", None), Road::Refuse);
         assert_eq!(at(false, "connecting", None), Road::Refuse);
         assert_eq!(at(false, "dropped", Some("10.211.5.7")), Road::Refuse);
+    }
+
+    #[test]
+    fn a_dropped_vpn_stays_wanted_until_it_is_switched_off() {
+        let mut v = Vpn::default();
+        v.heard(false);
+        assert_eq!((v.doing.as_str(), road_of(&v)), ("", Road::Direct), "never switched on");
+        // a first try that fails leaves it off, as before
+        v.doing = "connecting".into();
+        v.rest();
+        assert_eq!(road_of(&v), Road::Direct);
+        v.ip = Some("10.211.5.7".into());
+        v.heard(true);
+        assert!(matches!(road_of(&v), Road::Through(_)));
+        v.heard(false);
+        assert_eq!((v.doing.as_str(), road_of(&v)), ("dropped", Road::Refuse));
+        // setting up or connecting again: refused while it goes on, and after it failed
+        for doing in ["setting up", "connecting"] {
+            v.doing = doing.into();
+            assert_eq!(road_of(&v), Road::Refuse, "{doing}");
+            v.heard(false);
+            assert_eq!(v.doing, doing, "reading the state does not end it");
+            v.rest();
+            assert_eq!((v.doing.as_str(), road_of(&v)), ("dropped", Road::Refuse), "{doing}");
+        }
+        v.heard(true);
+        assert_eq!((v.doing.as_str(), v.wanted), ("", true), "it came back");
     }
 
     fn mine() -> Server {

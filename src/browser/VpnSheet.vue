@@ -20,11 +20,11 @@ const line = computed(() => {
   const v = vpn.value
   if (!v) return 'Reading the VPN…'
   if (!v.supported) return 'The browser VPN is on Windows only.'
+  if (v.doing === 'dropped') return 'VPN dropped - pages wait until it comes back or you switch it off'
   if (!v.installed) return 'Install SoftEther VPN Client (free, from softether.org), then come back here.'
   if (!v.proxy) return "The browser's proxy is not running - restart Castle."
   if (v.doing === 'setting up') return 'Setting up Castle’s own adapter…'
   if (v.doing === 'connecting') return `Connecting to ${v.server?.host ?? 'your server'}… pages wait`
-  if (v.doing === 'dropped') return 'VPN dropped - pages wait until it comes back or you switch it off'
   if (v.connected) return `Connected to ${v.server?.host} - only the browser uses it`
   if (!v.ready) return 'One setup first: Castle makes its own adapter (one admin prompt).'
   if (!v.server || !v.hasPassword) return 'Write your own SoftEther server first.'
@@ -81,11 +81,12 @@ onBeforeUnmount(() => clearInterval(timer))
     <p class="only">Only the browser uses it: the rest of this computer, Castle's own connections and torrents stay on your own line.</p>
     <p v-if="problem" class="problem">{{ problem }}</p>
 
+    <button v-if="vpn?.doing === 'dropped'" class="go" :disabled="busy" @click="toggle">Switch the VPN off</button>
     <template v-if="vpn?.supported && vpn?.installed">
       <button v-if="!vpn.ready" class="go" :disabled="busy" @click="setup">Set up (one admin prompt)</button>
       <template v-else>
-        <button v-if="vpn.server && vpn.hasPassword && !editing" class="go" :disabled="busy || vpn.doing === 'connecting'" @click="toggle">
-          {{ vpn.connected || vpn.doing === 'dropped' ? 'Switch the VPN off' : 'Switch the VPN on' }}
+        <button v-if="vpn.server && vpn.hasPassword && !editing && vpn.doing !== 'dropped'" class="go" :disabled="busy || vpn.doing === 'connecting'" @click="toggle">
+          {{ vpn.connected ? 'Switch the VPN off' : 'Switch the VPN on' }}
         </button>
       </template>
 
