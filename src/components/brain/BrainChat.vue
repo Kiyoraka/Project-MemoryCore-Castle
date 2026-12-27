@@ -16,6 +16,8 @@ const props = defineProps({
   companion: { type: String, default: 'Your companion' },
   visible: { type: Boolean, default: true },
   use: { type: Function, required: true },
+  // why the last `use` was refused
+  refused: { type: String, default: '' },
 })
 
 const talk = ref([])
@@ -94,6 +96,11 @@ async function quietly(work) {
   problem.value = said || problem.value
 }
 const clear = () => doing('clear', async () => { await brainClear(); keep([]) })
+/** The main companion again; when that is refused, its reason stays under the box. */
+async function restNow() {
+  problem.value = ''
+  if (!(await props.use(''))) problem.value = props.refused
+}
 const compact = () => doing('compact', async () => { await brainCompact(); keep([]) })
 
 async function make(kind, line) {
@@ -145,7 +152,7 @@ onBeforeUnmount(() => {
   <div class="chat brain-chat">
     <div class="who" role="status">
       <span><b>{{ label }}</b> answers while {{ companion }} rests<template v-if="card.model"> · {{ card.model }}</template></span>
-      <button :disabled="busy === 'answer'" @click="use('')">Use {{ state.mainLabel }}</button>
+      <button :disabled="busy === 'answer'" @click="restNow">Use {{ state.mainLabel }}</button>
     </div>
     <p v-if="!talk.length && !sent" class="empty">A fresh talk with {{ label }}. It is kept in its own house, never in {{ companion }}'s memory.</p>
     <ChatEntries
