@@ -99,13 +99,11 @@ fn notes(app: &AppHandle) -> Sorted {
 /// The mailbox list changed and saved; only the mailbox commands write it.
 fn save_mailboxes(app: &AppHandle, change: impl FnOnce(&mut Vec<Mailbox>) -> Result<(), String>) -> Result<(), String> {
     let store = app.state::<SettingsStore>();
-    let mut current = store.current.lock().unwrap();
-    let mut next = current.clone();
-    change(&mut next.inbox_mailboxes)?;
-    next.inbox_mailboxes = inbox::kept_mailboxes(next.inbox_mailboxes);
-    crate::settings::save(&store.path, &next).map_err(|_| "The mailbox list could not be saved.".to_string())?;
-    *current = next;
-    Ok(())
+    store.try_update("The mailbox list could not be saved.", |s| {
+        change(&mut s.inbox_mailboxes)?;
+        s.inbox_mailboxes = inbox::kept_mailboxes(std::mem::take(&mut s.inbox_mailboxes));
+        Ok(())
+    })
 }
 
 /// A mailbox's app password from the member's key store.

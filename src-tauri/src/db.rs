@@ -417,12 +417,12 @@ fn view_of(store: &SettingsStore) -> DbView {
 
 /// Keeps the engine's port and kind in settings.json (the page never writes these two).
 fn remember(store: &SettingsStore, port: Option<u16>, external: bool) -> Result<(), String> {
-    let mut settings = store.get();
-    settings.db_port = port;
-    settings.db_external = external;
-    crate::settings::save(&store.path, &settings).map_err(|_| "The settings could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = settings;
-    Ok(())
+    store
+        .update(|s| {
+            s.db_port = port;
+            s.db_external = external;
+        })
+        .map_err(|_| "The settings could not be saved.".to_string())
 }
 
 #[tauri::command]

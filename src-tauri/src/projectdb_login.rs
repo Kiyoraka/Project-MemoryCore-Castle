@@ -207,11 +207,7 @@ pub fn save(store: &SettingsStore, folder: &str, side: &str, form: &Form) -> Res
     let mut login = checked(form)?;
     let id = project_id(folder);
     let key = same_folder_key(folder);
-    let mut next = store.get();
-    let mut entry = next.project_databases.get(&key).cloned().unwrap_or_default();
-    let before = if production { entry.production.clone() } else { entry.local.clone() };
     if production {
-        login.ca = before.and_then(|b| b.ca);
         if let Some(path) = form.ca_path.as_deref().filter(|p| !p.trim().is_empty()) {
             login.ca = Some(keep_ca(store, &id, Path::new(path))?);
         }
@@ -221,32 +217,36 @@ pub fn save(store: &SettingsStore, folder: &str, side: &str, form: &Form) -> Res
         Some(password) => crate::key::save_db_password(side, &id, password)?,
         None => {}
     }
-    if production {
-        entry.production = Some(login);
-    } else {
-        entry.local = Some(login);
-    }
-    next.project_databases.insert(key, entry);
-    write(store, next)
+    write(store, |s| {
+        let entry = s.project_databases.entry(key).or_default();
+        if production {
+            // no new certificate chosen: the one kept stays
+            login.ca = login.ca.take().or(entry.production.take().and_then(|before| before.ca));
+            entry.production = Some(login);
+        } else {
+            entry.local = Some(login);
+        }
+    })
 }
 
 /// Forgets one side: its fields, its password and its CA copy. Local then reads the `.env` again.
 pub fn forget(store: &SettingsStore, folder: &str, side: &str) -> Result<(), String> {
     let id = project_id(folder);
     let key = same_folder_key(folder);
-    let mut next = store.get();
-    let mut entry = next.project_databases.get(&key).cloned().unwrap_or_default();
-    let gone = if side == "production" { entry.production.take() } else { entry.local.take() };
+    crate::key::forget_db_password(side, &id)?;
+    let gone = write(store, |s| {
+        let entry = s.project_databases.get_mut(&key)?;
+        let gone = if side == "production" { entry.production.take() } else { entry.local.take() };
+        if *entry == ProjectDb::default() {
+            s.project_databases.remove(&key);
+        }
+        gone
+    })?;
+    // only once the login is really gone
     if let Some(ca) = gone.and_then(|g| g.ca) {
         let _ = std::fs::remove_file(ca);
     }
-    crate::key::forget_db_password(side, &id)?;
-    if entry == ProjectDb::default() {
-        next.project_databases.remove(&key);
-    } else {
-        next.project_databases.insert(key, entry);
-    }
-    write(store, next)
+    Ok(())
 }
 
 /// Copies a CA certificate into `<settings folder>/certs/<id>.crt`, so moving the original never
@@ -263,10 +263,8 @@ fn keep_ca(store: &SettingsStore, id: &str, source: &Path) -> Result<String, Str
     Ok(target.display().to_string())
 }
 
-fn write(store: &SettingsStore, next: settings::Settings) -> Result<(), String> {
-    settings::save(&store.path, &next).map_err(|_| "The database login could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+fn write<T>(store: &SettingsStore, change: impl FnOnce(&mut settings::Settings) -> T) -> Result<T, String> {
+    store.update(change).map_err(|_| "The database login could not be saved.".to_string())
 }
 
 #[cfg(test)]

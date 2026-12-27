@@ -253,21 +253,13 @@ pub fn discord_bridge_approve(store: State<SettingsStore>, state: State<DiscordS
     let Some((channel_id, _)) = state.pending.lock().unwrap().take() else {
         return Err("There is no chat waiting to be approved.".into());
     };
-    let mut next = store.get();
-    next.discord_bridge_channel_id = Some(channel_id);
-    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(|s| s.discord_bridge_channel_id = Some(channel_id)).map_err(|_| "The choice could not be saved.".to_string())
 }
 
 /// Forgets the approved channel, so a new one can pair.
 #[tauri::command]
 pub fn discord_bridge_forget(store: State<SettingsStore>) -> Result<(), String> {
-    let mut next = store.get();
-    next.discord_bridge_channel_id = None;
-    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(|s| s.discord_bridge_channel_id = None).map_err(|_| "The choice could not be saved.".to_string())
 }
 
 #[cfg(test)]

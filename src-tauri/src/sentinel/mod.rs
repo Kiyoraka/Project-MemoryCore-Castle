@@ -80,20 +80,20 @@ pub fn model_for(cli: crate::settings::Cli, gear: &SentinelSettings) -> Option<S
 /// Network needs a Foundation sign-in (`network` absent keeps what was chosen).
 #[tauri::command]
 pub fn sentinel_settings_save(store: tauri::State<'_, SettingsStore>, on: bool, model: Option<String>, patrol_minutes: u32, network: Option<bool>) -> Result<SentinelSettings, String> {
-    let network = network.unwrap_or(store.get().sentinel.network);
-    if network && !network::signed_in() {
+    if network.unwrap_or(store.get().sentinel.network) && !network::signed_in() {
         return Err("Sign in to the Foundation first: the Aegis Network is for its members.".into());
     }
     let model = match model.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
         None => None,
         Some(m) => Some(crate::oneshot::clean_model(m).ok_or("A model name is letters, digits, dots, dashes, underscores or colons.")?),
     };
-    let mut next = store.get();
-    next.sentinel = SentinelSettings { on, model, patrol_minutes, network }.bounded();
-    crate::settings::save(&store.path, &next).map_err(|_| "The Sentinel's settings could not be saved.".to_string())?;
-    let saved = next.sentinel.clone();
-    *store.current.lock().unwrap() = next;
-    Ok(saved)
+    store
+        .update(|s| {
+            let network = network.unwrap_or(s.sentinel.network);
+            s.sentinel = SentinelSettings { on, model, patrol_minutes, network }.bounded();
+            s.sentinel.clone()
+        })
+        .map_err(|_| "The Sentinel's settings could not be saved.".to_string())
 }
 
 /// The page listens for this to read the Sentinel again.
