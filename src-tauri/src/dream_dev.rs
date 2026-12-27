@@ -14,6 +14,7 @@
 
 use crate::git::{git, run};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -115,11 +116,51 @@ pub fn begin(settings: &Path, project: &Path, brain: &str, task: &str, day: &str
     Ok(Copy { project: from, copy: to, branch, unsaved })
 }
 
+/// `git add` goes through a junction, so before it every link in the copy is looked at: one that git would add or go
+/// through, and that leads outside the copy (or nowhere), is refused by name. The walk follows none, and leaves out
+/// what git ignores, so a deep node_modules is not read.
+fn no_way_out(copy: &Path) -> Result<(), String> {
+    let lost = |_| "The copy could not be looked through for links, so nothing was saved.".to_string();
+    let root = copy.canonicalize().map_err(lost)?;
+    let list = |args: &[&str]| git(copy, &quiet(args), LONG);
+    let ignored: HashSet<String> = list(&["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"])?.split_terminator('\0').map(|p| p.trim_end_matches('/').to_string()).collect();
+    // "mode hash stage<tab>path" of every saved file
+    let tracked = list(&["ls-files", "-z", "-s"])?;
+    let tracked: Vec<(&str, &str)> = tracked.split_terminator('\0').filter_map(|l| l.split_once('\t')).collect();
+    let mut folders = vec![String::new()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(copy.join(&folder)).map_err(lost)? {
+            let entry = entry.map_err(lost)?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = if folder.is_empty() { name.clone() } else { format!("{folder}/{name}") };
+            let kind = entry.file_type().map_err(lost)?;
+            if name == ".git" || (kind.is_dir() && ignored.contains(&path)) {
+                continue;
+            }
+            if kind.is_dir() {
+                folders.push(path);
+            } else if kind.is_symlink() {
+                let under = format!("{path}/");
+                // ignored counts only with nothing saved below it: git adds those changes however the folder is named
+                let left_out = !tracked.iter().any(|(_, p)| p.starts_with(&under)) && (ignored.contains(&path) || run(copy, &quiet(&["check-ignore", "-q", "--", &path]), QUICK)?.ok);
+                // a link the project already saved, as it was
+                let saved = || tracked.iter().any(|(m, p)| m.starts_with("120000") && *p == path) && run(copy, &quiet(&["diff", "--quiet", "HEAD", "--", &path]), QUICK).is_ok_and(|r| r.ok);
+                if left_out || saved() || entry.path().canonicalize().is_ok_and(|to| to.starts_with(&root)) {
+                    continue;
+                }
+                return Err(format!("The brain left a link that leads outside its copy, or nowhere: {path}. Nothing was saved. Remove that link (not what it points to) from the copy at {}.", copy.display()));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Commits what the brain left in its copy (it cannot itself) and brings the branch, and only it, into the member's
 /// project. False when nothing changed.
 pub fn save(work: &Copy, title: &str, brain: &str) -> Result<bool, String> {
     ours(&work.branch)?;
     let (copy, project) = (Path::new(&work.copy), Path::new(&work.project));
+    no_way_out(copy)?;
     git(copy, &quiet(&["add", "-A"]), LONG)?;
     if run(copy, &quiet(&["diff", "--cached", "--quiet"]), LONG)?.ok {
         return Ok(false);
@@ -802,6 +843,85 @@ mod tests {
         assert!(save(&work, "big", "Codex").unwrap());
         assert_eq!(read(&project, &format!(".git/lfs/objects/2c/f2/{good}")), "hello");
         assert!(!project.join(format!(".git/lfs/objects/ab/ab/{bad}")).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nothing_from_outside_the_copy_is_ever_committed_through_a_link() {
+        let Some((root, project)) = made("links") else { return };
+        put(&project, ".gitignore", "node_modules\nvendor/\n");
+        put(&project, "src/a.js", "a");
+        put(&project, "vendor/kept.js", "kept");
+        g(&project, &["add", "-A"]);
+        g(&project, &["add", "-f", "vendor/kept.js"]);
+        g(&project, &["commit", "-q", "-m", "first"]);
+        let outside = root.join("outside");
+        put(&outside, "secret.txt", "SECRET");
+        put(&outside, "kept.js", "SECRET");
+        put(&outside, "a.js", "SECRET");
+        let work = begin(&root.join("settings"), &project, "codex", "links", "20261225").unwrap();
+        let copy = PathBuf::from(&work.copy);
+        let unlink = |name: &str| if cfg!(windows) { std::fs::remove_dir(copy.join(name)).unwrap() } else { std::fs::remove_file(copy.join(name)).unwrap() };
+        let refused = |name: &str| {
+            let why = save(&work, "t", "Codex").unwrap_err();
+            assert!(why.contains(name) && why.contains("outside"), "{name}: {why}");
+            assert_eq!(g(&copy, &["diff", "--cached", "--name-only"]), "", "{name}");
+            assert!(!there(&project, &work.branch));
+        };
+        link_dir(&copy.join("src/out"), &outside);
+        refused("src/out");
+        unlink("src/out");
+        // a saved folder turned into a link, ignored by name or not
+        for (folder, file) in [("src", "src/a.js"), ("vendor", "vendor/kept.js")] {
+            std::fs::remove_dir_all(copy.join(folder)).unwrap();
+            link_dir(&copy.join(folder), &outside);
+            refused(folder);
+            unlink(folder);
+            put(&copy, file, &read(&project, file));
+        }
+        link_dir(&copy.join("gone"), &root.join("never-there"));
+        refused("gone");
+        unlink("gone");
+        // ignored links, and links that stay inside, are no obstacle
+        put(&copy, "node_modules/pkg/index.js", "p");
+        link_dir(&copy.join("node_modules/pkg/deep"), &outside);
+        link_dir(&copy.join("within"), &copy.join("src"));
+        put(&copy, "src/b.js", "b");
+        assert!(save(&work, "t", "Codex").unwrap());
+        let files = g(&project, &["ls-tree", "-r", "--name-only", &work.branch]);
+        assert!(files.contains("src/b.js") && !files.contains("secret") && !files.contains("node_modules"), "{files}");
+        forget_copy(&root.join("settings"), &work.branch).unwrap();
+        assert_eq!(read(&outside, "secret.txt"), "SECRET", "deleting the copy never goes through a link");
+
+        // the whole of node_modules as one link, as package managers make them
+        let next = begin(&root.join("settings"), &project, "codex", "more", "20261225").unwrap();
+        link_dir(&PathBuf::from(&next.copy).join("node_modules"), &outside);
+        put(Path::new(&next.copy), "c.js", "c");
+        assert!(save(&next, "t", "Codex").unwrap());
+        assert!(!g(&project, &["ls-tree", "-r", "--name-only", &next.branch]).contains("node_modules"));
+        forget_copy(&root.join("settings"), &next.branch).unwrap();
+        assert_eq!(read(&outside, "secret.txt"), "SECRET");
+
+        // a symlink the project saved long ago is its own business, until it is changed
+        put(&project, "far", "../../elsewhere");
+        let blob = g(&project, &["hash-object", "-w", "far"]);
+        g(&project, &["update-index", "--add", "--cacheinfo", &format!("120000,{},far", blob.trim())]);
+        g(&project, &["commit", "-q", "-m", "a link"]);
+        std::fs::remove_file(project.join("far")).unwrap();
+        let last = begin(&root.join("settings"), &project, "codex", "old link", "20261225").unwrap();
+        let copy = PathBuf::from(&last.copy);
+        std::fs::remove_file(copy.join("far")).unwrap();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_file("..\\..\\elsewhere", copy.join("far")).is_ok();
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink("../../elsewhere", copy.join("far")).is_ok();
+        if linked {
+            g(&copy, &["config", "core.symlinks", "true"]);
+            put(&copy, "d.js", "d");
+            assert!(save(&last, "t", "Codex").unwrap());
+        } else {
+            eprintln!("this computer makes no symlinks without rights: the tracked link was not tried");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }
