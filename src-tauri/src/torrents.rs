@@ -52,11 +52,13 @@ pub struct TorrentSettings {
     pub peers: u16,
     /// peers found through other peers (the DHT), beside the torrent's own trackers
     pub dht: bool,
+    /// a torrent of more than one file waits until the member has chosen its files
+    pub choose: bool,
 }
 
 impl Default for TorrentSettings {
     fn default() -> Self {
-        Self { down_kb: 0, up_kb: 0, peers: 0, dht: true }
+        Self { down_kb: 0, up_kb: 0, peers: 0, dht: true, choose: false }
     }
 }
 
@@ -65,7 +67,7 @@ impl TorrentSettings {
     /// only a few connections the addresses that never answer hold every place (seen with 10 on a real torrent).
     fn clean(self) -> Self {
         let speed = |kb: u32| if kb == 0 { 0 } else { kb.clamp(50, 1024 * 1024) };
-        Self { down_kb: speed(self.down_kb), up_kb: speed(self.up_kb), peers: if self.peers == 0 { 0 } else { self.peers.clamp(20, 500) }, dht: self.dht }
+        Self { down_kb: speed(self.down_kb), up_kb: speed(self.up_kb), peers: if self.peers == 0 { 0 } else { self.peers.clamp(20, 500) }, dht: self.dht, choose: self.choose }
     }
 
     fn limits(&self) -> LimitsConfig {
@@ -178,6 +180,14 @@ pub struct Entry {
     pub path: String,
     /// where a clean torrent is being moved, written before the move and emptied after it
     pub moving_to: String,
+    /// a finished torrent's files the member left out, as they are named in it: the engine makes every file at the start,
+    /// so these go before the Sentinel looks
+    pub skip: Vec<String>,
+    /// it waits for the member to choose its files
+    pub choosing: bool,
+    /// its choice is being changed just now: not called finished meanwhile
+    #[serde(skip)]
+    pub changing: bool,
     pub size: u64,
     #[serde(skip)]
     pub private: bool,
@@ -201,6 +211,19 @@ pub struct TItem {
     pub line: String,
     pub path: String,
     pub private: bool,
+    /// how many files it has, 0 until their list has come
+    pub files: usize,
+    pub choosing: bool,
+}
+
+/// One file of a torrent, for the member to choose.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TFile {
+    pub index: usize,
+    pub path: String,
+    pub size: u64,
+    pub wanted: bool,
 }
 
 struct Book {
@@ -376,14 +399,16 @@ fn list_now() -> Vec<TItem> {
                 if e.name.is_empty() && !name.is_empty() {
                     e.name = name.clone();
                 }
-                if e.size == 0 && stats.total_bytes > 0 {
+                // only the chosen files are counted, once the engine has looked at what is there
+                if stats.total_bytes > 0 && !matches!(stats.state, TorrentStatsState::Initializing { .. }) {
                     e.size = stats.total_bytes;
                 }
                 let e = e.clone();
                 save(&b);
                 e
             };
-            if stats.total_bytes > 0 && entry.line.is_empty() && !stats.finished {
+            // while the engine still looks at what is there, it counts the files left out too
+            if stats.total_bytes > 0 && !matches!(stats.state, TorrentStatsState::Initializing { .. }) && entry.line.is_empty() && !entry.choosing && !stats.finished {
                 check_room(&s, &id, &entry.path, stats.total_bytes.saturating_sub(stats.progress_bytes), &h);
             }
             let live = stats.live.as_ref();
@@ -402,6 +427,8 @@ fn list_now() -> Vec<TItem> {
                 line: entry.line.clone(),
                 path: entry.path.clone(),
                 private: entry.private,
+                files: files_of(&h).len(),
+                choosing: entry.choosing,
             });
         }
     }
@@ -423,6 +450,63 @@ fn list_now() -> Vec<TItem> {
     }
     cards.sort_by_key(|c| std::cmp::Reverse(b.entries.iter().find(|e| e.id == c.id).map(|e| e.added).unwrap_or(0)));
     cards
+}
+
+/// A torrent's files; the padding some torrents carry between them is not one.
+fn files_of(h: &ManagedTorrent) -> Vec<TFile> {
+    let only = h.only_files();
+    h.with_metadata(|m| {
+        let files = m.file_infos.iter().enumerate().filter(|(_, f)| !f.attrs.padding);
+        files.map(|(index, f)| TFile { index, path: f.relative_filename.display().to_string().replace('\\', "/"), size: f.len, wanted: only.as_ref().is_none_or(|o| o.contains(&index)) }).collect()
+    })
+    .unwrap_or_default()
+}
+
+/// A name as Windows may see it: `Film.mkv`, `film.mkv.` and `film.mkv::$DATA` are one file. Pure.
+fn on_disk(path: &str) -> String {
+    let part = |p: &str| p.split(':').next().unwrap_or("").trim_end_matches(['.', ' ']).to_lowercase();
+    path.split('/').map(part).collect::<Vec<_>>().join("/")
+}
+
+/// The names the member leaves out by wanting only `wanted`. Pure. A name that may be a wanted file's on the disk is
+/// never left out.
+fn left_out(files: &[TFile], wanted: &[usize]) -> Result<Vec<String>, String> {
+    if wanted.is_empty() || !wanted.iter().all(|w| files.iter().any(|f| f.index == *w)) {
+        return Err("Choose at least one of the torrent's files.".into());
+    }
+    let (keep, rest): (Vec<&TFile>, Vec<&TFile>) = files.iter().partition(|f| wanted.contains(&f.index));
+    let kept: std::collections::HashSet<String> = keep.iter().map(|f| on_disk(&f.path)).collect();
+    Ok(rest.iter().filter(|f| !kept.contains(&on_disk(&f.path))).map(|f| f.path.clone()).collect())
+}
+
+/// Takes the files the member left out, and the folders they leave empty, out of a finished torrent's own quarantine
+/// folder. A name that would lead anywhere else is passed over. False when one of them would not go (another program
+/// holds it, say).
+fn clear_left_out(folder: &Path, skip: &[String]) -> bool {
+    let mut all = true;
+    for name in skip {
+        let relative = Path::new(name);
+        if relative.as_os_str().is_empty() || !relative.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            continue;
+        }
+        let file = folder.join(relative);
+        if !file.is_file() {
+            continue;
+        }
+        // a scanner may look at it for a moment
+        let gone = (0..5).any(|n| {
+            std::thread::sleep(Duration::from_millis(n * 200));
+            std::fs::remove_file(&file).is_ok()
+        });
+        all &= gone;
+        // a folder that still holds something stays by itself
+        for parent in file.ancestors().skip(1).take_while(|p| gone && *p != folder) {
+            if std::fs::remove_dir(parent).is_err() {
+                break;
+            }
+        }
+    }
+    all
 }
 
 /// Free space on the disk that holds this folder (sysinfo; unknown is treated as room).
@@ -473,7 +557,13 @@ async fn look_at(app: AppHandle, id: String) {
     }
     let verdict = tauri::async_runtime::spawn_blocking(move || {
         let folder = PathBuf::from(&entry.path);
-        (crate::torrent_check::check(&folder, &entry.name), entry)
+        let cleared = clear_left_out(&folder, &entry.skip);
+        let mut verdict = crate::torrent_check::check(&folder, &entry.name);
+        if !cleared {
+            verdict.clean = false;
+            verdict.reasons.push("a file you left out could not be cleared".into());
+        }
+        (verdict, entry)
     })
     .await;
     if let Ok((v, entry)) = verdict {
@@ -489,10 +579,16 @@ fn finish_completed(app: &AppHandle) {
 }
 
 fn finish_in(app: &AppHandle, s: Arc<Session>) {
-    let done: Vec<String> = s.with_torrents(|it| it.filter(|(_, h)| h.stats().finished).map(|(_, h)| h.info_hash().as_string()).collect());
-    for id in done {
+    let done: Vec<Arc<ManagedTorrent>> = s.with_torrents(|it| it.filter(|(_, h)| h.stats().finished).map(|(_, h)| h.clone()).collect());
+    for h in done {
+        let id = h.info_hash().as_string();
         let fresh = with_entry(&id, |e| {
-            if e.verdict.is_empty() {
+            // asked again under the book's lock: a choice may have been made since
+            if e.verdict.is_empty() && !e.choosing && !e.changing && h.stats().finished {
+                // the engine's own word on what was left out, kept with the verdict in case Castle closes now
+                let files = files_of(&h);
+                let wanted: Vec<usize> = files.iter().filter(|f| f.wanted).map(|f| f.index).collect();
+                e.skip = left_out(&files, &wanted).unwrap_or_default();
                 e.verdict = "checking".into();
                 true
             } else {
@@ -503,6 +599,7 @@ fn finish_in(app: &AppHandle, s: Arc<Session>) {
         if !fresh {
             continue;
         }
+        drop(h);
         tauri::async_runtime::spawn(look_at(app.clone(), id));
     }
 }
@@ -630,15 +727,20 @@ async fn add(app: &AppHandle, magnet: Option<String>, bytes: Option<Vec<u8>>, pr
         return Ok(id);
     }
     let folder = quarantine.join(if id.len() == 40 { id.clone() } else { format!("t{}", now_secs()) });
-    let opts = AddTorrentOptions { output_folder: Some(folder.display().to_string()), overwrite: true, peer_limit: chosen(app).peer_limit(), ..Default::default() };
+    let set = chosen(app);
+    let opts = AddTorrentOptions { output_folder: Some(folder.display().to_string()), overwrite: true, paused: set.choose, peer_limit: set.peer_limit(), ..Default::default() };
     let resp = s.add_torrent(add, Some(opts)).await.map_err(|e| format!("The torrent could not start: {e}"))?;
     let h = resp.into_handle().ok_or("The torrent could not start.")?;
     let id = h.info_hash().as_string();
+    let choosing = set.choose && files_of(&h).len() > 1;
     {
         let mut b = book().lock().unwrap();
         b.entries.retain(|e| e.id != id);
-        b.entries.push(Entry { id: id.clone(), name: h.name().unwrap_or_default(), added: now_secs(), path: folder.display().to_string(), private, ..Entry::default() });
+        b.entries.push(Entry { id: id.clone(), name: h.name().unwrap_or_default(), added: now_secs(), path: folder.display().to_string(), private, choosing, ..Entry::default() });
         save(&b);
+    }
+    if set.choose && !choosing {
+        go_on(&s, &h).await?;
     }
     tell(app, &list_now());
     Ok(id)
@@ -736,8 +838,59 @@ pub async fn torrent_pause(id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn torrent_resume(id: String) -> Result<(), String> {
     let (s, _, h) = handle_of(&id).ok_or("That torrent is not running.")?;
-    with_entry(&id, |e| e.line.clear());
+    with_entry(&id, |e| {
+        e.line.clear();
+        e.choosing = false;
+    });
     s.unpause(&h).await.map_err(|e| e.to_string())
+}
+
+/// A paused torrent goes on, once the engine has looked at the files it has.
+async fn go_on(s: &Arc<Session>, h: &Arc<ManagedTorrent>) -> Result<(), String> {
+    looked(h).await?;
+    if matches!(h.stats().state, TorrentStatsState::Paused) {
+        s.unpause(h).await.map_err(|e| format!("The torrent could not start: {e}"))?;
+    }
+    Ok(())
+}
+
+async fn looked(h: &Arc<ManagedTorrent>) -> Result<(), String> {
+    match tokio::time::timeout(Duration::from_secs(60), h.wait_until_initialized()).await {
+        Ok(done) => done.map_err(|e| format!("The torrent could not start: {e}")),
+        Err(_) => Err("The files already here are still being checked. Try again in a moment.".into()),
+    }
+}
+
+/// The files of a torrent that still downloads.
+#[tauri::command]
+pub fn torrent_files(id: String) -> Result<Vec<TFile>, String> {
+    let (_, _, h) = handle_of(&id).ok_or("That torrent is not running.")?;
+    Ok(files_of(&h))
+}
+
+/// Downloads only these files of a torrent, from now on.
+#[tauri::command]
+pub async fn torrent_choose(id: String, files: Vec<usize>) -> Result<(), String> {
+    let (s, _, h) = handle_of(&id).ok_or("That torrent is not running.")?;
+    let all = files_of(&h);
+    left_out(&all, &files)?;
+    looked(&h).await?;
+    // held while the choice changes: the torrent may have everything it wanted until now
+    if !with_entry(&id, |e| e.verdict.is_empty().then(|| e.changing = true).is_some()).unwrap_or(false) {
+        return Err("That torrent has already been downloaded.".into());
+    }
+    // everything: the padding between the files too
+    let wanted = if files.len() >= all.len() { h.with_metadata(|m| (0..m.file_infos.len()).collect()).unwrap_or_default() } else { files.into_iter().collect() };
+    let changed = s.update_only_files(&h, &wanted).await;
+    with_entry(&id, |e| {
+        e.changing = false;
+        if changed.is_ok() {
+            e.line.clear();
+            e.choosing = false;
+        }
+    });
+    changed.map_err(|e| format!("The files could not be chosen: {e}"))?;
+    go_on(&s, &h).await
 }
 
 /// Remove a torrent: out of the session and the book; its files deleted unless he keeps them.
@@ -878,11 +1031,11 @@ mod tests {
     #[test]
     fn the_limits_reach_the_engine_and_stay_inside_what_works() {
         let old: TorrentSettings = serde_json::from_str("{}").unwrap();
-        assert_eq!(old, TorrentSettings { down_kb: 0, up_kb: 0, peers: 0, dht: true }, "a settings file from before has no limits");
+        assert_eq!(old, TorrentSettings { down_kb: 0, up_kb: 0, peers: 0, dht: true, choose: false }, "a settings file from before has no limits");
         let as_before = old.within(private_options());
         assert_eq!((as_before.ratelimits, as_before.peer_limit, as_before.dht.is_some()), (LimitsConfig::default(), Some(128), true));
-        let odd = TorrentSettings { down_kb: 1, up_kb: u32::MAX, peers: 2, dht: false }.clean();
-        assert_eq!(odd, TorrentSettings { down_kb: 50, up_kb: 1024 * 1024, peers: 20, dht: false });
+        let odd = TorrentSettings { down_kb: 1, up_kb: u32::MAX, peers: 2, dht: false, choose: true }.clean();
+        assert_eq!(odd, TorrentSettings { down_kb: 50, up_kb: 1024 * 1024, peers: 20, dht: false, choose: true });
         tauri::async_runtime::block_on(async {
             let dir = std::env::temp_dir().join(format!("castle-torrent-limits-{}", std::process::id()));
             // no network in a test: the DHT is off by the member's own choice
@@ -890,6 +1043,79 @@ mod tests {
             assert!(s.get_dht().is_none());
             assert_eq!(s.ratelimits.get_config(), odd.limits());
             assert_eq!((s.ratelimits.get_download_bps().map(|b| b.get()), s.peer_limit), (Some(50 * 1024), Some(20)));
+            s.stop().await;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    fn a_file(index: usize, path: &str) -> TFile {
+        TFile { index, path: path.into(), size: 1, wanted: true }
+    }
+
+    #[test]
+    fn the_files_left_out_are_named_and_never_a_wanted_one() {
+        let files = [a_file(0, "film.mkv"), a_file(2, "extra/Info.txt"), a_file(3, "extra/info.TXT"), a_file(4, "extra/ad.exe")];
+        assert_eq!(left_out(&files, &[0, 2, 3, 4]).unwrap(), Vec::<String>::new());
+        assert_eq!(left_out(&files, &[0]).unwrap(), ["extra/Info.txt", "extra/info.TXT", "extra/ad.exe"]);
+        assert_eq!(left_out(&files, &[2]).unwrap(), ["film.mkv", "extra/ad.exe"], "one file on Windows' disk");
+        for same in ["Film.mkv.", "film.mkv ", "film.mkv::$DATA"] {
+            assert_eq!(left_out(&[a_file(0, "film.mkv"), a_file(1, same)], &[0]).unwrap(), Vec::<String>::new(), "{same}");
+        }
+        assert!(left_out(&files, &[]).is_err());
+        assert!(left_out(&files, &[0, 1]).is_err(), "1 is padding, not a file");
+    }
+
+    #[test]
+    fn only_the_files_left_out_are_cleared_and_only_inside_the_folder() {
+        let dir = std::env::temp_dir().join(format!("castle-left-out-{}", std::process::id()));
+        let folder = dir.join("q");
+        std::fs::create_dir_all(folder.join("a/b")).unwrap();
+        std::fs::create_dir_all(folder.join("c")).unwrap();
+        for f in ["q/film.mkv", "q/a/b/ad.exe", "q/c/keep.txt", "q/c/drop.txt", "outside.txt"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        let outside = dir.join("outside.txt").display().to_string();
+        assert!(clear_left_out(&folder, &["a/b/ad.exe".into(), "c/drop.txt".into(), "../outside.txt".into(), outside, String::new(), "gone.txt".into()]));
+        assert!(!folder.join("a").exists(), "a folder left empty goes too");
+        assert!(folder.join("film.mkv").exists() && folder.join("c/keep.txt").exists() && !folder.join("c/drop.txt").exists());
+        assert!(dir.join("outside.txt").exists());
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(folder.join("film.mkv")).unwrap();
+            assert!(!clear_left_out(&folder, &["film.mkv".into()]), "another program holds it: said, not passed over");
+            drop(held);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_torrent_is_done_when_its_chosen_files_are() {
+        tauri::async_runtime::block_on(async {
+            let dir = std::env::temp_dir().join(format!("castle-chosen-{}", std::process::id()));
+            let (from, to) = (dir.join("from"), dir.join("to"));
+            std::fs::create_dir_all(from.join("sub")).unwrap();
+            std::fs::create_dir_all(&to).unwrap();
+            std::fs::write(from.join("wanted.bin"), vec![7u8; 32768]).unwrap();
+            std::fs::write(from.join("sub/other.bin"), vec![9u8; 49152]).unwrap();
+            let made = librqbit::create_torrent(&from, librqbit::CreateTorrentOptions { piece_length: Some(16384), ..Default::default() }, &librqbit::spawn_utils::BlockingSpawner::new(1)).await.unwrap();
+            // the wanted file is here already, the other is not
+            std::fs::copy(from.join("wanted.bin"), to.join("wanted.bin")).unwrap();
+            let s = Session::new_with_opts(dir.clone(), SessionOptions { dht: None, disable_local_service_discovery: true, ..private_options() }).await.unwrap();
+            let add = AddTorrentOptions { output_folder: Some(to.display().to_string()), overwrite: true, paused: true, ..Default::default() };
+            let h = s.add_torrent(AddTorrent::from_bytes(made.as_bytes().unwrap()), Some(add)).await.unwrap().into_handle().unwrap();
+            looked(&h).await.unwrap();
+            let files = files_of(&h);
+            assert_eq!((files.len(), h.stats().finished, h.stats().total_bytes), (2, false, 81920));
+            assert!(to.join("sub/other.bin").exists(), "the engine makes every file at the start");
+            let wanted = files.iter().find(|f| f.path == "wanted.bin").unwrap().index;
+            s.update_only_files(&h, &[wanted].into()).await.unwrap();
+            assert_eq!((h.stats().finished, h.stats().total_bytes), (true, 32768));
+            assert_eq!(files_of(&h).iter().filter(|f| f.wanted).map(|f| f.path.as_str()).collect::<Vec<_>>(), ["wanted.bin"]);
+            s.delete(TorrentIdOrHash::Id(h.id()), false).await.unwrap();
+            drop(h);
+            assert!(clear_left_out(&to, &left_out(&files, &[wanted]).unwrap()));
+            assert!(to.join("wanted.bin").exists() && !to.join("sub").exists());
             s.stop().await;
             let _ = std::fs::remove_dir_all(&dir);
         });

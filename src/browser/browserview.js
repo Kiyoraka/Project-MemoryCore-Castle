@@ -345,6 +345,12 @@ const T_CHIPS = {
   failed: ['Failed', 'coral'],
 }
 
+/** What the ticked files come to: "2 of 5 files · 1.2 GB". */
+export function chosenWords(files, wanted) {
+  const size = files.filter((f) => wanted.includes(f.index)).reduce((sum, f) => sum + f.size, 0)
+  return `${wanted.length} of ${files.length} files · ${bytesWords(size)}`
+}
+
 /** One torrent's card: its chip and colour, the small line, how far the bar is, and which button shows. */
 export function tCard(t) {
   const state = t?.state
@@ -359,6 +365,7 @@ export function tCard(t) {
   else if (state === 'running') line = `${t?.peers ?? 0} peers · ${bytesWords(t?.speed)}/s`
   else if (state === 'paused') line = `Paused at ${percent}%`
   else if (state === 'clean') line = size ? bytesWords(size) : ''
+  if (t?.choosing && state === 'paused') return { chip: 'Choose files', colour: 'amber', line: 'It starts when you have chosen.', percent, canPause: false, canResume: false }
   if (t?.line) line = t.line
   return { chip, colour, line, percent, canPause: state === 'running' || state === 'metadata', canResume: state === 'paused' || state === 'failed' }
 }
