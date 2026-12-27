@@ -7,7 +7,7 @@ import BrainHouse from './BrainHouse.vue'
 import EngineBuilds from './EngineBuilds.vue'
 import EngineSettings from './EngineSettings.vue'
 import { brainHouses, brainMakeHouses, brainModels, brainProviderKey, brainSet, chooseFolder, onBrainChanged, realitySet } from '../../api/castle.js'
-import { isTrouble, logWords, PROVIDER_STARTS, recently, roadWords, TOLD } from './brain.js'
+import { isTrouble, keepKey, logWords, PROVIDER_STARTS, recently, roadWords, TOLD } from './brain.js'
 
 const props = defineProps({
   brain: { type: Object, required: true }, // useBrain()
@@ -73,9 +73,8 @@ const makeHouses = () => doing('houses', async () => {
 })
 const save = () => doing('save', async () => { props.brain.state.value = await brainSet(draft.value) })
 const saveKey = () => doing('key', async () => {
-  await brainProviderKey(draft.value.provider.base, key.value)
+  props.brain.state.value = await keepKey(draft.value, key.value, brainProviderKey, brainSet)
   key.value = ''
-  await props.brain.read()
 })
 const readModels = (kind) => doing(`models-${kind}`, async () => {
   if (kind === 'provider' || kind === 'engine') props.brain.state.value = await brainSet(draft.value)
