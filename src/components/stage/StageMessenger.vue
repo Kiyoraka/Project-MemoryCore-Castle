@@ -55,7 +55,7 @@ function pick(i) {
     <div class="replies" @click.stop>
       <button v-for="(c, i) in st.choices" :key="i" @click="pick(i)">✦ {{ c }}</button>
     </div>
-    <SayBox ref="sayBox" class="say" placeholder="Type what you do…" @say="st.speak($event)" />
+    <SayBox ref="sayBox" class="say" placeholder="Type what you do…" :say="st.speak" />
   </div>
 </template>
 

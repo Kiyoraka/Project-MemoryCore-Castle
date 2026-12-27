@@ -34,7 +34,7 @@ function pick(i) {
       <div v-if="st.current && !st.s.clean" class="subtitle">
         <span v-if="speaker" class="who">— {{ speaker.toUpperCase() }} —</span>
         <p :class="{ narration: !speaker }">{{ st.s.typed }}</p>
-        <SayBox v-if="st.atEnd" ref="sayBox" class="say" @say="st.speak($event)" />
+        <SayBox v-if="st.atEnd" ref="sayBox" class="say" :say="st.speak" />
       </div>
     </div>
   </div>

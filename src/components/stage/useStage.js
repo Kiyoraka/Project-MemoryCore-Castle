@@ -184,7 +184,7 @@ export function useStage({ world, companion, portrait, active, say, card: given 
 
   function speak(text) {
     const t = String(text ?? '').trim()
-    if (t) say(t)
+    return t ? say(t) : false
   }
 
   // ---------- where beats come from ----------
