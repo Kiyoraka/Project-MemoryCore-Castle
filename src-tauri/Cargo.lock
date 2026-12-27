@@ -3702,6 +3702,7 @@ dependencies = [
  "regex",
  "reqwest 0.12.28",
  "rusqlite",
+ "rustls 0.23.46",
  "scriptorium",
  "serde",
  "serde_json",
