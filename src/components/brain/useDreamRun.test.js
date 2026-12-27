@@ -30,7 +30,7 @@ describe("a dream brain's own run", () => {
     const shown = await d.open(world, null)
     expect(shown.id).not.toBe('sky-kingdom')
     await vi.waitFor(() => expect(d.card.value).toEqual({ beat: 1 }))
-    await d.say('2')
+    expect(await d.say('2')).toBe(true)
     expect(api.realityStoryPlay.mock.calls).toEqual([['sky-kingdom', null, ''], ['sky-kingdom', 'sky-kingdom/1', '2']])
   })
 
@@ -47,7 +47,7 @@ describe("a dream brain's own run", () => {
     let done
     api.realityStoryPlay.mockReturnValue(new Promise((r) => (done = r)))
     await d.open(world, null)
-    await d.say('1')
+    expect(await d.say('1')).toBe(false)
     expect(api.realityStoryPlay).toHaveBeenCalledTimes(1)
     expect(said.at(-1)).toContain('still writing')
     d.leave()
@@ -72,7 +72,7 @@ describe("a dream brain's own run", () => {
     api.realityStoryBeat.mockResolvedValue({ beat: 4 })
     await d.open(world, 'sky-kingdom/1')
     api.realityStoryPlay.mockRejectedValue('The beat came broken twice.')
-    await d.say('1')
+    expect(await d.say('1')).toBe(false)
     expect(said.at(-1)).toContain('broken twice')
     expect([d.card.value, d.busy.value]).toEqual([{ beat: 4 }, false])
   })

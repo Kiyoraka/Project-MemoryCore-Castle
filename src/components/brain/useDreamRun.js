@@ -27,19 +27,25 @@ export function useDreamRun(tell, brain = useBrain()) {
     }
   }
 
+  /** False when the words were not taken: the say box gives them back. */
   async function next(words) {
-    if (busy.value) return tell(`${teller.value} is still writing the last one.`)
+    if (busy.value) {
+      tell(`${teller.value} is still writing the last one.`)
+      return false
+    }
     const mine = turn
     busy.value = true
     tell('')
     try {
       const played = await realityStoryPlay(run.value.world.id, run.value.visit, words)
-      if (mine !== turn) return
+      if (mine !== turn) return true
       run.value = { ...run.value, visit: played.visit }
       card.value = played.card
       tell('') // "still writing", said to a second press, is over
+      return true
     } catch (reason) {
       if (mine === turn) tell(String(reason))
+      return false
     } finally {
       busy.value = false
     }

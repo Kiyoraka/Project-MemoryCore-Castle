@@ -2,16 +2,21 @@
 // The member's own words for the story: "what do you do?" - shared by every look.
 import { ref } from 'vue'
 
-const props = defineProps({ placeholder: { type: String, default: 'Say or do something…' } })
-const emit = defineEmits(['say'])
+const props = defineProps({
+  placeholder: { type: String, default: 'Say or do something…' },
+  // false (or a promise of it) when the words did not reach the story
+  say: { type: Function, required: true },
+})
 const text = ref('')
 const input = ref(null)
 
-function send() {
+async function send() {
   const t = text.value.trim()
   if (!t) return
-  emit('say', t)
   text.value = ''
+  const sent = await Promise.resolve(props.say(t)).catch(() => false)
+  // words that never left are given back, unless newer ones stand there
+  if (sent === false && !text.value) text.value = t
 }
 
 defineExpose({ focus: () => input.value?.focus() })

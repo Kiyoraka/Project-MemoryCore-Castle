@@ -31,7 +31,7 @@ function pick(i) {
         <ol v-if="st.choices.length" class="choices">
           <li v-for="(c, i) in st.choices" :key="i"><button @click.stop="pick(i)">{{ c }}</button></li>
         </ol>
-        <SayBox v-if="st.atEnd" ref="sayBox" class="say" placeholder="Write your action…" @say="st.speak($event)" />
+        <SayBox v-if="st.atEnd" ref="sayBox" class="say" placeholder="Write your action…" :say="st.speak" />
       </div>
     </div>
   </div>
