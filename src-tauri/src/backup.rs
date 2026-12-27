@@ -208,7 +208,8 @@ fn commit_all(folder: &Path, message: &str) -> Result<bool, String> {
     // A backup that cannot be saved must not leave the member's whole folder staged behind it.
     // What was staged before Castle came is the member's own, so only an index that was clean
     // is put back.
-    let clean_before = git(folder, &["diff", "--cached", "--quiet"]).ok;
+    // --no-renames: asked quietly, an older git (2.46) calls a file that only moved "no difference"
+    let clean_before = git(folder, &["diff", "--cached", "--no-renames", "--quiet"]).ok;
     let put_back = || {
         if clean_before {
             let _ = git(folder, &["reset", "-q"]);
@@ -219,7 +220,7 @@ fn commit_all(folder: &Path, message: &str) -> Result<bool, String> {
         put_back();
         return Err(plain("Collecting the changes", &add));
     }
-    if git(folder, &["diff", "--cached", "--quiet"]).ok {
+    if git(folder, &["diff", "--cached", "--no-renames", "--quiet"]).ok {
         return Ok(false);
     }
     if git(folder, &["config", "user.email"]).out.is_empty() {
@@ -513,6 +514,10 @@ mod tests {
         std::fs::write(root.join("a.md"), "a\n").unwrap();
         assert!(git(&root, &["add", "a.md"]).ok);
         assert!(git(&root, &["commit", "-m", "first"]).ok);
+        // a file that only moved is a change to back up
+        std::fs::rename(root.join("a.md"), root.join("moved.md")).unwrap();
+        assert_eq!(commit_all(&root, "moved"), Ok(true));
+        assert_eq!(commit_all(&root, "nothing"), Ok(false));
         // a hook that refuses every commit, as a member's own repository may have
         let hook = root.join(".git").join("hooks").join("pre-commit");
         std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
@@ -523,13 +528,13 @@ mod tests {
         }
         std::fs::write(root.join("b.md"), "b\n").unwrap();
         assert!(commit_all(&root, "x").is_err());
-        assert!(git(&root, &["diff", "--cached", "--quiet"]).ok, "nothing is left staged");
+        assert!(git(&root, &["diff", "--cached", "--no-renames", "--quiet"]).ok, "nothing is left staged");
         assert!(root.join("b.md").is_file(), "the file itself is untouched");
         // what the member staged themselves stays staged
         std::fs::write(root.join("c.md"), "c\n").unwrap();
         assert!(git(&root, &["add", "c.md"]).ok);
         assert!(commit_all(&root, "x").is_err());
-        assert!(!git(&root, &["diff", "--cached", "--quiet"]).ok, "the member's own staging is kept");
+        assert!(!git(&root, &["diff", "--cached", "--no-renames", "--quiet"]).ok, "the member's own staging is kept");
         std::fs::remove_dir_all(&root).unwrap();
     }
 

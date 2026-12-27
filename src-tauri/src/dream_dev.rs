@@ -238,7 +238,8 @@ pub fn save(work: &Copy, title: &str, brain: &str) -> Result<bool, String> {
         git(copy, &args, LONG)?;
     }
     git(copy, &quiet(&["add", "-A"]), LONG)?;
-    let staged = !run(copy, &quiet(&["diff", "--cached", "--quiet"]), LONG)?.ok;
+    // --no-renames: asked quietly, an older git (2.46) calls a file that only moved "no difference"
+    let staged = !run(copy, &quiet(&["diff", "--cached", "--no-renames", "--quiet"]), LONG)?.ok;
     if staged {
         commit(copy, project, title, brain)?;
     }
@@ -359,7 +360,7 @@ fn undo(top: &Path, head: &str, tree: &str, writes: &[Write], new_folders: &[Str
     if !git(top, &["rev-parse", "HEAD"], QUICK).is_ok_and(|now| now.trim() == head) {
         return (0, vec!["your branch (its commit changed while Merge ran)".into()]);
     }
-    let index_is = |commit: &str| run(top, &quiet(&["diff", "--cached", "--quiet", commit]), LONG).is_ok_and(|r| r.ok);
+    let index_is = |commit: &str| run(top, &quiet(&["diff", "--cached", "--no-renames", "--quiet", commit]), LONG).is_ok_and(|r| r.ok);
     // git got as far as writing its index, and no further
     if !index_is(head) && index_is(tree) {
         let _ = run(top, &quiet(&["reset", "-q", head]), LONG);
@@ -596,6 +597,27 @@ mod tests {
             assert!(!is_dream(bad), "{bad}");
             assert!(merge(Path::new("."), bad, None).is_err() && drop_dream(Path::new("."), Path::new("."), bad).is_err() && changes(Path::new("."), bad).is_err());
         }
+    }
+
+    #[test]
+    fn work_that_only_moves_a_file_is_work() {
+        let root = std::env::temp_dir().join(format!("castle-dream-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let project = root.join("shop");
+        std::fs::create_dir_all(&project).unwrap();
+        if run(&project, &["--version"], QUICK).is_err() {
+            return; // no git on this computer
+        }
+        std::fs::write(project.join("prices.js"), "one\ntwo\n").unwrap();
+        for args in [&["init", "-q"][..], &["config", "user.name", "Sam"], &["config", "user.email", "sam@example.com"], &["config", "commit.gpgsign", "false"], &["add", "-A"], &["commit", "-q", "-m", "first"]] {
+            git(&project, args, QUICK).unwrap();
+        }
+        let work = begin(&root.join("settings"), &project, "codex", "Move the prices", "20261225").unwrap();
+        let copy = PathBuf::from(&work.copy);
+        std::fs::rename(copy.join("prices.js"), copy.join("costs.js")).unwrap();
+        assert!(save(&work, "Move the prices", "Codex").unwrap(), "a move is never thrown away as nothing");
+        assert_eq!(git(&project, &["ls-tree", "-r", "--name-only", &work.branch], QUICK).unwrap().trim(), "costs.js");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
