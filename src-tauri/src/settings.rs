@@ -554,6 +554,8 @@ pub struct Settings {
     /// The member's own lists for it: hosts always refused, and hosts never refused.
     pub browser_ads_block: Vec<String>,
     pub browser_ads_allow: Vec<String>,
+    /// The member's own search sites (browser_sites.rs), one per line: a short name and an address with `%s`.
+    pub browser_search_sites: Vec<String>,
     /// What a new tab in the BROWSER window shows: one of BROWSER_NEW_TABS.
     pub browser_new_tab: String,
     /// Where the browser opens: one of BROWSER_OPENS - `window` its own window beside Castle,
@@ -910,6 +912,7 @@ impl Default for Settings {
             browser_vpn_user: "".into(),
             browser_ads_block: Vec::new(),
             browser_ads_allow: Vec::new(),
+            browser_search_sites: Vec::new(),
             browser_new_tab: "shortcuts".into(),
             browser_opens: "window".into(),
             scriptorium_layout: "classic".into(),
@@ -955,6 +958,7 @@ impl Settings {
         // the browser's own lists: hosts only, each once
         self.browser_ads_block = crate::browser_ads::own_list(&self.browser_ads_block);
         self.browser_ads_allow = crate::browser_ads::own_list(&self.browser_ads_allow);
+        self.browser_search_sites = crate::browser_sites::own_sites(&self.browser_search_sites);
         // any id is kept (a member's own sound file is chosen by name); only an empty or absurd one resets
         self.alerts.retain(|id, _| !id.is_empty() && id.len() <= 40);
         while self.alerts.len() > 40 {
@@ -1755,6 +1759,7 @@ mod tests {
             browser_vpn_user: "rin".into(),
             browser_ads_block: vec!["widgets.example.net".into()],
             browser_ads_allow: vec!["ads.partner.example".into()],
+            browser_search_sites: vec!["wiki https://example.org/w?search=%s".into()],
             browser_new_tab: "blank".into(),
             browser_opens: "castle".into(),
             scriptorium_layout: "studio".into(),

@@ -1310,7 +1310,8 @@ pub(crate) fn after_closing(app: &AppHandle, home_closed: bool) -> Result<(), St
 /// What was typed in the address bar, in the tab in front.
 #[tauri::command]
 pub async fn browser_go(app: AppHandle, input: String, id: Option<u32>) -> Result<(), String> {
-    let url = browser_tabs::address(&input).ok_or("Type an address or something to search for.")?;
+    let sites = app.state::<SettingsStore>().get().browser_search_sites;
+    let url = crate::browser_sites::search(&input, &sites).map(|(_, _, url)| url).or_else(|| browser_tabs::address(&input)).ok_or("Type an address or something to search for.")?;
     // a search is kept for the suggestions (never while browsing privately)
     let private = tabs(&app).list.iter().any(|t| Some(t.id) == id.or(tabs(&app).active) && t.private);
     crate::browser_suggest::remember_typed(&app, &input, private);

@@ -128,6 +128,7 @@ mod browser_read;
 mod browser_guard;
 mod browser_native;
 mod browser_safe;
+mod browser_sites;
 mod browser_suggest;
 mod browser_translate;
 mod browser_tabs;

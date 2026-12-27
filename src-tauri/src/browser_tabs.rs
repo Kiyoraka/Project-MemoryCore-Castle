@@ -294,7 +294,7 @@ pub fn search_term(input: &str) -> Option<String> {
 
 /// Words for a search address: letters, digits and `-_.~` as they are, a space as `+`, the rest
 /// percent-encoded, so nothing typed can end the query or start another part of the address.
-fn search_words(words: &str) -> String {
+pub(crate) fn search_words(words: &str) -> String {
     let mut out = String::new();
     for byte in words.bytes() {
         match byte {

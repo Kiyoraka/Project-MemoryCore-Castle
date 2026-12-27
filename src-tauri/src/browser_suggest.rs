@@ -36,7 +36,7 @@ pub struct PageRow {
 /// One row under the address bar.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Suggestion {
-    /// search, page or bookmark
+    /// search, page, bookmark, or site: a search on one of the member's own search sites
     pub kind: &'static str,
     /// what the row says
     pub text: String,
@@ -208,9 +208,13 @@ fn read_rows(c: &mut Conn, typed: &str) -> (Vec<Search>, Vec<PageRow>, Vec<crate
 #[tauri::command]
 pub async fn browser_suggest(app: AppHandle, input: String) -> Result<Vec<Suggestion>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(mut c) = conn(&app) else { return Vec::new() };
-        let (searches, pages, marks) = read_rows(&mut c, &input);
-        rank(&input, &searches, &pages, &marks, chrono::Local::now().naive_local())
+        let sites = app.state::<SettingsStore>().get().browser_search_sites;
+        let site = crate::browser_sites::search(&input, &sites).map(|(name, words, url)| Suggestion { kind: "site", text: words, url, sub: format!("Search {name}") });
+        let past = conn(&app).map(|mut c| {
+            let (searches, pages, marks) = read_rows(&mut c, &input);
+            rank(&input, &searches, &pages, &marks, chrono::Local::now().naive_local())
+        });
+        site.into_iter().chain(past.unwrap_or_default()).take(MAX_ROWS).collect()
     })
     .await
     .map_err(|_| "The suggestions could not be read.".to_string())

@@ -20,7 +20,7 @@ import { SETTINGS_PAGE } from './settingsPage.js'
 import RoomsLibrary from './RoomsLibrary.vue'
 import { panelAfterPin } from '../../components/settings/browserpanel.js'
 import { browserAdsState, browserAdsForget, browserCloseAll } from '../../api/castle.js'
-import { adsLine, learnedLine, ownLines, ownText, sameList } from '../../components/settings/browserads.js'
+import { badSite, adsLine, learnedLine, ownLines, ownText, sameList } from '../../components/settings/browserads.js'
 
 const { settings, locked, saving, saveRow, rows, companionLabel, words, emit } = inject(SETTINGS_PAGE)
 // which tab of the Rooms section shows this pane: library (rooms and packs), groups, look, link
@@ -110,6 +110,11 @@ const adsAllowDraft = ref('')
 watch(() => valueOf(settings.value, 'browserAdsBlock'), (list) => (adsBlockDraft.value = ownText(list)), { immediate: true })
 watch(() => valueOf(settings.value, 'browserAdsAllow'), (list) => (adsAllowDraft.value = ownText(list)), { immediate: true })
 const adsBlockChanged = computed(() => !sameList(ownLines(adsBlockDraft.value), valueOf(settings.value, 'browserAdsBlock')))
+// the member's own search sites, one per line
+const sitesDraft = ref('')
+watch(() => valueOf(settings.value, 'browserSearchSites'), (list) => (sitesDraft.value = ownText(list)), { immediate: true })
+const sitesChanged = computed(() => !sameList(ownLines(sitesDraft.value), valueOf(settings.value, 'browserSearchSites')))
+const siteWrong = computed(() => badSite(ownLines(sitesDraft.value)))
 const adsAllowChanged = computed(() => !sameList(ownLines(adsAllowDraft.value), valueOf(settings.value, 'browserAdsAllow')))
 function setPin(id, on) {
   if (id === 'browser') browserPanel.value = panelAfterPin(pinnedNow.value.includes('browser'), on, browserPanel.value)
@@ -362,6 +367,18 @@ onMounted(async () => {
               <span v-if="adsAllowChanged" class="ads-own-actions">
                 <button type="button" :disabled="locked" @click="saveRow('browser-ads-allow', { browserAdsAllow: ownLines(adsAllowDraft) }).catch(() => {})">Save</button>
                 <button type="button" @click="adsAllowDraft = ownText(valueOf(settings, 'browserAdsAllow'))">Put back</button>
+              </span>
+            </div>
+          </template>
+        </SettingRow>
+        <SettingRow id="browser-search-sites" label="Search sites" description="Your own, one per line: a name, then its search address with %s for the words." :tip="`Type the name and your words in the address bar, like: wiki rose garden. ${companionLabel} can give you a link to such a search when you ask.`">
+          <template #below>
+            <div class="ads-own">
+              <textarea v-model="sitesDraft" rows="3" spellcheck="false" :disabled="locked" aria-label="Your search sites, one per line" placeholder="wiki https://en.wikipedia.org/w/index.php?search=%s" />
+              <span v-if="sitesChanged" class="ads-own-actions">
+                <button type="button" :disabled="locked || Boolean(siteWrong)" @click="saveRow('browser-search-sites', { browserSearchSites: ownLines(sitesDraft) }).catch(() => {})">Save</button>
+                <button type="button" @click="sitesDraft = ownText(valueOf(settings, 'browserSearchSites'))">Put back</button>
+                <small v-if="siteWrong" role="status">{{ siteWrong }}</small>
               </span>
             </div>
           </template>
