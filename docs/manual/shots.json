@@ -1,0 +1,35 @@
+{
+  "data": ["Portfolio site", "Study notes", "Finish portfolio homepage", "Review study notes", "The day we planned the garden", "star-garden", "Star Garden", "Gentle Curiosity", "Quiet Warmth", "Playful Teasing", "Steady Honesty", "Shy When Praised"],
+  "shots": [
+    {
+      "id": "apps-1",
+      "steps": [{ "room": "launcher" }],
+      "marks": [
+        { "at": ".tab[data-tab='launcher']", "n": 1, "pad": 0, "now": true },
+        { "at": "#launcher-search", "n": 2, "pad": 3 },
+        { "at": "[data-room='calendar'] .open", "n": 3, "pad": 2, "left": true },
+        { "at": "[data-room='calendar'] .pin", "n": 4, "pad": 3 }
+      ],
+      "screen": ["src/views/LauncherView.vue", "src/components/launcher/RoomTile.vue", "src/components/launcher/LauncherSearch.vue", "src/components/TopBar.vue"]
+    },
+    {
+      "id": "apps-2",
+      "steps": [{ "room": "launcher" }, { "click": "#launcher-search" }, { "type": "cal" }],
+      "marks": [{ "at": "#launcher-search", "n": 2, "pad": 3, "now": true }],
+      "screen": ["src/views/LauncherView.vue", "src/components/launcher/RoomTile.vue", "src/components/launcher/LauncherSearch.vue"]
+    },
+    {
+      "id": "apps-3",
+      "steps": [{ "room": "launcher" }, { "hover": "[data-room='calendar'] .open" }],
+      "settle": 1000,
+      "marks": [{ "at": "[data-room='calendar'] .open", "n": 3, "pad": 2, "left": true, "now": true }],
+      "screen": ["src/views/LauncherView.vue", "src/components/launcher/RoomTile.vue"]
+    },
+    {
+      "id": "apps-4",
+      "steps": [{ "room": "launcher" }, { "hover": "[data-room='calendar'] .pin" }],
+      "marks": [{ "at": "[data-room='calendar'] .pin", "n": 4, "pad": 11, "now": true }],
+      "screen": ["src/views/LauncherView.vue", "src/components/launcher/RoomTile.vue"]
+    }
+  ]
+}

@@ -11,6 +11,8 @@
     "build": "vite build",
     "test": "vitest run",
     "check:platform": "node scripts/check-platform.mjs",
+    "manual:build": "node scripts/manual/stage.mjs --build",
+    "manual:shots": "node scripts/manual/shoot.mjs",
     "world:lighten": "node scripts/lighten-world.mjs",
     "bump": "node scripts/bump.mjs",
     "contributors": "node scripts/contributors.mjs",

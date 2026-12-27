@@ -20,6 +20,12 @@ const TARGET = join(repo, 'src-tauri', 'target-stage', 'target')
 const EXE = join(TARGET, 'debug', 'memorycore-castle.exe')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
+/** The newest change to what the practice Castle is built from, in milliseconds. */
+function newestSource() {
+  const listed = spawnSync('git', ['ls-files', '-co', '--exclude-standard', 'src', 'src-tauri/src', 'src-tauri/resources', 'index.html', 'package-lock.json', 'src-tauri/Cargo.lock'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  return Math.max(...listed.stdout.split('\n').filter((f) => f && !/\.test\.js$/.test(f)).map((f) => statSync(join(repo, f), { throwIfNoEntry: false })?.mtimeMs ?? 0))
+}
+
 export const defaultRoot = () => join(process.env.LOCALAPPDATA ?? '', 'CastlePractice')
 
 export function build() {
@@ -137,6 +143,8 @@ async function connect(url) {
 export async function open({ root = defaultRoot(), fresh = false } = {}) {
   if (process.platform !== 'win32') throw new Error('The practice Castle runs on Windows only.')
   if (!existsSync(EXE)) throw new Error('Build it first: node scripts/manual/stage.mjs --build')
+  // an old build would give pictures of a Castle that is no more
+  if (newestSource() > statSync(EXE).mtimeMs) throw new Error('Castle changed since the practice one was built. Build it again: node scripts/manual/stage.mjs --build')
   const at = prepare(root, fresh)
   const port = await freePort()
   const child = spawn(EXE, [], { cwd: at.home, env: practiceEnv(process.env, at, port), stdio: 'ignore' })

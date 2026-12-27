@@ -30,7 +30,7 @@ const shown = computed(() => (props.badge?.count > 99 ? '99+' : props.badge?.cou
 </script>
 
 <template>
-  <div class="tile" :class="{ current }">
+  <div class="tile" :data-room="tab.id" :class="{ current }">
     <button type="button" class="open" :data-g="group" :data-i="index" :aria-label="label" :aria-current="current ? 'page' : undefined" @click="emit('open', tab.id)">
       <span class="icon" aria-hidden="true"><span v-if="art" class="room-art" v-html="art"></span><span v-else>{{ letter }}</span><span v-if="badge" class="badge" :class="[badge.tone, { plain: !badge.count }]">{{ shown }}</span></span>
       <span class="name">{{ pretty }}</span>

@@ -65,7 +65,8 @@ describe('the guide as it stands', () => {
       expect(existsSync(file), src).toBe(true)
       expect(statSync(file).size, src).toBeLessThan(150 * 1024)
     }
-    expect(readdirSync(new URL('docs/manual/', root)).filter((f) => !named.includes(`manual/${f}`))).toEqual([])
+    // (the camera's own lists stand beside them: shots.json, its lock and features.json)
+    expect(readdirSync(new URL('docs/manual/', root)).filter((f) => !f.endsWith('.json') && !named.includes(`manual/${f}`))).toEqual([])
   })
 
   it('has a step for every "Step n" its tables point at', () => {
