@@ -155,8 +155,10 @@ pub fn needs_native(error: &str) -> bool {
     error.starts_with("The server refused") || error.starts_with("The server sent a web page")
 }
 
-/// Marks a finished file as from the internet (Windows' `Zone.Identifier` stream); nothing elsewhere.
-pub fn mark_from_internet(path: &Path, url: &str, referer: &str) {
+/// Marks a finished file as from the internet (Windows' `Zone.Identifier` stream); nothing elsewhere. A private
+/// tab's file carries the mark without its addresses.
+pub fn mark_from_internet(path: &Path, url: &str, referer: &str, private: bool) {
+    let (url, referer) = if private { (PRIVATE_SOURCE, "") } else { (url, referer) };
     // the mark is a stream of the file: written to a path with no file, it would make an empty one
     #[cfg(windows)]
     if path.is_file() {
@@ -166,6 +168,9 @@ pub fn mark_from_internet(path: &Path, url: &str, referer: &str) {
     #[cfg(not(windows))]
     let _ = (path, zone_text(url, referer));
 }
+
+/// What the mark of a private tab's file names in place of its address.
+const PRIVATE_SOURCE: &str = "about:internet";
 
 /// The words Windows reads to know a file came from the internet.
 pub fn zone_text(url: &str, referer: &str) -> String {
@@ -334,7 +339,7 @@ fn fetch_part(c: &reqwest::blocking::Client, url: &str, referer: &str, cookies: 
 
 /// Fetches a whole file into `path.part` (resuming from its state file), then moves it into place and
 /// marks it as from the internet. `progress` hears (bytes done, bytes per second) about twice a second.
-pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, stop: Arc<AtomicBool>, progress: &dyn Fn(u64, u64, u32, &str)) -> Result<bool, String> {
+pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool, stop: Arc<AtomicBool>, progress: &dyn Fn(u64, u64, u32, &str)) -> Result<bool, String> {
     let probe = probe(url, referer, cookies)?;
     if probe.page {
         return Err("The server sent a web page, not a file.".into());
@@ -438,7 +443,7 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, stop: Arc<Ato
     }
     std::fs::rename(&part_path, path).map_err(|_| "The finished file could not be moved into place.".to_string())?;
     let _ = std::fs::remove_file(&state_path);
-    mark_from_internet(path, url, referer);
+    mark_from_internet(path, url, referer, private);
     progress(done_of(&parts), 0, parts.len() as u32, note);
     Ok(true)
 }
@@ -622,7 +627,7 @@ fn run(app: &AppHandle, item: Item) {
             PathBuf::from(&item.path)
         };
         let id = item.id;
-        fetch(&item.url, &item.referer, &item.cookies, &path, stop.clone(), &|done, speed, parts, note| {
+        fetch(&item.url, &item.referer, &item.cookies, &path, item.private, stop.clone(), &|done, speed, parts, note| {
             update(id, |i| {
                 i.done = done;
                 i.speed = speed;
@@ -1120,7 +1125,7 @@ mod tests {
         let url = serve(data.clone(), "\"v1\"", true);
         let dir = temp("parts");
         let path = dir.join("test.bin");
-        let done = fetch(&url, "https://example.com/page", "", &path, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap();
+        let done = fetch(&url, "https://example.com/page", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap();
         assert!(done);
         assert_eq!(std::fs::read(&path).unwrap(), data);
         assert!(!part_of(&path).exists() && !state_of(&path).exists());
@@ -1151,7 +1156,7 @@ mod tests {
         drop(f);
         let saved = Saved { url: url.clone(), size: Some(data.len() as u64), etag: "\"v1\"".into(), ranges: true, parts };
         std::fs::write(state_of(&path), serde_json::to_string(&saved).unwrap()).unwrap();
-        assert!(fetch(&url, "", "", &path, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
         assert_eq!(std::fs::read(&path).unwrap(), data);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1166,7 +1171,7 @@ mod tests {
         let old = Saved { url: url.clone(), size: Some(5), etag: "\"v1\"".into(), ranges: true, parts: vec![Part { start: 0, end: 4, pos: 3 }] };
         std::fs::write(state_of(&path), serde_json::to_string(&old).unwrap()).unwrap();
         std::fs::write(part_of(&path), b"abc").unwrap();
-        assert!(fetch(&url, "", "", &path, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
         assert_eq!(std::fs::read(&path).unwrap(), data);
         assert!(must_restart("\"v1\"", "\"v2\"", true));
         assert!(must_restart("", "", false));
@@ -1218,6 +1223,18 @@ mod tests {
         assert_eq!(kept.len(), 1);
         assert_eq!((kept[0].id, kept[0].state.as_str(), kept[0].speed, kept[0].cookies.as_str()), (2, "paused", 0, ""));
         assert!(!serde_json::to_string(&items[1]).unwrap().contains("sid=1")); // cookies never written
+        #[cfg(windows)]
+        {
+            let file = std::env::temp_dir().join(format!("castle-mark-{}.txt", std::process::id()));
+            let marked = |private| {
+                std::fs::write(&file, "x").unwrap();
+                mark_from_internet(&file, "https://x.com/f.exe", "https://x.com/", private);
+                std::fs::read_to_string(format!("{}:Zone.Identifier", file.display())).unwrap()
+            };
+            assert!(marked(false).contains("HostUrl=https://x.com/f.exe"));
+            assert_eq!(marked(true), "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=about:internet\r\n", "still from the internet, never from where");
+            std::fs::remove_file(&file).unwrap();
+        }
         assert_eq!(zone_text("https://x.com/f.exe", "https://x.com/"), "[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl=https://x.com/\r\nHostUrl=https://x.com/f.exe\r\n");
     }
 }

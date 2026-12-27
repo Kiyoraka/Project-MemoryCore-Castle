@@ -453,7 +453,7 @@ fn release(app: &AppHandle, entry: &Entry, v: crate::torrent_check::Verdict) {
     let moved = std::fs::create_dir_all(&released).and_then(|_| std::fs::rename(&from, &target));
     match moved {
         Ok(()) => {
-            mark_all(&target, &entry.id);
+            mark_all(&target, &entry.id, entry.private);
             with_entry(&entry.id, |e| {
                 e.verdict = "clean".into();
                 e.path = target.display().to_string();
@@ -471,7 +471,7 @@ fn release(app: &AppHandle, entry: &Entry, v: crate::torrent_check::Verdict) {
 }
 
 /// Windows' mark from the internet on every file of a released torrent.
-fn mark_all(folder: &Path, id: &str) {
+fn mark_all(folder: &Path, id: &str, private: bool) {
     let source = format!("magnet:?xt=urn:btih:{id}");
     let mut stack = vec![folder.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -480,7 +480,7 @@ fn mark_all(folder: &Path, id: &str) {
             if p.is_dir() {
                 stack.push(p);
             } else {
-                crate::downloads::mark_from_internet(&p, &source, "");
+                crate::downloads::mark_from_internet(&p, &source, "", private);
             }
         }
     }
