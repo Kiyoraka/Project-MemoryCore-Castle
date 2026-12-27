@@ -669,13 +669,13 @@ pub struct OutPlace {
 }
 
 /// HOME's widgets, by id (the theme's `widgets` keys).
-pub const WIDGETS: [&str; 20] = [
-    "clock", "gauges", "weather", "solat", "disks", "sentinel", "automations", "calendar", "sweep", "usage", "today", "projects", "diary", "growth", "backup", "database",
+pub const WIDGETS: [&str; 21] = [
+    "clock", "gauges", "weather", "solat", "pet", "disks", "sentinel", "automations", "calendar", "sweep", "usage", "today", "projects", "diary", "growth", "backup", "database",
     // HOME's credit widgets, each shown once its key is saved
     "credit-openai", "credit-seedance", "credit-suno", "credit-elevenlabs",
 ];
 /// Widgets that are off until the member switches them on.
-pub const WIDGET_OPT_IN: [&str; 2] = ["weather", "solat"];
+pub const WIDGET_OPT_IN: [&str; 3] = ["weather", "solat", "pet"];
 pub const WIDGET_SIZES: [&str; 3] = ["s", "m", "l"];
 /// The most themes whose widget places are kept.
 const WIDGET_THEMES_MAX: usize = 64;
@@ -1486,8 +1486,8 @@ mod tests {
     fn the_weather_widget_stays_off_until_it_is_switched_on() {
         let old: Settings = serde_json::from_str(r#"{"setupDone":true,"widgetsOff":["diary"]}"#).unwrap();
         assert!(old.normalized().widgets_on.is_empty(), "a settings file from before the weather widget has it off");
-        let on: Settings = serde_json::from_str(r#"{"widgetsOn":["weather","weather","solat","diary","nonsense"]}"#).unwrap();
-        assert_eq!(on.normalized().widgets_on, ["solat", "weather"], "only opt-in widgets are kept, once");
+        let on: Settings = serde_json::from_str(r#"{"widgetsOn":["weather","weather","solat","pet","diary","nonsense"]}"#).unwrap();
+        assert_eq!(on.normalized().widgets_on, ["pet", "solat", "weather"], "only opt-in widgets are kept, once");
         assert!(WIDGETS.contains(&"weather"), "its size and place are kept like every widget's");
     }
 

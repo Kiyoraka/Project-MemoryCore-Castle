@@ -92,7 +92,7 @@ function shutDrawer() {
 }
 // a drawer stays while one of its widgets is in use
 function drawerBusy() {
-  if (document.querySelector('.gauge-panel, .weather-panel, .sweep-panel, .sweep-backdrop, .sheet-window')) return true
+  if (document.querySelector('.gauge-panel, .weather-panel, .solat-panel, .pet-panel, .sweep-panel, .sweep-backdrop, .sheet-window')) return true
   const a = document.activeElement
   const id = a?.closest?.('.widget-slot')?.dataset.widget
   return !!(id && SIDE[whereIs[id]] && a.matches('input, textarea, select, [contenteditable]'))
@@ -127,7 +127,7 @@ function shutWhenOpen() {
 }
 
 let whereIs = {} // widget id -> the card it is on now (a borrowed widget sits on another card)
-const NAMES = { clock: 'Clock', gauges: 'Gauges', weather: 'Weather', solat: 'Solat', disks: 'Disks', sentinel: 'Sentinel', automations: 'Automations', calendar: 'Calendar', sweep: 'Sweep', usage: 'Usage', today: 'Today', projects: 'Projects', diary: 'Diary', growth: 'Growth', backup: 'Backup', database: 'Database', 'credit-openai': 'OpenAI', 'credit-seedance': 'Seedance', 'credit-suno': 'Suno', 'credit-elevenlabs': 'ElevenLabs' }
+const NAMES = { clock: 'Clock', gauges: 'Gauges', weather: 'Weather', solat: 'Solat', pet: 'Pet', disks: 'Disks', sentinel: 'Sentinel', automations: 'Automations', calendar: 'Calendar', sweep: 'Sweep', usage: 'Usage', today: 'Today', projects: 'Projects', diary: 'Diary', growth: 'Growth', backup: 'Backup', database: 'Database', 'credit-openai': 'OpenAI', 'credit-seedance': 'Seedance', 'credit-suno': 'Suno', 'credit-elevenlabs': 'ElevenLabs' }
 
 let home = null
 let panel = null
@@ -1238,6 +1238,8 @@ body:has(.cockpit.shown) .gauge-panel {
 body:has(.cockpit.shown) .sheet-window,
 body:has(.cockpit.shown) .gauge-panel,
 body:has(.cockpit.shown) .weather-panel,
+body:has(.cockpit.shown) .solat-panel,
+body:has(.cockpit.shown) .pet-panel,
 body:has(.cockpit.shown) .sweep-panel,
 body:has(.cockpit.shown) .sweep-sheet {
   border-radius: 0 !important;
@@ -1254,6 +1256,8 @@ body:has(.cockpit.shown) .sweep-sheet {
    curved cards, so "beside" lands far away */
 body:has(.cockpit.shown) .gauge-panel,
 body:has(.cockpit.shown) .weather-panel,
+body:has(.cockpit.shown) .solat-panel,
+body:has(.cockpit.shown) .pet-panel,
 body:has(.cockpit.shown) .sweep-panel {
   position: fixed !important;
   left: 50% !important;

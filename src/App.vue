@@ -8,6 +8,7 @@ import ClockWidget from './components/widgets/ClockWidget.vue'
 import GaugeWidget from './components/widgets/GaugeWidget.vue'
 import WeatherWidget from './components/widgets/WeatherWidget.vue'
 import SolatWidget from './components/widgets/SolatWidget.vue'
+import PetWidget from './components/widgets/PetWidget.vue'
 import DisksWidget from './components/widgets/DisksWidget.vue'
 import SentinelWidget from './components/widgets/SentinelWidget.vue'
 import SweepWidget from './components/widgets/SweepWidget.vue'
@@ -403,8 +404,10 @@ const savedKeys = ref([])
 // The widgets HOME draws: switched on, placed by the theme (all but the clock and the gauges),
 // and for a credit widget, its key saved.
 // clock, gauges, Sweep and weather show even when a theme names no place for them (Sweep and weather then take their own)
-const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'solat', 'disks', 'sentinel', 'automations', 'calendar', 'company', 'notes']
-const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, solat: { left: '30%', bottom: '4%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' } }
+const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'solat', 'pet', 'disks', 'sentinel', 'automations', 'calendar', 'company', 'notes']
+// how many answers came in HOME's Chat since Castle started: the pet is glad of each
+const homeReplies = ref(0)
+const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, solat: { left: '30%', bottom: '4%' }, pet: { left: '30%', bottom: '34%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' } }
 const shownWidgets = computed(() =>
   [...(CompanyCard ? ['company'] : []), ...WIDGETS.map((w) => w.id)].filter(
     (id) => !restsIn(theme.value, id) && isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value),
@@ -1032,6 +1035,7 @@ watch(settingsStamp, () => {
           :cli="cli"
           @settings="openSettings"
           @setup="openSetup"
+          @replied="homeReplies++"
         >
           <template #header="{ running, busy }"><CompanionHeader :name="companion" :avatar="avatar" :running="running" :busy="busy" /></template>
         </TerminalPanel>
@@ -1055,6 +1059,7 @@ watch(settingsStamp, () => {
           <GaugeWidget v-else-if="id === 'gauges'" />
           <WeatherWidget v-else-if="id === 'weather'" />
           <SolatWidget v-else-if="id === 'solat'" />
+          <PetWidget v-else-if="id === 'pet'" :visible="active === 'home'" :replies="homeReplies" />
           <DisksWidget v-else-if="id === 'disks'" />
           <SentinelWidget v-else-if="id === 'sentinel'" @open="sentinelOpen = true" />
           <AutomationsWidget v-else-if="id === 'automations'" :data="automations" @open="active = 'automations'" />

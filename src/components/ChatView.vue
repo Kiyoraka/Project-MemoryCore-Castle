@@ -23,7 +23,7 @@ import { worldSignals } from '../world3d/signals.js'
 import { readsClaudeScreen, readsCodexBox } from './providers.js'
 import { asksInLog } from './logasks.js'
 import { codexBoxHolds } from './codexbox.js'
-import { awaitingAnswer, busyFlags, chatBusyKey, heldBusy, reportBusy } from './busy.js'
+import { awaitingAnswer, busyFlags, chatBusyKey, heldBusy, reportBusy, restingWords } from './busy.js'
 
 // CHAT: a session as a conversation between two people. This file reads the session's record and
 // the Log screen and holds the state; the conversation (ChatEntries), the choice card (ChatChoices)
@@ -52,7 +52,7 @@ const props = defineProps({
 // context: the context window as Castle's status line says it ({ percent, tokens }), when it
 // changes, and null once the session ends
 // limit: the newest line is the plan's own word that a limit is reached (HOME offers another brain)
-const emit = defineEmits(['show-log', 'busy', 'context', 'limit'])
+const emit = defineEmits(['show-log', 'busy', 'replied', 'context', 'limit'])
 
 const POLL_MS = 1000
 // The typing bubble gives up after this long without a new step (a long build keeps it).
@@ -323,6 +323,15 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', reportChat)
   reportBusy(busyKey, false)
 })
+
+// The companion answered: its words are here and nothing followed them for a moment.
+const REPLY_RESTS_MS = 3000
+let restTimer
+watch(() => restingWords(entries.value, openedAt), (words) => {
+  clearTimeout(restTimer)
+  if (words) restTimer = setTimeout(() => emit('replied'), REPLY_RESTS_MS)
+})
+onBeforeUnmount(() => clearTimeout(restTimer))
 
 const atLimit = computed(() => {
   const newest = entries.value.findLast((e) => !isMarker(e) && e.role !== 'work')

@@ -347,6 +347,9 @@ export const weatherRead = (force = false) => invoke('weather_read', { force })
 export const solatRead = (force = false) => invoke('solat_read', { force })
 export const solatZones = () => invoke('solat_zones')
 export const solatSave = (zone, remindMinutes) => invoke('solat_save', { zone, remindMinutes })
+// PET: { kind, own: [{ id, name, shape, pattern, tails, coat, pale, marks, eye, glow, picture }] }, kept in pets.json (pet.rs).
+export const petRead = () => invoke('pet_read')
+export const petSave = (pets) => invoke('pet_save', { pets })
 
 // DISKS, HOME's drive-space card. diskDrives -> [{ mount, label, total, free (bytes), removable, media }]; read only.
 export const diskDrives = () => invoke('disk_drives')

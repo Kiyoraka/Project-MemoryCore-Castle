@@ -43,6 +43,16 @@ export function awaitingAnswer(entries = [], { running = true, now = Date.now(),
 }
 
 /**
+ * The companion's newest words when nothing came after them (no tool step, no line of the member's) and they were said
+ * after `since`: a mark that changes with every new answer, or ''. Words said between two tools count once they rest.
+ */
+export function restingWords(entries = [], since = 0) {
+  const newest = (entries ?? []).findLast((entry) => !isMarker(entry))
+  if (newest?.role !== 'companion' || !(Date.parse(newest.at ?? '') > since)) return ''
+  return `${newest.id ?? ''} ${newest.at}`
+}
+
+/**
  * What a Chat reports: its own busy, except that a chat that was busy stays busy while Castle is
  * hidden (its record is not read then, so "done" could only be a guess) until it is seen again.
  */
