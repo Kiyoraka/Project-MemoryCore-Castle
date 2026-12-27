@@ -8,6 +8,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - New: three themes with a living scene behind your own arrangement of cards: Apex Night, Frontline Unit and Hangar Unit (#159, thanks, ashranhelmi).
 - New: Solat, a HOME card with the prayer times of your zone in Malaysia, from JAKIM: the next prayer, the day's times, the Hijri date, and a reminder before each prayer if you like. Off until you switch it on (#219, thanks, SherlockianAsh).
 - New: your companion's memory can live in a database on another computer or in a cloud. Castle checks the place, copies and compares every table before it switches, and always encrypts the way there; you can go back (#224, thanks, SherlockianAsh).
+- New: Pet, a HOME card with a small animal that follows your pointer, naps, plays with yarn and is glad when your companion answers. Seven to choose from, or make your own; it can walk over HOME too. Off until you switch it on (#225, thanks, SherlockianAsh).
 - New: choose which files of a torrent to download, and set speed and connection limits (#220, #221, thanks, SherlockianAsh).
 - New: your own search sites in BROWSER's address bar: a short name, then what you look for (#222, thanks, SherlockianAsh).
 - New: Settings > Database > Wake with: everything, or only the newest notes up to a number of tokens, with the rest listed by title; each section can be Automatic, Always wakes or Sleeps (#183, thanks, SherlockianAsh).
@@ -37,6 +38,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - A waiting change of app says when a drawing holds it (#215, thanks, SherlockianAsh).
 - Fixed: a computer that slept was reported as a frozen page, and the chat room could drop a face it still showed (#208, #216, thanks, SherlockianAsh).
 - For builders: Vite 8.3.8, past a critical advisory against its development server (it is not in the app), and a helper's release is never GitHub's latest (#209, #218, thanks, SherlockianAsh).
+- Fixed: two settings saved at the same moment could lose one of them (#140, #226 to #228, thanks, SherlockianAsh).
 - Fixed: Install (Claude Code, Codex) failed on a computer without a Node of its own, and blamed permissions: the app's installer could not find the Node that Castle brings.
 - Fixed: with more cards than fit on HOME, the scrollbar cut the edge off the cards on the right.
 - Fixed: the WhatsApp helper went on in the background after Castle crashed or was ended by force, asking WhatsApp for a new code for ever. It ends with Castle now.
