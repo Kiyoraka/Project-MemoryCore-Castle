@@ -4,7 +4,9 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
-- New: the guide is inside Castle. Press ? in the top bar and it opens at the room you are in: steps with a picture of what to press, what appears and what to do when it does not, a table of everything in the room, and a search over every feature. APPS is the first room written this way; the others follow.
+## 0.18.0 - 2026-12-27
+
+- New: the guide is inside Castle. Press ? in the top bar and it opens at the room you are in: steps with a picture of what to press, what appears and what to do when it does not, a table of everything in the room, and a search over every feature. APPS and the first run are written this way; the other chapters follow.
 - New: three themes with a living scene behind your own arrangement of cards: Apex Night, Frontline Unit and Hangar Unit (#159, thanks, ashranhelmi).
 - New: Solat, a HOME card with the prayer times of your zone in Malaysia, from JAKIM: the next prayer, the day's times, the Hijri date, and a reminder before each prayer if you like. Off until you switch it on (#219, thanks, SherlockianAsh).
 - New: your companion's memory can live in a database on another computer or in a cloud. Castle checks the place, copies and compares every table before it switches, and always encrypts the way there; you can go back (#224, thanks, SherlockianAsh).
