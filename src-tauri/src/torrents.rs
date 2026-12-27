@@ -126,6 +126,8 @@ pub struct Entry {
     pub reasons: Vec<String>,
     /// the quarantine folder, or where a clean torrent was moved
     pub path: String,
+    /// where a clean torrent is being moved, written before the move and emptied after it
+    pub moving_to: String,
     pub size: u64,
     #[serde(skip)]
     pub private: bool,
@@ -242,6 +244,7 @@ pub fn start(app: &AppHandle, settings_folder: PathBuf) {
         match Session::new_with_opts(quarantine, opts).await {
             Ok(s) => {
                 let _ = SESSION.set(s);
+                check_again(&app);
             }
             Err(e) => {
                 eprintln!("torrents: the engine did not start: {e:#}");
@@ -395,6 +398,39 @@ fn check_room(s: &Arc<Session>, id: &str, path: &str, need: u64, h: &Arc<Managed
     }
 }
 
+/// The torrents whose check a closed Castle cut off. Pure.
+fn cut_off(entries: &[Entry]) -> Vec<String> {
+    entries.iter().filter(|e| e.verdict == "checking").map(|e| e.id.clone()).collect()
+}
+
+/// At Castle's start: a check that was cut off is made again, or its torrent would say "checking" for ever.
+fn check_again(app: &AppHandle) {
+    let ids = cut_off(&book().lock().unwrap().entries);
+    for id in ids {
+        tauri::async_runtime::spawn(look_at(app.clone(), id));
+    }
+}
+
+/// A finished torrent out of its session (files kept), looked at by the Sentinel, the verdict carried out.
+async fn look_at(app: AppHandle, id: String) {
+    if let Some((s, n, _)) = handle_of(&id) {
+        let _ = s.delete(TorrentIdOrHash::Id(n), false).await;
+    }
+    let entry = book().lock().unwrap().entries.iter().find(|e| e.id == id).cloned();
+    let Some(entry) = entry else { return };
+    if let Some(target) = moved_already(&entry) {
+        return moved_out(&app, &entry, &target);
+    }
+    let verdict = tauri::async_runtime::spawn_blocking(move || {
+        let folder = PathBuf::from(&entry.path);
+        (crate::torrent_check::check(&folder, &entry.name), entry)
+    })
+    .await;
+    if let Ok((v, entry)) = verdict {
+        release(&app, &entry, v);
+    }
+}
+
 /// A torrent that completed: out of the session (files kept, no seeding), then the Sentinel looks.
 fn finish_completed(app: &AppHandle) {
     for (s, _) in sessions() {
@@ -403,8 +439,8 @@ fn finish_completed(app: &AppHandle) {
 }
 
 fn finish_in(app: &AppHandle, s: Arc<Session>) {
-    let done: Vec<(usize, String)> = s.with_torrents(|it| it.filter(|(_, h)| h.stats().finished).map(|(n, h)| (n, h.info_hash().as_string())).collect());
-    for (n, id) in done {
+    let done: Vec<String> = s.with_torrents(|it| it.filter(|(_, h)| h.stats().finished).map(|(_, h)| h.info_hash().as_string()).collect());
+    for id in done {
         let fresh = with_entry(&id, |e| {
             if e.verdict.is_empty() {
                 e.verdict = "checking".into();
@@ -417,21 +453,7 @@ fn finish_in(app: &AppHandle, s: Arc<Session>) {
         if !fresh {
             continue;
         }
-        let s = s.clone();
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let _ = s.delete(TorrentIdOrHash::Id(n), false).await;
-            let entry = book().lock().unwrap().entries.iter().find(|e| e.id == id).cloned();
-            let Some(entry) = entry else { return };
-            let verdict = tauri::async_runtime::spawn_blocking(move || {
-                let folder = PathBuf::from(&entry.path);
-                (crate::torrent_check::check(&folder, &entry.name), entry)
-            })
-            .await;
-            if let Ok((v, entry)) = verdict {
-                release(&app, &entry, v);
-            }
-        });
+        tauri::async_runtime::spawn(look_at(app.clone(), id));
     }
 }
 
@@ -450,24 +472,38 @@ fn release(app: &AppHandle, entry: &Entry, v: crate::torrent_check::Verdict) {
     let released = book().lock().unwrap().released.clone();
     let target = free_folder(&released, &folder_name(&name), |p| p.exists());
     let from = PathBuf::from(&entry.path);
+    // marked while still in quarantine, and the way out written down first: Castle may be closed at any moment
+    mark_all(&from, &entry.id, entry.private);
+    with_entry(&entry.id, |e| e.moving_to = target.display().to_string());
     let moved = std::fs::create_dir_all(&released).and_then(|_| std::fs::rename(&from, &target));
     match moved {
-        Ok(()) => {
-            mark_all(&target, &entry.id, entry.private);
-            with_entry(&entry.id, |e| {
-                e.verdict = "clean".into();
-                e.path = target.display().to_string();
-                e.reasons.clear();
-            });
-            alert(app, "A torrent is clean", &format!("{name} is clean - moved to Castle Torrents"));
-        }
+        Ok(()) => moved_out(app, entry, &target),
         Err(_) => {
             with_entry(&entry.id, |e| {
                 e.verdict = "held".into();
+                e.moving_to.clear();
                 e.reasons = vec!["clean, but it could not be moved out of quarantine".into()];
             });
         }
     }
+}
+
+/// A clean torrent that is out of quarantine: written down, and said.
+fn moved_out(app: &AppHandle, entry: &Entry, target: &Path) {
+    with_entry(&entry.id, |e| {
+        e.verdict = "clean".into();
+        e.path = target.display().to_string();
+        e.moving_to.clear();
+        e.reasons.clear();
+    });
+    let name = if entry.name.is_empty() { &entry.id } else { &entry.name };
+    alert(app, "A torrent is clean", &format!("{name} is clean - moved to Castle Torrents"));
+}
+
+/// Where a torrent went whose move was done, but not written down before Castle closed.
+fn moved_already(entry: &Entry) -> Option<PathBuf> {
+    let target = PathBuf::from(&entry.moving_to);
+    (!entry.moving_to.is_empty() && !Path::new(&entry.path).exists() && target.exists()).then_some(target)
 }
 
 /// Windows' mark from the internet on every file of a released torrent.
@@ -668,6 +704,28 @@ pub fn torrent_open_folder(id: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_check_cut_off_by_a_closed_castle_is_made_again() {
+        let entry = |id: &str, verdict: &str| Entry { id: id.into(), verdict: verdict.into(), ..Entry::default() };
+        let book = [entry("loading", ""), entry("cut", "checking"), entry("done", "clean"), entry("kept", "held"), entry("broken", "failed")];
+        assert_eq!(cut_off(&book), ["cut"]);
+    }
+
+    #[test]
+    fn a_move_finished_before_castle_closed_is_known() {
+        let root = std::env::temp_dir().join(format!("castle-torrent-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (from, to) = (root.join("quarantine"), root.join("Film"));
+        std::fs::create_dir_all(&from).unwrap();
+        let entry = |moving_to: String| Entry { path: from.display().to_string(), moving_to, ..Entry::default() };
+        let moving = entry(to.display().to_string());
+        assert_eq!(moved_already(&moving), None, "not moved yet: it is checked again");
+        std::fs::rename(&from, &to).unwrap();
+        assert_eq!(moved_already(&moving), Some(to));
+        assert_eq!(moved_already(&entry(String::new())), None, "no move was begun");
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     const BBB: &str = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Fexplodie.org%3A6969";
 
