@@ -1,6 +1,6 @@
 // The state of Reality's page (DreamTab.vue), apart from its looks so it can be tested.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { onRealityWork, realityChanges, realityDecide, realityList, realityStart, realityStop } from '../../api/castle.js'
+import { onRealityWork, realityChanges, realityDecide, realityList, realitySaveAgain, realityStart, realityStop } from '../../api/castle.js'
 
 // What belongs to a project and outlives the page: its draft, what is going on and its problem line.
 const pages = new Map()
@@ -8,6 +8,8 @@ function pageOf(folder) {
   if (!pages.has(folder)) pages.set(folder, reactive({ task: '', busy: '', problem: '' }))
   return pages.get(folder)
 }
+
+export const STATE = { working: 'Working…', waiting: 'Done', nothing: 'Nothing to change', failed: 'Not finished', stopped: 'Stopped', unsaved: 'Not saved' }
 
 export function useReality(folder) {
   const page = computed(() => pageOf(folder()))
@@ -24,7 +26,6 @@ export function useReality(folder) {
   const diff = ref(null)
   const work = computed(() => works.value.find((w) => w.branch === branch.value) ?? null)
   const working = computed(() => work.value?.state === 'working')
-  const STATE = { working: 'Working…', waiting: 'Done', nothing: 'Nothing to change', failed: 'Not finished', stopped: 'Stopped' }
 
   // an answer that comes late, for another project or behind a newer one, is not shown
   let listsAsked = 0
@@ -110,7 +111,15 @@ export function useReality(folder) {
     if (branch.value === chosen) branch.value = null
     await read()
   })
+  // the brain finished but its work did not reach the project: the copy is kept and may be saved again
+  const saveAgain = () => doing('save', async (at) => {
+    try {
+      await realitySaveAgain(at, branch.value)
+    } finally {
+      if (at === folder()) await read()
+    }
+  })
   const end = () => doing('stop', () => realityStop())
 
-  return { works, branch, changes, task, busy, problem, asking, diff, work, working, STATE, read, start, decide, end }
+  return { works, branch, changes, task, busy, problem, asking, diff, work, working, STATE, read, start, decide, saveAgain, end }
 }

@@ -1,6 +1,6 @@
 <script setup>
 // Another brain at work in a DEV project (Kiyo's pick castle-dream-dev-tab-1): its steps on the left, its branch, what
-// it changed and See changes · Merge · Drop on the right. It works in a copy; the member's own files are untouched
+// it changed and See changes · Merge · Drop on the right (Try again · Drop when its work could not be saved). It works in a copy; the member's own files are untouched
 // until they press Merge, and nothing here ever pushes.
 import DiffView from './DiffView.vue'
 import { useReality } from './useReality.js'
@@ -11,7 +11,7 @@ const props = defineProps({
   brain: { type: String, default: 'Codex' },
   shown: { type: Boolean, default: true },
 })
-const { works, branch, changes, task, busy, problem, asking, diff, work, working, STATE, start, decide, end } = useReality(() => props.folder)
+const { works, branch, changes, task, busy, problem, asking, diff, work, working, STATE, start, decide, saveAgain, end } = useReality(() => props.folder)
 </script>
 
 <template>
@@ -38,11 +38,18 @@ const { works, branch, changes, task, busy, problem, asking, diff, work, working
         </ul>
         <p class="safe">Your own files are untouched</p>
         <p v-if="work.unsaved" class="dim">You had unsaved changes when it began; its copy does not have them.</p>
-        <template v-if="work.state === 'waiting'">
-          <button :disabled="!changes" @click="diff = changes.diff">See changes</button>
-          <button class="main" :disabled="!!busy || !changes" @click="decide(true)">{{ busy === 'merge' ? 'Merging…' : 'Merge' }}</button>
+        <template v-if="work.state === 'waiting' || work.state === 'unsaved'">
+          <template v-if="work.state === 'waiting'">
+            <button :disabled="!changes" @click="diff = changes.diff">See changes</button>
+            <button class="main" :disabled="!!busy || !changes" @click="decide(true)">{{ busy === 'merge' ? 'Merging…' : 'Merge' }}</button>
+          </template>
+          <template v-else>
+            <p class="dim">The work is finished, but it could not be saved into your project. Its copy is kept.</p>
+            <p v-if="work.account" class="problem">{{ work.account.split('\n')[0] }}</p>
+            <button class="main" :disabled="!!busy" @click="saveAgain">{{ busy === 'save' ? 'Saving…' : 'Try again' }}</button>
+          </template>
           <button v-if="!asking" :disabled="!!busy" @click="asking = true">Drop</button>
-          <div v-else class="ask" role="alertdialog" aria-label="Drop this work?"><span>Its branch and copy are deleted.</span><button class="bad" :disabled="!!busy" @click="decide(false)">Drop it</button><button @click="asking = false">Keep</button></div>
+          <div v-else class="ask" role="alertdialog" aria-label="Drop this work?"><span>{{ work.state === 'unsaved' ? 'Its copy is deleted, and the work in it is lost.' : 'Its branch and copy are deleted.' }}</span><button class="bad" :disabled="!!busy" @click="decide(false)">Drop it</button><button @click="asking = false">Keep</button></div>
         </template>
         <button v-else-if="working" :disabled="!!busy" @click="end">Stop</button>
         <button v-if="!working" class="quiet" @click="branch = ''; problem = ''">New task</button>
@@ -75,7 +82,7 @@ p, h2 { margin: 0; }
 h2 { font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .state { color: var(--text-dim); font-size: 12.5px; }
 .state.waiting { color: var(--good); }
-.state.failed { color: var(--warn); }
+.state.failed, .state.unsaved { color: var(--warn); }
 .files { margin: 0; padding: 10px 0; border: solid var(--line); border-width: 1px 0; list-style: none; }
 .files li { display: flex; gap: 8px; padding: 4px 0; font-size: 13px; }
 .files span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
