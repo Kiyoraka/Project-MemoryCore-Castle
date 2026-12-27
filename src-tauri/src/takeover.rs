@@ -360,13 +360,14 @@ fn move_folders(places: &Places, port: Option<u16>, database_quiet: bool, report
 /// and nothing was left behind (`finish` false keeps setup open, so its card offers the rest again).
 fn reload_settings(store: &crate::settings::SettingsStore, finish: bool, notes: &mut Vec<String>) {
     let (mut settings, warning) = crate::settings::load(&store.path);
-    if finish && settings.memory_folder.is_some() {
-        settings.setup_done = true;
-        if crate::settings::save(&store.path, &settings).is_err() {
-            notes.push("The settings came across but could not be saved.".into());
-        }
+    let done = finish && settings.memory_folder.is_some();
+    settings.setup_done |= done;
+    if !done {
+        store.update_unsaved(|s| *s = settings);
+    } else if store.update(|s| *s = settings.clone()).is_err() {
+        notes.push("The settings came across but could not be saved.".into());
+        store.update_unsaved(|s| *s = settings);
     }
-    *store.current.lock().unwrap() = settings;
     *store.warning.lock().unwrap() = warning;
 }
 

@@ -1259,6 +1259,9 @@ pub struct DbLogin {
 pub struct SettingsStore {
     pub path: PathBuf,
     pub current: Mutex<Settings>,
+    /// Held by one change from its read to its save (`update`), so two never start from the same copy. Reading (`get`) does
+    /// not wait for it.
+    changing: Mutex<()>,
     pub warning: Mutex<Option<String>>,
     /// Why Start with Windows is not in effect, when it is not.
     pub startup_note: Mutex<Option<String>>,
@@ -1290,6 +1293,7 @@ impl SettingsStore {
         Self {
             path,
             current: Mutex::new(current),
+            changing: Mutex::new(()),
             warning: Mutex::new(warning),
             startup_note: Mutex::new(None),
         }
@@ -1303,11 +1307,96 @@ impl SettingsStore {
     pub fn get(&self) -> Settings {
         self.current.lock().unwrap().clone()
     }
+
+    /// Changes the settings and saves them: one change at a time, each from the newest settings, so none writes another's
+    /// field back as it was. When the file cannot be written nothing changes. Inside `change`, never ask for another
+    /// update (it would wait for itself) and never wait for a network, a database or a session.
+    pub fn update<T>(&self, change: impl FnOnce(&mut Settings) -> T) -> io::Result<T> {
+        let _one = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = self.get();
+        let answer = change(&mut next);
+        save(&self.path, &next)?;
+        *self.current.lock().unwrap() = next;
+        Ok(answer)
+    }
+
+    /// `update` for a change that may refuse: a refusal saves nothing. `unsaved` is what the member reads when the file
+    /// cannot be written.
+    pub fn try_update<T>(&self, unsaved: &str, change: impl FnOnce(&mut Settings) -> Result<T, String>) -> Result<T, String> {
+        let _one = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+        let mut next = self.get();
+        let answer = change(&mut next)?;
+        save(&self.path, &next).map_err(|_| unsaved.to_string())?;
+        *self.current.lock().unwrap() = next;
+        Ok(answer)
+    }
+
+    /// A change that holds for now without being written (the next save writes it). It waits its turn like `update`.
+    pub fn update_unsaved(&self, change: impl FnOnce(&mut Settings)) {
+        let _one = self.changing.lock().unwrap_or_else(|e| e.into_inner());
+        change(&mut self.current.lock().unwrap());
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn store(name: &str) -> SettingsStore {
+        let folder = std::env::temp_dir().join(format!("castle-settings-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        SettingsStore::open(&folder)
+    }
+
+    #[test]
+    fn two_saves_running_together_keep_both_changes() {
+        let store = store("together");
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            // each reads, rests with its copy in hand, then saves: the old way lost one of the two every time
+            s.spawn(|| {
+                start.wait();
+                for i in 0..20 {
+                    store.update(|s| { std::thread::sleep(std::time::Duration::from_millis(2)); s.dev_projects.push(format!("d:/{i}")) }).unwrap();
+                }
+            });
+            s.spawn(|| {
+                start.wait();
+                for i in 0..20 {
+                    store.try_update("no", |s| { std::thread::sleep(std::time::Duration::from_millis(2)); s.pinned_rooms.push(format!("room{i}")); Ok(()) }).unwrap();
+                }
+            });
+        });
+        let kept = store.get();
+        assert_eq!(kept.dev_projects.iter().filter(|p| p.starts_with("d:/")).count(), 20);
+        assert_eq!(kept.pinned_rooms.iter().filter(|p| p.starts_with("room")).count(), 20);
+        let written: Settings = serde_json::from_str(&fs::read_to_string(&store.path).unwrap()).unwrap();
+        assert_eq!((written.dev_projects, written.pinned_rooms), (kept.dev_projects, kept.pinned_rooms), "the file holds what Castle holds");
+        let _ = fs::remove_dir_all(store.folder());
+    }
+
+    #[test]
+    fn reading_never_waits_for_a_save_and_a_change_that_failed_leaves_no_trace() {
+        let store = store("reading");
+        store.update(|s| {
+            s.db_port = Some(4000);
+            assert_eq!(store.get().db_port, None, "the settings can be read meanwhile, as they were");
+        }).unwrap();
+        assert_eq!(store.get().db_port, Some(4000));
+        let refused = store.try_update("no", |s| { s.db_port = Some(1); Err::<(), _>("That is not a port.".to_string()) });
+        assert_eq!((refused.unwrap_err().as_str(), store.get().db_port), ("That is not a port.", Some(4000)));
+        // a change that broke off does not lock the next one out
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| store.update(|_| panic!("broke off")))).is_err());
+        store.update_unsaved(|s| s.db_external = true);
+        assert!(store.get().db_external && !fs::read_to_string(&store.path).unwrap().contains("\"dbExternal\": true"), "held, not written");
+        // the file cannot be written: a folder stands in its place
+        fs::remove_file(&store.path).unwrap();
+        fs::create_dir(&store.path).unwrap();
+        assert!(store.update(|s| s.db_port = Some(5000)).is_err());
+        assert_eq!(store.try_update("It could not be saved.", |_| Ok(())).unwrap_err(), "It could not be saved.");
+        assert_eq!(store.get().db_port, Some(4000));
+        let _ = fs::remove_dir_all(store.folder());
+    }
 
     #[test]
     fn an_older_settings_file_has_no_project_databases() {
