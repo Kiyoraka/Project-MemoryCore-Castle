@@ -193,6 +193,36 @@ pub fn progress(line: &str) -> Option<String> {
     (!short.is_empty()).then_some(short)
 }
 
+/// The working Codex and all it starts (Windows ends nothing with its parent), in a job: closed when the work ends,
+/// when Castle leaves, and by Windows itself when Castle dies any other way.
+#[cfg(windows)]
+static AT_WORK: Mutex<Option<crate::this_node::Tree>> = Mutex::new(None);
+
+/// Dropped, the job closes.
+struct Tied;
+impl Drop for Tied {
+    fn drop(&mut self) {
+        stop_with_castle();
+    }
+}
+
+fn tie(child: &std::process::Child) -> Result<Tied, String> {
+    #[cfg(windows)]
+    {
+        let tree = crate::this_node::Tree::attach(child).map_err(|_| "Codex could not be tied to Castle, so it was not left to work.".to_string())?;
+        *AT_WORK.lock().unwrap_or_else(|p| p.into_inner()) = Some(tree);
+    }
+    #[cfg(not(windows))]
+    let _ = child;
+    Ok(Tied)
+}
+
+/// Ends the working Codex at once, if one is at work.
+pub fn stop_with_castle() {
+    #[cfg(windows)]
+    AT_WORK.lock().unwrap_or_else(|p| p.into_inner()).take();
+}
+
 /// Lets a brain work in `ask.folder` behind the wall. `heard` gets each step as it is done; `stop` ends it. There is
 /// no other way in: without the wall nothing is started.
 pub fn work(ask: &Ask, heard: &dyn Fn(String), stop: &AtomicBool) -> Result<String, String> {
@@ -222,6 +252,13 @@ pub fn work(ask: &Ask, heard: &dyn Fn(String), stop: &AtomicBool) -> Result<Stri
         }
         hide(&mut command);
         let mut child = command.spawn().map_err(|_| "Codex could not be started.".to_string())?;
+        let _tied = match tie(&child) {
+            Ok(tied) => tied,
+            Err(why) => {
+                crate::providers::end_process_tree(&mut child);
+                return Err(why);
+            }
+        };
         if let Some(mut input) = child.stdin.take() {
             let _ = input.write_all(ask.words.as_bytes());
         }
@@ -473,5 +510,26 @@ mod tests {
         assert!(std::fs::read_to_string(project.join("sum.js")).unwrap().contains("a - b"), "the member's own file is untouched");
         crate::dream_dev::drop_dream(&base.join("settings"), &project, &copy.branch).unwrap();
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn leaving_castle_ends_the_working_codex_and_all_it_started() {
+        use std::os::windows::process::CommandExt;
+        // like codex.cmd: a shell that starts the real program, here only once it is tied
+        let mut child = Command::new("cmd.exe").raw_arg("/d /c \"set /p x= & ping -n 30 127.0.0.1\"").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let tied = tie(&child).unwrap();
+        child.stdin.take().unwrap().write_all(b"go\r\n").unwrap();
+        let mut out = child.stdout.take().unwrap();
+        let mut first = [0u8; 1];
+        out.read_exact(&mut first).unwrap();
+        let from = Instant::now();
+        stop_with_castle();
+        assert!(from.elapsed() < Duration::from_secs(1), "quitting is not held up");
+        // the pipe ends only when every program holding it has ended
+        out.read_to_end(&mut Vec::new()).unwrap();
+        assert!(from.elapsed() < Duration::from_secs(10), "{:?}", from.elapsed());
+        let _ = child.wait();
+        drop(tied);
     }
 }

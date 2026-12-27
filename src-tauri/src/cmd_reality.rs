@@ -46,6 +46,24 @@ static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 /// One Merge, Drop or try at saving again at a time.
 static DECIDING: Mutex<()> = Mutex::new(());
 const NOT_SAVED: &str = "Not saved: ";
+/// Held while a copy is made and while old ones are cleared, so a new one is never taken for an old one.
+static COPIES: Mutex<()> = Mutex::new(());
+static SWEPT: AtomicBool = AtomicBool::new(false);
+
+/// Once a run, when the brain's house can be read: copies a quit or a crash left behind are cleared. A copy that a
+/// work of this run uses, or that a row in any of the worker's houses still waits on, stays.
+fn sweep_left(home: &Path, houses: &Houses) {
+    let _copies = COPIES.lock().unwrap_or_else(|p| p.into_inner());
+    if SWEPT.load(Ordering::Relaxed) {
+        return;
+    }
+    let rows = houses.brains().and_then(|all| all.iter().filter(|b| b.kind == WORKER).map(|b| houses.work(&b.id, None)).collect::<Result<Vec<_>, _>>());
+    let Ok(rows) = rows else { return };
+    let mut used: std::collections::HashSet<String> = rows.into_iter().flatten().map(|w| w.branch.replace('/', "_")).collect();
+    used.extend(DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter().map(|d| d.branch.replace('/', "_")));
+    dream_dev::sweep(home, &used);
+    SWEPT.store(true, Ordering::Relaxed);
+}
 
 fn change(branch: &str, f: impl FnOnce(&mut Dream)) {
     if let Some(d) = DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter_mut().find(|d| d.branch == branch) {
@@ -104,7 +122,11 @@ pub async fn reality_list(folder: String, store: State<'_, SettingsStore>) -> Re
         let Ok(top) = dream_dev::top_of(&project) else { return Ok(Vec::new()) };
         let mut out: Vec<Dream> = DREAMS.lock().unwrap_or_else(|p| p.into_inner()).iter().filter(|d| d.project == top).cloned().collect();
         let me = brain::load(&home).brain(WORKER);
-        for w in houses(&settings).and_then(|h| h.work(&me.id, None)).unwrap_or_default().into_iter().rev() {
+        let house = houses(&settings);
+        if let Ok(house) = &house {
+            sweep_left(&home, house);
+        }
+        for w in house.and_then(|h| h.work(&me.id, None)).unwrap_or_default().into_iter().rev() {
             if w.place == top && !out.iter().any(|d| d.branch == w.branch) {
                 out.insert(0, Dream { project: w.place, branch: w.branch, brain: me.label.clone(), task: w.task, steps: Vec::new(), state: w.state, account: w.account, unsaved: false });
             }
@@ -129,6 +151,7 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
         let program = crate::env::find_on_path(Cli::Codex.command()).ok_or("Codex is not installed.")?;
         let houses = houses(&settings)?;
         houses.ensure(&me)?;
+        sweep_left(&home, &houses);
         crate::cmd_brain::yesterdays_page(&home, &settings, &choice, &me, &now().2);
         let stop = Arc::new(AtomicBool::new(false));
         {
@@ -139,6 +162,7 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
             *going = Some(stop.clone());
         }
         let free = || *STOP.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        let copies = COPIES.lock().unwrap_or_else(|p| p.into_inner());
         let work = match dream_dev::begin(&home, &project, WORKER, &task, &chrono::Local::now().format("%Y%m%d").to_string()) {
             Ok(w) => w,
             Err(why) => {
@@ -148,6 +172,7 @@ pub async fn reality_start(folder: String, task: String, app: AppHandle, store: 
         };
         let dream = Dream { project: work.project.clone(), branch: work.branch.clone(), brain: me.label.clone(), task: task.clone(), steps: Vec::new(), state: "working".into(), account: String::new(), unsaved: work.unsaved };
         DREAMS.lock().unwrap_or_else(|p| p.into_inner()).push(dream.clone());
+        drop(copies);
         std::thread::spawn(move || {
             let ended = go(&app, &choice, &work, &task, &program, &stop);
             let (at_ms, at, day) = now();
