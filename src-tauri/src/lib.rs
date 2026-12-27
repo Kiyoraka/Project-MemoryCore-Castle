@@ -120,6 +120,7 @@ mod browser_watch;
 mod browser_proxy;
 mod browser_vpn;
 mod torrent_check;
+mod tls;
 mod torrents;
 mod browser_out;
 mod browser_session;
@@ -1118,6 +1119,8 @@ macro_rules! castle_handlers {
 }
 
 pub fn run() {
+    // before any secure connection, in every way this program starts
+    tls::choose();
     // `memorycore-castle.exe --memory <verb> ...` is the companion's door to the memory
     // database (castle-memory in the tools folder): it answers and ends, no window.
     let args: Vec<String> = std::env::args().skip(1).collect();

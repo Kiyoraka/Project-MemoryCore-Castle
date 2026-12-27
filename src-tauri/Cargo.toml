@@ -68,6 +68,8 @@ mysql = { version = "28.0.4", default-features = false, features = ["minimal-rus
 trash = "5"
 # the Discord bridge's Gateway connection (its REST calls stay on reqwest, same as every other bridge)
 tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+# the one encryption library every secure connection uses (tls.rs)
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # Echo by meaning (meaning.rs): ONNX Runtime loaded at run time from the library the member downloads
 # when they switch it on (never linked, never in the installer), and the model's own tokenizer, pure Rust
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22"] }
