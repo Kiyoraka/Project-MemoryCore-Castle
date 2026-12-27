@@ -29,6 +29,7 @@ const { now: busy, run: doing } = oneAtATime(say) // 'answer' | 'clear' | 'compa
 // a voice or a picture is made beside the talk: the next line can go meanwhile
 const { now: making, run: makeOne } = oneAtATime(say) // 'voice' | 'picture'
 const list = ref(null)
+const composer = ref(null)
 const media = ref({})
 const durations = ref({})
 const playing = ref(null)
@@ -130,6 +131,11 @@ function toggle(entry) {
   playing.value = null
 }
 
+/** A brain is given words only: a file dropped here is not taken, and it says so. */
+const refuseFiles = () => (problem.value = `${label.value} reads words only, so a file cannot be given to it.`)
+const addText = (text) => composer.value?.addText(text)
+defineExpose({ addText, refuseFiles })
+
 onMounted(async () => {
   read()
   const off = await onBrainStream((piece) => {
@@ -160,7 +166,7 @@ onBeforeUnmount(() => {
       @open-picture="viewer = $event" @toggle-voice="toggle" @play-voice="play"
     />
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
-    <ChatComposer :running="!busy" :placeholder="busy === 'answer' ? `${label} is answering…` : `Talk to ${label}`" :companion="label" :media="media" :load-path="() => {}" :pixels-of="async () => null" :send="send" :visible="visible" />
+    <ChatComposer ref="composer" :running="!busy" :placeholder="busy === 'answer' ? `${label} is answering…` : `Talk to ${label}`" :companion="label" :media="media" :load-path="() => {}" :pixels-of="async () => null" :send="send" :visible="visible" />
     <div class="strip">
       <span v-if="meter?.percent != null" class="meter" :title="`${meter.tokens.toLocaleString()} tokens`"><i :style="{ width: meter.percent + '%' }"></i><b>{{ meter.percent }}%</b></span>
       <span v-else-if="meter" class="tokens">{{ meter.tokens.toLocaleString() }} tokens</span>

@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -10,6 +10,7 @@ import ProfileView from '../views/profile/ProfileView.vue'
 import BrainChat from './brain/BrainChat.vue'
 import BrainLog from './brain/BrainLog.vue'
 import BrainView from './brain/BrainView.vue'
+import { dropGoes } from './brain/dropGoes.js'
 import { useBrain } from './brain/useBrain.js'
 import { lastRows } from './screenrows.js'
 import { isTerminalReply } from './terminalreply.js'
@@ -170,6 +171,7 @@ const width = ref(readWidth())
 const view = ref(readView())
 const expanded = ref(false)
 const chat = ref(null)
+const brainChat = ref(null)
 // A file is being dragged over Castle while this panel shows.
 const dropping = ref(false)
 
@@ -187,8 +189,10 @@ function onDragDrop(event) {
     const paths = drop.paths ?? []
     if (!paths.length) return
     if (props.dropFilter && props.dropFilter(drop) === false) return
-    if (view.value === 'chat') chat.value?.addPaths(paths)
-    else if (view.value === 'log' && running.value) term.paste(paths.map(quoted).join(' '))
+    const to = dropGoes({ brain: !!dreaming(), view: view.value, terminal: terminalLog.value })
+    if (to === 'chat') chat.value?.addPaths(paths)
+    else if (to === 'brain') brainChat.value?.refuseFiles()
+    else if (to === 'log' && running.value) term.paste(paths.map(quoted).join(' '))
   }
 }
 
@@ -544,7 +548,13 @@ function typedText(line) {
 
 // a file put in the chat from outside (the DEV tab's FILES reader), as if dropped in the box
 const addPaths = (paths) => chat.value?.addPaths(paths)
-const addText = (text) => chat.value?.addText(text)
+/** Words into the chat that answers now: a brain's own while one does. */
+async function addText(text) {
+  if (!dreaming()) return chat.value?.addText(text)
+  setView('chat')
+  await nextTick()
+  brainChat.value?.addText(text)
+}
 defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
 </script>
 
@@ -604,7 +614,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
     </div>
     <!-- kept while another tab shows: its draft, and a reply on its way, live in it -->
     <div v-if="dreaming()" v-show="view === 'chat'" class="chat-area">
-      <BrainChat :key="dreaming().kind + dreaming().model + dreaming().label" :state="brain.state.value" :card="dreaming()" :companion="companion" :visible="view === 'chat' && shown" :use="brain.use" :refused="brain.problem.value" />
+      <BrainChat ref="brainChat" :key="dreaming().kind + dreaming().model + dreaming().label" :state="brain.state.value" :card="dreaming()" :companion="companion" :visible="view === 'chat' && shown" :use="brain.use" :refused="brain.problem.value" />
     </div>
     <div v-show="view === 'chat' && !dreaming()" class="chat-area">
       <ChatView
