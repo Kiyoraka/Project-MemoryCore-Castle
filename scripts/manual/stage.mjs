@@ -154,15 +154,22 @@ async function connect(url) {
   return { send, evaluate, close: () => socket.close() }
 }
 
-/** Opens the practice Castle (`first`: one never opened before, on its setup); answers with its page and `stop`, which ends only what was started here. */
-export async function open({ root = defaultRoot(), fresh = false, first = false, posed = null } = {}) {
+/** Where this computer keeps Git. */
+function gitFolder() {
+  const found = spawnSync('where.exe', ['git'], { encoding: 'utf8' }).stdout?.split(/\r?\n/)[0]?.trim()
+  if (!found) throw new Error('This picture needs Git on this computer.')
+  return dirname(found)
+}
+
+/** Opens the practice Castle (`git`: on a computer that has Git; `first`: one never opened before, on its setup); answers with its page and `stop`, which ends only what was started here. */
+export async function open({ root = defaultRoot(), fresh = false, first = false, posed = null, git = false } = {}) {
   if (process.platform !== 'win32') throw new Error('The practice Castle runs on Windows only.')
   if (!existsSync(EXE)) throw new Error('Build it first: node scripts/manual/stage.mjs --build')
   // an old build would give pictures of a Castle that is no more
   if (newestSource() > statSync(EXE).mtimeMs) throw new Error('Castle changed since the practice one was built. Build it again: node scripts/manual/stage.mjs --build')
   const at = prepare(root, fresh, first, posed)
   const port = await freePort()
-  const child = spawn(EXE, [], { cwd: at.home, env: practiceEnv(process.env, at, port), stdio: 'ignore' })
+  const child = spawn(EXE, [], { cwd: at.home, env: practiceEnv(process.env, at, port, git ? gitFolder() : ''), stdio: 'ignore' })
   let ended = null
   let page = null
   child.once('exit', (code) => (ended = code ?? 0))

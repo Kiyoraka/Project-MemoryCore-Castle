@@ -15,6 +15,13 @@ describe('the practice Castle', () => {
     expect(env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS).toContain('--remote-debugging-port=9333')
   })
 
+  it('has Git only for a picture that needs it, and never its owner\'s settings', () => {
+    expect(practiceEnv(own, at, 9333).PATH).not.toMatch(/Git/)
+    const env = practiceEnv(own, at, 9333, 'C:\\Program Files\\Git\\cmd')
+    expect(env.PATH.split(';').at(-1)).toBe('C:\\Program Files\\Git\\cmd')
+    expect(env).toMatchObject({ HOME: at.home, USERPROFILE: at.home, APPDATA: at.roaming })
+  })
+
   it("carries the window's own switches as the core writes them", () => {
     expect(readFileSync('src-tauri/src/settings.rs', 'utf8')).toContain(`WINDOW_BROWSER_ARGS: &str = "${WINDOW_BROWSER_ARGS}"`)
   })

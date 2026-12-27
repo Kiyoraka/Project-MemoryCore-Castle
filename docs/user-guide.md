@@ -37,6 +37,49 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 
 ## 1. Getting started
 
+From nothing to your companion saying hello. You never need to know what a terminal is.
+
+1. **Install Castle.**
+   - **What to press:** Open the [download page](https://github.com/Kiyoraka/Project-MemoryCore-Castle/releases/latest) and press the file that ends in **x64-setup.exe** (Windows) or **.dmg** (Mac). When it is down, open it.
+   - **What appears:** Castle installs and opens. The first time, it asks a few easy questions: [First run](#4-first-run) walks you through them.
+   - **If it does not:** Windows may say it does not know the program: press **More info**, then **Run anyway**. On a Mac, open **System Settings > Privacy & Security** and press **Open Anyway** once.
+2. **Wake your companion.**
+   - **What to press:** **Wake** with your companion's name, in the panel on the left. **Start fresh** beside it begins a new talk instead of going on with the last one.
+   - **What appears:** The panel fills with your talk, and your companion says hello. Write in the box at the bottom and press **Send**.
+   - **If it does not:** The panel says why in one sentence. Not signed in yet? Press **LOG**, type `/login` and follow your browser. The other reasons are under [Waking your companion](#waking-your-companion).
+
+   ![HOME with the companion resting, and Wake ringed](manual/start-1.webp)
+3. **Ask this guide when you are lost.**
+   - **What to press:** **?** at the top right, in any room. **Search every feature** finds any word in it.
+   - **What appears:** This guide, open at the room you are in.
+   - **If it does not:** Something may lie over the top bar: press **Esc** first. **Settings > App > About > Guide** opens it too.
+
+   ![The guide open over HOME, with its search ringed](manual/start-2.webp)
+4. **Put Castle away, and bring it back.**
+   - **What to press:** **–** at the top right, or **Ctrl + Alt + M**. The same keys bring it back.
+   - **What appears:** Your desktop. Castle and your companion go on behind it; the small crystal by the Windows clock is Castle.
+   - **If it does not:** Cannot find it again? Press the small arrow beside the Windows clock and click the crystal. To end Castle, right-click the crystal and press **Quit**.
+
+   ![The right end of the top bar, with the minus button ringed](manual/start-3.webp)
+5. **Let it be there when you sit down.**
+   - **What to press:** The gear at the top right, **App**, then **Start-up**. Turn on **Start Castle with Windows** and, if you like, the one that wakes your companion.
+   - **What appears:** A small *Saved* beside the switch. Castle opens by itself the next time you sign in.
+   - **If it does not:** The line under the switch says why, for example when a second copy of Castle is installed (see [Two copies of Castle](#two-copies-of-castle)).
+
+   ![The Start-up page of Settings, with its first switch ringed](manual/start-4.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **The rooms** | Each word in the top bar is a room. Press one to go there; drag one to move it | [Every room](#apps) |
+| 2 | **The shield** | Whether your companion's watch over this computer is quiet or found something | [The Sentinel](#18-the-sentinel) |
+| 3 | **The clock** | Your local time. Off, or in 12 hours, on the Start-up page | Step 5 |
+| 4 | **Music** and **Music volume** | The switch and the slider beside ♫. The mouse wheel over them changes the volume | [Music](#music) |
+| 5 | **Window size** | Full screen (**F11**), full width, the left half, the right half, or a size you drag | The small window icon |
+| 6 | **Guide** | What you are reading | Step 3 |
+| 7 | **Settings** | Everything that can be changed, in five places | [Settings](#settings-five-places) |
+| 8 | **Hide to tray** | Puts Castle away; nothing stops | Step 4 |
+| 9 | The number beside the name | The version you have. A new one shows as a small button beside it | [Update by itself](#update-by-itself) |
+
 ### What you need
 
 - Windows 10 or 11
@@ -398,19 +441,49 @@ Keys are kept **encrypted by Windows** (Credential Manager, tied to your Windows
 
 ## 5. Backing up your memory
 
-Your memory is precious. Castle can keep a copy on GitHub in a **private** repository that only you can see. You need a free GitHub account.
+Your memory is precious. Castle can keep a copy on GitHub in a **private** repository that only you can see. You need a free GitHub account; you set this up once, and it takes about ten minutes.
 
-Open the backup from setup's last step (or later from Settings) and follow the ticks:
+1. **Open the backup.**
+   - **What to press:** The gear at the top right, then **Data**, then **Backup**. Setup's last step shows the same page.
+   - **What appears:** Four lines. A green ✓ is done, a ○ waits, and the button under them is always the next thing to do.
+   - **If it does not:** Press **Check again**.
 
-1. **Git installed** - if not, press **Get Git**, install it, then **Check again**.
-2. **GitHub CLI installed** - if not, press **Get the GitHub CLI**, install it, then **Check again**.
-3. **Signed in to GitHub** - press **Sign in to GitHub**. A small window opens; follow it in your browser (you type a one-time code), then press **Check again**. Castle never sees or stores your GitHub password.
-4. **Your own private backup** - choose a name and press **Create my private backup**. Castle makes the private repository and sends the first backup.
+   ![The Backup page of Settings, with its four lines ringed](manual/backup-1.webp)
+2. **Get the two small tools it needs.**
+   - **What to press:** **Get Git**, install what your browser downloads (its own answers are fine), then come back. Do the same with **Get the GitHub CLI** if it asks for it.
+   - **What appears:** A green ✓ at *Git installed* and at *GitHub CLI installed*.
+   - **If it does not:** Castle sees a new tool only after a fresh start: right-click its crystal by the Windows clock, press **Quit**, and open Castle again.
 
-After that:
+   ![The Backup page, with Get Git ringed](manual/backup-2.webp)
+3. **Sign in to GitHub.**
+   - **What to press:** **Sign in to GitHub**. A small black window shows a code of eight signs: copy it, press **Enter**, and paste it on the page your browser opens. Then press **Check again** in Castle.
+   - **What appears:** *Signed in to GitHub as* and your name there, with a green ✓. Close the small window. Castle never sees or keeps your GitHub password.
+   - **If it does not:** Look for the small window behind Castle. If the code ran out, press **Sign in to GitHub** once more for a new one.
 
-- Press **Back up now** whenever you like. Castle shows when the last backup was and how many files changed since.
-- Turn on **Back up after every Save diary** and Castle backs up by itself a minute after each diary save.
+   ![The Backup page, with Sign in to GitHub ringed](manual/backup-3.webp)
+4. **Make your own private backup.**
+   - **What to press:** Keep the name in the box or write your own, then press **Create my private backup**.
+   - **What appears:** *Your private backup is ready.* The first copy is already there.
+   - **If it does not:** The reason stands beside **Check again**. If you already have a repository with that name, choose another.
+5. **Keep it fresh.**
+   - **What to press:** **Back up now** whenever you like. Tick **Back up after every Save diary** and Castle does it by itself, a minute after each one.
+   - **What appears:** *Backed up.*, with when the last backup was and how many files changed since.
+   - **If it does not:** Without the internet it cannot be sent: try again later. If your memory lives in the database, the database must be running (**Settings > Data > Database**).
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | The four lines | What is ready and what still waits | Step 1 |
+| 2 | **Get Git**, **Get the GitHub CLI** | Open the pages of the two free tools | Step 2 |
+| 3 | **Sign in to GitHub** | Opens GitHub's own sign-in | Step 3 |
+| 4 | **Backup repository name** | What your backup is called on GitHub | Step 4 |
+| 5 | **Create my private backup** | Makes the private place and sends the first copy | Step 4 |
+| 6 | **Back up now** | Sends what changed since the last time | Step 5 |
+| 7 | **Back up after every Save diary** | Does it for you | Step 5 |
+| 8 | **Check again** | Looks once more at all four | Step 1 |
+| 9 | **Backup** on HOME | The same, as a card | [HOME](#6-home) |
+
+**Good to know**
+
 - Castle never backs up your `.env`, key files or videos.
 
 **Safety:** if your folder came from MemoryCore's public template, it still points at that public repository. Castle will **never** send your memory there. It tells you so and creates your own private backup instead, keeping the template as `upstream`. If your backup repository is ever public, Castle warns you.
