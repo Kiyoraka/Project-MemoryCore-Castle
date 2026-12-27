@@ -210,6 +210,12 @@ pub fn probe_port(port: u16) -> PortUse {
     }
 }
 
+/// Whether a memory is in the server Settings knows on this computer: Castle's own engine, or the member's own one it was
+/// told to use. A container or another computer is neither. Pure.
+pub fn knows(settings: &crate::settings::Settings, installed: bool, memory: &crate::memdb::Access) -> bool {
+    (installed || settings.db_external) && crate::memdb::on_this_computer(&memory.host) && memory.port == settings.db_port.unwrap_or(PREFERRED_PORT)
+}
+
 /// The engine's state, from the settings Castle keeps and what answers on the port.
 pub fn detect(home: &Path, port: Option<u16>, external: bool) -> Engine {
     if external {
@@ -820,8 +826,13 @@ pub fn start_with_castle(app: &AppHandle) {
     std::thread::spawn(move || {
         let s = app.state::<SettingsStore>().get();
         let home = home();
-        if s.db_external {
+        crate::memplace::sweep_dumps(&std::env::temp_dir());
+        let text = s.memory_folder.as_ref().and_then(|f| std::fs::read_to_string(Path::new(f).join(".env")).ok()).unwrap_or_default();
+        let elsewhere = crate::memdb::access_from_env(&text).is_some_and(|a| !knows(&s, installed(&home), &a));
+        if s.db_external || elsewhere {
             settle_skills(&app, &s);
+        }
+        if s.db_external {
             return;
         }
         if !installed(&home) {
@@ -831,7 +842,9 @@ pub fn start_with_castle(app: &AppHandle) {
             eprintln!("MemoryCore Castle: the database did not start: {why}");
             return;
         }
-        settle_skills(&app, &s);
+        if !elsewhere {
+            settle_skills(&app, &s);
+        }
     });
 }
 

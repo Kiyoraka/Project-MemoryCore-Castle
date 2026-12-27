@@ -8,8 +8,23 @@ export function thisComputer(mac = isMac) {
   return mac ? 'this Mac' : 'this PC'
 }
 
-// The four steps, in order, each done or not.
-export function steps(engine, memory, mac = isMac) {
+// A memory that is not in the engine Castle starts here (a container, another computer, a cloud): place is db_place's answer.
+// One on this computer that Castle did not move there and nothing answers for is the memory of an engine that is gone
+// (a folder brought to a new computer): the engine is offered again.
+export function elsewhere(place, engine = null, memory = null) {
+  const engineGone = place?.onThisComputer && !place.previous && engine?.state === 'notInstalled' && !memory?.reachable
+  return !!place?.place && !place.knownServer && !engineGone
+}
+
+// The four steps, in order, each done or not. A memory elsewhere has two: it answers, it is moved in.
+export function steps(engine, memory, mac = isMac, place = null) {
+  if (elsewhere(place, engine, memory)) {
+    const reached = !!memory?.reachable
+    return [
+      { id: 'reach', label: `Lives at ${place.place}${place.encrypted ? ', encrypted' : ''}`, ok: reached },
+      { id: 'move', label: 'Memory moved in', ok: reached && !!memory?.movedIn },
+    ]
+  }
   const state = engine?.state
   const installed = state === 'stopped' || state === 'running' || state === 'external'
   const running = state === 'running' || (state === 'external' && engine.answering)
@@ -22,8 +37,34 @@ export function steps(engine, memory, mac = isMac) {
 }
 
 // The first step still open, or null when everything is done.
-export function nextStep(engine, memory) {
-  return steps(engine, memory).find((step) => !step.ok)?.id ?? null
+export function nextStep(engine, memory, place = null) {
+  return steps(engine, memory, isMac, place).find((step) => !step.ok)?.id ?? null
+}
+
+const holdsMemory = (c) => !!c && c.diary + c.files + c.reminders + c.projects + (c.other ?? 0) > 0
+
+// What a check of a place found, in one line.
+export function checkedLine(checked) {
+  if (!checked) return ''
+  const how = checked.encrypted ? `encrypted (${checked.cipher})` : 'on this computer, not encrypted'
+  const there = checked.there
+  const holds = checked.unfinished ? 'a copy that was cut off, to be made again' : holdsMemory(there) ? `already holds a memory: ${there.diary} diary entries, ${there.files} files` : 'empty'
+  return `${checked.place} answered · ${checked.server} · ${how} · ${holds}`
+}
+
+// What pressing the switch will do, so the button can say it before anything moves.
+export function switchPlan(checked, companion = 'your companion') {
+  if (!checked) return { action: null, line: '' }
+  if (checked.changed) return { action: 'save', line: `${companion}'s memory already lives there; only the login or the certificate is new.` }
+  if (checked.same) return { action: null, line: `This is where ${companion}'s memory lives now.` }
+  const full = holdsMemory
+  if (full(checked.there) && full(checked.here)) {
+    return { action: 'use-there', line: `Both places hold a memory. Castle never copies over one: "Use what is there" switches to it as it is, and the memory here stays untouched.` }
+  }
+  // the database before may be the one that is down: nothing is copied, so it is not needed
+  if (full(checked.there)) return { action: checked.here ? 'switch' : 'use-there', line: `${companion}'s memory there is used as it is.` }
+  if (full(checked.here)) return { action: 'switch', line: `Castle copies ${companion}'s memory there, checks every table, then switches. The database here stays untouched.` }
+  return { action: 'switch', line: `Castle switches to it; ${companion}'s memory starts there.` }
 }
 
 // "95 MB" from a byte count.
@@ -66,9 +107,14 @@ export function moveLine(counts) {
 }
 
 // The HOME card: one line and at most one button.
-export function card(engine, memory, mac = isMac) {
-  const next = nextStep(engine, memory)
+export function card(engine, memory, mac = isMac, place = null) {
+  const next = nextStep(engine, memory, place)
   if (!engine) return { line: 'Checking…', button: null }
+  if (elsewhere(place, engine, memory)) {
+    if (next === 'reach') return { line: `${place.place} is not answering.`, button: { label: 'Open', action: 'open' } }
+    if (next === 'move') return { line: `${place.place} · your memory is still in files.`, button: { label: 'Open', action: 'open' } }
+    return { line: `${memory.name} · ${place.place}${place.encrypted ? ' · encrypted' : ''}`, button: null }
+  }
   if (next === 'install') return { line: 'Not set up yet.', button: { label: 'Set up', action: 'open' } }
   if (next === 'start') {
     return engine.state === 'external'

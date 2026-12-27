@@ -4,7 +4,7 @@
 //! ```text
 //!  lyra_memorycoredb                     the companion's memory - only the main companion writes it
 //!  lyra_memorycoredb_dream_codex         a brain's house: talk, notes, dream diary, log, work, rooms
-//!  castle_lyra_dream@localhost           the houses' own user: rights on lyra_memorycoredb_dream_* and nothing else
+//!  castle_lyra_dream@localhost (or @'%') the houses' own user: rights on lyra_memorycoredb_dream_* and nothing else
 //! ```
 //!
 //! The promise is the database's own: the houses' user has no right at all on the memory, so no brain can touch it,
@@ -94,9 +94,17 @@ pub struct Work {
 
 // ---------- names ----------
 
-/// The houses' names all begin with this: the memory's own name, then `_dream_`.
+/// The houses' names all begin with this: the memory's own name, then `_dream_`. A memory elsewhere may have a name
+/// Castle did not give (`Castle-DB`): what a house's name cannot hold becomes `_`, with a short hash of the whole name so
+/// two memories on one server never share their houses.
 pub fn prefix(memory_db: &str) -> String {
-    format!("{memory_db}_dream_")
+    let name: String = memory_db.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+    if name == memory_db {
+        return format!("{name}_dream_");
+    }
+    use sha2::{Digest, Sha256};
+    let hash: String = Sha256::digest(memory_db.as_bytes()).iter().take(4).map(|b| format!("{b:02x}")).collect();
+    format!("{name}_{hash}_dream_")
 }
 
 /// The houses' own user, beside the memory's (`castle_lyra` -> `castle_lyra_dream`).
@@ -157,13 +165,18 @@ fn grant_pattern(memory_db: &str) -> String {
 /// Makes the houses' user as the server's admin, with rights on the houses alone; safe to run again (a new password,
 /// nothing dropped). Returns how the houses are reached.
 pub fn provision(admin: &mut Conn, memory: &Access) -> Result<Access, String> {
-    let access = Access { port: memory.port, name: memory.name.clone(), user: user_of(&memory.user), password: crate::memdb::random_password()? };
+    let access = Access { user: user_of(&memory.user), password: crate::memdb::random_password()?, ..memory.clone() };
     let ran = |what: &'static str| move |_: mysql::Error| format!("{what} did not work.");
     // names are [a-z0-9_] only and the password is hex: nothing here needs escaping
     house_name(&memory.name, "check")?;
-    for host in ["localhost", crate::memdb::HOST] {
+    // the server's own word on where Castle comes from: through a container or a network it is not this computer
+    let from: String = admin.query_first("SELECT SUBSTRING_INDEX(USER(), '@', -1)").map_err(ran("Asking the server"))?.unwrap_or_default();
+    let near = from.eq_ignore_ascii_case("localhost") || from.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    let hosts: &[&str] = if near { &["localhost", crate::memdb::HOST] } else { &["%"] };
+    let tls = if memory.encrypted() { " REQUIRE SSL" } else { "" };
+    for host in hosts {
         admin.query_drop(format!("CREATE USER IF NOT EXISTS '{}'@'{host}' IDENTIFIED BY '{}'", access.user, access.password)).map_err(ran("Creating the brains' own user"))?;
-        admin.query_drop(format!("ALTER USER '{}'@'{host}' IDENTIFIED BY '{}'", access.user, access.password)).map_err(ran("Setting the brains' password"))?;
+        admin.query_drop(format!("ALTER USER '{}'@'{host}' IDENTIFIED BY '{}'{tls}", access.user, access.password)).map_err(ran("Setting the brains' password"))?;
         admin.query_drop(format!("GRANT ALL PRIVILEGES ON `{}`.* TO '{}'@'{host}'", grant_pattern(&memory.name), access.user)).map_err(ran("Giving the brains their houses"))?;
     }
     Ok(access)
@@ -189,19 +202,33 @@ fn memory_access(settings: &crate::settings::Settings) -> Option<Access> {
     crate::memdb::access_from_env(&std::fs::read_to_string(folder.join(".env")).ok()?)
 }
 
+/// The name the houses' password is kept under: a memory elsewhere has its own, so going back finds the first again. Pure.
+fn kept_as(memory: &Access) -> String {
+    if crate::memdb::on_this_computer(&memory.host) {
+        memory.name.clone()
+    } else {
+        format!("{}@{}:{}", memory.name, memory.host.to_lowercase(), memory.port)
+    }
+}
+
+/// Whether the memory is in Castle's own engine, whose admin login Castle keeps.
+fn own_engine(settings: &crate::settings::Settings, memory: &Access) -> bool {
+    !settings.db_external && crate::db::knows(settings, crate::db::installed(&crate::db::home()), memory)
+}
+
 /// The houses of this companion, or what is missing first.
 pub fn open(settings: &crate::settings::Settings) -> Result<Houses, NotReady> {
     let memory = memory_access(settings).ok_or_else(|| not_ready("memory", "BRAIN needs the memory database. Set it up in Settings > Data > Database."))?;
     let user = user_of(&memory.user);
-    if let Some(password) = crate::key::houses_password(&memory.name) {
-        if crate::memdb::connect_as(memory.port, &user, &password).is_ok() {
+    if let Some(password) = crate::key::houses_password(&kept_as(&memory)) {
+        if crate::memdb::connect_as(&memory, &user, &password).is_ok() {
             return Ok(Houses::new(Access { user, password, ..memory }));
         }
     }
     if crate::memdb::open(&memory).is_err() {
         return Err(not_ready("stopped", "The memory database is not running. Start it in Settings > Data > Database."));
     }
-    let own = !settings.db_external;
+    let own = own_engine(settings, &memory);
     Err(not_ready(if own { "make" } else { "admin" }, if own { "Each brain keeps a house of its own. Make them once." } else { "Each brain keeps a house of its own. Your database server's admin login makes them once; it is not kept." }))
 }
 
@@ -209,15 +236,15 @@ pub fn open(settings: &crate::settings::Settings) -> Result<Houses, NotReady> {
 /// (used here and never kept).
 pub fn make_ready(settings: &crate::settings::Settings, admin: Option<(String, String)>) -> Result<(), String> {
     let memory = memory_access(settings).ok_or("BRAIN needs the memory database first.")?;
-    let (user, password) = if settings.db_external {
+    let (user, password) = if !own_engine(settings, &memory) {
         admin.ok_or("Your database server's admin login is needed once.")?
     } else {
         let root = crate::memdb::secure_root(memory.port, crate::key::db_root())?;
         crate::key::keep_db_root(&root)?;
         ("root".to_string(), root)
     };
-    let access = provision(&mut crate::memdb::connect_as(memory.port, &user, &password)?, &memory)?;
-    crate::key::keep_houses_password(&memory.name, &access.password)
+    let access = provision(&mut crate::memdb::connect_as(&memory, &user, &password)?, &memory)?;
+    crate::key::keep_houses_password(&kept_as(&memory), &access.password)
 }
 
 // ---------- the store ----------
@@ -262,7 +289,7 @@ impl Houses {
 
     fn conn(&self) -> Result<Conn, String> {
         // no database named: this user cannot open the memory's
-        crate::memdb::connect_as(self.access.port, &self.access.user, &self.access.password)
+        crate::memdb::connect_as(&self.access, &self.access.user, &self.access.password)
     }
 
     fn house(&self, id: &str) -> Result<String, String> {
@@ -485,7 +512,7 @@ mod tests {
 
     #[test]
     fn a_long_brain_is_known_by_its_listed_name() {
-        let houses = Houses::new(Access { port: 0, name: "lyra_memorycoredb".into(), user: String::new(), password: String::new() });
+        let houses = Houses::new(Access::local(0, "lyra_memorycoredb".into(), String::new(), String::new()));
         let id = house_id("provider", &format!("vendor/{}", "very-long-model-".repeat(5)), "OpenRouter");
         let db = house_name("lyra_memorycoredb", &id).unwrap();
         let listed = &db[prefix("lyra_memorycoredb").len()..];
@@ -508,6 +535,22 @@ mod tests {
         assert!(!SCHEMA.to_lowercase().contains("personality varchar") && !SCHEMA.contains("DROP"));
     }
 
+    #[test]
+    fn a_memory_elsewhere_keeps_its_own_password_and_asks_for_its_own_admin() {
+        let here = Access::local(3306, "lyra_memorycoredb".into(), "castle_lyra".into(), "p".into());
+        let far = Access { host: "DB.example.com".into(), ..here.clone() };
+        assert_eq!((kept_as(&here), kept_as(&far)), ("lyra_memorycoredb".to_string(), "lyra_memorycoredb@db.example.com:3306".to_string()));
+        let mut settings = crate::settings::Settings { db_port: Some(3306), ..Default::default() };
+        let knows = crate::db::knows;
+        assert!(knows(&settings, true, &here) && !knows(&settings, true, &far));
+        assert!(!knows(&settings, true, &Access { port: 3310, ..here.clone() }), "a container on this computer is not Castle's engine");
+        assert!(!knows(&settings, false, &here), "nor is one on 3306 when no engine was ever installed");
+        settings.db_external = true;
+        assert!(knows(&settings, false, &here) && !own_engine(&settings, &here), "the member's own server: known, its admin login asked for");
+        let house = house_name("Castle-DB", "codex").unwrap();
+        assert!(house.starts_with("castle_db_") && house.ends_with("_dream_codex") && house != house_name("castle_db", "codex").unwrap(), "{house}");
+    }
+
     /// Against a real server: CASTLE_TEST_DB="<port>:<admin>:<password>". Its databases and users are its own and go after.
     #[test]
     #[ignore]
@@ -516,10 +559,10 @@ mod tests {
         let mut parts = spec.splitn(3, ':').map(str::to_string);
         let (port, admin, password) = (parts.next().unwrap().parse().unwrap(), parts.next().unwrap(), parts.next().unwrap_or_default());
         let memory = crate::memdb::provision(port, &admin, &password, &format!("Dream Test {}", std::process::id())).unwrap();
-        let mut root = crate::memdb::connect_as(port, &admin, &password).unwrap();
+        let mut root = crate::memdb::connect_as(&memory, &admin, &password).unwrap();
         let access = provision(&mut root, &memory).unwrap();
         // the promise: no right on the memory, not even to look
-        let mut dreamer = crate::memdb::connect_as(port, &access.user, &access.password).unwrap();
+        let mut dreamer = crate::memdb::connect_as(&memory, &access.user, &access.password).unwrap();
         for tried in [format!("SELECT COUNT(*) FROM `{}`.diary_entries", memory.name), format!("INSERT INTO `{}`.reminders (title, detail) VALUES ('x', 'x')", memory.name), "CREATE DATABASE some_other_db".to_string()] {
             assert!(dreamer.query_drop(&tried).is_err(), "refused: {tried}");
         }

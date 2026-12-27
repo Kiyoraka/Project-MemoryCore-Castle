@@ -268,6 +268,27 @@ Castle reads what your memory already holds, so you are never asked twice:
 - **MemoryCore's skills, built in.** Castle brings its own copy of each MemoryCore skill, written for the memory database: Save Diary, LRU Projects, Library, Reminders, Work Plan, Echo recall, Interactive Story, Song Creation, Image Prompt, Image Generation, Video Generation and Memory Compaction, beside Castle's own Shard. There is nothing to install: they are in **Settings > Database > Skills** after the update and fire on the same words as MemoryCore's. A newer Castle replaces only an older copy of its own.
 - **Forge: skills your companion proposes.** When your companion has done the same kind of task by hand three times, it says so in one line and offers to make it a skill (or say *"forge a skill for this"*). The skill it writes waits in **Settings > Database > Skills > Proposed**, with the reason it gives: open **Read the skill**, then press **Approve** to install it (your companion uses it from its next session; a new version of an installed skill replaces it, and the older words are kept) or **Decline**. Nothing is installed without your Approve. Untick **Forge may propose skills** there and your companion never proposes one.
 
+### Where your memory lives
+
+**Settings › Data › Database › Where ... memory lives** moves the memory to a database elsewhere: a
+Docker container, another computer of yours, or a cloud's MariaDB. Make an empty database and
+its user there first, with every right on that one database.
+
+- **Check that database** only looks: it says whether it answers, whether the connection is encrypted
+  and what is there.
+- **Move the memory there** copies every table, compares the rows and only then switches; when
+  something was written meanwhile it says so and stays where it was. The database
+  before is left as it was, and **Back to ...** returns to it; what was written since stays at the new place.
+- A place that already holds a memory is never written over: **Use what is there** switches to it as it is.
+- Away from this computer the connection is always encrypted, and Castle refuses a server that does not
+  offer it. A server that signs its own certificate needs its authority's file (a `.pem`),
+  and its certificate must carry the address you write.
+- When that user's password changes, type the new one, press **Check that database**, then **Save the new login**.
+- When that computer or the network is down, the companion cannot reach its memory until it is back.
+- Move it while your companion is not talking or working, and start a new conversation after. Two Castles
+  on one memory at the same time is not supported yet.
+- The dream brains' houses are not copied: they stay with the database before.
+
 ### What lives in your memory database
 
 Once your memory is in the database (Settings > Database > **Move in**), your words live there, not in files:
