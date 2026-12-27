@@ -51,6 +51,7 @@
 //!                                            the document open in SCRIPTORIUM (through the room's inbox)
 //!  castle-memory music look | music act <name> '<json values>' [--file values.json]
 //!                                            MUSIC STUDIO's state and one action on its page (through the room's files)
+//!  castle-memory sites list | sites search --site <name> --words ".."   a link to a search on the member's own sites
 //!  castle-memory export --to <folder>        the memory back out as markdown
 //!  castle-memory dump --to backup/memory.sql | restore --from backup/memory.sql
 //! ```
@@ -304,7 +305,7 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["export"] => export(conn, Path::new(ask.need("to")?)),
         ["dump"] => dump(conn, Path::new(ask.need("to")?)),
         ["restore"] => restore(conn, Path::new(ask.need("from")?)),
-        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, agent, diary, reminder, project, link, plan, trait, decree, mood, heart, look, library, worldsmith, scriptorium, music, export, dump, restore.", words.join(" "))),
+        _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, agent, diary, reminder, project, link, plan, trait, decree, mood, heart, look, library, worldsmith, scriptorium, music, sites, export, dump, restore.", words.join(" "))),
     }
 }
 
@@ -1260,6 +1261,10 @@ pub fn main(args: &[String]) -> i32 {
             return Err("castle-memory needs a verb: diary, reminder, project, task, link, plan, trait, export, dump, restore.".to_string());
         }
         let memory = find_memory(&ask, &std::env::current_dir().map_err(|_| "This folder could not be read.".to_string())?)?;
+        // the member's search sites are a setting, not rows
+        if ask.words.first().map(String::as_str) == Some("sites") {
+            return crate::browser_sites::door_cli(&ask, &crate::settings::from_disk().unwrap_or_default().browser_search_sites);
+        }
         // SCRIPTORIUM's door speaks to the open room through its inbox, never the database
         if ask.words.first().map(String::as_str) == Some("scriptorium") {
             return crate::scriptorium_host::door_cli(&ask, &memory);

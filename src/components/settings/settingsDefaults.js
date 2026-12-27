@@ -66,6 +66,7 @@ export const SETTINGS_DEFAULTS = {
   browserVpnUser: '',
   browserAdsBlock: [],
   browserAdsAllow: [],
+  browserSearchSites: [],
   browserPrivateRemember: false,
   browserProfileRead: true,
   browserNewTab: 'shortcuts',

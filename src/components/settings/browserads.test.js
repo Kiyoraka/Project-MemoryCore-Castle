@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adsLine, learnedLine, ownLines, ownText, sameList } from './browserads.js'
+import { badSite, adsLine, learnedLine, ownLines, ownText, sameList } from './browserads.js'
 
 const on = (extra = {}) => ({ on: true, learned: [], watched: 0, blocked: 0, ...extra })
 
@@ -29,6 +29,13 @@ describe("the member's own lists", () => {
   it('reads one site per line and leaves blank lines out', () => {
     expect(ownLines(' a.example \r\n\n b.example\n')).toEqual(['a.example', 'b.example'])
     expect(ownLines('')).toEqual([])
+    expect(badSite(['wiki https://example.org/w?search=%s', 'my-shop http://localhost:8080/find/%s'])).toBe('')
+    for (const bad of ['wiki', 'wiki https://example.org/', 'a.b https://example.org/?q=%s', 'x https://%s.example/', 'x file:///%s']) expect(badSite(['wiki https://example.org/?q=%s', bad])).toBe(`Not whole yet: ${bad}`)
+    for (const bad of ['x https://\\/%s', 'x HTTPS://example.org/?q=%s', 'x https://example.org/?q=%S']) expect(badSite([bad])).toContain('Not whole')
+    expect(badSite(['wiki https://example.org/?q=%s', 'Wiki https://example.net/?q=%s'])).toContain('Two sites')
+    expect(badSite([`x https://example.org/?q=%s${'a'.repeat(500)}`])).toContain('Too long')
+    const many = Array.from({ length: 41 }, (_, i) => `s${i} https://example.org/?q=%s`)
+    expect([badSite(many.slice(1)), badSite(many)]).toEqual(['', 'At most 40 sites.'])
   })
 
   it('writes a list back as the text it came from', () => {

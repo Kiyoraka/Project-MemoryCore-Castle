@@ -1362,6 +1362,20 @@ chat**, **Open in your browser**, and, with more than one page on screen, an **�
 column away while the tab stays open as a chip. The page you last clicked in has a violet outline;
 Ctrl+L selects its address. A suspicious site's warning shows as a banner under that page's toolbar.
 
+### Your own search sites
+
+Castle comes with none; you add the ones you use in **Settings › Rooms › Look › BROWSER › Search
+sites**, one per line: a short name, then the site's search address with `%s` where the words go
+(search the site once and look at its address to find it).
+
+```text
+wiki https://en.wikipedia.org/w/index.php?search=%s
+```
+
+Then type `wiki rose garden` in the address bar. Ask your companion to look something up on one of your
+sites and it gives you the link; it opens when you press it, never by itself. A magnet link you click on
+such a page goes to **TORRENTS**: use it for files you have the right to download.
+
 ### Asking your companion about a page
 
 Each page's toolbar has **<companion>, read this**. Press it and choose **Summarize**, **Is it

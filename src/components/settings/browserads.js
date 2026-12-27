@@ -30,6 +30,20 @@ export function ownText(list) {
   return (list ?? []).join('\n')
 }
 
+/** What keeps the search sites' box from being saved, or ''. The core keeps only whole lines ("name address-with-%s"), each
+ * name once, at most 40 of 500 characters (browser_sites.rs): anything else is said here, never dropped. */
+export function badSite(lines) {
+  const names = new Set()
+  for (const line of lines) {
+    const [, name, address] = line.match(/^([\p{L}\p{N}_-]{1,20})\s+(https?:\/\/[\p{L}\p{N}.\-_:[\]]+[/?]\S*%s\S*)$/u) ?? []
+    if (!name) return `Not whole yet: ${line}`
+    if ([...address].length > 500) return `Too long an address: ${name}`
+    if (names.has(name.toLowerCase())) return `Two sites have this name: ${name}`
+    names.add(name.toLowerCase())
+  }
+  return names.size > 40 ? 'At most 40 sites.' : ''
+}
+
 export function sameList(a, b) {
   return a.length === (b ?? []).length && a.every((line, i) => line === b[i])
 }
