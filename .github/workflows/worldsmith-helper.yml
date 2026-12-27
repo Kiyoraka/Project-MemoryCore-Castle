@@ -35,5 +35,6 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           gh release create "$tag" worldsmith-helper.exe worldsmith-helper.exe.sha256 `
+            --latest=false `
             --title "Worldsmith helper $tag" `
             --notes "The memory helper for WORLDSMITH (your own offline single-player games). Fetched by MemoryCore Castle and the Alice Keep on first use; check its SHA-256."

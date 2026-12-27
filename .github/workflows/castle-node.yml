@@ -75,5 +75,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" castle-node-linux-x64 castle-node-linux-x64.sha256 castle-node-windows-x64.exe castle-node-windows-x64.exe.sha256 castle-node-windows-x64.msi castle-node-windows-x64.msi.sha256 \
+            --latest=false \
             --title "Castle node $GITHUB_REF_NAME" \
             --notes "The Castle node: the small program COMMAND sets up on your other computers (Linux x86_64, Windows x64). On Windows, castle-node-windows-x64.msi installs it for you (no admin) and starts it when you sign in. Castle fetches the program files itself when it sets a node up; check each SHA-256."
