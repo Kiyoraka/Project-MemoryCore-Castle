@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- Fixed: the settings of the Pet and Solat cards ran off the edge of the window when the card stood on the right.
+
 ## 0.18.0 - 2026-12-27
 
 - New: the guide is inside Castle. Press ? in the top bar and it opens at the room you are in: steps with a picture of what to press, what appears and what to do when it does not, a table of everything in the room, and a search over every feature. APPS and the first run are written this way; the other chapters follow.
