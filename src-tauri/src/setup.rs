@@ -475,12 +475,25 @@ fn install_from_maker(cli: Cli, progress: impl Fn(&str)) -> Result<CliCheck, Str
     if check.installed { Ok(check) } else { Err(format!("{} is in its folder, but does not start. Press Check again.", cli.label())) }
 }
 
+static INSTALLING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// One install at a time: two would write the same files.
+fn one_install() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    match INSTALLING.try_lock() {
+        Ok(one) => Ok(one),
+        // an install that stopped badly holds nothing
+        Err(std::sync::TryLockError::Poisoned(one)) => Ok(one.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => Err("An install is still running. Wait until it is done, then press Check again.".into()),
+    }
+}
+
 /// Installs the member's app with npm and the Node Castle uses (theirs, or Castle's own), each line
 /// of npm's output to `progress`; ten minutes at most. Then the app is looked for again, its folder
 /// put on Castle's PATH so every room finds it.
 pub fn install_cli(cli: Cli, progress: impl Fn(&str) + Send + Sync + 'static) -> Result<CliCheck, String> {
     use std::io::{BufRead, BufReader};
     use std::sync::{Arc, Mutex};
+    let _one = one_install()?;
     let label = cli.label();
     if crate::maker_install::can(cli) {
         return install_from_maker(cli, progress);
@@ -755,6 +768,16 @@ mod tests {
         std::fs::write(root.join("main").join("identity-core.md"), "# [AI_NAME]\nbe [RELATIONSHIP_STYLE] for [YOUR_NAME]\n").unwrap();
         std::fs::write(root.join("main").join("notes.txt"), "[AI_NAME] stays in non-md files").unwrap();
         root
+    }
+
+    #[test]
+    fn a_second_install_is_refused_while_one_runs() {
+        let first = one_install().unwrap();
+        for cli in [Cli::Claude, Cli::Gemini] {
+            assert!(install_cli(cli, |_| panic!("nothing begins")).unwrap_err().contains("still running"));
+        }
+        drop(first);
+        assert!(one_install().is_ok(), "free again once the first is done");
     }
 
     #[test]
