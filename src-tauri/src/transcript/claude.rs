@@ -335,8 +335,9 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
         // A message sent while the companion was busy: it waits in the queue, then leaves it (taken in
         // mid-turn, or as the next turn's words).
         "queue-operation" => {
-            let text = unwrap_paste(record.get("content").and_then(Value::as_str).unwrap_or(""));
-            if text.is_empty() || text.starts_with('<') {
+            let raw = record.get("content").and_then(Value::as_str).unwrap_or("");
+            let text = unwrap_paste(raw);
+            if text.is_empty() || starts_with_tag(raw) {
                 return Vec::new();
             }
             let stamp = at.clone().unwrap_or_default();
@@ -358,7 +359,7 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
             if record.get("toolUseResult").is_some() {
                 return Vec::new();
             }
-            let text = match content {
+            let raw = match content {
                 Some(Value::String(text)) => text.clone(),
                 Some(Value::Array(blocks)) => blocks
                     .iter()
@@ -368,11 +369,11 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
                     .join("\n"),
                 _ => String::new(),
             };
-            // A paste comes wrapped in tags and a picture as `[Image #N]`: the wrapping goes first, so
-            // pasted words are never taken for a command's tag.
-            let text = unwrap_paste(&text);
+            // A paste comes wrapped in tags and a picture as `[Image #N]`: the wrapping goes before the
+            // words are shown.
+            let text = unwrap_paste(&raw);
             // Slash commands, hook and system wrappers arrive as tags; they are not the member's words.
-            if text.starts_with('<') {
+            if starts_with_tag(&raw) {
                 Vec::new()
             } else if text.is_empty() {
                 // a picture sent with no words (the phone app) is still the member's message
@@ -440,6 +441,16 @@ pub fn parse_line(line: &str) -> Vec<ChatEntry> {
 /// A follower for one Claude Code record.
 pub fn follower(path: PathBuf, since: SystemTime) -> Follower {
     Follower::new(path, since, parse_line, media_candidates)
+}
+
+/// Whether a record starts with a command's, a hook's or the system's tag. It is judged on the words
+/// as written, past any picture marker: what starts with a paste is the member's, whatever was pasted.
+fn starts_with_tag(raw: &str) -> bool {
+    let mut lead = raw.trim_start();
+    while let Some((_, rest)) = lead.split_once(']').filter(|(m, _)| m.strip_prefix("[Image #").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))) {
+        lead = rest.trim_start();
+    }
+    lead.starts_with('<') && !lead.strip_prefix("<pasted_content").is_some_and(|rest| rest.starts_with(|c: char| c == '>' || c.is_whitespace()))
 }
 
 /// The member's words with Claude Code's paste wrapping taken off: a paste arrives as
@@ -547,6 +558,25 @@ mod tests {
         assert!(parse_line(too_long).is_empty());
         let limit = r#"{"type":"assistant","uuid":"u8","isApiErrorMessage":true,"message":{"role":"assistant","content":[{"type":"text","text":"You've hit your limit"}]}}"#;
         assert_eq!(parse_line(limit).len(), 1);
+    }
+
+    #[test]
+    fn a_pasted_page_of_code_is_still_the_members_message() {
+        let user = |text: &str| parse_line(&serde_json::json!({ "type": "user", "uuid": "h", "message": { "content": text } }).to_string());
+        let waiting = |text: &str| parse_line(&serde_json::json!({ "type": "queue-operation", "operation": "enqueue", "timestamp": "t", "content": text }).to_string());
+        let paste = |words: &str| format!("<pasted_content id=\"a\">\n{words}\n</pasted_content id=\"a\">");
+        for code in ["<template>\n  <div/>\n</template>", "<?xml version=\"1.0\"?>", "<!DOCTYPE html>"] {
+            for raw in [paste(code), format!("\n\n{}", paste(code)), format!("[Image #3]\n\n{}", paste(code))] {
+                assert_eq!(user(&raw).first().map(|e| e.text.as_str()), Some(code), "{raw}");
+                assert_eq!(waiting(&raw).first().map(|e| e.text.as_str()), Some(code), "{raw}");
+            }
+        }
+        // a command's or the system's tag stays out, even with a paste or a picture marker beside it
+        for raw in ["<command-name>/clear</command-name>".to_string(), format!("<command-args>{}</command-args>", paste("x")), format!("<system-reminder>a</system-reminder>\n{}", paste("x")), "[Image #1] <task-notification>x</task-notification>".to_string(), "<pasted_contents>x".to_string()] {
+            assert!(user(&raw).is_empty() && waiting(&raw).is_empty(), "{raw}");
+        }
+        // an empty paste says nothing
+        assert!(user(&paste("")).is_empty() && waiting(&paste("")).is_empty());
     }
 
     #[test]
