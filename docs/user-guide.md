@@ -182,7 +182,7 @@ Settings > Companion > **Thinks with** > **Gemini**. No terminal is needed: **In
 - It opens your companion's memory without asking each time, and that one command only. For everything else Google's program judges what needs your yes: in its auto mode it does ordinary edits and safe commands by itself and asks about the rest in Log.
 - The chat room, mail and other background work still need Claude Code or Codex. Pictures need a ChatGPT key.
 
-**When you change the app**, the new one takes over as soon as the reply being written is finished. **Switch now** does not wait.
+**When you change the app**, the new one takes over as soon as the reply being written is finished. **Switch now** does not wait for the reply, but a picture Codex is drawing is always finished first.
 
 ### BRAIN: another mind answers while she rests
 
