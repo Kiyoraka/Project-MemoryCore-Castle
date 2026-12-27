@@ -5,6 +5,20 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 ## Unreleased
 
 - New: the guide is inside Castle. Press ? in the top bar and it opens at the room you are in: steps with a picture of what to press, what appears and what to do when it does not, a table of everything in the room, and a search over every feature. APPS is the first room written this way; the others follow.
+- New: three themes with a living scene behind your own arrangement of cards: Apex Night, Frontline Unit and Hangar Unit (#159, thanks, ashranhelmi).
+- New: Settings > Database > Wake with: everything, or only the newest notes up to a number of tokens, with the rest listed by title; each section can be Automatic, Always wakes or Sleeps (#183, thanks, SherlockianAsh).
+- Reality's Merge is careful: it names the branch it goes into and asks when that is not the one the work began on, never writes over ignored files or through a link, and puts everything back when it fails half way (#172, #173, #177, #182, thanks, SherlockianAsh).
+- Reality keeps finished work it could not save, with Try again beside it, keeps each project's task to itself, saves a rename by capital letters, and refuses a link or a repository it cannot hold by name (#174, #175, #178 to #181, thanks, SherlockianAsh).
+- Quitting Castle ends the Codex at work in Reality, and copies a crash left behind are cleared (#176, thanks, SherlockianAsh).
+- Your decrees reach COMMAND's computers too, read first there and never changed there (#162, #188, thanks, SherlockianAsh).
+- Chat shows Claude Code's warning about bypass mode as a card, gives that mode a pill of its own, and remembers your own yes to the warning (#166 to #168, thanks, SherlockianAsh).
+- Fixed: Chat lost a message that was all pasted HTML, and saw nothing on a tall screen (#161, #165, thanks, SherlockianAsh).
+- Fixed: a brain's chat lost its draft when another tab was opened, and a provider just typed went back to the old one when its key was kept (#163, #164, thanks, SherlockianAsh).
+- Fixed: a failed Claude run was kept as if it were the answer (#160, thanks, SherlockianAsh).
+- Fixed: the notice on the phone about a full memory uses your companion's name, and can no longer start HOME fresh by itself (#187, thanks, SherlockianAsh).
+- Fixed: `--` as a startup argument and CLAUDE_CONFIG_DIR as a session variable are refused with the reason; they left a session broken or Chat empty (#185, #186, thanks, SherlockianAsh).
+- Fixed: git that ran past its time limit went on in the background (#171, thanks, SherlockianAsh).
+- Security: Codex's closed runs leave your own command rules out, and words of a mail or a guest that Codex repeats can no longer open its wall (#169, #170, thanks, SherlockianAsh).
 - Fixed: with an older git, work in Reality that only moved or renamed files was taken for nothing, and its copy was deleted. A backup of files that only moved was skipped until the next change.
 
 ## 0.17.0 - 2026-12-26
