@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
         @setup="emit('setup')"
       />
 
-      <DreamTab v-if="showsDream" :folder="dreamProject.folder" :name="dreamProject.name" :brain="worker.label" />
+      <DreamTab v-if="showsDream" :folder="dreamProject.folder" :name="dreamProject.name" :brain="worker.label" :shown="visible" />
 
       <div v-if="idleProject && !showsDream" class="nothing widget">
         <p class="title">{{ idleProject.name }}</p>

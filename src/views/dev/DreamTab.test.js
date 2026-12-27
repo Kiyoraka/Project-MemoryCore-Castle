@@ -32,3 +32,24 @@ describe('work that could not be saved, on the page', () => {
     expect(page.html).toContain('the work in it is lost')
   })
 })
+
+describe('Merge, on the page', () => {
+  const done = { ...work, state: 'waiting', account: 'ok' }
+  const page = (offer, over) => shown(done, { changes: { files: [], diff: '' }, offer, ...over })
+
+  it('names the branch on its button', async () => {
+    expect((await page({ label: 'Merge into main', off: '', ask: '' })).buttons).toContainEqual({ words: 'Merge into main', off: false })
+  })
+
+  it('is off with its reason', async () => {
+    const got = await page({ label: 'Merge', off: 'No branch here.', ask: '' })
+    expect(got.buttons).toContainEqual({ words: 'Merge', off: true })
+    expect(got.html).toContain('No branch here.')
+  })
+
+  it('shows its one question only after the first press', async () => {
+    const offer = { label: 'Merge into side', off: '', ask: 'Another branch. Press again.' }
+    expect((await page(offer)).html).not.toContain('Press again')
+    expect((await page(offer, { asked: true })).html).toContain('Press again')
+  })
+})

@@ -1,7 +1,7 @@
 <script setup>
 // Another brain at work in a DEV project (Kiyo's pick castle-dream-dev-tab-1): its steps on the left, its branch, what
 // it changed and See changes · Merge · Drop on the right (Try again · Drop when its work could not be saved). It works in a copy; the member's own files are untouched
-// until they press Merge, and nothing here ever pushes.
+// until they press Merge (into the branch checked out then), and nothing here ever pushes.
 import DiffView from './DiffView.vue'
 import { useReality } from './useReality.js'
 
@@ -11,7 +11,7 @@ const props = defineProps({
   brain: { type: String, default: 'Codex' },
   shown: { type: Boolean, default: true },
 })
-const { works, branch, changes, task, busy, problem, asking, diff, work, working, STATE, start, decide, saveAgain, end } = useReality(() => props.folder)
+const { works, branch, changes, task, busy, problem, asking, diff, work, working, offer, asked, STATE, start, decide, saveAgain, end } = useReality(() => props.folder, () => props.shown)
 </script>
 
 <template>
@@ -41,7 +41,9 @@ const { works, branch, changes, task, busy, problem, asking, diff, work, working
         <template v-if="work.state === 'waiting' || work.state === 'unsaved'">
           <template v-if="work.state === 'waiting'">
             <button :disabled="!changes" @click="diff = changes.diff">See changes</button>
-            <button class="main" :disabled="!!busy || !changes" @click="decide(true)">{{ busy === 'merge' ? 'Merging…' : 'Merge' }}</button>
+            <button class="main" :disabled="!!busy || !changes || !!offer.off" @click="decide(true)">{{ busy === 'merge' ? 'Merging…' : offer.label }}</button>
+            <p v-if="offer.off" class="dim">{{ offer.off }}</p>
+            <p v-else-if="offer.ask && asked" class="problem" role="alert">{{ offer.ask }}</p>
           </template>
           <template v-else>
             <p class="dim">The work is finished, but it could not be saved into your project. Its copy is kept.</p>
