@@ -10,12 +10,15 @@
 //! - **VPN wanted but down** (connecting, or dropped): it refuses. The pages wait; they never fall back
 //!   to the member's own line without their word.
 //!
+//! A connection keeps the road it was opened on, so when the road changes every connection on another one is
+//! closed (`close_others`): the page opens it again, on the road of now.
+//!
 //! It listens on 127.0.0.1 only, on a free port chosen at start, CONNECT only, no authentication
 //! (nothing outside the PC can reach it). Names are resolved here, so the page's DNS follows the same road.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 const DIAL_CAP: Duration = Duration::from_secs(15);
@@ -40,11 +43,50 @@ pub enum Road {
 
 /// The road now: the VPN's address while it is up, a refusal while it is wanted but down, else direct.
 pub fn road_now() -> Road {
-    match crate::browser_vpn::bound_ip() {
-        Some(ip) => Road::Through(ip),
-        None if crate::browser_vpn::wanted() => Road::Refuse,
-        None => Road::Direct,
+    crate::browser_vpn::road()
+}
+
+/// The connections open now, each with the road it was opened on.
+struct Live(Mutex<(u64, Vec<(u64, Road, TcpStream, TcpStream)>)>);
+
+static LIVE: Live = Live::new();
+
+impl Live {
+    const fn new() -> Live {
+        Live(Mutex::new((0, Vec::new())))
     }
+
+    fn keep(&self, road: Road, client: &TcpStream, upstream: &TcpStream) -> std::io::Result<Kept<'_>> {
+        let ends = (client.try_clone()?, upstream.try_clone()?);
+        let mut live = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        live.0 += 1;
+        let id = live.0;
+        live.1.push((id, road, ends.0, ends.1));
+        Ok(Kept(self, id))
+    }
+
+    /// Closes every connection that is not on `road`.
+    fn close_others(&self, road: Road) {
+        let live = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        for (_, _, client, upstream) in live.1.iter().filter(|c| c.1 != road) {
+            let _ = client.shutdown(Shutdown::Both);
+            let _ = upstream.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+/// One connection on the list, off it when it ends.
+struct Kept<'a>(&'a Live, u64);
+
+impl Drop for Kept<'_> {
+    fn drop(&mut self) {
+        self.0 .0.lock().unwrap_or_else(|p| p.into_inner()).1.retain(|c| c.0 != self.1);
+    }
+}
+
+/// The road has changed: no page stays on another one.
+pub fn close_others(road: Road) {
+    LIVE.close_others(road);
 }
 
 // ---------------------------------------------------------------- pure
@@ -135,8 +177,8 @@ fn pipe(mut from: TcpStream, mut to: TcpStream) {
     let _ = to.shutdown(Shutdown::Write);
 }
 
-/// One page connection, start to end, on the road `road` gives.
-pub fn serve(mut client: TcpStream, road: impl Fn() -> Road) -> std::io::Result<()> {
+/// One page connection, start to end, on the road `road_now` gives.
+fn serve(mut client: TcpStream, live: &Live, road_now: impl Fn() -> Road) -> std::io::Result<()> {
     client.set_read_timeout(Some(DIAL_CAP))?;
     let mut buf = [0u8; 300];
     let n = client.read(&mut buf)?;
@@ -153,7 +195,7 @@ pub fn serve(mut client: TcpStream, road: impl Fn() -> Road) -> std::io::Result<
             return Ok(());
         }
     };
-    let road = road();
+    let road = road_now();
     if road == Road::Refuse {
         client.write_all(&reply(2))?; // not allowed by the rules: the VPN is wanted and down
         return Ok(());
@@ -163,6 +205,12 @@ pub fn serve(mut client: TcpStream, road: impl Fn() -> Road) -> std::io::Result<
         client.write_all(&reply(4))?; // host unreachable
         return Ok(());
     };
+    // on the list first, then the road once more: a change while it dialled is not missed
+    let _kept = live.keep(road, &client, &upstream)?;
+    if road_now() != road {
+        client.write_all(&reply(2))?;
+        return Ok(());
+    }
     client.write_all(&reply(0))?;
     client.set_read_timeout(Some(IDLE_CAP))?;
     upstream.set_read_timeout(Some(IDLE_CAP))?;
@@ -184,7 +232,7 @@ pub fn start() -> Option<u16> {
     std::thread::spawn(move || {
         for conn in listener.incoming().flatten() {
             std::thread::spawn(move || {
-                let _ = serve(conn, road_now);
+                let _ = serve(conn, &LIVE, road_now);
             });
         }
     });
@@ -254,7 +302,7 @@ mod tests {
         std::thread::spawn(move || {
             for c in l.incoming().flatten() {
                 std::thread::spawn(move || {
-                    let _ = serve(c, move || road);
+                    let _ = serve(c, &LIVE, move || road);
                 });
             }
         });
@@ -292,6 +340,51 @@ mod tests {
     fn a_page_waits_when_the_vpn_is_wanted_but_down() {
         let (_, code) = connect_through(proxy(Road::Refuse), echo());
         assert_eq!(code, 2);
+    }
+
+    #[test]
+    fn a_change_of_road_closes_what_was_opened_on_another() {
+        let live: &'static Live = Box::leak(Box::new(Live::new()));
+        let now: &'static Mutex<Road> = Box::leak(Box::new(Mutex::new(Road::Direct)));
+        let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let at = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let _ = serve(c, live, || *now.lock().unwrap());
+                });
+            }
+        });
+        let target = echo();
+        let (mut old, _) = connect_through(at, target);
+        let vpn = Road::Through(Ipv4Addr::LOCALHOST);
+        *now.lock().unwrap() = vpn;
+        let (mut new, _) = connect_through(at, target);
+        live.close_others(vpn);
+        let mut back = [0u8; 2];
+        assert!(!matches!(old.read(&mut back), Ok(n) if n > 0), "the old one is closed");
+        assert!(old.write_all(b"hi").is_err() || !matches!(old.read(&mut back), Ok(n) if n > 0), "and carries nothing more");
+        new.write_all(b"hi").unwrap();
+        new.read_exact(&mut back).unwrap();
+        assert_eq!(&back, b"hi", "one on the road of now stays");
+        drop((old, new));
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !live.0.lock().unwrap().1.is_empty() {
+            assert!(std::time::Instant::now() < until, "an ended connection leaves the list");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_road_that_changes_while_it_dials_is_not_used() {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let at = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (c, _) = l.accept().unwrap();
+            let _ = serve(c, &Live::new(), || if asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 { Road::Direct } else { Road::Refuse });
+        });
+        assert_eq!(connect_through(at, echo()).1, 2);
     }
 
     #[test]

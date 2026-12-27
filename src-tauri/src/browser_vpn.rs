@@ -19,6 +19,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
+use crate::browser_proxy::Road;
 use std::time::{Duration, Instant};
 
 /// Castle's own adapter and connection setting in SoftEther.
@@ -183,19 +184,33 @@ pub struct Vpn {
 
 static NOW: Mutex<Option<Vpn>> = Mutex::new(None);
 
+/// Reads or changes the VPN's state; when the change turns the pages' road, what is open on the old one is closed.
 fn with<T>(f: impl FnOnce(&mut Vpn) -> T) -> T {
     let mut g = NOW.lock().unwrap();
-    f(g.get_or_insert_with(Vpn::default))
+    let vpn = g.get_or_insert_with(Vpn::default);
+    let before = road_of(vpn);
+    let said = f(vpn);
+    let after = road_of(vpn);
+    drop(g);
+    if before != after {
+        crate::browser_proxy::close_others(after);
+    }
+    said
 }
 
-/// The address the proxy binds to: Some only while connected.
-pub fn bound_ip() -> Option<std::net::Ipv4Addr> {
-    with(|v| if v.connected { v.ip.as_deref().and_then(|i| i.parse().ok()) } else { None })
+/// The road the pages take in this state (pure): through the adapter only while connected; asked for (connecting
+/// or dropped) but not up: none, the proxy fails closed.
+fn road_of(v: &Vpn) -> Road {
+    match v.ip.as_deref().and_then(|i| i.parse().ok()) {
+        Some(ip) if v.connected => Road::Through(ip),
+        _ if v.connected || v.doing == "connecting" || v.doing == "dropped" => Road::Refuse,
+        _ => Road::Direct,
+    }
 }
 
-/// Whether the browser asked for the VPN (on, connecting or dropped): the proxy fails closed then.
-pub fn wanted() -> bool {
-    with(|v| v.connected || v.doing == "connecting" || v.doing == "dropped")
+/// The road now, for the proxy.
+pub fn road() -> Road {
+    with(|v| road_of(v))
 }
 
 /// The member's server from the settings, None when none is written yet.
@@ -221,7 +236,10 @@ pub fn state(settings: &crate::settings::Settings) -> Vpn {
         }
         v.connected = up;
         if up {
-            v.ip = adapter_ip().map(|i| i.to_string());
+            // an address that could not be read this once stays the last one: binding to one that is gone only fails
+            if let Some(ip) = adapter_ip() {
+                v.ip = Some(ip.to_string());
+            }
             if v.doing == "dropped" {
                 v.doing.clear();
             }
@@ -376,6 +394,17 @@ pub async fn browser_vpn_disconnect() -> Result<Vpn, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_road_follows_the_vpn_and_never_falls_back_while_it_is_wanted() {
+        let at = |connected, doing: &str, ip: Option<&str>| road_of(&Vpn { connected, doing: doing.into(), ip: ip.map(str::to_string), ..Vpn::default() });
+        assert_eq!(at(false, "", None), Road::Direct);
+        assert_eq!(at(false, "setting up", None), Road::Direct);
+        assert_eq!(at(true, "", Some("10.211.5.7")), Road::Through("10.211.5.7".parse().unwrap()));
+        assert_eq!(at(true, "", None), Road::Refuse);
+        assert_eq!(at(false, "connecting", None), Road::Refuse);
+        assert_eq!(at(false, "dropped", Some("10.211.5.7")), Road::Refuse);
+    }
 
     fn mine() -> Server {
         server_of("vpn.example.org", 443, "VPN", "rin").unwrap()
