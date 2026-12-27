@@ -73,6 +73,9 @@ pub fn variable_refusal(name: &str, value: &str) -> Option<String> {
     if upper.starts_with("CASTLE_") || CASTLE_VARIABLES.contains(&upper.as_str()) || crate::env::NEVER_INHERITED.contains(&upper.as_str()) {
         return Some(format!("{name}: Castle sets or removes this one itself."));
     }
+    if upper == "CLAUDE_CONFIG_DIR" {
+        return Some(format!("{name}: Castle reads Claude Code's records in its usual folder, so Chat would stay empty with another one."));
+    }
     if SECRET_ENDINGS.iter().any(|ending| upper.ends_with(ending)) {
         return Some(format!("{name}: this looks like a key, and a value here is kept as plain text. Keys belong in Settings > Connect > Keys."));
     }
@@ -316,6 +319,7 @@ mod tests {
         for name in ["", "1ST", "A B", "A=B", "É"] {
             assert!(variable_refusal(name, "1").unwrap().contains("not a variable name"), "{name:?}");
         }
+        assert!(variable_refusal("Claude_Config_Dir", "D:/claude").unwrap().contains("Chat would stay empty"));
         assert!(variable_refusal("OK", "a\nb").is_some());
         assert!(variable_refusal("TOKENS_MAX", "1").is_none() && variable_refusal("KEYBOARD", "1").is_none(), "only the ending marks a key");
     }
