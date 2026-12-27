@@ -43,7 +43,8 @@ export function build() {
 function folderPrint(folder) {
   if (!existsSync(folder)) return 'none'
   const hash = createHash('sha256')
-  for (const name of readdirSync(folder, { recursive: true }).map(String).sort()) {
+  // a helper of the member's own (WhatsApp's) may write its log at any moment, with their Castle closed too
+  for (const name of readdirSync(folder, { recursive: true }).map(String).filter((n) => !n.endsWith('.log')).sort()) {
     try {
       const s = statSync(join(folder, name))
       hash.update(`${name}|${s.isDirectory() ? 'folder' : `${s.size}|${s.mtimeMs}`}\n`)
