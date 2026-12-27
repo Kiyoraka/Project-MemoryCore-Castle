@@ -1,0 +1,27 @@
+# A pull request that changes a screen (src/**/*.vue) changes the manual too: docs/user-guide.md or a picture in
+# docs/manual. When there is nothing to say, its description says so: "Manual: not needed - <why>".
+name: Manual
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  manual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # the description comes in as a variable: it is read as words, never put into a command
+      - run: node scripts/manual/check.mjs --pull "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}

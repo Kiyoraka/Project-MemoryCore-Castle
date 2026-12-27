@@ -1,5 +1,5 @@
 <!-- Use type: short description for the title, e.g. fix: verify companion presence.
-Read CONTRIBUTING.md. Keep all four headings; use Not applicable where needed.
+Read CONTRIBUTING.md. Keep all five headings; use Not applicable where needed.
 Replace the prompts below with concise evidence. -->
 
 ## Problem
@@ -15,6 +15,11 @@ Replace the prompts below with concise evidence. -->
 <!-- Exact commands and completed results, failures/skips, and environment assumptions.
 For UI changes, add a screenshot or before/after description.
 Label private/local-only tooling. For docs-only changes, say which formatting/link checks ran. -->
+
+## Manual
+
+<!-- A changed screen (src/**/*.vue) changes docs/user-guide.md or docs/manual too, or say here in one line:
+Manual: not needed - <why> -->
 
 ## Risks and limitations
 

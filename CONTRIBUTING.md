@@ -20,7 +20,7 @@ Describe the final change, not the history of the conversation or work session.
 ## Pull request descriptions
 
 Use the [PR template](.github/pull_request_template.md) for every PR, including
-drafts. Keep its four headings in this order; write `Not applicable` where a
+drafts. Keep its five headings in this order; write `Not applicable` where a
 section does not apply. A small change needs only a sentence or two per section.
 
 1. **Problem**: explain the user-visible problem or missing capability. For bugs,
@@ -30,7 +30,9 @@ section does not apply. A small change needs only a sentence or two per section.
 3. **Validation**: record exact commands and completed results, including failures,
    skips, and relevant environment assumptions. Include screenshots or a short
    before/after description for visible UI changes.
-4. **Risks and limitations**: list compatibility concerns, required configuration,
+4. **Manual**: say where the guide changed, or `Manual: not needed - <why>`
+   (see [Every update carries its manual](#every-update-carries-its-manual)).
+5. **Risks and limitations**: list compatibility concerns, required configuration,
    dependencies, and checks that were not run. Write `None identified` when
    appropriate; do not imply that an unrun check passed.
 
@@ -38,6 +40,32 @@ Check the description against the final diff before requesting review. If the sc
 changes, update both the title and description. Avoid raw logs and unsupported
 claims that a failure is pre-existing; compare the same command and environment
 on the base commit before making that claim.
+
+
+## Every update carries its manual
+
+The manual is `docs/user-guide.md`. Castle shows it behind the **?**, and GitHub shows the same file. A change a member
+can see or press is not finished until the manual says it.
+
+- **A changed screen** (`src/**/*.vue`) changes the guide or its pictures in the same pull request. When there is nothing
+  to say, write one line in the description: `Manual: not needed - <why>`. The **Manual** check reads it.
+- **A new thing in the changelog** gets a line in `docs/manual/covered.json`: the first words of its changelog line and
+  `guide`, the anchor where the guide explains it (or `notNeeded`, and why). A version cannot be made while one is
+  missing. Lines that begin with *Fixed*, *Security* or *For builders* need none.
+- **A step** says three things, each on a line of its own: **What to press**, **What appears** and **If it does not**.
+  Write for someone who has never used a terminal, with the words that stand on the screen.
+- **A picture** is a WebP under 150 KB, taken by the camera and never by hand. It opens a practice Castle beside your own
+  (Windows), with an invented member, and refuses a page that shows a name, an address, a key or a real folder:
+
+  ```
+  npm run manual:build                                    the practice Castle, built from your code
+  node scripts/manual/stage.mjs --install --database      once: its own Claude Code and its own database
+  npm run manual:shots -- --only pet-1                    the pictures named in docs/manual/shots.json
+  npm run manual:shots -- --changed                       every picture whose screen changed
+  npm run manual:check                                    what is missing, and what to do about it
+  ```
+
+  On a Mac, or without the practice Castle, write the words and say in the pull request which picture is needed.
 
 ## Validation
 
