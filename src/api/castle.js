@@ -1190,6 +1190,7 @@ export const onNodeSetupStep = (handler) => listen('castle://node-setup', (event
 // ---------- BRAIN: another mind answers in HOME while the main companion rests (cmd_brain.rs) ----------
 // -> { choice, main, mainLabel, notReady: { need, message } | null, cards: [{ kind, label, model, problem, leaves }], hasProviderKey, canSpeak, canDraw }
 export const brainState = () => invoke('brain_state')
+export const brainBusy = () => invoke('brain_busy')
 export const brainMakeHouses = (adminUser = null, adminPassword = null) => invoke('brain_make_houses', { adminUser, adminPassword })
 export const brainSet = (choice) => invoke('brain_set', { choice })
 export const brainProviderKey = (base, key) => invoke('brain_provider_key', { base, key })

@@ -28,6 +28,11 @@ const LINE_MOST: usize = 6_000;
 /// One beat at a time.
 static PLAYING: AtomicBool = AtomicBool::new(false);
 
+/// Whether a beat is being written now.
+pub(crate) fn playing() -> bool {
+    PLAYING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// The world as it was at its opening: what the member's own adventure found, fought and reached is left out, so the
 /// brain's run is its own and their story stays theirs. Pure.
 pub fn opening_of(setting: &str) -> String {
@@ -281,8 +286,13 @@ pub async fn reality_story_play(world: String, visit: Option<String>, words: Str
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    pub(crate) fn while_playing(look: impl FnOnce()) {
+        let _one = crate::cmd_brain::Held::take(&PLAYING, "busy").unwrap();
+        look();
+    }
     use std::cell::RefCell;
 
     const GOOD: &str = r#"{"chapter":"Chapter 1","scene":"scenes/01-gate.png","lines":[{"speaker":"","text":"Mist."},{"speaker":"Mira","text":"Halt!"}],"choices":["Go on","Wait","(Say something)"]}"#;

@@ -10,7 +10,7 @@ use crate::settings::{Cli, Settings, SettingsStore};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -32,6 +32,10 @@ const PICTURES_A_DAY: usize = 5;
 /// One line at a time, and one voice or picture.
 static ANSWERING: AtomicBool = AtomicBool::new(false);
 static MAKING: AtomicBool = AtomicBool::new(false);
+/// Pages of a diary being written, some of them beside a turn.
+static WRITING: AtomicUsize = AtomicUsize::new(0);
+/// An engine being fetched.
+static FETCHING: AtomicBool = AtomicBool::new(false);
 /// The choice is read, changed and saved by one hand at a time.
 static CHOOSING: Mutex<()> = Mutex::new(());
 
@@ -41,6 +45,19 @@ pub(crate) fn change_choice(settings: &Path, f: impl FnOnce(&mut Choice)) -> Res
     let mut choice = brain::load(settings);
     f(&mut choice);
     brain::save(settings, &choice)
+}
+
+struct Writing;
+impl Writing {
+    fn begin() -> Writing {
+        WRITING.fetch_add(1, Ordering::SeqCst);
+        Writing
+    }
+}
+impl Drop for Writing {
+    fn drop(&mut self) {
+        WRITING.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 pub(crate) struct Held(&'static AtomicBool);
@@ -137,7 +154,6 @@ pub async fn brain_engine_install(build: String, app: AppHandle, store: State<'_
     offered()?;
     let (folder, settings) = (store.folder().to_path_buf(), store.get());
     off_main(move || {
-        static FETCHING: AtomicBool = AtomicBool::new(false);
         let _one = Held::take(&FETCHING, "It is downloading already.")?;
         crate::engine_host::install(&app, &folder, &build)?;
         {
@@ -149,6 +165,13 @@ pub async fn brain_engine_install(build: String, app: AppHandle, store: State<'_
         Ok(state(&folder, &settings))
     })
     .await
+}
+
+/// Whether a brain is at work: a reply, a page, a voice or a picture, an engine on its way, Reality's task or a story's
+/// next beat. "Update by itself" waits for it, because an update restarts Castle.
+#[tauri::command]
+pub fn brain_busy() -> bool {
+    [&ANSWERING, &MAKING, &FETCHING].iter().any(|flag| flag.load(Ordering::SeqCst)) || WRITING.load(Ordering::SeqCst) > 0 || crate::cmd_reality::working() || crate::dream_room::playing()
 }
 
 #[derive(Serialize)]
@@ -536,6 +559,7 @@ fn did(houses: &Houses, id: &str, day: &str, names: &Names) -> Result<(Vec<Strin
 
 /// The brain's own page of a day, from that day alone. `force` writes it again.
 fn write_diary(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, day: &str, force: bool) -> Result<DiaryEntry, String> {
+    let _writing = Writing::begin();
     let (houses, names) = (houses(settings)?, names(settings));
     let (did, newest) = did(&houses, &me.id, day, &names)?;
     let had = brain::Day { talk: houses.talk_of_day(&me.id, day)?, did };
@@ -734,6 +758,22 @@ mod tests {
         assert_eq!(day_before("2026-03-01", 1), "2026-02-28");
         assert_eq!(day_before("2027-01-03", 7), "2026-12-27");
         assert!(a_day("2026-12-25").is_ok() && a_day("2026-13-01").is_err() && a_day("' OR 1").is_err());
+    }
+
+    #[test]
+    fn a_brain_at_work_is_said() {
+        assert!(!brain_busy());
+        for flag in [&ANSWERING, &MAKING, &FETCHING] {
+            let _held = Held::take(flag, "busy").unwrap();
+            assert!(brain_busy());
+        }
+        let (one, other) = (Writing::begin(), Writing::begin());
+        drop(one);
+        assert!(brain_busy(), "a page is still being written");
+        drop(other);
+        crate::cmd_reality::while_working(|| assert!(brain_busy()));
+        crate::dream_room::tests::while_playing(|| assert!(brain_busy()));
+        assert!(!brain_busy(), "and it ends with the work");
     }
 
     #[test]
