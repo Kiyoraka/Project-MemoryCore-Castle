@@ -388,7 +388,7 @@ pub fn run(app: &AppHandle, item: &Item, stop: Arc<AtomicBool>) -> Result<bool, 
     }
     let reported = final_path.lock().unwrap().clone();
     let path = finished_file(reported.as_deref(), &folder, started).ok_or("The video tool finished, but its file was not found in the folder.")?;
-    downloads::mark_from_internet(&path, &item.url, "");
+    downloads::mark_from_internet(&path, &item.url, "", item.private);
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     downloads::set(id, |i| {
