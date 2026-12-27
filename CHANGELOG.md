@@ -6,6 +6,10 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 - New: the guide is inside Castle. Press ? in the top bar and it opens at the room you are in: steps with a picture of what to press, what appears and what to do when it does not, a table of everything in the room, and a search over every feature. APPS is the first room written this way; the others follow.
 - New: three themes with a living scene behind your own arrangement of cards: Apex Night, Frontline Unit and Hangar Unit (#159, thanks, ashranhelmi).
+- New: Solat, a HOME card with the prayer times of your zone in Malaysia, from JAKIM: the next prayer, the day's times, the Hijri date, and a reminder before each prayer if you like. Off until you switch it on (#219, thanks, SherlockianAsh).
+- New: your companion's memory can live in a database on another computer or in a cloud. Castle checks the place, copies and compares every table before it switches, and always encrypts the way there; you can go back (#224, thanks, SherlockianAsh).
+- New: choose which files of a torrent to download, and set speed and connection limits (#220, #221, thanks, SherlockianAsh).
+- New: your own search sites in BROWSER's address bar: a short name, then what you look for (#222, thanks, SherlockianAsh).
 - New: Settings > Database > Wake with: everything, or only the newest notes up to a number of tokens, with the rest listed by title; each section can be Automatic, Always wakes or Sleeps (#183, thanks, SherlockianAsh).
 - Reality's Merge is careful: it names the branch it goes into and asks when that is not the one the work began on, never writes over ignored files or through a link, and puts everything back when it fails half way (#172, #173, #177, #182, thanks, SherlockianAsh).
 - Reality keeps finished work it could not save, with Try again beside it, keeps each project's task to itself, saves a rename by capital letters, and refuses a link or a repository it cannot hold by name (#174, #175, #178 to #181, thanks, SherlockianAsh).
@@ -33,6 +37,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - A waiting change of app says when a drawing holds it (#215, thanks, SherlockianAsh).
 - Fixed: a computer that slept was reported as a frozen page, and the chat room could drop a face it still showed (#208, #216, thanks, SherlockianAsh).
 - For builders: Vite 8.3.8, past a critical advisory against its development server (it is not in the app), and a helper's release is never GitHub's latest (#209, #218, thanks, SherlockianAsh).
+- Fixed: a secure web socket (the Discord bridge, COMMAND's sessions) could end before it connected (#223, thanks, SherlockianAsh).
 - Fixed: DEV's Source showed every line of a new `.env` or key file that git does not ignore. It says "Kept private, not shown" now, staged or not, as FILES does (#140, thanks, SherlockianAsh).
 - Fixed: with an older git, work in Reality that only moved or renamed files was taken for nothing, and its copy was deleted. A backup of files that only moved was skipped until the next change.
 
