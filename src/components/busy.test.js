@@ -187,6 +187,22 @@ describe('the background read', () => {
     expect(busyNow().busy).toBe(false)
   })
 
+  it('a file coming down is busy until it is done, paused or failed', async () => {
+    let state = 'running'
+    const watch = watchBackground({ downloads: async () => [{ state: 'done' }, { state }] })
+    for (const at of ['running', 'queued', 'native']) {
+      state = at
+      await watch.refresh()
+      expect(busyNow().reasons).toEqual(['downloads'])
+    }
+    for (const at of ['done', 'paused', 'failed', 'removed']) {
+      state = at
+      await watch.refresh()
+      expect(busyNow().busy).toBe(false)
+    }
+    watch.stop()
+  })
+
   it('a brain at work is busy, asked again right before the restart', async () => {
     let working = false
     const watch = watchBackground({ brains: async () => working })

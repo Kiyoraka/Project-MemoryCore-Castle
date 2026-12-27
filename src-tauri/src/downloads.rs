@@ -236,9 +236,18 @@ pub struct Item {
 /// The items worth keeping on disk: never a private tab's.
 pub fn persisted(items: &[Item]) -> Vec<Item> {
     items.iter().filter(|i| !i.private).cloned().map(|mut i| {
-        if i.state == "running" {
-            i.state = "paused".into();
-            i.speed = 0;
+        match i.state.as_str() {
+            // nothing starts by itself after a restart
+            "running" | "queued" => {
+                i.state = "paused".into();
+                i.speed = 0;
+            }
+            // the page that carried it is gone
+            "native" => {
+                i.state = "failed".into();
+                i.line = "Castle closed before the page's own download finished.".into();
+            }
+            _ => {}
         }
         i.cookies.clear();
         i
@@ -1211,6 +1220,12 @@ mod tests {
         NATIVE.lock().unwrap().push("https://x.com/f.zip".into());
         assert!(native_allowed("https://x.com/f.zip"));
         assert!(!native_allowed("https://x.com/f.zip")); // once
+    }
+
+    #[test]
+    fn no_download_is_left_waiting_for_ever_after_a_restart() {
+        let at = |state: &str| persisted(&[Item { state: state.into(), ..Item::default() }])[0].state.clone();
+        assert_eq!(["running", "queued", "native", "paused", "done", "failed"].map(at), ["paused", "paused", "failed", "paused", "done", "failed"]);
     }
 
     #[test]
