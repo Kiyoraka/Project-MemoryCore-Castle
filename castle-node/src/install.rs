@@ -360,6 +360,7 @@ fn run_hidden(program: &str, args: &[&str]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn settings_name_loopback_and_tailscale_on_one_port() {
@@ -380,7 +381,12 @@ mod tests {
         let port = held.local_addr().unwrap().port();
         assert!(!port_is_free(port, &[IpAddr::V4(Ipv4Addr::LOCALHOST)]));
         drop(held);
-        assert!(port_is_free(port, &[IpAddr::V4(Ipv4Addr::LOCALHOST)]));
+        // a program another test starts just then may hold a copy of the port for a moment
+        let until = Instant::now() + Duration::from_secs(5);
+        while !port_is_free(port, &[IpAddr::V4(Ipv4Addr::LOCALHOST)]) {
+            assert!(Instant::now() < until, "the port stayed taken");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]
