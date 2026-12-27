@@ -325,6 +325,14 @@ impl Houses {
             .map_err(down)
     }
 
+    /// The newest day before `day` on which something was said, done or told here.
+    pub fn last_day_before(&self, id: &str, day: &str) -> Result<Option<String>, String> {
+        let db = self.house(id)?;
+        let newest = |table: &str| format!("SELECT MAX(day) AS day FROM `{db}`.`{table}` WHERE day < ?");
+        let sql = format!("SELECT MAX(day) FROM ({} UNION ALL {} UNION ALL {}) AS days", newest("talk"), newest("work"), newest("rooms"));
+        self.conn()?.exec_first::<Option<String>, _, _>(sql, (day, day, day)).map(Option::flatten).map_err(down)
+    }
+
     /// One day's talk, oldest first (the newest lines when a day is very long).
     pub fn talk_of_day(&self, id: &str, day: &str) -> Result<Vec<TalkLine>, String> {
         let db = self.house(id)?;
@@ -529,6 +537,8 @@ mod tests {
         assert_eq!(houses.beats("codex", "story", "world-1").unwrap(), vec![(1, "{}".to_string())]);
         assert_eq!(houses.visits("codex", "story").unwrap(), vec![("world-1".to_string(), 1, 1)]);
         assert_eq!(houses.beats_of_day("codex", "2026-12-25").unwrap(), vec![(1, "world-1".to_string(), "{}".to_string())]);
+        assert_eq!(houses.last_day_before("codex", "2026-12-28").unwrap().as_deref(), Some("2026-12-25"));
+        assert_eq!(houses.last_day_before("codex", "2026-12-25").unwrap(), None);
         // the test's own things go
         for db in [house_name(&memory.name, "codex").unwrap(), memory.name.clone()] {
             root.query_drop(format!("DROP DATABASE IF EXISTS `{db}`")).unwrap();

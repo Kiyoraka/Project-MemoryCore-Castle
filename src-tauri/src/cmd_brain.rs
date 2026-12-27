@@ -9,6 +9,7 @@ use crate::brain_store::{Brain, DiaryEntry, Houses, LogRow, NotReady, Note, Talk
 use crate::settings::{Cli, Settings, SettingsStore};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -317,9 +318,10 @@ pub async fn brain_use(kind: String, app: AppHandle, store: State<'_, SettingsSt
                     if kind.is_empty() {
                         tell_main(&app, &settings, &choice, &houses);
                     }
-                    // its page of the day, beside this press and never holding it
+                    // its pages of the day and of the one it last had, beside this press and never holding it
                     let (folder, settings, choice) = (folder.clone(), settings.clone(), choice.clone());
                     std::thread::spawn(move || {
+                        last_page(&folder, &settings, &choice, &was, &today());
                         let _ = write_diary(&folder, &settings, &choice, &was, &today(), false);
                         if was.kind == "engine" {
                             crate::engine_host::stop();
@@ -619,17 +621,21 @@ fn write_diary(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, 
     Ok(page)
 }
 
-/// The day turned: the last talked day's page is written beside this turn, tried once for each run of Castle.
-pub(crate) fn yesterdays_page(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, day: &str) {
-    static TRIED: Mutex<Option<String>> = Mutex::new(None);
-    let key = format!("{} {day}", me.id);
-    if TRIED.lock().unwrap_or_else(|p| p.into_inner()).replace(key.clone()).as_deref() == Some(&key) {
+/// The day turned: the page of the last day before `day` it was here, tried once for each run of Castle.
+fn last_page(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, day: &str) {
+    static TRIED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    if !TRIED.lock().unwrap_or_else(|p| p.into_inner()).insert(format!("{} {day}", me.id)) {
         return;
     }
-    let (folder, settings, choice, me, before) = (folder.to_path_buf(), settings.clone(), choice.clone(), me.clone(), day_before(day, 1));
-    std::thread::spawn(move || {
-        let _ = write_diary(&folder, &settings, &choice, &me, &before, false);
-    });
+    if let Ok(Some(before)) = houses(settings).and_then(|h| h.last_day_before(&me.id, day)) {
+        let _ = write_diary(folder, settings, choice, me, &before, false);
+    }
+}
+
+/// That page written beside a turn.
+pub(crate) fn yesterdays_page(folder: &Path, settings: &Settings, choice: &Choice, me: &Brain, day: &str) {
+    let (folder, settings, choice, me, day) = (folder.to_path_buf(), settings.clone(), choice.clone(), me.clone(), day.to_string());
+    std::thread::spawn(move || last_page(&folder, &settings, &choice, &me, &day));
 }
 
 /// The brain of a house, as it is set now: a house whose brain is no longer set up can be read, never asked.
