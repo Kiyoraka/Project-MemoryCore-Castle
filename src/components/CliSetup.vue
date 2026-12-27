@@ -28,6 +28,8 @@ watch(() => props.check.cli, () => {
 watch(doing, (now) => emit('busy', !!now))
 onBeforeUnmount(() => {
   if (doing.value === 'sign-in') setupSignInCancel().catch(() => {})
+  // nobody is left to say it is over, and the page would keep its other apps locked
+  if (doing.value) emit('busy', false)
 })
 
 async function run(what, work) {
