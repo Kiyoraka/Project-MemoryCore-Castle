@@ -1,7 +1,7 @@
 <script setup>
 // PROFILE's decrees card, above the heart: the member's own standing rules for the companion
 // (decrees.rs). Only the member writes, changes or lifts one, here; the companion reads them and
-// wakes with them above everything else, in every room and tab. A decree is never deleted: it is
+// wakes with them above everything else, in every room and every Claude Code tab. A decree is never deleted: it is
 // lifted (kept, no longer binding) and can bind again.
 import { computed, ref, watch } from 'vue'
 import { dbDecrees, dbDecreeSave, dbDecreeStatus } from '../../api/castle.js'
@@ -82,7 +82,7 @@ watch(() => props.stamp, load, { immediate: true })
   <section class="decrees" :aria-label="`Your decrees for ${props.companion}`">
     <p class="title has-tip">
       Your decrees
-      <HelpTip block :text="`Your own standing rules for ${props.companion}. They are read first, above everything else, every time ${props.companion} wakes: at home, in every DEV tab and in every room. Only you write, change or lift one, here. A lifted decree is kept and can bind again.`" />
+      <HelpTip block :text="`Your own standing rules for ${props.companion}. They are read first, above everything else, every time ${props.companion} wakes: at home, in every room and in every DEV tab with Claude Code (a DEV tab with another app does not get them). Only you write, change or lift one, here. A lifted decree is kept and can bind again.`" />
     </p>
     <p v-if="!lists.binding.length && !editing" class="empty">No decree yet. Write one when there is something {{ props.companion }} must always do or never do, whatever else says otherwise.</p>
     <ol v-if="lists.binding.length" class="list">
