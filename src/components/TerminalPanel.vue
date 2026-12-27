@@ -604,7 +604,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
     </div>
     <!-- kept while another tab shows: its draft, and a reply on its way, live in it -->
     <div v-if="dreaming()" v-show="view === 'chat'" class="chat-area">
-      <BrainChat :key="dreaming().kind + dreaming().model + dreaming().label" :state="brain.state.value" :card="dreaming()" :companion="companion" :visible="view === 'chat' && shown" :use="brain.use" />
+      <BrainChat :key="dreaming().kind + dreaming().model + dreaming().label" :state="brain.state.value" :card="dreaming()" :companion="companion" :visible="view === 'chat' && shown" :use="brain.use" :refused="brain.problem.value" />
     </div>
     <div v-show="view === 'chat' && !dreaming()" class="chat-area">
       <ChatView
