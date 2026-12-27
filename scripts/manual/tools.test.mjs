@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { featureNames, oldShots, places, practiceEnv, practiceSettings, privateIn, ROOMS_ADDED, safeRoot, screenPrint, shotProblems, touched, WINDOW_BROWSER_ARGS } from './tools.mjs'
+import { featureNames, firstSettings, oldShots, places, practiceEnv, practiceSettings, privateIn, ROOMS_ADDED, safeRoot, screenPrint, shotProblems, touched, WINDOW_BROWSER_ARGS } from './tools.mjs'
 
 const at = places('C:\\Users\\Sam\\AppData\\Local\\CastlePractice')
 const own = { SYSTEMROOT: 'C:\\Windows', USERPROFILE: 'C:\\Users\\Sam', APPDATA: 'C:\\Users\\Sam\\AppData\\Roaming', LOCALAPPDATA: 'C:\\Users\\Sam\\AppData\\Local', PATH: 'C:\\Users\\Sam\\bin', OPENAI_API_KEY: 'sk-made-up', USERNAME: 'Sam' }
@@ -22,6 +22,10 @@ describe('the practice Castle', () => {
   it('opens past the setup on the invented memory, whatever an earlier run kept', () => {
     const s = practiceSettings(at, { theme: 'apex-night', memoryFolder: 'D:\\somewhere', startWithWindows: true })
     expect(s).toMatchObject({ theme: 'apex-night', memoryFolder: at.memory, setupDone: true, startWithWindows: false, memberName: 'Rin' })
+  })
+
+  it('can open as a Castle never opened before', () => {
+    expect(firstSettings(at)).toEqual({ memoryFolder: at.memory, setupDone: false, startWithWindows: false })
   })
 
   it('has every room added, the ones the core leaves out at first among them', () => {
@@ -69,8 +73,8 @@ describe('the list of pictures', () => {
 
   it('says what is wrong with a shot', () => {
     expect(shotProblems({ shots: [shot] })).toEqual([])
-    const bad = { id: 'Apps 1', steps: [{ jump: 1 }], marks: [{ n: 1 }] }
-    expect(shotProblems({ shots: [shot, shot, bad] })).toHaveLength(5)
+    const bad = { id: 'Apps 1', castle: 'other', steps: [{ jump: 1 }], marks: [{ n: 1 }] }
+    expect(shotProblems({ shots: [shot, shot, bad] })).toHaveLength(6)
     expect(shotProblems({})).toHaveLength(1)
   })
 

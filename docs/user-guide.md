@@ -240,16 +240,65 @@ You do not need to remember MemoryCore's commands. The row of buttons under **CH
 
 ## 4. First run
 
-The first time Castle opens, it walks you through six short steps. You can open them again later with **Open setup** in the companion panel, or the **⚙** button.
+The first time Castle opens, it walks you through six short steps. Nothing here is final: every choice can be changed later.
 
-| Step | What you do |
-|------|-------------|
-| **Folder** | Choose your MemoryCore folder, or press **Create it** to download a fresh MemoryCore into a new folder |
-| **Companion app** | Pick **Claude Code**, **Codex** or (on Windows) **Gemini**. Castle checks that it is installed and signed in. Not installed? Press **Install** - Castle installs it by itself with the Node it already has, shows the line it is on, and says when it is done (the command is still there to copy, for a terminal). An app that installs from its maker's own page gets **Open install page**, then **Check again**. The same button is in Settings › Companion |
-| **Names** | Your companion's name, your name, and how your companion should be (a friendly partner, a calm mentor, ... or your own words). Add a picture if you like; without one your companion is a glowing crystal |
-| **Keys** | Optional keys for extra powers (see below). Skip any you don't have |
-| **Look** | Choose a theme, and whether Castle starts with Windows and wakes your companion when it opens. Press **Save and continue** |
-| **Backup** | Optional: keep your memory safe on GitHub (see [chapter 5](#5-backing-up-your-memory)). Press **Skip for now** to do it later |
+1. **Choose the folder your companion remembers in.**
+   - **What to press:** **Choose my MemoryCore folder**, if you already have one. New to MemoryCore? Press **Choose where**, pick a place such as Documents, then press **Create it**. When the folder is there, press **Next**.
+   - **What appears:** A green ✓ with the folder's place, and **Next** lights up.
+   - **If it does not:** Pick the MemoryCore folder itself, the one with `master-memory.md` in it, not the folder around it. **Create it** downloads a fresh MemoryCore, so it needs the internet.
+
+   ![The first step of the setup, with the button that chooses the folder ringed](manual/first-run-1.webp)
+2. **Choose the app your companion thinks with.**
+   - **What to press:** **Claude Code**, **Codex** or (on Windows) **Gemini**: the one you have an account with. If it says *not installed yet*, press **Install** under it.
+   - **What appears:** The button says *Installing…* and shows the line it is on. It can take a few minutes.
+   - **If it does not:** Read the line that appears under the button, check the internet and press **Try again**. The command under **Or in a terminal** does the same by hand. An app that installs from its maker's own page has **Open install page** instead: install it there, then press **Check again**.
+
+   ![The second step, with Claude Code chosen and its Install button ringed](manual/first-run-2.webp)
+3. **See that the app is there.**
+   - **What to press:** **Next**. If there is a **Sign in** button, press it first and finish in your browser.
+   - **What appears:** *✓ Claude Code is installed*, with its version. *Not signed in yet* may stand under it, with how to sign in: with Claude Code you do it in **LOG** once the setup is over, by typing `/login`.
+   - **If it does not:** Press **Check again**. If the app is still not found, close Castle, open it and check once more.
+
+   ![The second step after the install, with a green tick and Next ringed](manual/first-run-3.webp)
+4. **Say who you two are.**
+   - **What to press:** Write your companion's name and your own, then choose how your companion should be: a friendly partner, a calm mentor, or **My own words**. **Choose a picture** is optional. Then press **Next**.
+   - **What appears:** The line above the choices uses the name you wrote. Names your MemoryCore already knows are filled in for you.
+   - **If it does not:** **Next** waits until both names are written and one way of being is chosen.
+
+   ![The names step, with the two name fields ringed](manual/first-run-4.webp)
+5. **Skip the keys, or paste the ones you have.**
+   - **What to press:** **Skip**. Each key adds an extra power (pictures, videos, songs, a voice) and Castle works without them. If you have one, paste it and press **Save** beside it, then **Next**.
+   - **What appears:** A saved key shows a green ✓ and only its last signs.
+   - **If it does not:** Copy the whole key again, with no space before or after it. You can add keys at any time in **Settings > Connect > Keys**.
+
+   ![The keys step, with Skip ringed](manual/first-run-5.webp)
+6. **Choose how Castle looks.**
+   - **What to press:** A theme, then tick whether Castle starts with Windows and whether your companion wakes when Castle opens. Press **Save and continue**.
+   - **What appears:** Castle saves everything and goes on to the last step.
+   - **If it does not:** The reason stands at the bottom left, beside the buttons. **Back** takes you to the step it speaks of.
+
+   ![The look step, with Save and continue ringed](manual/first-run-6.webp)
+7. **Wake your companion.**
+   - **What to press:** **Wake** with your companion's name. A backup on GitHub and a memory database are offered here too; both can wait. **Skip for now** closes the setup without waking anyone.
+   - **What appears:** The setup closes and your companion starts in the panel on the left.
+   - **If it does not:** The panel says why in one sentence and what to press (see [Waking your companion](#waking-your-companion)). Not signed in? Press **LOG**, type `/login` and follow your browser.
+
+   ![The last step, with the button that wakes the companion ringed](manual/first-run-7.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Folder** | Where your companion's memory lives. It stays on your computer | Step 1 |
+| 2 | **Companion app** | Claude Code, Codex or Gemini, with your own account. Castle never sees your password | Step 2 |
+| 3 | **Install** | Installs the app with the Node Castle already has. The same button is in Settings › Companion | Step 2 |
+| 4 | **Names** | Your companion's name, yours, and how your companion should be | Step 4 |
+| 5 | **A picture** | Your companion's portrait. Without one it is a glowing crystal; you can draw a look later in APPEARANCE | Step 4 |
+| 6 | **Keys** | Extra powers, all optional | [The keys](#keys) |
+| 7 | **Look** | The theme, and what happens when Castle opens | Step 6 |
+| 8 | **Backup** | Your memory kept safe in a private place on GitHub | [Backing up](#5-backing-up-your-memory) |
+| 9 | **Memory database** | Keeps the memory in a database on your computer: faster to search, every change kept | Settings › Data › Database |
+| 10 | **Run it again** | Opens these steps once more, with your choices filled in | Settings › Companion |
+
+**Good to know**
 
 **A client's own Castle that takes over.** When you install your own edition of Castle (*MemoryCore Castle* followed by your name) on a PC that already has the public MemoryCore Castle, the installer asks once and then removes the public one. Its memory, keys, settings and database stay on the disk. When your edition first opens, setup shows **Your MemoryCore Castle is here**. **Bring it across** moves the database over and copies your settings and keys, so your edition opens with everything you had. **Start fresh** sets it up from the beginning instead. Your MemoryCore folder is never moved: your edition simply uses the same one.
 

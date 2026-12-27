@@ -1,6 +1,7 @@
 // node scripts/manual/stage.mjs --build                     builds the practice Castle (a few minutes the first time)
 // node scripts/manual/stage.mjs [--picture <file.webp>]     opens it, takes one picture of HOME, closes it
 //   --keep-open   leaves it open until Ctrl+C    --fresh   begins again with a new practice memory
+//   --install     installs Claude Code in the practice home, with Castle's own Install (once; the setup needs it)
 //
 // The manual's pictures are taken in a practice Castle, never in the member's own: a developer build with an
 // identity, a home, a settings folder and a database folder of its own, and an invented memory (Rin and Lyra). It
@@ -12,7 +13,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statS
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { places, practiceEnv, practiceSettings, PRACTICE_ID, PRACTICE_SCHEME, safeRoot, touched } from './tools.mjs'
+import { firstSettings, places, practiceEnv, practiceSettings, PRACTICE_ID, PRACTICE_SCHEME, safeRoot, touched } from './tools.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 // `target\debug` at its end: Castle leaves Windows' own registry alone when it runs from there (roomalert.rs)
@@ -82,15 +83,16 @@ function seedMemory(folder) {
   }
 }
 
-export function prepare(root, fresh = false) {
+export function prepare(root, fresh = false, first = false) {
   if (!safeRoot(root)) throw new Error(`The practice Castle may not live in ${root}.`)
-  const at = places(root)
+  const at = places(root, first)
+  if (first) rmSync(at.settings, { recursive: true, force: true })
   if (fresh) rmSync(at.root, { recursive: true, force: true })
   for (const folder of [at.home, at.roaming, at.local, at.temp, at.settings, at.database]) mkdirSync(folder, { recursive: true })
   if (!existsSync(at.memory)) seedMemory(at.memory)
   const file = join(at.settings, 'settings.json')
   const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
-  writeFileSync(file, `${JSON.stringify(practiceSettings(at, kept), null, 2)}\n`)
+  writeFileSync(file, `${JSON.stringify(first ? firstSettings(at) : practiceSettings(at, kept), null, 2)}\n`)
   return at
 }
 
@@ -140,13 +142,13 @@ async function connect(url) {
   return { send, evaluate, close: () => socket.close() }
 }
 
-/** Opens the practice Castle; answers with its page and `stop`, which ends only what was started here. */
-export async function open({ root = defaultRoot(), fresh = false } = {}) {
+/** Opens the practice Castle (`first`: one never opened before, on its setup); answers with its page and `stop`, which ends only what was started here. */
+export async function open({ root = defaultRoot(), fresh = false, first = false } = {}) {
   if (process.platform !== 'win32') throw new Error('The practice Castle runs on Windows only.')
   if (!existsSync(EXE)) throw new Error('Build it first: node scripts/manual/stage.mjs --build')
   // an old build would give pictures of a Castle that is no more
   if (newestSource() > statSync(EXE).mtimeMs) throw new Error('Castle changed since the practice one was built. Build it again: node scripts/manual/stage.mjs --build')
-  const at = prepare(root, fresh)
+  const at = prepare(root, fresh, first)
   const port = await freePort()
   const child = spawn(EXE, [], { cwd: at.home, env: practiceEnv(process.env, at, port), stdio: 'ignore' })
   let ended = null
@@ -197,6 +199,10 @@ async function main(args) {
   try {
     await ready(castle.page)
     await wait(2500)
+    if (args.includes('--install')) {
+      const said = await castle.page.evaluate("window.__TAURI_INTERNALS__.invoke('setup_install_cli', { cli: 'claude' }).then((c) => (c.installed ? 'Claude Code is installed in the practice home.' : 'Claude Code did not install.'), (why) => String(why))")
+      console.log(said)
+    }
     const file = flag('--picture')
     if (file) console.log(`${file}: ${Math.round((await picture(castle.page, file)) / 1024)} KB`)
     if (args.includes('--keep-open')) {

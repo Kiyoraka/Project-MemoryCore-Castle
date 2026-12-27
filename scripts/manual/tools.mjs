@@ -14,8 +14,8 @@ export const WINDOW_BROWSER_ARGS = '--disable-features=msWebOOUI,msPdfOOUI,msSma
 // What Windows itself needs. Everything else stays behind, so no key kept in a variable reaches a picture.
 const PASSED_ON = ['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'OS']
 
-/** The practice Castle's folders, all under one `root`. */
-export function places(root) {
+/** The practice Castle's folders, all under one `root`; a first run (`first`) has settings of its own beside the usual ones. */
+export function places(root, first = false) {
   const home = win32.join(root, 'Rin')
   return {
     root,
@@ -23,7 +23,7 @@ export function places(root) {
     roaming: win32.join(home, 'AppData', 'Roaming'),
     local: win32.join(home, 'AppData', 'Local'),
     temp: win32.join(home, 'AppData', 'Local', 'Temp'),
-    settings: win32.join(root, 'settings'),
+    settings: win32.join(root, first ? 'settings-first' : 'settings'),
     database: win32.join(root, 'database'),
     memory: win32.join(home, 'Lyra'),
   }
@@ -77,6 +77,11 @@ export function safeRoot(root, own = process.env) {
   return !/\\(com\.memorycore\.castle[^\\]*|memorycore castle[^\\]*)(\\|$)/.test(at)
 }
 
+/** The settings of a Castle opened for the first time: nothing chosen but the folder, which Windows' own window asks for. */
+export function firstSettings(at) {
+  return { memoryFolder: at.memory, setupDone: false, startWithWindows: false }
+}
+
 // ---------- what a picture may never show ----------
 
 /** The home the pictures show in place of the practice Castle's real folder. */
@@ -121,6 +126,7 @@ export function shotProblems({ shots } = {}) {
       const does = Object.keys(step)
       if (does.length !== 1 || !STEPS.includes(does[0])) problems.push(`${name}: a step is one of ${STEPS.join(', ')}.`)
     }
+    if (s?.castle && s.castle !== 'first') problems.push(`${name}: castle is "first", or left out.`)
     for (const m of s?.marks ?? []) if (!m.at || !m.n) problems.push(`${name}: a mark needs at and n.`)
   }
   return problems

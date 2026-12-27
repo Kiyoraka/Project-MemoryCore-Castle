@@ -79,7 +79,7 @@ async function key(page, name) {
 /** Back to HOME with nothing open over it, so no picture depends on the one before. */
 async function rest(page) {
   for (let i = 0; i < 3; i++) await key(page, 'Escape')
-  await page.evaluate("document.querySelectorAll('.manual-ring, .manual-hide').forEach((e) => e.remove())")
+  await unmark(page)
   await mouse(page, 'mouseMoved', { x: 2, y: 860 })
   await room(page, 'home')
 }
@@ -118,7 +118,8 @@ async function take(page, step) {
   if (does === 'hover') return hover(page, on)
   if (does === 'key') return key(page, on)
   if (does === 'type') return page.send('Input.insertText', { text: on })
-  return typeof on === 'number' ? wait(on) : find(page, on)
+  // an install may take its minutes
+  return typeof on === 'number' ? wait(on) : find(page, on, 180000)
 }
 
 // ---------- the picture ----------
@@ -140,7 +141,14 @@ const RINGS = (marks) => `(() => {
   return ''
 })()`
 
-const HIDE = (list) => `(() => { const s = document.createElement('style'); s.className = 'manual-hide'; s.textContent = ${q(`${list.join(', ')} { visibility: hidden !important }`)}; document.head.append(s) })()`
+// Castle's own page refuses a <style> it did not bring (its CSP), so the rule goes in as a sheet of its own. Answers
+// with what is still to be seen of the list: nothing, or the picture is not taken.
+const HIDE = (list) => `(() => {
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(${q(`${list.flatMap((l) => [l, `${l} *`]).join(', ')} { visibility: hidden !important; transition: none !important }`)})
+  document.adoptedStyleSheets = [sheet]
+  return [...document.querySelectorAll(${q(list.join(', '))})].filter((e) => getComputedStyle(e).visibility !== 'hidden').length
+})()`
 
 /** Every word on the page as a reader could see it, attributes and fields too; the practice folder said as the invented member's own. */
 const WORDS = (home) => `(() => {
@@ -159,10 +167,8 @@ const WORDS = (home) => `(() => {
 
 async function shoot(castle, shot, own) {
   const { page, at } = castle
-  await rest(page)
-  for (const step of shot.steps ?? []) await take(page, step)
   await wait(shot.settle ?? 500)
-  await page.evaluate(HIDE([...ALWAYS_HIDDEN, ...(shot.hide ?? [])]))
+  if (await page.evaluate(HIDE([...ALWAYS_HIDDEN, ...(shot.hide ?? [])]))) throw new Error('refused, what must be hidden is still to be seen')
   const seen = privateIn(await page.evaluate(WORDS(at.home)), own)
   if (seen.length) throw new Error(`refused, it shows ${seen.map((s) => `${s.what} ("${s.line.slice(0, 60)}")`).join('; ')}`)
   const missing = await page.evaluate(RINGS(shot.marks ?? []))
@@ -177,6 +183,22 @@ async function shoot(castle, shot, own) {
   if (bytes.length > HEAVIEST) throw new Error(`${Math.round(bytes.length / 1024)} KB, too heavy`)
   writeFileSync(join(folder, `${shot.id}.webp`), bytes)
   return Math.round(bytes.length / 1024)
+}
+
+const unmark = (page) => page.evaluate("document.adoptedStyleSheets = []; document.querySelectorAll('.manual-ring').forEach((e) => e.remove())")
+
+/** One Castle, opened, sized, and closed again whatever happens. */
+async function during(how, work) {
+  const castle = await open(how)
+  try {
+    await ready(castle.page)
+    await castle.page.send('Emulation.setDeviceMetricsOverride', { ...SIZE, deviceScaleFactor: 1, mobile: false })
+    await wait(2000)
+    await work(castle)
+  } finally {
+    castle.page.close()
+    await castle.stop()
+  }
 }
 
 // ---------- the names of everything that can be pressed ----------
@@ -237,27 +259,37 @@ async function main(args) {
   if (!args.includes('--features') && !wanted.length) return console.log('Every picture is as its screen is now.')
   const before = ownCastle()
   const own = ownWords()
-  const castle = await open()
   const failed = []
-  try {
-    await ready(castle.page)
-    await castle.page.send('Emulation.setDeviceMetricsOverride', { ...SIZE, deviceScaleFactor: 1, mobile: false })
-    await wait(2000)
-    if (args.includes('--features')) await features(castle, list, all.data)
-    else {
-      for (const shot of wanted) {
-        try {
-          console.log(`${shot.id}: ${await shoot(castle, shot, own)} KB`)
-          lock[shot.id] = screenPrint(shot, source)
-        } catch (reason) {
-          failed.push(`${shot.id}: ${reason.message}`)
+  const one = async (castle, shot) => {
+    console.log(`${shot.id}: ${await shoot(castle, shot, own)} KB`)
+    lock[shot.id] = screenPrint(shot, source)
+  }
+  if (args.includes('--features')) await during({}, (castle) => features(castle, list, all.data))
+  else {
+    const usual = wanted.filter((s) => !s.castle)
+    if (usual.length)
+      await during({}, async (castle) => {
+        for (const shot of usual) {
+          try {
+            await rest(castle.page)
+            for (const step of shot.steps ?? []) await take(castle.page, step)
+            await one(castle, shot)
+          } catch (reason) {
+            failed.push(`${shot.id}: ${reason.message}`)
+          }
         }
-      }
-      keep('shots.lock.json', Object.fromEntries(all.shots.filter((s) => lock[s.id]).map((s) => [s.id, lock[s.id]])))
-    }
-  } finally {
-    castle.page.close()
-    await castle.stop()
+      })
+    // a first run goes one way only: every step of it is walked, and the pictures wanted are taken on the way
+    const first = all.shots.filter((s) => s.castle === 'first')
+    if (wanted.some((s) => s.castle))
+      await during({ first: true }, async (castle) => {
+        for (const shot of first) {
+          await unmark(castle.page)
+          for (const step of shot.steps ?? []) await take(castle.page, step)
+          if (wanted.includes(shot)) await one(castle, shot)
+        }
+      }).catch((reason) => failed.push(`The first run stopped: ${reason.message}`))
+    keep('shots.lock.json', Object.fromEntries(all.shots.filter((s) => lock[s.id]).map((s) => [s.id, lock[s.id]])))
   }
   const mine = touched(before, ownCastle())
   if (mine.length) failed.push(`Your own Castle changed meanwhile: ${mine.join(', ')}. (It does so by itself while it is open.)`)

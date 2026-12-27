@@ -2,6 +2,62 @@
   "data": ["Portfolio site", "Study notes", "Finish portfolio homepage", "Review study notes", "The day we planned the garden", "star-garden", "Star Garden", "Gentle Curiosity", "Quiet Warmth", "Playful Teasing", "Steady Honesty", "Shy When Praised"],
   "shots": [
     {
+      "id": "first-run-1",
+      "castle": "first",
+      "marks": [
+        { "at": ".setup .choice .primary", "n": 1, "pad": 5, "now": true },
+        { "at": ".setup footer .primary", "n": 2, "pad": 5 }
+      ],
+      "screen": ["src/views/SetupView.vue"]
+    },
+    {
+      "id": "first-run-2",
+      "castle": "first",
+      "steps": [{ "click": ".setup footer .primary" }, { "wait": ".setup .check" }],
+      "settle": 3000,
+      "marks": [{ "at": ".setup .cards .card.picked", "n": 1, "pad": 4 }, { "at": ".setup .check button.primary", "n": 2, "pad": 5, "now": true }],
+      "screen": ["src/views/SetupView.vue", "src/components/CliSetup.vue", "src/components/HelpersStatus.vue"]
+    },
+    {
+      "id": "first-run-3",
+      "castle": "first",
+      "steps": [{ "click": ".setup .check button.primary" }, { "wait": ".setup footer .primary:not(:disabled)" }],
+      "settle": 2500,
+      "marks": [{ "at": ".setup .check .cli-setup", "n": 1, "pad": 6, "left": true }, { "at": ".setup footer .primary", "n": 2, "pad": 5, "now": true }],
+      "screen": ["src/views/SetupView.vue", "src/components/CliSetup.vue", "src/components/HelpersStatus.vue"]
+    },
+    {
+      "id": "first-run-4",
+      "castle": "first",
+      "steps": [{ "click": ".setup footer .primary" }, { "wait": ".setup .names" }],
+      "marks": [{ "at": ".setup .names", "n": 1, "pad": 6, "now": true }, { "at": ".setup .styles", "n": 2, "pad": 6 }, { "at": ".setup .portrait button", "n": 3, "pad": 5 }],
+      "screen": ["src/views/SetupView.vue"]
+    },
+    {
+      "id": "first-run-5",
+      "castle": "first",
+      "steps": [{ "click": ".setup footer .primary" }, { "wait": ".setup .key" }],
+      "clip": { "y": 80 },
+      "marks": [{ "at": ".setup .key", "n": 1, "pad": 4 }, { "at": ".setup footer button:nth-of-type(2)", "n": 2, "pad": 5, "now": true }],
+      "screen": ["src/views/SetupView.vue"]
+    },
+    {
+      "id": "first-run-6",
+      "castle": "first",
+      "steps": [{ "click": ".setup footer .primary" }, { "wait": ".setup .toggle" }],
+      "marks": [{ "at": ".setup .styles", "n": 1, "pad": 6, "left": true }, { "at": ".setup .toggle", "n": 2, "pad": 5, "left": true }, { "at": ".setup footer .primary", "n": 3, "pad": 5, "now": true }],
+      "screen": ["src/views/SetupView.vue"]
+    },
+    {
+      "id": "first-run-7",
+      "castle": "first",
+      "steps": [{ "click": ".setup footer .primary" }, { "wait": ".setup .database" }],
+      "settle": 2500,
+      "clip": { "y": 80 },
+      "marks": [{ "at": ".setup footer button:first-of-type", "n": 1, "pad": 5, "left": true }, { "at": ".setup footer .primary", "n": 2, "pad": 5, "now": true }],
+      "screen": ["src/views/SetupView.vue", "src/components/BackupPanel.vue", "src/components/DatabasePanel.vue"]
+    },
+    {
       "id": "apps-1",
       "steps": [{ "room": "launcher" }],
       "marks": [
