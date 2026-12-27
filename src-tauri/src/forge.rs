@@ -171,10 +171,7 @@ pub async fn db_skill_proposal_decide(id: u64, approve: bool, store: tauri::Stat
 /// Forge may propose skills: saved in Settings and mirrored into the database for the door.
 #[tauri::command]
 pub async fn db_forge_switch(on: bool, store: tauri::State<'_, crate::settings::SettingsStore>) -> Result<bool, String> {
-    let mut settings = store.get();
-    settings.forge_proposals = on;
-    crate::settings::save(&store.path, &settings).map_err(|_| "The switch could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = settings;
+    store.update(|s| s.forge_proposals = on).map_err(|_| "The switch could not be saved.".to_string())?;
     let folder = folder_of(&store)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut conn = crate::memdb::open_for(&folder)?;

@@ -274,12 +274,12 @@ fn asked() -> Asked {
 
 /// Changes the kept credit state and saves the settings file.
 pub fn save_with(store: &SettingsStore, change: impl FnOnce(&mut CreditsSaved)) -> Result<CreditsSaved, String> {
-    let mut next = store.get();
-    change(&mut next.credits);
-    crate::settings::save(&store.path, &next).map_err(|_| "The credits could not be saved.".to_string())?;
-    let saved = next.credits.clone();
-    *store.current.lock().unwrap() = next;
-    Ok(saved)
+    store
+        .update(|s| {
+            change(&mut s.credits);
+            s.credits.clone()
+        })
+        .map_err(|_| "The credits could not be saved.".to_string())
 }
 
 /// Tells the widgets to read again.
@@ -310,6 +310,7 @@ pub fn read_all(store: &SettingsStore, month: &str, month_start: i64) -> Vec<Cre
         let (peak, last) = suno_whole(credits, saved.suno_peak, saved.suno_last);
         if saved.suno_peak != Some(peak) || saved.suno_last != Some(last) {
             let _ = save_with(store, |c| {
+                let (peak, last) = suno_whole(credits, c.suno_peak, c.suno_last);
                 c.suno_peak = Some(peak);
                 c.suno_last = Some(last);
             });

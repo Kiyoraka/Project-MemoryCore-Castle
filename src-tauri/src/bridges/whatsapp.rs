@@ -256,11 +256,7 @@ fn now_secs() -> u64 {
 }
 
 fn save_with(store: &SettingsStore, change: impl FnOnce(&mut Settings) -> Result<(), String>) -> Result<(), String> {
-    let mut next = store.get();
-    change(&mut next)?;
-    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.try_update("The choice could not be saved.", change)
 }
 
 fn door(path: &str) -> String {

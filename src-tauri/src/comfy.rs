@@ -928,12 +928,13 @@ pub fn comfy_save(store: State<SettingsStore>, on: bool, address: String, start:
     if !comfy.workflow.is_empty() {
         load_workflow(&comfy.workflow)?;
     }
-    let mut next = store.get();
-    comfy.bindings = bindings_after(&next.comfy, &comfy.workflow);
-    next.comfy = comfy.clone();
-    crate::settings::save(&store.path, &next).map_err(|_| "The ComfyUI settings could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(comfy)
+    store
+        .update(|s| {
+            comfy.bindings = bindings_after(&s.comfy, &comfy.workflow);
+            s.comfy = comfy.clone();
+            comfy
+        })
+        .map_err(|_| "The ComfyUI settings could not be saved.".to_string())
 }
 
 /// The inputs the member chose belong to the workflow file: saving the same file keeps them, another
@@ -959,17 +960,15 @@ pub fn comfy_scan(store: State<SettingsStore>) -> Result<Scan, String> {
 /// Keeps the inputs the member chose in the Import list, after checking each is still in the file.
 #[tauri::command]
 pub fn comfy_bind(store: State<SettingsStore>, bindings: Bindings) -> Result<ComfySettings, String> {
-    let mut next = store.get();
-    if next.comfy.workflow.trim().is_empty() {
-        return Err("Choose your workflow file first.".into());
-    }
-    let graph = load_workflow(&next.comfy.workflow)?;
-    validate_bindings(&graph, &bindings)?;
-    next.comfy.bindings = bindings;
-    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
-    let comfy = next.comfy.clone();
-    *store.current.lock().unwrap() = next;
-    Ok(comfy)
+    store.try_update("The choice could not be saved.", |s| {
+        if s.comfy.workflow.trim().is_empty() {
+            return Err("Choose your workflow file first.".into());
+        }
+        let graph = load_workflow(&s.comfy.workflow)?;
+        validate_bindings(&graph, &bindings)?;
+        s.comfy.bindings = bindings;
+        Ok(s.comfy.clone())
+    })
 }
 
 /// What the Settings page shows about the connection.

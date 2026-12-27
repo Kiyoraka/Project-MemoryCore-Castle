@@ -278,21 +278,13 @@ pub fn telegram_bridge_approve(store: State<SettingsStore>, state: State<Telegra
     let Some((chat_id, _)) = state.pending.lock().unwrap().take() else {
         return Err("There is no chat waiting to be approved.".into());
     };
-    let mut next = store.get();
-    next.telegram_bridge_chat_id = Some(chat_id.to_string());
-    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(|s| s.telegram_bridge_chat_id = Some(chat_id.to_string())).map_err(|_| "The choice could not be saved.".to_string())
 }
 
 /// Forgets the approved chat, so a new one can pair (e.g. the member switched phones).
 #[tauri::command]
 pub fn telegram_bridge_forget(store: State<SettingsStore>) -> Result<(), String> {
-    let mut next = store.get();
-    next.telegram_bridge_chat_id = None;
-    crate::settings::save(&store.path, &next).map_err(|_| "The choice could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
-    Ok(())
+    store.update(|s| s.telegram_bridge_chat_id = None).map_err(|_| "The choice could not be saved.".to_string())
 }
 
 #[cfg(test)]

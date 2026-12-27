@@ -261,10 +261,7 @@ pub async fn command_this_node(app: AppHandle) -> ThisNode {
 pub async fn command_this_node_set(app: AppHandle, on: bool) -> Result<ThisNode, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let store = app.state::<SettingsStore>();
-        let mut next = store.get();
-        next.this_node = on;
-        crate::settings::save(&store.path, &next).map_err(|_| "The switch could not be saved.".to_string())?;
-        *store.current.lock().unwrap() = next;
+        store.update(|s| s.this_node = on).map_err(|_| "The switch could not be saved.".to_string())?;
         if on {
             start(&app)
         } else {

@@ -722,16 +722,17 @@ pub async fn room_companion_in(on: bool, store: State<'_, SettingsStore>) -> Res
     })
     .await
     .map_err(|_| "The room call stopped.".to_string())??;
-    let mut next = store.get();
-    let made_now = made.is_some() && next.room_companion_key_id != made;
-    if made.is_none() {
-        next.room_companion_name = None;
-    } else if made_now {
-        next.room_companion_name = Some(next.companion_label());
-    }
-    next.room_companion_key_id = made;
-    crate::settings::save(&store.path, &next).map_err(|_| "The settings could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = next;
+    store
+        .update(|s| {
+            let made_now = made.is_some() && s.room_companion_key_id != made;
+            if made.is_none() {
+                s.room_companion_name = None;
+            } else if made_now {
+                s.room_companion_name = Some(s.companion_label());
+            }
+            s.room_companion_key_id = made;
+        })
+        .map_err(|_| "The settings could not be saved.".to_string())?;
     Ok(on)
 }
 
@@ -769,13 +770,14 @@ pub async fn room_companion_refresh(store: State<'_, SettingsStore>) -> Result<C
     let renamed = done.new_key.is_some();
     if let Some((id, new_key)) = done.new_key {
         key::save("room-companion", &new_key)?;
-        let mut next = store.get();
-        if let Some(id) = plain_id(id) {
-            next.room_companion_key_id = Some(id);
-        }
-        next.room_companion_name = Some(name);
-        crate::settings::save(&store.path, &next).map_err(|_| "The settings could not be saved.".to_string())?;
-        *store.current.lock().unwrap() = next;
+        store
+            .update(|s| {
+                if let Some(id) = plain_id(id) {
+                    s.room_companion_key_id = Some(id);
+                }
+                s.room_companion_name = Some(name);
+            })
+            .map_err(|_| "The settings could not be saved.".to_string())?;
     }
     match done.face {
         Ok(()) => Ok(CompanionRefresh { in_room: true, renamed, face: true }),

@@ -245,11 +245,8 @@ pub async fn automation_run(app: AppHandle, id: u64, test: bool) -> Result<u64, 
 #[tauri::command]
 pub fn automation_pause(app: AppHandle, paused: bool) -> Result<(), String> {
     let store = app.state::<SettingsStore>();
-    let mut s = store.get();
-    if s.automations_paused==paused{return Ok(());}
-    s.automations_paused = paused;
-    crate::settings::save(&store.path, &s).map_err(|_| "Pause could not be saved.".to_string())?;
-    *store.current.lock().unwrap() = s;
+    if store.get().automations_paused==paused{return Ok(());}
+    store.update(|s| s.automations_paused = paused).map_err(|_| "Pause could not be saved.".to_string())?;
     health::interrupt(&app);
     let _ = app.emit("castle://automations", json!({"paused":paused}));
     Ok(())
@@ -326,24 +323,21 @@ pub async fn automation_programs_save(
             return Err("Approve at most 32 programs.".into());
         }
         let store = app.state::<SettingsStore>();
-        let mut current = store.current.lock().unwrap();
-        let mut kept = Vec::new();
-        for program in programs {
-            let path = if current.automations_commands.contains(&program) {
-                program
-            } else {
-                commands::display(&commands::canonical_program(&program)?)
-            };
-            if !kept.contains(&path) {
-                kept.push(path);
+        store.try_update("Approved programs could not be saved.", |s| {
+            let mut kept = Vec::new();
+            for program in programs {
+                let path = if s.automations_commands.contains(&program) {
+                    program
+                } else {
+                    commands::display(&commands::canonical_program(&program)?)
+                };
+                if !kept.contains(&path) {
+                    kept.push(path);
+                }
             }
-        }
-        let mut settings = current.clone();
-        settings.automations_commands = kept.clone();
-        crate::settings::save(&store.path, &settings)
-            .map_err(|_| "Approved programs could not be saved.".to_string())?;
-        *current = settings;
-        Ok(kept)
+            s.automations_commands = kept.clone();
+            Ok(kept)
+        })
     })
     .await
     .map_err(|_| "Approved programs could not be saved.".to_string())?
