@@ -133,6 +133,8 @@ At the top sit your companion's picture and name. A **green dot** on the picture
 
 Chat shows your conversation as message bubbles, like a messaging app.
 
+When you scroll up, in Chat or in the Log, a round arrow at the bottom right takes you back to the newest line. A dot on it means something new arrived meanwhile.
+
 - Type in the box at the bottom and press **Enter** to send. Press **Shift + Enter** for a new line.
 - While your companion is working (reading files, running tools), Chat shows a typing bubble. The detailed steps stay in the Log.
 - Pictures your companion makes appear in Chat; click one to see it large. A picture you send from the Claude app on your phone, or paste straight into Claude Code, shows in Chat too, even with no words beside it. Voice lines play one at a time, and you can play them again.

@@ -13,10 +13,12 @@ import BrainView from './brain/BrainView.vue'
 import { dropGoes } from './brain/dropGoes.js'
 import { useBrain } from './brain/useBrain.js'
 import { lastRows } from './screenrows.js'
+import { logScroll } from './logscroll.js'
 import { isTerminalReply } from './terminalreply.js'
 import { openLink } from './links.js'
 import { isMac, modKey } from '../platform.js'
 import QuickActions from './QuickActions.vue'
+import ToLatestButton from './ToLatestButton.vue'
 import {
   clipboardCopy,
   clipboardPaste,
@@ -227,6 +229,18 @@ let observer
 let fitTimer
 const stopListening = []
 
+// Scrolled up in the Log, the member gets an arrow back to the newest line, with a dot when lines
+// arrived meanwhile.
+const logAt = ref({ away: false, unseen: false, base: 0 })
+function checkLogScroll() {
+  logAt.value = logScroll(logAt.value, term.buffer.active)
+}
+function logToLatest() {
+  term.scrollToBottom()
+  checkLogScroll()
+  term.focus()
+}
+
 function readWidth() {
   try {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
@@ -377,6 +391,10 @@ onMounted(async () => {
   term.loadAddon(new Unicode11Addon())
   term.unicode.activeVersion = '11'
   term.open(surface.value)
+  term.onScroll(checkLogScroll)
+  term.onWriteParsed(checkLogScroll)
+  // the member's own wheel or scrollbar, which onScroll does not tell
+  surface.value.querySelector('.xterm-viewport')?.addEventListener('scroll', checkLogScroll, { passive: true })
   term.attachCustomKeyEventHandler(clipboardKeys)
   surface.value.addEventListener('contextmenu', onRightClick)
   term.onData((data) => {
@@ -608,6 +626,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
 
     <div class="body">
     <div v-show="view === 'log' && (!dreaming() || terminalLog)" ref="surface" class="surface"></div>
+    <ToLatestButton v-if="view === 'log' && (!dreaming() || terminalLog) && logAt.away" :unseen="logAt.unseen" @go="logToLatest" />
     <div v-if="view === 'log' && dreaming()" class="profile-area" :class="{ over: terminalLog }">
       <button class="link-button" @click="terminalLog = !terminalLog">{{ terminalLog ? `${dreaming().label}'s day` : `${companion}'s own terminal` }}</button>
       <BrainLog v-if="!terminalLog" :card="dreaming()" />
