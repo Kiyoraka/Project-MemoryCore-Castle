@@ -58,6 +58,7 @@ import {
 import { devRoom, sessionView, tabForSlot } from '../views/dev/devtabs.js'
 import { nodeRoom } from '../views/command/command.js'
 import { fullLineFor, noticeKey, noticeWords } from './modelnotice.js'
+import { logColours } from './logcolours.js'
 import { cardWords, nextCard, notNow, restingFresh, showsCard, tellsPhone } from './freshstart.js'
 
 const props = defineProps({
@@ -237,9 +238,12 @@ function readWidth() {
   return null
 }
 
-function cssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+// read from the panel, not the page: a theme may give its panels colours of their own
+function panelColours() {
+  const style = getComputedStyle(surface.value)
+  return logColours({ text: style.getPropertyValue('--text').trim(), accent: style.getPropertyValue('--accent').trim() })
 }
+let recolour // while the panel lives: another theme gives the Log its colours at once
 
 function show(state) {
   activeProvider.value = state.provider ?? null
@@ -365,13 +369,12 @@ onMounted(async () => {
     // a link the CLI prints as a terminal link (Claude Code's sign-in page on a new node, for one) opens where
     // Settings > Rooms > Browser says, like a chat's link; links.js and the core still refuse all but https and this computer
     linkHandler: { activate: (event, uri) => openLink(uri, { x: event.clientX, y: event.clientY }) },
-    theme: {
-      background: 'rgba(0, 0, 0, 0)',
-      foreground: cssVar('--text'),
-      cursor: cssVar('--accent'),
-      selectionBackground: 'rgba(143, 184, 255, 0.35)',
-    },
+    ...panelColours(),
   })
+  recolour = new MutationObserver(() => Object.assign(term.options, panelColours()))
+  recolour.observe(document.documentElement, { attributeFilter: ['style'] })
+  const home = surface.value.closest('.home')
+  if (home) recolour.observe(home, { attributeFilter: ['data-stage'] })
   fit = new FitAddon()
   term.loadAddon(fit)
   term.loadAddon(new Unicode11Addon())
@@ -458,6 +461,7 @@ watch([view, expanded], () => {
 
 onBeforeUnmount(() => {
   observer?.disconnect()
+  recolour?.disconnect()
   stopListening.forEach((stop) => stop())
   term?.dispose()
 })
