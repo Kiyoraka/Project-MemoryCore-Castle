@@ -333,6 +333,9 @@ fn from_page(page: Settings, now: &Settings, running: bool) -> Settings {
     settings.downloads_video_pick = current.downloads_video_pick.clone();
     // a browser tab's own window keeps its last place by itself (browser_out.rs)
     settings.browser_out_place = current.browser_out_place;
+    // the rooms in a window of their own, and where each was left (room_window.rs)
+    settings.room_places = current.room_places.clone();
+    settings.rooms_out = current.rooms_out.clone();
     // where Castle's window was, and its layout (screen.rs)
     settings.window_layout = current.window_layout;
     settings.window_layout_before = current.window_layout_before;
@@ -851,6 +854,7 @@ macro_rules! castle_handlers {
                 room_window::room_windows,
                 room_window::room_window_open,
                 room_window::room_window_close,
+                room_window::room_windows_restore,
                 world::world_screens,
                 world::world_apply,
                 browser::link_open,
