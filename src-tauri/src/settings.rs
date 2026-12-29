@@ -344,10 +344,13 @@ pub struct Settings {
     pub room_picture_quality: String,
     /// The companion may speak a short line aloud in the chat room with the member's ElevenLabs
     /// key (off by default), at most this many a day (0..5, under the room's own cap), in this
-    /// ElevenLabs voice (none = the default voice STUDIO uses).
+    /// ElevenLabs voice (none = the member's preferred voice).
     pub room_voices_on: bool,
     pub room_voices_per_day: u32,
     pub room_voice_id: Option<String>,
+    /// The member's preferred ElevenLabs voice for all of Castle: the voice helper in every session,
+    /// a brain's replies, and the room when it has no voice of its own (none = the default voice).
+    pub voice_id: Option<String>,
     /// The companion brings its life into the chat room: a shelf of notes it chose, in private,
     /// from its diary and the rest of its memory (off by default; roomshelf.rs).
     pub room_shelf_on: bool,
@@ -668,6 +671,11 @@ pub struct OutPlace {
     pub h: f64,
 }
 
+/// An ElevenLabs voice id is letters and digits; anything else is no choice (the default voice).
+pub fn voice_id(value: Option<String>) -> Option<String> {
+    value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
 /// HOME's widgets, by id (the theme's `widgets` keys).
 pub const WIDGETS: [&str; 21] = [
     "clock", "gauges", "weather", "solat", "pet", "disks", "sentinel", "automations", "calendar", "sweep", "usage", "today", "projects", "diary", "growth", "backup", "database",
@@ -838,6 +846,7 @@ impl Default for Settings {
             room_voices_on: false,
             room_voices_per_day: 2,
             room_voice_id: None,
+            voice_id: None,
             room_shelf_on: false,
             daily_mood_on: true,
             heart_on: true,
@@ -982,8 +991,8 @@ impl Settings {
         if !["low", "medium"].contains(&self.room_picture_quality.as_str()) { self.room_picture_quality = "low".into(); }
         self.room_voices_per_day = self.room_voices_per_day.min(5);
         if self.wake_note_tokens != 0 { self.wake_note_tokens = self.wake_note_tokens.clamp(1_000, 100_000); }
-        // an ElevenLabs voice id is letters and digits; anything else is no choice (the default voice)
-        self.room_voice_id = self.room_voice_id.take().map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric()));
+        self.room_voice_id = voice_id(self.room_voice_id.take());
+        self.voice_id = voice_id(self.voice_id.take());
         fn clean(value: Option<String>) -> Option<String> {
             value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
         }
@@ -1673,6 +1682,15 @@ mod tests {
     }
 
     #[test]
+    fn the_preferred_voice_starts_unset_and_is_only_ever_an_id() {
+        let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap().normalized().voice_id;
+        assert_eq!(read(r#"{"setupDone":true}"#), None);
+        assert_eq!(read(r#"{"voiceId":" pNInz6obpgDQGcFmaJgB "}"#).as_deref(), Some("pNInz6obpgDQGcFmaJgB"));
+        assert_eq!(read(r#"{"voiceId":"abc/../x"}"#), None);
+        assert_eq!(read(r#"{"voiceId":""}"#), None);
+    }
+
+    #[test]
     fn the_life_shelf_starts_off_and_an_older_file_reads_off() {
         assert!(!Settings::default().room_shelf_on);
         let old: Settings = serde_json::from_str::<Settings>(r#"{"setupDone":true}"#).unwrap().normalized();
@@ -1769,6 +1787,7 @@ mod tests {
             room_voices_on: true,
             room_voices_per_day: 4,
             room_voice_id: Some("21m00Tcm4TlvDq8ikWAM".into()),
+            voice_id: Some("pNInz6obpgDQGcFmaJgB".into()),
             room_shelf_on: true,
             daily_mood_on: false,
             heart_on: false,

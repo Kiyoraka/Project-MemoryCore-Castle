@@ -185,6 +185,7 @@ mod startup;
 mod store;
 mod story;
 mod studio;
+mod voices;
 mod voicestudio;
 mod system;
 mod takeover;
@@ -576,6 +577,8 @@ macro_rules! castle_handlers {
                 key_forget,
                 key_reveal,
                 key_test,
+                voices::voices_list,
+                voices::voice_sample,
                 session::terminal_state,
                 session::terminal_start,
                 session::terminal_write,
