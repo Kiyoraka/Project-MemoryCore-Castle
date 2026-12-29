@@ -207,6 +207,7 @@ mod transcript;
 mod tray;
 mod unstick;
 mod vault;
+mod video_models;
 mod update;
 mod world;
 mod worlds;
@@ -565,6 +566,7 @@ macro_rules! castle_handlers {
                 browser_library::vault_import,
                 browser_library::vault_list,
                 browser_library::vault_forget,
+                video_models::video_models,
                 providers::provider_switch_status,
                 providers::provider_switch_cancel,
                 providers::provider_switch_now,

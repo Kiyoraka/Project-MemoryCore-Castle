@@ -51,6 +51,7 @@ function run(script, args, setEnv = {}, { cwd, nodeArgs = [], stdin } = {}) {
   for (const k of [...keyNames, 'CASTLE_IMAGE', 'CASTLE_CLI', 'CASTLE_SPEND_DIR', 'CASTLE_STYLES', 'APPDATA']) delete env[k];
   env.CASTLE_APP_DATA_DIR = appData;
   env.CASTLE_TOOLS = here;
+  delete env.CASTLE_VIDEO_MODEL;
   env.CASTLE_NO_NETWORK = '1';
   for (const [k, v] of Object.entries(setEnv)) {
     if (v === null) delete env[k];
@@ -171,7 +172,23 @@ report(!exists(path.join(appData, 'MemoryCore Castle', 'spend')), 'common: estim
   const r4 = await run('castle-video.mjs', ['-OutFile', path.join(out, 'a.mp4')]);
   report(r4.code === 2 && /-Prompt is needed/.test(r4.out), 'args: a missing mandatory argument exits 2', `exit ${r4.code}: ${r4.out}`);
   const r5 = await run('castle-video.mjs', ['-Prompt', 'x', '-OutFile', path.join(out, 'a.mp4'), '-Seconds', '40', '-WhatIfCost']);
-  report(r5.code === 2 && /-Seconds must be from 1 to 15/.test(r5.out), 'args: -Seconds outside 1..15 exits 2', `exit ${r5.code}: ${r5.out}`);
+  report(r5.code === 2 && /-Seconds must be from 1 to 30/.test(r5.out), 'args: -Seconds outside 1..30 exits 2', `exit ${r5.code}: ${r5.out}`);
+  const estimate = (args, env) => run('castle-video.mjs', ['-Prompt', 'x', '-OutFile', path.join(out, 'a.mp4'), '-WhatIfCost', ...args], env);
+  const newest = { CASTLE_VIDEO_MODEL: 'dreamina-seedance-2-6-261215' };
+  let v = await estimate([]);
+  report(v.code === 0 && /model: dreamina-seedance-2-0-260128/.test(v.out) && /cost_estimate_usd: 0\.77/.test(v.out), 'video: no choice is 2.0 at its price', `exit ${v.code}: ${v.out}`);
+  v = await estimate(['-Seconds', '30'], newest);
+  report(v.code === 0 && /model: dreamina-seedance-2-6-261215/.test(v.out) && /USD 11\.7 per million.*run it in the background/.test(v.out), "video: the member's choice is used, at its own price and length", `exit ${v.code}: ${v.out}`);
+  v = await estimate(['-Model', 'dreamina-seedance-2-0-mini-260615'], newest);
+  report(v.code === 0 && /model: dreamina-seedance-2-0-mini-260615/.test(v.out), 'video: a named model wins over the choice', `exit ${v.code}: ${v.out}`);
+  v = await estimate(['-Seconds', '20']);
+  report(v.code === 2 && /-Seconds must be from 4 to 15 for/.test(v.out), 'video: a length the version cannot make exits 2', `exit ${v.code}: ${v.out}`);
+  v = await estimate(['-Resolution', '480p'], newest);
+  report(v.code === 2 && /-Resolution must be one of 720p, 1080p, 4k for/.test(v.out), 'video: a resolution the version cannot make exits 2', `exit ${v.code}: ${v.out}`);
+  v = await estimate(['-Seconds', '20', '-Model', 'dreamina-seedance-9-0-300101']);
+  report(v.code === 0 && /USD 12\.8 per million .*does not know/.test(v.out), 'video: a model Castle does not know is let through, its price said to be a guess', `exit ${v.code}: ${v.out}`);
+  v = await estimate(['-Model', '../x']);
+  report(v.code === 2 && /must be a model id/.test(v.out), 'video: what is no model id exits 2', `exit ${v.code}: ${v.out}`);
   const r6 = await run('castle-video.mjs', ['-Prompt', 'x', '-OutFile', path.join(out, 'a.mp4'), '-WhatIfCost:$false']);
   report(r6.code === 3, 'args: -Switch:$false turns a switch off', `exit ${r6.code}: ${r6.out}`);
 }
@@ -402,6 +419,8 @@ const server = http.createServer(async (req, res) => {
     return json(200, { data: [{ b64_json: png.toString('base64') }] });
   }
   if (p === '/api.openai.com/v1/images/edits') return json(200, { data: [{ b64_json: png.toString('base64') }] });
+  if (p === '/ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks' && parse(body.toString('utf8')).model.includes('9-9')) return json(404, { error: { code: 'InvalidEndpointOrModel.NotFound', message: 'does not exist' } });
+  if (p === '/ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks' && parse(body.toString('utf8')).model.includes('2-6')) return json(404, { error: { code: 'ModelNotOpen', message: 'Your account 210000 has not activated the model' } });
   if (p === '/ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks') return json(200, { id: 'cgt-1' });
   if (p === '/ark.ap-southeast.bytepluses.com/api/v3/contents/generations/tasks/cgt-1') {
     videoPolls++;
@@ -506,15 +525,25 @@ try {
 
   // video: create, poll twice, download
   const clip = path.join(out, 'mock', 'clip.mp4');
-  r = await mock('castle-video.mjs', ['-Prompt', 'waves at dusk', '-OutFile', clip, '-Seconds', '3', '-Resolution', '480p'], { ARK_API_KEY: fakeKey });
+  r = await mock('castle-video.mjs', ['-Prompt', 'waves at dusk', '-OutFile', clip, '-Seconds', '4', '-Resolution', '480p'], { ARK_API_KEY: fakeKey });
   call = seen.find((s) => s.method === 'POST' && s.path.endsWith('/generations/tasks'));
   sent = call ? parse(call.body.toString('utf8')) : null;
   report(
-    resultOk(r, clip) && /Video task cgt-1 started; checking every 10 s for up to 10 min\./.test(r.out) && videoPolls === 2 && /cost_estimate_usd: 0\.21/.test(r.out) &&
-      fs.readFileSync(clip, 'utf8') === 'bytes of /cdn.example.test/clip.mp4' && sent.duration === 3 && sent.content[0].text === 'waves at dusk',
+    resultOk(r, clip) && /Video task cgt-1 started; checking every 10 s for up to 10 min\./.test(r.out) && videoPolls === 2 && /cost_estimate_usd: 0\.28/.test(r.out) &&
+      fs.readFileSync(clip, 'utf8') === 'bytes of /cdn.example.test/clip.mp4' && sent.duration === 4 && sent.model === 'dreamina-seedance-2-0-260128' && sent.content[0].text === 'waves at dusk',
     'mock video: the task is created, polled until it succeeds and the clip downloaded',
     `exit ${r.code}: ${r.out}`,
   );
+
+  r = await mock('castle-video.mjs', ['-Prompt', 'waves at dusk', '-OutFile', path.join(out, 'mock', 'closed.mp4')], { ARK_API_KEY: fakeKey, CASTLE_VIDEO_MODEL: 'dreamina-seedance-2-6-261215' });
+  call = seen.findLast((s) => s.method === 'POST' && s.path.endsWith('/generations/tasks'));
+  report(
+    r.code === 1 && /cannot use dreamina-seedance-2-6-261215 yet\. Activate it/.test(r.out) && parse(call.body.toString('utf8')).model === 'dreamina-seedance-2-6-261215',
+    'mock video: a version not activated yet says where to activate it',
+    `exit ${r.code}: ${r.out}`,
+  );
+  r = await mock('castle-video.mjs', ['-Prompt', 'waves at dusk', '-OutFile', path.join(out, 'mock', 'gone.mp4'), '-Model', 'seedance-9-9'], { ARK_API_KEY: fakeKey });
+  report(r.code === 1 && /has no seedance-9-9 for your account/.test(r.out) && !/Activate/.test(r.out), 'mock video: a version that is gone never says to activate it', `exit ${r.code}: ${r.out}`);
 
   // song: generate, poll, two takes, one cover missing
   const songs = path.join(out, 'mock', 'songs');
