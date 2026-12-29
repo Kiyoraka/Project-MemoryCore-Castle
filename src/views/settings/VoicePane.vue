@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
 <template>
   <SettingGroup id="preferred-voice-group" title="Voice">
     <SettingRow id="preferred-voice" label="Preferred voice" :disabled="!key" :description="line" tip="The voices on your ElevenLabs account. The sample is ElevenLabs' own ready-made one, so hearing it speaks nothing new. Wake your companion again after a change: a session keeps the voice it started with.">
-      <GlassSelect class="voice-list" :model-value="chosen" :options="options" :searchable="options.length > 12" :disabled="locked || !key" aria-label="Preferred voice" @update:model-value="choose" />
+      <GlassSelect style="width: min(300px, 40vw)" :model-value="chosen" :options="options" :searchable="options.length > 12" :disabled="locked || !key" aria-label="Preferred voice" @update:model-value="choose" />
       <template v-if="key" #below>
         <div class="voice-buttons">
           <button v-if="hasSample(voices, chosen)" type="button" @click="play">{{ playing ? 'Stop' : 'Hear it' }}</button>
@@ -119,10 +119,6 @@ onBeforeUnmount(() => {
 
 <style scoped src="./settings-page.css"></style>
 <style scoped>
-.voice-list {
-  width: 220px;
-  max-width: 100%;
-}
 .voice-buttons {
   display: flex;
   flex-wrap: wrap;
