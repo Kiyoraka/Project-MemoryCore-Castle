@@ -41,9 +41,11 @@ fn save(store: &SettingsStore, messages: &[Message]) -> Result<(), String> {
     .map_err(|_| "Message queue could not be saved.")?;
     std::fs::rename(temp, path).map_err(|_| "Message queue could not be published.".into())
 }
-/// The text as one bracketed paste, so a new line never sends the message early.
-fn paste(text: &str) -> String {
-    format!("\u{1b}[200~{}\u{1b}[201~", text)
+/// The text as one bracketed paste, so a new line never sends the message early. Control signs in it are left out:
+/// one of them could end the paste, and what follows would be keys pressed in the terminal.
+pub fn paste(text: &str) -> String {
+    let words: String = text.replace("\r\n", "\n").replace('\r', "\n").chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();
+    format!("\u{1b}[200~{words}\u{1b}[201~")
 }
 
 /// Codex reads an Enter that arrives together with text as part of a paste and leaves the text in
@@ -400,6 +402,8 @@ mod tests {
         // Enter is not part of it: it follows after ENTER_DELAY, because Codex ignores an Enter
         // that arrives with the text.
         assert_eq!(paste("one\ntwo"), "\u{1b}[200~one\ntwo\u{1b}[201~");
+        // nothing in the words ends the paste or presses a key
+        assert_eq!(paste("hi\u{1b}[201~\r/exit\r\n\u{3}\u{9b}201~\tthere"), "\u{1b}[200~hi[201~\n/exit\n201~\tthere\u{1b}[201~");
         assert!(ENTER_DELAY >= std::time::Duration::from_millis(100));
     }
 

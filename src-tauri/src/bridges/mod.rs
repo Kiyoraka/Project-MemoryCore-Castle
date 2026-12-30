@@ -75,8 +75,9 @@ fn reply_and_record(app: &AppHandle, store: &SettingsStore, text: &str, timeout:
         // before the word is typed in - never after, or a fast answer could be skipped too.
         let _ = follower.read_new();
         host.free_to_type()?;
-        host.write(text.as_bytes())?;
-        std::thread::sleep(Duration::from_millis(150));
+        // the way Chat sends: one paste, so a second line is not a second message and no sign in it presses a key
+        host.write(crate::messages::paste(text).as_bytes())?;
+        std::thread::sleep(crate::messages::enter_delay(text));
         // it began to ask in that moment: the Enter waits for the member's answer
         if !crate::unstick::enter_may_follow(host, Some(session), text, Some(timeout)) {
             return Err("Your companion began to ask something just as your words went in, so they were not sent. They may still wait in its message box in Castle.".into());
