@@ -21,6 +21,7 @@ mod cmd_phone;
 mod phone_run;
 mod dev_run;
 mod apps;
+mod asset_door;
 mod shell;
 mod thumbs;
 mod backup;
@@ -1238,6 +1239,8 @@ pub fn run() {
     builder
         // the sealed address packs are served from (packs.rs): only checked packs' listed files
         .register_uri_scheme_protocol("castlepack", packs::protocol)
+        // the member's own files, for Castle's own windows alone: never for a website's (asset_door.rs)
+        .register_asynchronous_uri_scheme_protocol("asset", asset_door::protocol)
         // Must come first: a second launch only brings the running Castle forward.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             tray::show_main(app);

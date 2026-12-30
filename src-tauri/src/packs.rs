@@ -757,9 +757,10 @@ pub fn serve(packs: &BTreeMap<String, VerifiedPack>, url_path: &str) -> Result<(
 }
 
 /// The `castlepack` address (on Windows `http://castlepack.localhost/<id>/<file>`).
-pub fn protocol<R: tauri::Runtime>(_ctx: tauri::UriSchemeContext<'_, R>, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+pub fn protocol<R: tauri::Runtime>(ctx: tauri::UriSchemeContext<'_, R>, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     let path = request.uri().path().to_string();
-    let answer = serve(&verified(), &path);
+    // a website in BROWSER is told nothing of the packs that are open
+    let answer = if crate::asset_door::is_own_window(ctx.webview_label()) { serve(&verified(), &path) } else { Err(404) };
     // a sealed frame has no origin of its own ("null"), and its module scripts load in CORS mode:
     // the pack's own files may be read by it (they are not secret; the pack still reaches no network)
     let builder = tauri::http::Response::builder()

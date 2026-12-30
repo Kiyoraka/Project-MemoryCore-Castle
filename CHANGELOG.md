@@ -26,6 +26,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: SCRIPTORIUM saves a CSV as it was read: dates, `1.50`, long numbers, leading zeros, and the file's own separator (#244, thanks, SherlockianAsh).
 - Fixed: Update by itself waits while PHOTO, PAINT, MUSIC STUDIO or SCRIPTORIUM holds work you did not save, and Update now asks once more (#245, thanks, SherlockianAsh).
 - Fixed: STUDIO in a window of its own asks before it closes over a painting you did not save (#246, thanks, SherlockianAsh).
+- Security: a page in BROWSER, or in any other window that shows a website, gets no file of yours from Castle. Before, one that knew a file's exact place in your memory folder could read it.
 - Security: a private or cancelled download in BROWSER leaves no web address behind on your disk. A private one can be paused and resumed until Castle closes (#249, thanks, SherlockianAsh).
 - Fixed: two downloads of the same name each get a file of their own, videos too, and a file saved under that name meanwhile is never replaced (#248, thanks, SherlockianAsh).
 - Fixed: Sweep no longer offers a whole worktree that holds an installer or a database, and every installer in a Rust build folder stays (#247, thanks, SherlockianAsh).
