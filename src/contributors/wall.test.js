@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { NO_LIST, contributorsLine, founderEntry, initialsOf, mergedLine, wall } from './wall.js'
+import { NO_LIST, contributorsLine, founderEntry, givenLine, initialsOf, mergedLine, thanksOf, wall } from './wall.js'
 import { FOUNDER, PEOPLE } from './people.js'
+import { REPORTS } from './reports.js'
 import counts from './counts.json'
 
 describe('the contributors wall', () => {
@@ -13,7 +14,7 @@ describe('the contributors wall', () => {
 
   it('shows a newcomer by login with a thank-you, and never a zero', () => {
     const w = wall({ people: [{ login: 'rin-dev', merged: 1 }, { login: 'ghost', merged: 0 }, { merged: 3 }] }, PEOPLE)
-    expect(w.people).toEqual([{ login: 'rin-dev', name: 'rin-dev', merged: 1, built: [NO_LIST], initials: 'RD' }])
+    expect(w.people).toEqual([{ login: 'rin-dev', name: 'rin-dev', count: 1, merged: 1, reports: 0, built: [NO_LIST], thanks: null, initials: 'RD' }])
   })
 
   it("fills a newcomer's card from their own merged titles, and a hand-written list still wins", () => {
@@ -29,6 +30,25 @@ describe('the contributors wall', () => {
     expect([first.people.length, first.hidden, first.total]).toEqual([8, 3, 11])
     expect(wall(many, {}, { all: true }).people.length).toBe(11)
     expect(wall(null, {})).toEqual({ total: 0, merged: 0, hidden: 0, people: [] })
+  })
+
+  it('counts a problem reported in private as one merged, and a later pull request joins the same person', () => {
+    const reports = [{ login: 'finder', found: 3 }, { login: 'nobody', found: 0 }]
+    const before = wall({ people: [{ login: 'rin-dev', merged: 2 }] }, {}, { reports })
+    expect(before.people.map((p) => [p.login, p.count, givenLine(p)])).toEqual([['finder', 3, '3 reports'], ['rin-dev', 2, '2 merged']])
+    expect([before.total, before.merged]).toEqual([2, 2])
+    const after = wall({ people: [{ login: 'Finder', merged: 1, built: ['A test'] }] }, {}, { reports })
+    expect(after.people.map((p) => [p.login, p.count, givenLine(p), p.built])).toEqual([['Finder', 4, '1 merged · 3 reports', ['A test']]])
+    expect(givenLine({ reports: 1 })).toBe('1 report')
+  })
+
+  it("puts a special thanks on the person's own card", () => {
+    const w = wall({ people: [{ login: 'ashranhelmi', merged: 5, built: ['Three themes'] }] }, PEOPLE, { reports: REPORTS })
+    const ashran = w.people.find((p) => p.login === 'ashranhelmi')
+    expect([ashran.name, ashran.thanks.for, ashran.built]).toEqual(['Ashran Helmi', 'The Deep Space world', ['Three themes']])
+    // each name in Special thanks is somebody on the wall, so a press always finds the card
+    const everyone = wall(counts, PEOPLE, { all: true, reports: REPORTS }).people.map((p) => p.login)
+    for (const t of thanksOf(PEOPLE)) expect(everyone).toContain(t.login)
   })
 
   it('makes initials and the small lines', () => {

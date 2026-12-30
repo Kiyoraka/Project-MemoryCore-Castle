@@ -1,24 +1,32 @@
 <script setup>
-// Settings > About's Credits as a wall: the contributors' avatars with their merged pull requests,
-// a detail panel for the one chosen, and thanks for help that is not code. Everything is read from
+// Settings > About's Credits as a wall: the contributors' avatars with what they gave (merged pull
+// requests, and problems reported in private), a detail panel for the one chosen, and a special thanks
+// for help that is not code, on the person's own card. Everything is read from
 // files packed into Castle (src/contributors/) - the page never asks GitHub.
 import { computed, ref } from 'vue'
 import { openUrl } from '../api/castle.js'
 import counts from '../contributors/counts.json'
-import { FOUNDER, PEOPLE, THANKS } from '../contributors/people.js'
-import { contributorsLine, founderEntry, mergedLine, wall } from '../contributors/wall.js'
+import { FOUNDER, PEOPLE } from '../contributors/people.js'
+import { REPORTS } from '../contributors/reports.js'
+import { contributorsLine, founderEntry, givenLine, thanksOf, wall } from '../contributors/wall.js'
 
 const files = import.meta.glob('../contributors/avatars/*.png', { eager: true, query: '?url', import: 'default' })
 const avatarOf = (login) => files[`../contributors/avatars/${login}.png`] || null
 
 const all = ref(false)
-const board = computed(() => wall(counts, PEOPLE, { all: all.value }))
+const board = computed(() => wall(counts, PEOPLE, { all: all.value, reports: REPORTS }))
 const founder = founderEntry(FOUNDER)
 // the founder's circle first, then the contributors in count order
 const faces = computed(() => (founder ? [founder, ...board.value.people] : board.value.people))
 const chosenLogin = ref(null)
 const chosen = computed(() => faces.value.find((p) => p.login === chosenLogin.value) || faces.value[0] || null)
-const pillOf = (p) => (p.founder ? 'Founder' : mergedLine(p.merged))
+const pillOf = (p) => (p.founder ? 'Founder' : givenLine(p))
+const thanks = thanksOf(PEOPLE)
+// a name in Special thanks opens that person's card, also one waiting under "Show all"
+function show(login) {
+  if (!faces.value.some((p) => p.login === login)) all.value = true
+  chosenLogin.value = login
+}
 const broken = ref(new Set())
 const pictureOf = (login) => (broken.value.has(login) ? null : avatarOf(login))
 function lost(login) {
@@ -47,14 +55,14 @@ function lost(login) {
           <span v-if="p.founder" class="badge crown" aria-hidden="true">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M2 12.5h12l1-8-4 3-3-5-3 5-4-3z" /></svg>
           </span>
-          <span v-else class="badge">{{ p.merged }}</span>
+          <span v-else class="badge">{{ p.count }}</span>
         </button>
       </div>
       <button v-if="board.hidden || all" class="more" @click="all = !all">{{ all ? 'Show fewer' : `Show all (${board.hidden} more)` }}</button>
-      <template v-if="THANKS.length">
+      <template v-if="thanks.length">
         <h4>Special thanks</h4>
         <div class="thanks">
-          <button v-for="t in THANKS" :key="t.name" class="chip" :title="t.for" @click="t.url && openUrl(t.url).catch(() => {})">
+          <button v-for="t in thanks" :key="t.login" class="chip" :title="t.for" @click="show(t.login)">
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.5" r="2.8" /><path d="M2.8 14c.6-2.7 2.7-4.3 5.2-4.3s4.6 1.6 5.2 4.3" /></svg>
             {{ t.name }}<span class="for"> · {{ t.for }}</span>
           </button>
@@ -68,6 +76,10 @@ function lost(login) {
       </div>
       <h4 class="name">{{ chosen.name }}</h4>
       <span class="pill" :class="{ founder: chosen.founder }">{{ pillOf(chosen) }}</span>
+      <p v-if="chosen.thanks" class="special">
+        Special thanks · {{ chosen.thanks.for }}
+        <button v-if="chosen.thanks.url" class="page" @click="openUrl(chosen.thanks.url).catch(() => {})">Their page</button>
+      </p>
       <ul>
         <li v-for="item in chosen.built" :key="item">{{ item }}</li>
       </ul>
@@ -223,6 +235,18 @@ h4 {
   color: var(--text);
   font-size: 12px;
   font-weight: 600;
+}
+.special {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.page {
+  padding: 3px 10px;
+  font-size: 12px;
 }
 ul {
   margin: 6px 0 0;

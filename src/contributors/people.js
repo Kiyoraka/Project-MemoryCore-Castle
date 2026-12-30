@@ -1,6 +1,7 @@
 // Settings > About's contributors wall, the hand-written half: the names people asked for and what
-// they built, and the thanks for help that is not code. The counts and avatars beside this file
-// come from `npm run contributors` (run by `npm run bump`); this file is never written by a script.
+// they built, and a special thanks for help that is not code (`thanks`: what for, and their page). The
+// counts and avatars beside this file come from `npm run contributors` (run by `npm run bump`), the
+// private reports from reports.js; this file is never written by a script.
 
 // The founder: the first circle on the wall, marked Founder instead of a count (he commits straight
 // to main, so he has no merged pull requests). His avatar is packed by the same script.
@@ -50,6 +51,13 @@ export const PEOPLE = {
       'Long project statuses moving into the database',
     ],
   },
+  ashranhelmi: {
+    name: 'Ashran Helmi',
+    thanks: { for: 'The Deep Space world', url: 'https://ashranhelmi.com' },
+  },
+  AmirWilayah: {
+    name: 'AmirWilayah (ADGepuk Research)',
+    built: ['Went through Castle looking for security problems, and told us in private', 'Files outside the memory folder stay untouched', 'Files made to crash SCRIPTORIUM are refused'],
+    thanks: { for: 'Security research', url: 'https://github.com/AmirWilayah' },
+  },
 }
-
-export const THANKS = [{ name: 'Ashran Helmi', for: 'The Deep Space world', url: 'https://ashranhelmi.com' }]

@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { REPO } from './release-tools.mjs'
 import { OWNER, countMerged, countsFile, countsLine, smallAvatar } from './contributors-tools.mjs'
+import { REPORTS } from '../src/contributors/reports.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const folder = join(root, 'src', 'contributors')
@@ -29,10 +30,10 @@ function headersFor(auth) {
   return headers
 }
 
-// The founder's avatar: the first circle on the wall (never counted).
-async function founderAvatar(auth) {
+// The avatar of somebody with no merged pull request to read it from: the founder, or who reported in private.
+async function avatarOf(login, auth) {
   try {
-    const answer = await fetch(`https://api.github.com/users/${OWNER}`, { headers: headersFor(auth) })
+    const answer = await fetch(`https://api.github.com/users/${login}`, { headers: headersFor(auth) })
     return answer.ok ? (await answer.json()).avatar_url || null : null
   } catch {
     return null
@@ -61,8 +62,9 @@ export async function refresh() {
     return `Contributors: kept the last counts (${why.message || why})`
   }
   mkdirSync(avatars, { recursive: true })
-  const founder = { login: OWNER, avatar: await founderAvatar(auth) }
-  for (const person of [founder, ...people]) {
+  const others = [OWNER, ...REPORTS.map((r) => r.login).filter((login) => !people.some((p) => p.login.toLowerCase() === login.toLowerCase()))]
+  const uncounted = await Promise.all(others.map(async (login) => ({ login, avatar: await avatarOf(login, auth) })))
+  for (const person of [...uncounted, ...people]) {
     if (!person.avatar) continue
     try {
       const answer = await fetch(smallAvatar(person.avatar))
@@ -71,7 +73,7 @@ export async function refresh() {
       // the wall shows initials for this one until the next refresh
     }
   }
-  const logins = new Set([OWNER, ...people.map((p) => p.login)].map((login) => `${login}.png`))
+  const logins = new Set([...others, ...people.map((p) => p.login)].map((login) => `${login}.png`))
   for (const file of readdirSync(avatars)) {
     if (file.endsWith('.png') && !logins.has(file)) rmSync(join(avatars, file))
   }

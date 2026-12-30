@@ -1,5 +1,6 @@
 // Settings > About's contributors wall, kept pure so it is tested: the counted people joined with
-// the hand-written names and lists, in count order, the first `limit` shown until "Show all".
+// the hand-written names and lists, in count order, the first `limit` shown until "Show all". A
+// problem reported in private counts as one merged pull request (reports.js).
 
 export const WALL_LIMIT = 8
 export const NO_LIST = 'Thank you for your pull requests.'
@@ -13,18 +14,28 @@ export function initialsOf(name = '') {
   return (caps && caps.length > 1 ? caps.slice(0, 2).join('') : word[0]).toUpperCase()
 }
 
-// -> { total, merged, hidden, people: [{ login, name, merged, built, initials }] }
-export function wall(counts, people = {}, { all = false, limit = WALL_LIMIT } = {}) {
-  const everyone = (counts?.people || [])
-    .filter((p) => p?.login && p.merged > 0)
-    .slice()
-    .sort((a, b) => b.merged - a.merged || a.login.localeCompare(b.login))
-    .map(({ login, merged, built: fromTitles }) => {
+// Everyone who sent something, each once: their merged pull requests and what they reported in private.
+export function counted(counts, reports = []) {
+  const all = new Map()
+  const add = (login, given) => {
+    const key = login.toLowerCase()
+    all.set(key, { login, merged: 0, reports: 0, ...all.get(key), ...given })
+  }
+  for (const p of counts?.people || []) if (p?.login && p.merged > 0) add(p.login, p)
+  for (const r of reports || []) if (r?.login && r.found > 0) add(r.login, { reports: r.found, login: all.get(r.login.toLowerCase())?.login ?? r.login })
+  return [...all.values()].map((p) => ({ ...p, count: p.merged + p.reports }))
+}
+
+// -> { total, merged, hidden, people: [{ login, name, count, merged, reports, built, thanks, initials }] }
+export function wall(counts, people = {}, { all = false, limit = WALL_LIMIT, reports = [] } = {}) {
+  const everyone = counted(counts, reports)
+    .sort((a, b) => b.count - a.count || a.login.localeCompare(b.login))
+    .map(({ login, count, merged, reports: found, built: fromTitles }) => {
       const known = people[login] || {}
       const name = known.name || login
       // a list written by hand wins; else their own merged titles (counts.json); else the thank-you
       const built = known.built?.length ? known.built : fromTitles?.length ? fromTitles : [NO_LIST]
-      return { login, name, merged, built, initials: initialsOf(name) }
+      return { login, name, count, merged, reports: found, built, thanks: known.thanks ?? null, initials: initialsOf(name) }
     })
   const shown = all ? everyone : everyone.slice(0, limit)
   return {
@@ -44,3 +55,7 @@ export function founderEntry(founder) {
 
 export const contributorsLine = (n) => `${n} ${n === 1 ? 'contributor' : 'contributors'}`
 export const mergedLine = (n) => `${n} merged`
+/** "5 merged", "14 reports", or both. */
+export const givenLine = ({ merged = 0, reports = 0 }) => [merged && mergedLine(merged), reports && `${reports} ${reports === 1 ? 'report' : 'reports'}`].filter(Boolean).join(' · ')
+/** Everyone with a special thanks, whether or not the wall has room for them now: [{ login, name, for, url }]. */
+export const thanksOf = (people = {}) => Object.entries(people).filter(([, p]) => p.thanks).map(([login, p]) => ({ login, name: p.name || login, ...p.thanks }))
