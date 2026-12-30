@@ -129,6 +129,8 @@ async function take({ page, at }, step) {
   if (does === 'key') return key(page, on)
   if (does === 'type') return page.send('Input.insertText', { text: on })
   if (does === 'receipt') return receipt(at)
+  // invented reports with what became of them; the practice Castle itself sends none
+  if (does === 'reports') return copyFileSync(join(repo, 'scripts', 'manual', 'reports.json'), join(at.settings, 'reports.json'))
   // one of Castle's own commands, to begin from the same place each time. One that finds nothing to do says so, and
   // the step after it shows whether the place is right.
   if (does === 'ask') return page.evaluate(`window.__TAURI_INTERNALS__.invoke(${q(on)}).then(() => 1, () => 0)`)

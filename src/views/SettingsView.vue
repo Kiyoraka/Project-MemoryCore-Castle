@@ -31,6 +31,7 @@ import { valueOf } from '../components/settings/settingsDefaults.js'
 import { SETTINGS_SECTIONS, pageOf, parseTarget, sectionOf, stepPage, stepSection, subtitleOf } from '../components/settings/settingsnav.js'
 import { buildIndex, searchSettings } from '../components/settings/settingsearch.js'
 import { isMac } from '../platform.js'
+import { openReports } from '../components/reports/store.js'
 import { automationProgramPick, automationProgramsSave, getSettings, keyStatus, openUrl, releasesPage, saveSettings, installCopies, problemsRecent } from '../api/castle.js'
 import { copiesLine } from '../components/copies.js'
 import CompanionPane from './settings/CompanionPane.vue'
@@ -289,7 +290,7 @@ const copies = ref(null)
 const problems = ref(null)
 const problemsLine = computed(() =>
   edition.value.public
-    ? 'The problems Castle meets are kept on this PC only, to show here. Nothing is sent.'
+    ? 'Tell us what went wrong, see what became of it, and choose whether Castle may report by itself. Nothing is sent before you say so.'
     : 'When something goes wrong, Castle tells Kiyo: the error, the room, the Castle version, the edition and the Windows version. Never your books, chats, files, findings, keys or names.',
 )
 function problemWhen(at) {
@@ -495,8 +496,9 @@ onMounted(async () => {
               </SettingRow>
               <SettingRow v-if="copiesLine(copies)" id="copies" :label="copies?.leftover || copies?.two ? 'Two copies of Castle' : 'An older Castle'" :description="copiesLine(copies)" tip="An installer run from inside another app can leave a copy of Castle in that app's private folder, and Windows may start that copy. Castle keeps Start with Windows and the Start menu pointing at the real one; the leftover folder can be deleted once Castle opens from the right place." />
               <SettingRow id="licence" label="Licence" description="Free and open source under the MIT license." tip="Change anything - see MAKE-IT-YOURS.md in the source." />
-              <SettingRow id="problem-reports" label="Problem reports" :description="problemsLine" tip="A report is the error alone, with folder names, emails, keys and long numbers taken out first. At most 20 go in a day, and the same problem once a day. The last 200 stay on this PC either way.">
-                <SettingSwitch v-if="!edition.public" :model-value="valueOf(settings, 'problemReports')" label="Send problem reports to Kiyo" :disabled="locked" @update:model-value="(on) => saveRow('problem-reports', { problemReports: on })" />
+              <SettingRow id="problem-reports" label="Problem reports" :description="problemsLine" tip="A report is the error alone, with folder names, emails, keys and long numbers taken out first. The last 200 stay on this PC either way.">
+                <button v-if="edition.public" @click="emit('close'); openReports()">Open</button>
+                <SettingSwitch v-else :model-value="valueOf(settings, 'problemReports')" label="Send problem reports to Kiyo" :disabled="locked" @update:model-value="(on) => saveRow('problem-reports', { problemReports: on })" />
               </SettingRow>
               <SettingRow v-if="problems?.recent?.length" id="problems-recent" label="Problems on this PC" :description="`The newest ${Math.min(5, problems.recent.length)} of what Castle met.`">
                 <ul class="problem-list">

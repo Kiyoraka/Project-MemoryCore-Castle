@@ -96,6 +96,7 @@ import changelog from '../CHANGELOG.md?raw'
 import { version as appVersion } from '../package.json'
 import NoticeToasts from './components/NoticeToasts.vue'
 import MeterAlert from './components/MeterAlert.vue'
+import ReportHost from './components/reports/ReportHost.vue'
 import AmbientMusic from './components/AmbientMusic.vue'
 import { entitlementNow, avatarGet, backupNow, backupStatus, dbMemory, dbPlace, dbStart, dbStatus, getSettings, onAutomations, onCalendar, hideCastle, telegramBridgeStatus, discordBridgeStatus, whatsappBridgeStatus, keyStatus, memoryHome, saveSettings, onBackupDone, onStoryOutput, versionSeen } from './api/castle.js'
 import { DEFAULT_THEME_ID, applyTheme, builtInThemes, chooseTheme, fromUserFolders, placeStyle, skinClass } from './themes/loader.js'
@@ -1167,6 +1168,7 @@ watch(settingsStamp, () => {
       </ModalSheet>
       <NoticeToasts @keys="openKeys" />
       <MeterAlert />
+      <ReportHost :room="activeLabel" :rooms="tabs.map((t) => t.label)" :quiet="setupOpen || settingsOpen" />
       <AmbientMusic />
       <UpdateChip :auto="updateByItself" @status="updateInfo = $event" @about="openSettings('about')" />
       <LinkMenu />

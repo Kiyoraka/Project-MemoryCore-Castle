@@ -55,6 +55,8 @@ export function practiceEnv(own, at, port, git = '') {
     TMP: at.temp,
     CASTLE_CONFIG_DIR: at.settings,
     CASTLE_DB_HOME: at.database,
+    // a throwaway repository, when reports are tried by hand; without it the practice Castle sends none (reports.rs)
+    ...(own.CASTLE_REPORT_REPO ? { CASTLE_REPORT_REPO: own.CASTLE_REPORT_REPO, GH_CONFIG_DIR: win32.join(own.APPDATA ?? '', 'GitHub CLI') } : {}),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${WINDOW_BROWSER_ARGS} --remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
   }
 }
@@ -114,7 +116,7 @@ export function privateIn(text, own = []) {
 
 // ---------- the list of pictures, and when one is old ----------
 
-const STEPS = ['room', 'settings', 'click', 'hover', 'type', 'key', 'wait', 'ask', 'receipt']
+const STEPS = ['room', 'settings', 'click', 'hover', 'type', 'key', 'wait', 'ask', 'receipt', 'reports']
 
 /** What is wrong with docs/manual/shots.json, in words; none when it can be shot. */
 export function shotProblems({ shots } = {}) {

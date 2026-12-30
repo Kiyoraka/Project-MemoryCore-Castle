@@ -8,12 +8,9 @@
 //!
 //! What comes back is written by other people: it is text to show, never an order and never a page.
 
-// the page, its commands and the switch come with Task 107.3
-#![allow(dead_code)]
-
 use crate::dev_new::{gh_program, ran, Ran};
 use crate::update::newer;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -37,7 +34,8 @@ pub const OFFLINE: &str = "GitHub could not be reached. Your report is kept here
 pub struct Report {
     pub title: String,
     pub body: String,
-    /// the problem's own (problems.rs); an idea or a question has none, and is never a +1
+    /// the problem's own (problems.rs); what a member wrote has one of its own, so an answer that was lost
+    /// on the way never makes the same report twice
     pub fingerprint: Option<String>,
     pub picture: Option<PathBuf>,
 }
@@ -50,9 +48,10 @@ pub struct Found {
 }
 
 /// Where a report stands.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "is", content = "version")]
 pub enum State {
+    #[default]
     Sent,
     /// someone of the project answered or sorted it
     Seen,
@@ -74,7 +73,7 @@ pub enum Sent {
     FixedIn { number: u64, url: String, version: String },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
     pub from: String,
@@ -89,6 +88,8 @@ pub struct Standing {
     pub number: u64,
     pub state: State,
     pub answers: Vec<Answer>,
+    /// how many met it: the one who made the issue, and each +1
+    pub voices: u64,
 }
 
 // ---------- the pure parts ----------
@@ -166,9 +167,9 @@ enum Next {
 /// mended in a newer version is told to the member instead. Mended in a version this Castle has already
 /// means that it came back: that is a new issue.
 fn next_for(found: &[Found], version: &str) -> Next {
-    let newest = |want: fn(&State) -> bool| found.iter().filter(|f| want(&f.state)).max_by_key(|f| f.number);
-    if let Some(open) = newest(|s| matches!(s, State::Sent | State::Seen)) {
-        return Next::PlusOne(open.number);
+    // the oldest open one, so that every voice comes together on the same issue
+    if let Some(open) = found.iter().filter(|f| matches!(f.state, State::Sent | State::Seen)).map(|f| f.number).min() {
+        return Next::PlusOne(open);
     }
     match found.iter().max_by_key(|f| f.number) {
         None => Next::Make,
@@ -197,7 +198,7 @@ fn plain(ran: &Ran) -> String {
     }
 }
 
-const FIELDS: &str = "fragment f on Issue{number state stateReason closedAt labels{totalCount} comments(last:20){nodes{author{login} authorAssociation body createdAt}}}";
+const FIELDS: &str = "fragment f on Issue{number state stateReason closedAt labels{totalCount} reactions(content:THUMBS_UP){totalCount} comments(last:20){nodes{author{login} authorAssociation body createdAt}}}";
 
 /// One question for all of them: the releases, and each issue by its number.
 fn question(numbers: &[u64]) -> String {
@@ -254,8 +255,24 @@ pub fn standing(repo: &str, numbers: &[u64]) -> Result<Vec<Standing>, String> {
         .iter()
         .map(|n| (*n, &repository[format!("i{n}")]))
         .filter(|(_, issue)| issue.is_object())
-        .map(|(number, issue)| Standing { number, state: state_of(issue, &releases), answers: answers_of(issue) })
+        .map(|(number, issue)| Standing { number, state: state_of(issue, &releases), answers: answers_of(issue), voices: 1 + issue["reactions"]["totalCount"].as_u64().unwrap_or(0) })
         .collect())
+}
+
+/// Takes a report back: the member's own issue loses its words and is closed; of someone else's, their +1
+/// goes. Nobody but the project can delete an issue, and GitHub keeps the earlier words in its own history.
+pub fn take_back(repo: &str, number: u64, own: bool) -> Result<(), String> {
+    if own {
+        let n = number.to_string();
+        asked(&["issue", "edit", &n, "--repo", repo, "--title", "Taken back", "--body", "Taken back by the member who sent it."])?;
+        return asked(&["issue", "close", &n, "--repo", repo, "--reason", "not planned"]).map(|_| ());
+    }
+    let me = account()?;
+    let mine = asked(&["api", &format!("repos/{repo}/issues/{number}/reactions?content=%2B1&per_page=100"), "--paginate", "--jq", &format!(".[] | select(.user.login == \"{me}\") | .id")])?;
+    for id in mine.lines().filter(|l| l.chars().all(|c| c.is_ascii_digit())) {
+        asked(&["api", "-X", "DELETE", &format!("repos/{repo}/issues/{number}/reactions/{id}")])?;
+    }
+    Ok(())
 }
 
 /// Whether this gh can put a picture on an issue (newer ones can).
@@ -370,7 +387,7 @@ mod tests {
     fn one_problem_is_one_issue() {
         let f = |number, state| Found { number, state };
         assert_eq!(next_for(&[], "0.18.0"), Next::Make);
-        assert_eq!(next_for(&[f(4, State::Sent), f(9, State::Fixed(Some("0.19.0".into())))], "0.18.0"), Next::PlusOne(4), "an open one goes first");
+        assert_eq!(next_for(&[f(4, State::Sent), f(6, State::Seen), f(9, State::Fixed(Some("0.19.0".into())))], "0.18.0"), Next::PlusOne(4), "the oldest open one goes first");
         assert_eq!(next_for(&[f(4, State::Fixed(Some("0.18.1".into())))], "0.18.0"), Next::Update(4, "0.18.1".into()));
         assert_eq!(next_for(&[f(4, State::Fixed(Some("0.18.1".into())))], "0.18.1"), Next::Make, "it came back");
         assert_eq!(next_for(&[f(4, State::Fixed(None))], "0.18.0"), Next::PlusOne(4));
@@ -405,7 +422,7 @@ mod tests {
         assert!(picture, "the picture went up");
         let body = asked(&["api", &format!("repos/{repo}/issues/{number}"), "--jq", ".body"]).unwrap();
         assert!(body.contains("$HOME %PATH%\n- 你好") && body.contains("user-attachments") && body.contains(&mark(report.fingerprint.as_deref().unwrap())), "{body}");
-        assert_eq!(standing(&repo, &[number, 999_999]).unwrap(), vec![Standing { number, state: State::Sent, answers: vec![] }], "one that is gone is left out");
+        assert_eq!(standing(&repo, &[number, 999_999]).unwrap(), vec![Standing { number, state: State::Sent, answers: vec![], voices: 1 }], "one that is gone is left out");
 
         // GitHub's list may be some seconds behind
         let mut again = send(&repo, &report, "0.18.0").unwrap();
@@ -417,7 +434,12 @@ mod tests {
             std::thread::sleep(Duration::from_secs(5));
             again = send(&repo, &report, "0.18.0").unwrap();
         }
-        assert!(matches!(again, Sent::PlusOne { .. }), "{again:?}");
+        let Sent::PlusOne { number: voiced, .. } = again else { panic!("{again:?}") };
+
+        // the +1 above was this same account's
+        assert_eq!(standing(&repo, &[voiced]).unwrap()[0].voices, 2);
+        take_back(&repo, voiced, false).unwrap();
+        assert_eq!(standing(&repo, &[voiced]).unwrap()[0].voices, 1);
 
         asked(&["issue", "comment", &number.to_string(), "--repo", &repo, "--body", "I see it too."]).unwrap();
         let seen = standing(&repo, &[number]).unwrap().remove(0);
@@ -425,7 +447,9 @@ mod tests {
         asked(&["issue", "close", &number.to_string(), "--repo", &repo, "--reason", "completed"]).unwrap();
         assert_eq!(standing(&repo, &[number]).unwrap()[0].state, State::Fixed(None));
         let idea = Report { title: "Test: an idea".into(), body: "Notes of my own.".into(), fingerprint: None, picture: None };
-        assert!(matches!(send(&repo, &idea, "0.18.0").unwrap(), Sent::New { picture: true, .. }));
+        let Sent::New { number, picture: true, .. } = send(&repo, &idea, "0.18.0").unwrap() else { panic!("a new issue") };
+        take_back(&repo, number, true).unwrap();
+        assert_eq!(standing(&repo, &[number]).unwrap()[0].state, State::Closed);
         assert!(send("Kiyoraka/not-there-at-all", &idea, "0.18.0").unwrap_err().starts_with("GitHub said:"));
     }
 }

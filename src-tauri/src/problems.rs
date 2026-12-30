@@ -39,7 +39,7 @@ pub struct Problem {
     pub sent: bool,
 }
 
-fn rules() -> &'static [(regex::Regex, &'static str)] {
+pub(crate) fn rules() -> &'static [(regex::Regex, &'static str)] {
     static RULES: OnceLock<Vec<(regex::Regex, &'static str)>> = OnceLock::new();
     RULES.get_or_init(|| {
         [
@@ -143,7 +143,7 @@ fn file() -> Option<PathBuf> {
     FOLDER.get().map(|f| f.join(FILE_NAME))
 }
 
-fn read(path: &Path) -> Vec<Problem> {
+pub(crate) fn read(path: &Path) -> Vec<Problem> {
     std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
@@ -151,11 +151,11 @@ fn write(path: &Path, list: &[Problem]) {
     let _ = std::fs::write(path, serde_json::to_vec(list).unwrap_or_default());
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn os() -> String {
+pub(crate) fn os() -> String {
     sysinfo::System::long_os_version().unwrap_or_else(|_| std::env::consts::OS.to_string())
 }
 
@@ -165,6 +165,8 @@ pub fn record(kind: &str, message: &str, place: &str) {
     let Ok(_guard) = LOCK.try_lock() else { return };
     let p = problem(kind, message, place, crate::edition::current().slug, &os(), now());
     write(&path, &kept_with(read(&path), p));
+    // a report by itself or a question about one, where the member wants it (reports.rs)
+    crate::reports::met(kind);
 }
 
 /// Sends what waits, by the day's rules, when this Castle sends and the card is signed in.

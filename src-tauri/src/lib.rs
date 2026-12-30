@@ -12,6 +12,7 @@ mod packs;
 mod pack_doors;
 mod problems;
 mod report_github;
+mod reports;
 mod chatgpt_import;
 mod mobile;
 mod emulator_grpc;
@@ -855,6 +856,17 @@ macro_rules! castle_handlers {
                 pack_doors::pack_library_read,
                 problems::problem_report,
                 problems::problems_recent,
+                reports::reports_list,
+                reports::reports_refresh,
+                reports::reports_looked,
+                reports::reports_account,
+                reports::report_preview,
+                reports::report_send,
+                reports::report_offer,
+                reports::report_problem,
+                reports::report_pass,
+                reports::report_take_back,
+                reports::report_picture,
                 chatgpt_import::library_import_chatgpt,
                 story::story_prepare,
                 story::story_worlds,
@@ -1287,6 +1299,7 @@ pub fn run() {
             session::forget_boot_file(&store);
             let current = store.get();
             // the problems this Castle meets are kept here; a client edition sends them (problems.rs)
+            reports::start(app.handle(), store.folder());
             problems::start(&store.folder(), problems::sends(edition::current(), current.problem_reports));
             // a tried edition's packs (scripts/edition-try.mjs --pack), in a developer build only
             packs::install_try_packs(app.handle());

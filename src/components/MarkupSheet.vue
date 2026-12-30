@@ -12,6 +12,8 @@ const props = defineProps({
   src: { type: String, required: true },
   // the marks the shown copy was made with: they stay editable until the message is sent
   ops: { type: Array, default: () => [] },
+  // the tool in hand to begin with
+  first: { type: String, default: 'arrow' },
   // (ops, toDataUrl) -> Promise; throws with the reason when the copy could not be saved
   save: { type: Function, required: true },
 })
@@ -21,7 +23,7 @@ const canvas = ref(null)
 const stage = ref(null)
 const textBox = ref(null)
 const history = shallowRef(startHistory(props.ops))
-const tool = ref('arrow')
+const tool = ref(props.first)
 const color = ref(COLORS[0].value)
 const asking = ref(false)
 const saving = ref(false)

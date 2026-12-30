@@ -14,6 +14,7 @@ export const SETTINGS_DEFAULTS = {
   updateByItself: false,
   // a client edition sends the problems it meets to Kiyo (problems.rs); the public Castle never sends
   problemReports: true,
+  reportProblems: '',
   alertSound: false,
   alertSoundName: 'glass',
   alertNotify: true,

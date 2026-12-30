@@ -1,0 +1,66 @@
+{
+  "reports": [
+    {
+      "id": "0000000000000003",
+      "kind": "idea",
+      "auto": false,
+      "title": "Idea: notes of my own",
+      "body": "### The idea\n\nNotes of my own, beside the diary.\n\n| Castle | 0.18.0 |\n|---|---|\n| Computer | Windows 11 |\n| Room | DIARY |\n",
+      "room": "DIARY",
+      "fingerprint": "0000000000000003",
+      "version": "0.18.0",
+      "at": 1798300800,
+      "number": 900003,
+      "url": "https://github.com/Kiyoraka/Project-MemoryCore-Castle/issues/900003",
+      "state": {
+        "is": "sent"
+      },
+      "voices": 1,
+      "answers": []
+    },
+    {
+      "id": "0000000000000002",
+      "kind": "problem",
+      "auto": true,
+      "title": "Page error in STUDIO",
+      "body": "Castle met this by itself.\n\n```text\nTypeError: song.play is not a function\n```\n\n| Castle | 0.18.0 |\n|---|---|\n| Computer | Windows 11 |\n| Room | STUDIO |\n",
+      "room": "STUDIO",
+      "fingerprint": "0000000000000002",
+      "version": "0.18.0",
+      "at": 1798387200,
+      "number": 900002,
+      "url": "https://github.com/Kiyoraka/Project-MemoryCore-Castle/issues/900002",
+      "state": {
+        "is": "seen"
+      },
+      "voices": 3,
+      "answers": []
+    },
+    {
+      "id": "0000000000000001",
+      "kind": "problem",
+      "auto": false,
+      "title": "The song stops when I open STUDIO",
+      "body": "### What happened\n\nThe song stops when I open STUDIO.\n\n### What I expected\n\nIt goes on playing.\n\n| Castle | 0.18.0 |\n|---|---|\n| Computer | Windows 11 |\n| Room | STUDIO |\n",
+      "room": "STUDIO",
+      "fingerprint": "0000000000000001",
+      "version": "0.18.0",
+      "at": 1798473600,
+      "number": 900001,
+      "url": "https://github.com/Kiyoraka/Project-MemoryCore-Castle/issues/900001",
+      "state": {
+        "is": "fixed",
+        "version": "0.18.1"
+      },
+      "voices": 1,
+      "answers": [
+        {
+          "from": "Castle",
+          "text": "Thank you. We found it, and it goes on playing from the next version.",
+          "at": "2026-12-29T03:00:00Z"
+        }
+      ]
+    }
+  ],
+  "passed": []
+}

@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import TopMusic from './TopMusic.vue'
 import TopClock from './TopClock.vue'
 import SentinelShield from './SentinelShield.vue'
+import ReportBug from './reports/ReportBug.vue'
 import { neighbourOf, wheelShift } from './taborder.js'
 import { layoutForKey, layoutHint } from './windowkeys.js'
 import { castleWindowLayout, getSettings, onWindowLayoutChanged } from '../api/castle.js'
@@ -197,6 +198,7 @@ onBeforeUnmount(() => {
       <button v-if="move" class="action" :title="move.title" :aria-label="move.title" :aria-pressed="move.out" @click="$emit('move')">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path v-if="move.out" d="M13.5 9.5v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3M14 2 8.5 7.5M8.5 3.5v4h4" /><path v-else d="M13.5 9.5v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3M8.5 7.5 14 2M10 2h4v4" /></svg>
       </button>
+      <ReportBug />
       <button class="action guide" title="Guide: how this room works" aria-label="Guide" @click="$emit('guide')"><span aria-hidden="true">?</span></button>
       <button class="action" title="Settings" aria-label="Settings" @click="$emit('settings')">&#9881;</button>
       <button class="action" :title="hideLabel" :aria-label="hideLabel" @click="$emit('hide')">&#8211;</button>

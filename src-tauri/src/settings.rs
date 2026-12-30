@@ -320,6 +320,9 @@ pub struct Settings {
     /// A client edition sends the problems it meets to Kiyo (problems.rs): the error alone, scrubbed.
     /// On by default; the public Castle never sends, whatever this says.
     pub problem_reports: bool,
+    /// What the public Castle does about a problem it met itself (reports.rs): "ask" each time, "itself",
+    /// "never", or "" while the member was not asked yet. Nothing is sent before they choose.
+    pub report_problems: String,
     /// A sound, and a desktop notification, when a new line arrives in the chat room while the
     /// member is not looking at CHAT. The notification is on by default; the sound is off by default
     /// (it plays through Windows' quiet hours); each has its own switch in Settings > Rooms.
@@ -846,6 +849,7 @@ impl Default for Settings {
             gpu_compositing: true,
             update_by_itself: false,
             problem_reports: true,
+            report_problems: "".into(),
             alert_sound: false,
             alert_sound_name: "glass".into(),
             alert_notify: true,
@@ -986,6 +990,7 @@ impl Settings {
     /// Trims every text field; an empty one means unset. The room address loses its trailing slash.
     pub fn normalized(mut self) -> Self {
         if !["12h", "24h"].contains(&self.clock_format.as_str()) { self.clock_format = "24h".into(); }
+        if !["ask", "itself", "never"].contains(&self.report_problems.as_str()) { self.report_problems = String::new(); }
         if !["all", "named"].contains(&self.alert_when.as_str()) { self.alert_when = "all".into(); }
         // the browser's own lists: hosts only, each once
         self.browser_ads_block = crate::browser_ads::own_list(&self.browser_ads_block);
@@ -1791,6 +1796,7 @@ mod tests {
             gpu_compositing: false,
             update_by_itself: true,
             problem_reports: false,
+            report_problems: "ask".into(),
             alert_sound: true,
             alert_sound_name: "koto".into(),
             alert_notify: false,

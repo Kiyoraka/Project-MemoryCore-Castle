@@ -4,6 +4,7 @@
   "written": ["home", "theme", "apps", "diary", "projects", "library", "appearance", "chat", "myprofile", "dev", "studio", "story", "world", "worldsmith", "music", "automations", "calendar", "market", "messaging", "finance", "command"],
   "settings": {
     "browserOpens": "window",
+    "reportProblems": "ask",
     "telegramBridgeOn": false,
     "theme": "constellation",
     "widgetsOn": ["solat", "pet"],
@@ -240,6 +241,31 @@
       "hide": [".new-tab .grid"],
       "marks": [{ "at": ".browser .address", "n": 1, "pad": 3 }, { "at": ".browser .chips .plus", "n": 2, "pad": 3 }, { "at": ".browser .chips .private-new", "n": 3, "pad": 3 }, { "at": ".browser .welcome .choices .primary", "n": 4, "pad": 4, "now": true }],
       "screen": ["src/browser/BrowserWindow.vue", "src/browser/PaneBar.vue"]
+    },
+    {
+      "id": "report-1",
+      "steps": [{"reports": "invented"}, {"room": "home"}, {"click": ".reports-bug .bug"}, {"wait": ".reports-bug .menu"}],
+      "settle": 700,
+      "clip": {"x": 720, "y": 0, "width": 720, "height": 405},
+      "marks": [{ "at": ".reports-bug .bug", "n": 1, "pad": 3, "low": true, "left": true }, { "at": ".reports-bug .menu .primary", "n": 2, "pad": 4, "now": true, "left": true }, { "at": ".reports-bug .foot .setting-switch", "n": 3, "pad": 4 }],
+      "screen": ["src/components/reports/ReportBug.vue"]
+    },
+    {
+      "id": "report-2",
+      "steps": [{"room": "studio"}, {"click": ".reports-bug .bug"}, {"click": ".reports-bug .menu .primary"}, {"wait": ".writer textarea"}, {"click": ".writer textarea"}, {"type": "The song stops when I open STUDIO."}, {"click": ".writer .picture .row button"}],
+      "settle": 1500,
+      "hide": [".writer .door-line", ".writer .door"],
+      "clip": { "y": 80 },
+      "marks": [{ "at": ".writer .kinds", "n": 4, "pad": 4, "left": true }, { "at": ".writer textarea", "n": 5, "pad": 3 }, { "at": ".writer .picture .shown img", "n": 6, "pad": 3 }, { "at": ".writer footer .primary", "n": 7, "pad": 5, "now": true }],
+      "screen": ["src/components/reports/ReportSheet.vue", "src/components/reports/reports.css"]
+    },
+    {
+      "id": "report-3",
+      "steps": [{"reports": "invented"}, {"room": "home"}, {"click": ".reports-bug .bug"}, {"click": ".reports-bug .menu .all"}, {"wait": ".page .one"}],
+      "settle": 1500,
+      "hide": [".page .note"],
+      "marks": [{ "at": ".page .bar > button", "n": 8, "pad": 4, "left": true }, { "at": ".page .bar .setting-choice", "n": 10, "pad": 4 }, { "at": ".page .detail footer button", "n": 9, "pad": 5, "now": true }],
+      "screen": ["src/components/reports/ReportsPage.vue", "src/components/reports/reports.css"]
     }
   ]
 }

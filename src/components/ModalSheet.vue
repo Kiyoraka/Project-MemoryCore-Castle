@@ -35,7 +35,11 @@ function trap(event) {
   }
 }
 
+// another window opened over this one (the markup of a picture) has the keys until it closes
+const covered = () => ![...document.querySelectorAll('[aria-modal="true"]')].at(-1)?.contains(win.value)
+
 function onKey(event) {
+  if (covered()) return
   if (event.key === 'Tab') return trap(event)
   // a field that records a shortcut ([data-takes-keys]) uses Esc itself, to leave without a change
   if (event.key === 'Escape' && !event.target?.closest?.('[data-takes-keys]')) {

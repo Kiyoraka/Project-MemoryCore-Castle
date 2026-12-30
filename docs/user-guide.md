@@ -34,6 +34,7 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 26. [Command](#26-command)
 27. [Automations](#27-automations)
 28. [Calendar](#28-calendar)
+29. [Report a problem](#29-report-a-problem)
 
 ---
 
@@ -127,7 +128,7 @@ If the download cannot happen (no internet, for example), Castle still opens and
 
 ### Problem reports
 
-**Settings > About > Problem reports** lists the newest problems Castle met on this PC: an error on a page, a pack that would not start, or Castle itself stopping. The last 200 are kept here, and in your own Castle nothing is ever sent. In a client's own Castle, the switch **Send problem reports to Kiyo** (on by default) sends each problem to Kiyo so he can put it right. A report carries only the error, the room, the Castle version, the edition and the Windows version, with folder names, emails, keys and long numbers taken out first. It never carries your books, chats, files, findings, keys or names. At most 20 go in a day, and the same problem once a day.
+Tell us what went wrong with the small bug at the top right, and see there what became of it: [Report a problem](#29-report-a-problem). **Settings › App › About › Problem reports** opens the same list, and shows the newest errors Castle met on this computer. Castle keeps the last 200 of them here, with folder names, emails, keys and long numbers taken out. Nothing is sent before you say so. A client's own Castle has no bug: it sends its errors to Kiyo in private, never to GitHub, while its switch is on.
 
 ### Two copies of Castle
 
@@ -3043,6 +3044,82 @@ CALENDAR shows everything in Castle that has a date on one page: your own events
 - **Your companion may suggest an event.** It stands apart under *Suggested by your companion* and does nothing until you press **Approve**.
 - **An event can start a job:** choose it under **Start an automation** (see [Automations](#27-automations)).
 - Castle does not write to Google Calendar or any other. A calendar added by its web address is only shown.
+
+---
+
+## 29. Report a problem
+
+Something broke, you have an idea, or you would like to ask? Tell us from inside Castle. It goes to GitHub, the place where Castle is made, under your own name, so we can answer you there.
+
+1. **Open it.**
+   - **What to press:** The small bug at the top right, in the room where it went wrong. Then **+ Report a problem**.
+   - **What appears:** A page in two halves: you write on the left, and on the right stands what everyone will see.
+   - **If it does not:** No bug there? A client's own Castle has none: it tells its maker in private.
+
+   ![The bug's list on the top bar, with the bug, Report a problem and the switch numbered](manual/report-1.webp)
+2. **Write what happened.**
+   - **What to press:** **Problem**, **Idea** or **Question**. Write it as you would tell a friend. Look at the **Room**: Castle has filled it in.
+   - **What appears:** Your words on the right. Names, folders, emails, keys and long numbers are taken out by themselves.
+   - **If it does not:** **Send to GitHub** stays pale until there is a word under **What happened?**
+
+   ![The writing page, with the three kinds, the words, the picture and Send to GitHub numbered](manual/report-2.webp)
+3. **Add a picture, if it helps.**
+   - **What to press:** **Add a picture of** the room, or **Choose a picture**. Then **Blur a part**, and draw over anything that is your own.
+   - **What appears:** The picture on both sides, as it will be sent.
+   - **If it does not:** No picture goes along unless you add one. **Take it out** removes it again.
+4. **Send it.**
+   - **What to press:** **Send to GitHub**. The first time, **Sign in to GitHub**, then **Check again**.
+   - **What appears:** *Sent. Thank you.* Its number stands in your list.
+   - **If it does not:** It is kept on your computer and goes as soon as it can. The list says what it waits for.
+5. **See what became of it.**
+   - **What to press:** The bug again, then the report.
+   - **What appears:** **Sent**, **Seen** once we looked at it, or **Fixed in** with the version that mends it. Our answer stands under it.
+   - **If it does not:** **Look again** asks GitHub now. A number on the bug says that something is new.
+
+   ![Problem reports, with one report open: Look again, the three choices and Take my report back numbered](manual/report-3.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | The bug | Your reports, on every tab | Step 1 |
+| 2 | **+ Report a problem** | The writing page | Step 1 |
+| 3 | **Send problems by itself** | Castle may report its own errors | [By itself](#by-itself) |
+| 4 | **Problem**, **Idea**, **Question** | What kind of report it is | Step 2 |
+| 5 | **What happened?**, **What did you expect?**, **Room** | Your words, and where it was | Step 2 |
+| 6 | **Add a picture of** the room, **Choose a picture**, **Blur a part**, **Take it out** | A picture, only when you add it | Step 3 |
+| 7 | **Send to GitHub** | Sends what stands on the right | Step 4 |
+| 8 | **All reports**, **Look again** | The whole list, read anew | Step 5 |
+| 9 | **Take my report back** | Its words go and it is closed | [Good to know](#good-to-know-about-reports) |
+| 10 | **Ask me first**, **By itself**, **Never** | What Castle does when it meets an error | [By itself](#by-itself) |
+
+### By itself
+
+When something breaks in Castle's own code, it can tell us without your help. The first time, it asks you, and shows the very words it would send.
+
+- **What is sent:** the error, the room, Castle's version and your computer's system.
+- **What is never sent:** your chats, your memory, pictures, names, emails and keys.
+- **Ask me first** shows a small card each time: **Send**, **Not now** or **Always send**.
+- **By itself** shows what it is about to send for twelve seconds, with **Do not send**. Then it goes. At most five a day.
+- **Never** sends nothing and asks nothing.
+
+### GitHub in a few words
+
+**What it is.** GitHub is a website where people make programs together. Castle is made there, in the open: everyone can read how it works.
+
+**Make an account.** It is free. Press **Make an account** in Castle, or open [github.com/signup](https://github.com/signup). Give an email address, a password and a name. That name is public, so it need not be your own.
+
+**Sign in from Castle.** Castle talks to GitHub through GitHub's own small program (GitHub CLI). **Get GitHub's program** opens its page: download it, install it, then press **Check again**. **Sign in to GitHub** opens a small window with a code. Your browser opens too: write the code there and say yes. Castle never sees your password. If you back up your memory to GitHub, you did all of this already.
+
+**What an issue is.** A report is called an *issue* there. It has a number, like #241, a title and the words under it. **Open** means that it still waits for us. **Closed** means that it is done, or that we decided against it, and then we say why.
+
+**Read an answer.** You see our answers in Castle. To write back, press **See it on GitHub, or answer there**, write at the bottom of the page and press **Comment**. GitHub also sends you an email when we answer.
+
+### Good to know about reports
+
+- **Everyone can read it.** Castle takes out what it knows to be private, but it cannot know everything. Read the right half before you send.
+- **One problem, one issue.** When someone told us already, yours is counted with it instead of a second one being made.
+- **Mended already?** If a newer Castle has the fix, it says so and sends nothing.
+- **Take my report back** empties your issue and closes it. GitHub keeps the old words in its history, and only you can delete them there.
+- **No GitHub?** What you write stays on your computer, in your list, until you sign in.
 
 ---
 

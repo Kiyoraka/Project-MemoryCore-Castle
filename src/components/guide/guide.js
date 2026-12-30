@@ -187,5 +187,5 @@ export const ROOM_PAGE = {
 // Each chapter's picture in the list: a room's own icon.
 export const CHAPTER_ICON = {
   1: 'launcher', 2: 'chat', 3: 'automations', 4: 'home', 5: 'projects', 6: 'home', 7: 'theme', 8: 'apps', 9: 'studio', 10: 'appearance', 11: 'story', 12: 'world', 13: 'chat', 14: 'artifacts',
-  15: 'myprofile', 16: 'dev', 17: 'market', 18: 'worldsmith', 19: 'messaging', 20: 'finance', 21: 'browser', 22: 'worldsmith', 23: 'scriptorium', 24: 'photo', 25: 'music', 26: 'command', 27: 'automations', 28: 'calendar',
+  15: 'myprofile', 16: 'dev', 17: 'market', 18: 'worldsmith', 19: 'messaging', 20: 'finance', 21: 'browser', 22: 'worldsmith', 23: 'scriptorium', 24: 'photo', 25: 'music', 26: 'command', 27: 'automations', 28: 'calendar', 29: 'worldsmith',
 }
