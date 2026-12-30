@@ -472,12 +472,12 @@ pub fn library_folder(folder: &Path) -> Option<PathBuf> {
         let mut parts = line.split('`');
         while let (Some(_), Some(inside)) = (parts.next(), parts.next()) {
             let candidate = folder.join(inside.trim().trim_end_matches(['/', '\\']));
-            if !inside.trim().is_empty() && candidate.is_dir() && candidate.starts_with(folder) {
+            if !inside.trim().is_empty() && candidate.is_dir() && crate::files::lives_in(folder, &candidate) {
                 return Some(candidate);
             }
         }
     }
-    ["library", "library-items"].iter().map(|n| folder.join(n)).find(|p| p.is_dir())
+    ["library", "library-items"].iter().map(|n| folder.join(n)).find(|p| p.is_dir() && crate::files::lives_in(folder, p))
 }
 
 /// The library's sections (its sub-folders) and their pages.
