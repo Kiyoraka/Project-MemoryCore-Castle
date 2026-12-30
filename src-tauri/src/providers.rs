@@ -739,13 +739,7 @@ pub fn start_images(app: &AppHandle) {
 /// Ends the drawing process and everything it started (Codex runs under `cmd.exe` and node).
 pub(crate) fn end_process_tree(child: &mut std::process::Child) {
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &child.id().to_string(), "/T", "/F"])
-            .creation_flags(0x0800_0000)
-            .status();
-    }
+    crate::endtree::end_tree(child.id());
     // macOS: the child leads its own process group (see run_codex), so the group goes with it
     #[cfg(unix)]
     let _ = std::process::Command::new("kill").args(["-TERM", &format!("-{}", child.id())]).status();

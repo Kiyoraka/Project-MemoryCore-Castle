@@ -184,15 +184,7 @@ fn drain(mut pipe: impl std::io::Read, cap: usize) -> String {
 /// Ends a program with everything it started.
 pub(crate) fn kill_tree(child: &mut std::process::Child) {
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("taskkill.exe")
-            .args(["/PID", &child.id().to_string(), "/T", "/F"])
-            .creation_flags(0x08000000)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-    }
+    crate::endtree::end_tree(child.id());
     let _ = child.kill();
     let _ = child.wait();
 }
