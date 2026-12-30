@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 /// MemoryCore's public template: a fresh MemoryCore cloned from it still points here.
 const TEMPLATE_REPOS: [&str; 2] = ["kiyoraka/poject-ai-memory-architecture", "kiyoraka/project-ai-memory-architecture"];
 /// Lines a memory backup must never carry.
-const SAFETY_IGNORE: [&str; 6] = [".env", ".env.*", "*.key", "*.pem", "node_modules/", "media-generation/video-generation/"];
+const SAFETY_IGNORE: [&str; 7] = [".env", ".env.*", "*.key", "*.pem", "node_modules/", "media-generation/video-generation/", "backup/before-*.sql"];
 pub const BACKUP_EVENT: &str = "backup-done";
 
 /// What a program said, or why it could not be run.

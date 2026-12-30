@@ -1219,7 +1219,8 @@ fn export(conn: &mut Conn, to: &Path) -> Result<String, String> {
 pub const CACHE_TABLES: [&str; 4] = ["market_instrument", "market_feed_state", "recall_chunks", "recall_vectors"];
 
 pub fn dump(conn: &mut Conn, to: &Path) -> Result<String, String> {
-    let tables: Vec<String> = conn.query("SHOW TABLES").map_err(sql("Reading the database"))?;
+    let mut tables: Vec<String> = conn.query("SHOW TABLES").map_err(sql("Reading the database"))?;
+    tables.retain(|t| t != memdb::UNFINISHED);
     let mut out = String::from("-- MemoryCore Castle memory dump: one statement per line. Restore with `castle-memory restore --from <this file>`.\nSET FOREIGN_KEY_CHECKS=0;\n");
     let mut total = 0usize;
     for table in &tables {
@@ -1237,18 +1238,72 @@ pub fn dump(conn: &mut Conn, to: &Path) -> Result<String, String> {
         }
     }
     out.push_str("SET FOREIGN_KEY_CHECKS=1;\n");
-    write(to, &out)?;
+    write_whole(to, &out)?;
     Ok(format!("DUMP {} table(s), {total} row(s) -> {}", tables.len(), to.display()))
 }
 
-pub fn restore(conn: &mut Conn, from: &Path) -> Result<String, String> {
+/// Written beside its place, onto the disk itself, then named: a full disk or a power cut never leaves
+/// half a dump under the name of a good one.
+fn write_whole(path: &Path, text: &str) -> Result<(), String> {
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = std::path::PathBuf::from(partial);
+    write(&partial, text)?;
+    let synced = std::fs::OpenOptions::new().write(true).open(&partial).and_then(|f| f.sync_all());
+    synced.and_then(|_| std::fs::rename(&partial, path)).map_err(|_| format!("{} could not be written.", path.display()))
+}
+
+/// A dump's own lines, or why it is not one. The last line a dump writes proves that it is whole.
+fn dump_lines(from: &Path) -> Result<Vec<String>, String> {
     let text = std::fs::read_to_string(from).map_err(|_| format!("{} could not be read.", from.display()))?;
-    let mut done = 0usize;
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("--")) {
-        conn.query_drop(line.trim_end_matches(';')).map_err(|_| format!("The dump stopped at statement {}.", done + 1))?;
-        done += 1;
+    let lines: Vec<String> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("--")).map(str::to_string).collect();
+    let ours = |l: &String| ["SET FOREIGN_KEY_CHECKS=", "DROP TABLE IF EXISTS `", "CREATE TABLE `", "INSERT INTO `"].iter().any(|start| l.starts_with(start));
+    if lines.last().map(String::as_str) != Some("SET FOREIGN_KEY_CHECKS=1;") || !lines.iter().all(ours) {
+        return Err(format!("{} is not a whole memory dump, so nothing was restored.", from.display()));
     }
-    Ok(format!("RESTORE {done} statement(s) from {}", from.display()))
+    Ok(lines)
+}
+
+/// Puts a dump's tables and rows in place of what is there. The caller marks the database unfinished
+/// around it (memdb::begin_copy), so a copy cut off is never taken for a memory.
+pub fn replay(conn: &mut Conn, from: &Path) -> Result<usize, String> {
+    let lines = dump_lines(from)?;
+    // A backup from an older Castle lacks the newest tables. They go first: the updates that follow
+    // a restore make them again, and would stop at one that is already there.
+    let holds = |table: &str| lines.contains(&format!("DROP TABLE IF EXISTS `{table}`;"));
+    if holds("schema_migrations") {
+        conn.query_drop("SET FOREIGN_KEY_CHECKS=0").map_err(sql("Preparing the database"))?;
+        for table in memdb::own_tables().iter().filter(|t| !holds(t)) {
+            conn.query_drop(format!("DROP TABLE IF EXISTS `{table}`")).map_err(sql("Preparing the database"))?;
+        }
+    }
+    for (n, line) in lines.iter().enumerate() {
+        conn.query_drop(line.trim_end_matches(';')).map_err(|_| format!("The dump stopped at statement {}.", n + 1))?;
+    }
+    Ok(lines.len())
+}
+
+/// Brings a memory back from a dump, then applies the updates it lacks. What the database held stays
+/// in a file beside the dump. Cut off part way, the database is not a memory until a restore ends.
+pub fn restore(conn: &mut Conn, from: &Path) -> Result<String, String> {
+    dump_lines(from)?;
+    let mut kept = String::new();
+    if crate::memplace::has_rows(conn)? {
+        let copy = (1..)
+            .map(|n| from.with_file_name(format!("before-restore-{}-{n}.sql", chrono::Local::now().format("%Y%m%d-%H%M%S"))))
+            .find(|p| !p.exists())
+            .expect("a free name");
+        dump(conn, &copy).map_err(|why| format!("{why} Nothing was restored."))?;
+        kept = format!("; what was there before: {}", copy.display());
+    }
+    let ended = memdb::begin_copy(conn)
+        .and_then(|_| replay(conn, from))
+        .and_then(|done| memdb::migrate_all(conn).map(|_| done))
+        .and_then(|done| memdb::end_copy(conn).map(|_| done));
+    match ended {
+        Ok(done) => Ok(format!("RESTORE {done} statement(s) from {}{kept}", from.display())),
+        Err(why) => Err(format!("{why} The restore did not end, so this database is no memory yet: restore again{kept}")),
+    }
 }
 
 // ---------- the program ----------
@@ -1609,6 +1664,101 @@ mod tests {
         root.query_drop(format!("DROP DATABASE `{}`", access.name)).unwrap();
         for host in ["localhost", "127.0.0.1"] {
             root.query_drop(format!("DROP USER '{}'@'{host}'", access.user)).unwrap();
+        }
+    }
+
+    /// Against a real server, on demand (CASTLE_TEST_DB="<port>:<admin>:<password>"): a backup made
+    /// by an older Castle comes back into a database this Castle has already prepared, and the
+    /// updates it lacks are applied after it. Uses and drops its own database.
+    #[test]
+    #[ignore]
+    fn live_a_backup_from_an_older_castle_restores() {
+        let spec = std::env::var("CASTLE_TEST_DB").expect("CASTLE_TEST_DB=port:admin:password");
+        let mut parts = spec.splitn(3, ':');
+        let port: u16 = parts.next().unwrap().parse().unwrap();
+        let (admin, admin_pw) = (parts.next().unwrap().to_string(), parts.next().unwrap_or("").to_string());
+        let access = memdb::provision(port, &admin, &admin_pw, &format!("Older Backup Test {}", std::process::id())).unwrap();
+        let mut conn = memdb::open(&access).unwrap();
+        let root = std::env::temp_dir().join(format!("castle-older-backup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("memory.sql");
+        let tables = |conn: &mut Conn| -> Vec<String> { conn.query("SHOW TABLES").unwrap() };
+
+        // every older Castle in turn: the database as it stood after its last update
+        for kept in [1, 20, memdb::MIGRATIONS.len() - 3, memdb::MIGRATIONS.len() - 1] {
+            conn.query_drop("SET FOREIGN_KEY_CHECKS=0").unwrap();
+            for table in tables(&mut conn) {
+                conn.query_drop(format!("DROP TABLE `{table}`")).unwrap();
+            }
+            conn.query_drop("SET FOREIGN_KEY_CHECKS=1").unwrap();
+            memdb::migrate_first(&mut conn, kept).unwrap();
+            conn.query_drop("INSERT INTO diary_entries (entry_date, session_no, title, body) VALUES ('2026-11-08', 1, 'An old page', 'kept')").unwrap();
+            dump(&mut conn, &file).unwrap();
+
+            // a new PC: this Castle makes its own tables, then the backup comes back
+            assert_eq!(memdb::migrate(&mut conn).unwrap().len(), memdb::MIGRATIONS.len() - kept);
+            let now = tables(&mut conn);
+            // a table that is not Castle's is nobody's to drop
+            conn.query_drop("CREATE TABLE IF NOT EXISTS someone_elses (id INT)").unwrap();
+            // the memory that is there is kept in a file before it goes
+            let line = restore(&mut conn, &file).unwrap();
+            let copy = line.rsplit_once("; what was there before: ").expect("a memory was there").1.to_string();
+            assert!(std::fs::read_to_string(&copy).unwrap().contains("INSERT INTO `diary_entries`"));
+            assert_eq!(memdb::migrate(&mut conn), Ok(vec![]), "the restore applied what came after update {kept}");
+            let page: Option<String> = conn.query_first("SELECT title FROM diary_entries").unwrap();
+            assert_eq!(page.as_deref(), Some("An old page"));
+            let mut after = tables(&mut conn);
+            after.retain(|t| t != "someone_elses");
+            assert_eq!(after, now);
+            assert!(tables(&mut conn).contains(&"someone_elses".to_string()));
+        }
+
+        // rows no diary stands beside are kept too: a new PC where only the calendar was used
+        let whole = std::fs::read_to_string(&file).unwrap();
+        conn.query_drop("DELETE FROM diary_entries").unwrap();
+        conn.query_drop("INSERT INTO decrees (number, words) VALUES (1, 'Ask first.')").unwrap();
+        let line = restore(&mut conn, &file).unwrap();
+        let copy = line.rsplit_once("; what was there before: ").expect("a decree was there").1.to_string();
+        assert!(std::fs::read_to_string(&copy).unwrap().contains("Ask first."));
+
+        // cut off part way (a statement the server refuses): no memory, no updates, no backup of the
+        // half; the good dump then restores
+        let broken = whole.replacen("INSERT INTO `diary_entries` VALUES", "INSERT INTO `diary_entries` VALUE_S", 1);
+        assert_ne!(broken, whole);
+        let bad = root.join("broken.sql");
+        std::fs::write(&bad, &broken).unwrap();
+        let why = restore(&mut conn, &bad).unwrap_err();
+        assert!(why.contains("restore again; what was there before: "), "{why}");
+        assert!(!crate::store::moved_in(&mut conn));
+        assert!(memdb::migrate(&mut conn).unwrap_err().contains("cut off"));
+        dump(&mut conn, &root.join("half.sql")).unwrap();
+        assert!(!std::fs::read_to_string(root.join("half.sql")).unwrap().contains(memdb::UNFINISHED), "the mark never travels");
+        restore(&mut conn, &file).unwrap();
+        assert!(crate::store::moved_in(&mut conn));
+        assert_eq!(memdb::migrate(&mut conn), Ok(vec![]));
+
+        // a dump cut short, or a file that is no dump, changes nothing
+        let before = tables(&mut conn);
+        std::fs::write(&file, &whole[..whole.len() / 2]).unwrap();
+        assert!(restore(&mut conn, &file).unwrap_err().contains("not a whole memory dump"));
+        std::fs::write(&file, whole.replacen("DROP TABLE", "<<<<<<< HEAD\nDROP TABLE", 1)).unwrap();
+        assert!(restore(&mut conn, &file).unwrap_err().contains("not a whole memory dump"));
+        std::fs::write(&file, "not a dump\n").unwrap();
+        assert!(restore(&mut conn, &file).is_err());
+        assert_eq!(tables(&mut conn), before);
+        let page: Option<String> = conn.query_first("SELECT title FROM diary_entries").unwrap();
+        assert_eq!(page.as_deref(), Some("An old page"));
+
+        drop(conn);
+        std::fs::remove_dir_all(&root).unwrap();
+        let mut root_conn = Conn::new(mysql::Opts::from(
+            mysql::OptsBuilder::new().ip_or_hostname(Some("127.0.0.1")).tcp_port(port).user(Some(admin)).pass(Some(admin_pw)).prefer_socket(false),
+        ))
+        .unwrap();
+        root_conn.query_drop(format!("DROP DATABASE `{}`", access.name)).unwrap();
+        for host in ["localhost", "127.0.0.1"] {
+            let _ = root_conn.query_drop(format!("DROP USER IF EXISTS '{}'@'{host}'", access.user));
         }
     }
 }

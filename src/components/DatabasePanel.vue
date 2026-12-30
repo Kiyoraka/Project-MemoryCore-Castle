@@ -146,7 +146,8 @@ async function moveIn() {
 
 async function restore() {
   const line = await attempt('Restoring from your backup…', dbRestore)
-  if (line) done.value = 'Your memory is back from the backup.'
+  const kept = String(line ?? '').split('; what was there before: ')[1]
+  if (line) done.value = `Your memory is back from the backup.${kept ? ` What this database held before is kept in ${kept}.` : ''}`
   await check()
 }
 

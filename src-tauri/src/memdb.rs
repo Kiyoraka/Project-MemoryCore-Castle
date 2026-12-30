@@ -392,8 +392,52 @@ pub fn used_by_newer() -> bool {
     !NEWER.lock().unwrap_or_else(|p| p.into_inner()).is_empty()
 }
 
-/// Applies every migration not yet in schema_migrations; returns the names it applied.
+/// Every table Castle's own updates make, by name.
+pub fn own_tables() -> Vec<String> {
+    MIGRATIONS
+        .iter()
+        .flat_map(|(_, sql)| statements(sql))
+        .filter_map(|s| {
+            let rest = s.strip_prefix("CREATE TABLE ")?.trim_start_matches("IF NOT EXISTS ").trim_start_matches('`');
+            rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next().map(str::to_string)
+        })
+        .collect()
+}
+
+/// Stands in a database while a memory is copied or restored into it, and goes last: one cut off is
+/// never taken for a memory.
+pub const UNFINISHED: &str = "castle_copy_unfinished";
+
+pub fn begin_copy(conn: &mut Conn) -> Result<(), String> {
+    conn.query_drop(format!("CREATE TABLE IF NOT EXISTS `{UNFINISHED}` (since DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"))
+        .map_err(|_| "That user may not make tables in its database.".to_string())
+}
+
+pub fn end_copy(conn: &mut Conn) -> Result<(), String> {
+    conn.query_drop(format!("DROP TABLE `{UNFINISHED}`")).map_err(|_| "The copy could not be finished. Try again.".to_string())
+}
+
+/// True when a copy or a restore into this database was cut off before its end.
+pub fn unfinished(conn: &mut Conn) -> bool {
+    conn.query_first::<String, _>(format!("SHOW TABLES LIKE '{UNFINISHED}'")).ok().flatten().is_some()
+}
+
+/// Applies every migration not yet in schema_migrations; returns the names it applied. A database
+/// whose restore was cut off is left alone: no room reads or writes half a memory.
 pub fn migrate(conn: &mut Conn) -> Result<Vec<String>, String> {
+    if unfinished(conn) {
+        return Err("Bringing the memory back was cut off before the end. Restore it again in Settings > Database.".into());
+    }
+    migrate_all(conn)
+}
+
+/// The same inside a copy or a restore, before its mark goes.
+pub fn migrate_all(conn: &mut Conn) -> Result<Vec<String>, String> {
+    migrate_first(conn, MIGRATIONS.len())
+}
+
+/// The first `count` migrations only: the database as an older Castle left it.
+pub(crate) fn migrate_first(conn: &mut Conn, count: usize) -> Result<Vec<String>, String> {
     conn.query_drop(
         "CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(64) NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) \
          ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
@@ -402,7 +446,7 @@ pub fn migrate(conn: &mut Conn) -> Result<Vec<String>, String> {
     let done: Vec<String> = conn.query("SELECT name FROM schema_migrations").map_err(sql_err("Reading the database's version"))?;
     *NEWER.lock().unwrap_or_else(|p| p.into_inner()) = newer_than_this(&done);
     let mut applied = Vec::new();
-    for (name, sql) in MIGRATIONS {
+    for (name, sql) in MIGRATIONS.into_iter().take(count) {
         if done.iter().any(|d| d == name) {
             continue;
         }
