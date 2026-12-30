@@ -8,11 +8,13 @@
 // lead world window keeps its player even when its world is let go after being covered a long time.
 // The music has its own switch (the top bar's), so it plays whether or not the WORLD room is shown;
 // switching the room off only means no world windows, so this player keeps the music.
+// While one of the member's own songs plays (the MUSIC card on HOME) it steps aside too, and goes on after it.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import MusicPlayer from '../world2d/MusicPlayer.vue'
 import { getSettings, studioLibrary, worldScreens } from '../api/castle.js'
 import { musicFrom, tracksFor, worldWindowOpen } from './music.js'
+import { songPlays } from './music/songsignal.js'
 
 const POLL_MS = 4000
 const music = ref(false)
@@ -20,12 +22,13 @@ const volume = ref(0.5)
 const screensOn = ref(false)
 const roomOn = ref(true)
 const stageOwns = ref(false) // the story stage is playing its own adventure's music
+const songOn = ref(songPlays()) // a song of the member's plays
 const songs = ref([])
 let timer = 0
 let liveUntil = 0 // the World tab's controls just changed things: the saved copy may still be old
 
 const tracks = computed(() => tracksFor('2d', songs.value, convertFileSrc))
-const enabled = computed(() => music.value && !screensOn.value && !stageOwns.value)
+const enabled = computed(() => music.value && !screensOn.value && !stageOwns.value && !songOn.value)
 
 async function read() {
   try {
@@ -56,6 +59,7 @@ async function readSongs() {
 function live(event) {
   const patch = event.detail ?? {}
   if (typeof patch.stage === 'boolean') stageOwns.value = patch.stage
+  if (typeof patch.song === 'boolean') songOn.value = patch.song
   if (patch.screens) read() // the screens just changed: hand over at once, not at the next check
   if (typeof patch.music !== 'boolean' && typeof patch.volume !== 'number') return
   liveUntil = Date.now() + 5000

@@ -102,7 +102,7 @@ export function prepare(root, fresh = false, first = false, posed = null) {
   if (!existsSync(at.memory)) seedMemory(at.memory)
   const file = join(at.settings, 'settings.json')
   // `posed`: how the camera wants HOME, the same every time, whatever was tried by hand before
-  if (posed) rmSync(join(at.settings, 'pets.json'), { force: true })
+  if (posed) for (const name of ['pets.json', 'problems.json']) rmSync(join(at.settings, name), { force: true })
   const kept = { ...(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}), ...posed }
   writeFileSync(file, `${JSON.stringify(first ? firstSettings(at) : practiceSettings(at, kept), null, 2)}\n`)
   return at

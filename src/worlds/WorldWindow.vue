@@ -13,12 +13,15 @@ import { loadMine } from './mine.js'
 import { allWorlds } from './registry.js'
 import { studioLibrary } from '../api/castle.js'
 import { kindFor, tracksFor } from '../components/music.js'
+import { hearSong, songPlays } from '../components/music/songsignal.js'
 
 const props = defineProps({ initial: { type: Object, required: true } })
 
 const config = ref(props.initial.config ?? {})
 const lead = ref(!!props.initial.lead)
 const music = reactive({ enabled: !!props.initial.music, volume: props.initial.volume ?? 0.5 })
+// one of the member's songs plays in Castle's main window: this world's music waits for its end
+const songOn = ref(songPlays())
 const visible = ref(true)
 // covered for ten minutes: the world is let go to free the memory, and comes back when seen
 const UNLOAD_MS = 10 * 60 * 1000
@@ -59,6 +62,7 @@ async function readSongs() {
 }
 
 onMounted(async () => {
+  stops.push(hearSong((on) => (songOn.value = on)))
   stops.push(await listen('castle-world-config', (event) => take(event.payload)))
   stops.push(await listen('world-visible', (event) => seen(!!event.payload)))
   const [worlds] = await Promise.all([loadMine(), readSongs()])
@@ -75,7 +79,7 @@ onBeforeUnmount(() => {
   <div class="world-window">
     <!-- the stage plays no music here (no `lead`): the player below does -->
     <WorldStage v-if="!unloaded" :config="config" :signals="signals" :mine="mine" :active="visible" />
-    <MusicPlayer v-if="lead && loaded" v-show="false" :tracks="tracks" :enabled="music.enabled" :volume="music.volume" />
+    <MusicPlayer v-if="lead && loaded" v-show="false" :tracks="tracks" :enabled="music.enabled && !songOn" :volume="music.volume" />
   </div>
 </template>
 

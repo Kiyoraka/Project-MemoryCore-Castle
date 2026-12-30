@@ -304,6 +304,26 @@ describe('size choices', () => {
   })
 })
 
+describe('the MUSIC card', () => {
+  it('has two sizes, both one row high, with snap on and off', () => {
+    for (const snap of [true, false]) {
+      expect(sizeChoices('music', snap).map((s) => [s.w, s.h, s.ok])).toEqual([[4, 1, true], [2, 1, true]])
+      const taller = resizeTo([{ id: 'music', x: 0, y: 0, w: 4, h: 1 }], 'music', 2, 3, { snap })
+      expect(taller[0]).toMatchObject({ w: 2, h: 1 })
+      expect(chosenSize('music', taller[0], snap)).toBe('2x1')
+    }
+  })
+
+  it('has no free place on a full HOME, which is why it waits for its switch', () => {
+    const full = cellsOf(completeGrid({}, SHOWN, themeFrom, FULL))
+    const rows = Math.floor((FULL.area.height + 12) / 124)
+    expect(firstFit(full, 4, 1).y).toBeGreaterThanOrEqual(rows)
+    const next = completeGrid(gridOf(full), [...SHOWN, 'music'], () => ({ theme: { right: '2%', top: '18%' } }), FULL)
+    expect(next.music).toMatchObject({ w: 4, h: 1 })
+    noOverlap(cellsOf(next))
+  })
+})
+
 describe("reading a theme's place", () => {
   it('turns percent, pixels and calc() into pixels', () => {
     expect(cssPx('12%', 1000)).toBe(120)

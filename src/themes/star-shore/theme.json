@@ -7,6 +7,7 @@
   "widgetStyle": "glass",
   "widgetSkin": "bioluminescent",
   "portrait": "panel",
+  "musicSeek": "stars",
   "colors": {
     "--background": "#040c24",
     "--bar-background": "rgba(4, 14, 40, 0.62)",

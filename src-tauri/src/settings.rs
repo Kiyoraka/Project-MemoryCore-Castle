@@ -694,13 +694,13 @@ pub fn voice_id(value: Option<String>) -> Option<String> {
 }
 
 /// HOME's widgets, by id (the theme's `widgets` keys).
-pub const WIDGETS: [&str; 23] = [
-    "clock", "gauges", "weather", "solat", "pet", "disks", "sentinel", "automations", "calendar", "sweep", "usage", "today", "notes", "projects", "diary", "dreams", "growth", "backup", "database",
+pub const WIDGETS: [&str; 24] = [
+    "clock", "gauges", "weather", "solat", "pet", "music", "disks", "sentinel", "automations", "calendar", "sweep", "usage", "today", "notes", "projects", "diary", "dreams", "growth", "backup", "database",
     // HOME's credit widgets, each shown once its key is saved
     "credit-openai", "credit-seedance", "credit-suno", "credit-elevenlabs",
 ];
 /// Widgets that are off until the member switches them on.
-pub const WIDGET_OPT_IN: [&str; 3] = ["weather", "solat", "pet"];
+pub const WIDGET_OPT_IN: [&str; 4] = ["weather", "solat", "pet", "music"];
 pub const WIDGET_SIZES: [&str; 3] = ["s", "m", "l"];
 /// A model's id is small letters, digits, dots and dashes; anything else is no choice (the default).
 pub fn video_model(value: Option<String>) -> Option<String> {

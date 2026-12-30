@@ -13,6 +13,7 @@
   "wallpaperPosition": "center",
   "widgetStyle": "glass",
   "portrait": "panel",
+  "musicSeek": "stars",
   "colors": {
     "--background": "#050b1f",
     "--bar-background": "rgba(6, 12, 34, 0.72)",

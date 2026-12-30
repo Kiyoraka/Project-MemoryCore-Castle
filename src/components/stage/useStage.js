@@ -8,6 +8,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { storyBeat } from '../../api/castle.js'
+import { hearSong, songPlays } from '../music/songsignal.js'
 import { castFor, findScene, inWorld, initialOf, readBeatCard, readStageText, toPages } from './stage.js'
 
 const POLL_MS = 1200
@@ -82,6 +83,7 @@ export function useStage({ world, companion, portrait, active, say, card: given 
     return w?.music?.length ? url(w.music[0]) : null
   }
   let holding = false
+  let stopHearing = null
   // While the stage plays its own tune, Castle's top-bar player steps aside (never two tunes at once).
   function hold(on) {
     if (holding === on) return
@@ -101,7 +103,8 @@ export function useStage({ world, companion, portrait, active, say, card: given 
       if (bgm.dataset) bgm.dataset.src = want
     }
     bgm.volume = s.volume * (voice && !voice.paused ? MUSIC_UNDER_VOICE : MUSIC_LEVEL) * 2
-    if (s.music && active()) {
+    // a song the member plays on HOME's MUSIC card comes first; the tune goes on after it
+    if (s.music && active() && !songPlays()) {
       hold(true)
       bgm.play().catch(() => {})
     } else {
@@ -226,6 +229,7 @@ export function useStage({ world, companion, portrait, active, say, card: given 
   onMounted(() => {
     reset()
     window.addEventListener('castle-story-reply', onReply)
+    stopHearing = hearSong(syncMusic)
     poll = setInterval(checkCard, POLL_MS)
     checkCard()
     syncMusic()
@@ -235,6 +239,7 @@ export function useStage({ world, companion, portrait, active, say, card: given 
     clearInterval(typer)
     clearTimeout(cleanTimer)
     window.removeEventListener('castle-story-reply', onReply)
+    stopHearing?.()
     bgm?.pause()
     voice?.pause()
     hold(false)

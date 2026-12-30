@@ -7,6 +7,7 @@
   "widgetStyle": "glass",
   "widgetSkin": "ripple-glass",
   "portrait": "panel",
+  "musicSeek": "vine",
   "colors": {
     "--background": "#0c1a0c",
     "--bar-background": "rgba(10, 30, 14, 0.60)",

@@ -68,6 +68,8 @@ The look a member picks in Sweep's gear always wins over the theme's. A theme th
 
 **Its sound (a built-in theme)** - a seamless audio loop beside it, named `"motionSound": "wallpaper-sound.mp3"` (MP3 or OGG, about 20 seconds). It plays through Web Audio, so the join has no gap, at a share of the music slider's level, while Wallpaper sounds is on. The three built-in loops were made with ElevenLabs sound effects (`loop: true`, 22 seconds).
 
+**The MUSIC card's slider** - `"musicSeek"` names its shape: `"stars"`, `"sea"`, `"vine"` or `"gauge"`. A theme that names none gets a plain line in its accent colour.
+
 **Living water** - a theme may instead give its wallpaper gentle motion drawn by code on HOME with a `motion` block. Every position is a fraction of the picture (`[across, down]`, each 0 to 1), so the effect stays on the water at any window size. Two kinds:
 
 ```json

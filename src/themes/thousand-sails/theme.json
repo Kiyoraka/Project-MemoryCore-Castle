@@ -8,6 +8,7 @@
   "widgetSkin": "lighthouse-beam",
   "widgetScale": 1.3,
   "portrait": "panel",
+  "musicSeek": "sea",
   "colors": {
     "--background": "#0b2f63",
     "--bar-background": "rgba(10, 44, 94, 0.58)",

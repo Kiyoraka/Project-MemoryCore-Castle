@@ -266,6 +266,31 @@
       "hide": [".page .note"],
       "marks": [{ "at": ".page .bar > button", "n": 8, "pad": 4, "left": true }, { "at": ".page .bar .setting-choice", "n": 10, "pad": 4 }, { "at": ".page .detail footer button", "n": 9, "pad": 5, "now": true }],
       "screen": ["src/components/reports/ReportsPage.vue", "src/components/reports/reports.css"]
+    },
+    {
+      "id": "sound-1",
+      "steps": [{"room": "home"}],
+      "settle": 700,
+      "clip": { "x": 960, "y": 0, "width": 480, "height": 270 },
+      "marks": [{ "at": ".top-music .speaker", "n": 1, "pad": 8, "low": true, "now": true }, { "at": ".top-music input[type='range']", "n": 3, "pad": 10, "low": true }],
+      "screen": ["src/components/TopMusic.vue"]
+    },
+    {
+      "id": "dreams-1",
+      "steps": [{"dream": "invented"}, {"settings": "database"}, {"click": "[data-setting='dream-at-night'] ~ .dream-bar button"}, {"wait": ".dreams .presses .primary"}],
+      "settle": 1200,
+      "clip": { "y": 40 },
+      "marks": [{ "at": ".dreams .now button", "n": 1, "pad": 4 }, { "at": ".dreams .sides .box:nth-child(1)", "n": 2, "pad": 3 }, { "at": ".dreams .sides .box:nth-child(3)", "n": 3, "pad": 3 }, { "at": ".dreams .presses .primary", "n": 4, "pad": 5, "now": true }],
+      "screen": ["src/components/dream/DreamsPage.vue", "src/components/dream/dreams.js"]
+    },
+    {
+      "id": "music-card-1",
+      "steps": [{"song": "invented"}, {"settings": "widgets"}, {"click": "input[aria-label='Show Music on HOME']"}, {"wait": 2000}, {"key": "Escape"}, {"room": "home"}, {"wait": ".music-card .main"}, {"click": ".music-card .main"}, {"wait": 9000}, {"hover": ".music-card .lyric"}],
+      "settle": 600,
+      "hide": [".pet-walks"],
+      "clip": { "x": 480, "y": 360, "width": 960, "height": 540 },
+      "marks": [{ "at": ".music-card .cover", "n": 1, "pad": 6, "left": true }, { "at": ".music-card .song input[type='range']", "n": 2, "pad": 4 }, { "at": ".music-card .main", "n": 3, "pad": 5, "now": true }],
+      "screen": ["src/components/music/MusicWidget.vue", "src/components/music/SongSlider.vue"]
     }
   ]
 }

@@ -8,6 +8,7 @@
   "widgetStyle": "glass",
   "widgetClose": "power",
   "portrait": "panel",
+  "musicSeek": "gauge",
   "colors": {
     "--background": "#020812",
     "--bar-background": "rgba(3, 11, 23, 0.72)",

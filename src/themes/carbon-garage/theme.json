@@ -10,6 +10,7 @@
   "wallpaperPosition": "center",
   "widgetStyle": "glass",
   "portrait": "panel",
+  "musicSeek": "gauge",
   "gaugeLook": "digital",
   "standDials": {
     "right": "2.5%",

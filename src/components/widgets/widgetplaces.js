@@ -9,6 +9,7 @@ export const WIDGETS = [
   { id: 'weather', name: 'Weather', about: 'The weather where you are, and the next days. Uses your location if you allow it, or a city you search.' },
   { id: 'solat', name: 'Solat', about: 'The prayer times of your zone in Malaysia, from JAKIM, the next one, and a reminder before it if you like.' },
   { id: 'pet', name: 'Pet', about: 'A small animal that follows the pointer, naps and plays. Seven to choose from, or make your own.' },
+  { id: 'music', name: 'Music', about: 'Plays the songs you made in MUSIC STUDIO and STUDIO, in every room. Its cover opens your albums.' },
   { id: 'disks', name: 'Disks', about: 'How much room each drive of your computer has left.' },
   { id: 'sentinel', name: 'Sentinel', about: 'Your companion keeping watch over this computer: the state, the last patrol and whether the watch is running.' },
   { id: 'automations', name: 'Automations', about: 'What your automations last reported, and whether they are paused. Shown while the AUTOMATIONS room is on.', room: 'automations' },
@@ -59,7 +60,7 @@ export function restsIn(theme, id) {
 export const SIZES = { s: 0.85, m: 1, l: 1.15 }
 
 // Widgets that stay hidden until the member switches them on (listed in `widgetsOn`).
-export const OPT_IN = ['weather', 'solat', 'pet']
+export const OPT_IN = ['weather', 'solat', 'pet', 'music']
 
 // Is this widget shown? USAGE has its own switch (it also stops Castle asking the CLIs); an opt-in
 // widget is shown only once it was switched on.

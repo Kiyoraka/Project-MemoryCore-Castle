@@ -8,6 +8,7 @@
   "widgetStyle": "glass",
   "widgetSkin": "carved-wood",
   "portrait": "panel",
+  "musicSeek": "sea",
   "colors": {
     "--background": "#1a0e0a",
     "--bar-background": "rgba(46, 24, 14, 0.72)",

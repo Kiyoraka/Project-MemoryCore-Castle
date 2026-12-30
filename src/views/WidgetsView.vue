@@ -41,7 +41,7 @@ const canStep = (id, dw, dh) => {
   const span = spanOf(id)
   const w = c.w + dw
   const h = c.h + dh
-  return w >= span.minW && w <= COLS && h >= span.minH && h <= MAX_H
+  return w >= span.minW && w <= COLS && h >= span.minH && h <= (span.maxH ?? MAX_H)
 }
 function snapTo(on) {
   const { patch, moved, pushed } = snapPatch(settings.value.widgetGrid ?? {}, on)

@@ -1,0 +1,28 @@
+{
+  "sections": {
+    "This week": "- Buy the notebook with the blue cover\n- Water the tomatoes before breakfast\n- Finish the homepage: the contact form is left\n- The contact form of the homepage is still open",
+    "Small promises": "- Send Mum the photo of the garden\n- Return the library book"
+  },
+  "changes": [
+    {
+      "kind": "merge",
+      "target": "This week",
+      "lines": [
+        "- Finish the homepage: the contact form is left",
+        "- The contact form of the homepage is still open"
+      ],
+      "newLine": "- Finish the homepage: only the contact form is left",
+      "reason": "These two lines say the same thing.",
+      "proof": "section:This week"
+    },
+    {
+      "kind": "drop",
+      "target": "Small promises",
+      "lines": [
+        "- Send Mum the photo of the garden"
+      ],
+      "reason": "The photo was sent, and she loved it.",
+      "proof": "diary:2026-09-30"
+    }
+  ]
+}

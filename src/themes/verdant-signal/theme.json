@@ -8,6 +8,7 @@
   "widgetStyle": "glass",
   "widgetSkin": "bioluminescent",
   "portrait": "panel",
+  "musicSeek": "vine",
   "colors": {
     "--background": "#04140f",
     "--bar-background": "rgba(8, 40, 30, 0.70)",

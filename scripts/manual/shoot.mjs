@@ -120,6 +120,46 @@ function receipt(at) {
   if (!/proposed/.test(said)) throw new Error(`the receipt was not filed: ${said}`)
 }
 
+/** Two invented changes, waiting on the Dreams page as a dream leaves them. One that waits already stays as it is. */
+function dream(at) {
+  const { sections, changes } = JSON.parse(readFileSync(join(repo, 'scripts', 'manual', 'dream.json'), 'utf8'))
+  const file = join(at.temp, 'dream.txt')
+  const say = (words, more) => {
+    writeFileSync(file, words)
+    return door(at, [...more, '--file', file])
+  }
+  for (const [name, words] of Object.entries(sections)) say(words, ['session', 'set', '--section', name])
+  const said = say(JSON.stringify(changes), ['dream', 'propose'])
+  if (!/proposed|already waits/.test(said)) throw new Error(`the dream was not taken: ${said}`)
+}
+
+/** An invented song for the MUSIC card: three minutes of soft notes made here, so no picture carries anyone's music. */
+function song(at) {
+  const album = join(at.memory, 'music', 'rins-first-songs')
+  const file = join(album, '01-paper-lanterns.wav')
+  if (existsSync(file)) return
+  mkdirSync(album, { recursive: true })
+  const [rate, seconds] = [8000, 184]
+  const wav = Buffer.alloc(44 + rate * seconds * 2)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(wav.length - 8, 4)
+  wav.write('WAVEfmt ', 8)
+  for (const [value, place, size] of [[16, 16, 4], [1, 20, 2], [1, 22, 2], [rate, 24, 4], [rate * 2, 28, 4], [2, 32, 2], [16, 34, 2]]) wav.writeUIntLE(value, place, size)
+  wav.write('data', 36)
+  wav.writeUInt32LE(rate * seconds * 2, 40)
+  const notes = [262, 330, 392, 523, 440, 392, 330, 294]
+  for (let i = 0; i < rate * seconds; i++) {
+    const t = i / rate
+    const near = 1 - (t % 0.5) * 1.6
+    const tone = [1, 2, 3, 5].reduce((sum, k) => sum + Math.sin(2 * Math.PI * notes[Math.floor(t * 2) % 8] * k * t) / k, 0)
+    wav.writeInt16LE(Math.round(tone * Math.max(0, near) * 9000), 44 + i * 2)
+  }
+  writeFileSync(file, wav)
+  writeFileSync(join(album, 'album.json'), JSON.stringify({ title: "Rin's First Songs" }))
+  writeFileSync(join(album, '01-paper-lanterns.song.json'.slice(3)), JSON.stringify({ title: 'Paper Lanterns', track: 1, lyrics: '[Verse]\nThe lanterns wake along the shore\nand the river keeps the light' }))
+  copyFileSync(join(repo, 'src', 'themes', 'lantern-falls', 'wallpaper.jpg'), join(album, 'cover.jpg'))
+}
+
 async function take({ page, at }, step) {
   const [[does, on]] = Object.entries(step)
   if (does === 'room') return room(page, on)
@@ -129,6 +169,8 @@ async function take({ page, at }, step) {
   if (does === 'key') return key(page, on)
   if (does === 'type') return page.send('Input.insertText', { text: on })
   if (does === 'receipt') return receipt(at)
+  if (does === 'dream') return dream(at)
+  if (does === 'song') return song(at)
   // invented reports with what became of them; the practice Castle itself sends none
   if (does === 'reports') return copyFileSync(join(repo, 'scripts', 'manual', 'reports.json'), join(at.settings, 'reports.json'))
   // one of Castle's own commands, to begin from the same place each time. One that finds nothing to do says so, and

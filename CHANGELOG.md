@@ -6,6 +6,12 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 - New: more of the guide is written step by step, with pictures: Getting started, Quick actions, HOME, the prayer times and pet cards, Backing up your memory, Themes, and DESKTOP, DIARY, PROJECTS and LIBRARY, APPEARANCE, CHAT, the cards of HOME, MY PROFILE, DEV, STUDIO, STORY, WORLD, WORLDSMITH, PHOTO, MUSIC STUDIO, MARKET, the Sentinel, MESSAGING, FINANCE, the browser, COMMAND and Alerts. AUTOMATIONS and CALENDAR have chapters for the first time.
 - New: Report a problem. The small bug on the top bar sends a problem, an idea or a question to GitHub under your own name, with a picture if you like. You see every word before it goes, and in Castle when it is seen, answered or fixed. If you let it, Castle also reports its own errors, at most five a day; it asks you first.
+- New: one sound button. The speaker on the top bar, or Ctrl+Shift+K, silences the whole Castle and gives it back as it was. The slider beside it now also holds for voices, songs and films.
+- New: a MUSIC card for HOME. It plays your own songs in every room, dances with them in the shape of your theme, and shows the line being sung. Switch it on in WIDGETS.
+- New: Dreams. Your companion proposes what to tidy in its own memory, and a page shows each change with what was, what it becomes, why, and the proof. A card on HOME says how many wait. Dream at night is there for those who want it, off to begin with.
+- Fixed: the NOTES card forgot where you had put it, and its size, as soon as a setting was saved.
+- Fixed: when the memory database woke slowly, HOME said *Stopped* until the next start. It looks again by itself.
+- Fixed: Undo of a dream's change no longer writes over newer words.
 - New: an arrow back to the newest line in Chat and the Log, once you have scrolled up; a dot on it says something new came meanwhile (#230, thanks, Ruebe56).
 - New: with more rooms in the top bar than fit, the mouse wheel over them moves them sideways (#229, thanks, Ruebe56).
 - New: choose your ElevenLabs voice by name in Settings > Keys, and hear it first. It speaks in STUDIO, in your companion's sessions and in a brain's replies, and in CHAT unless you chose another there (#233, thanks, SherlockianAsh).

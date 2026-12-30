@@ -8,6 +8,7 @@
   "widgetStyle": "glass",
   "widgetSkin": "prism-lines",
   "portrait": "panel",
+  "musicSeek": "stars",
   "colors": {
     "--background": "#1a2350",
     "--bar-background": "rgba(36, 50, 108, 0.55)",

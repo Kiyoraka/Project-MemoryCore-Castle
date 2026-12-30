@@ -8,6 +8,7 @@
   "widgetStyle": "glass",
   "widgetClose": "power",
   "portrait": "panel",
+  "musicSeek": "gauge",
   "gaugeLook": "speedometer",
   "sweep": {
     "look": "bar"

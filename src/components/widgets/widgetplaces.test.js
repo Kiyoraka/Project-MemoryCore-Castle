@@ -18,9 +18,16 @@ describe('the close button in a widget corner', () => {
 describe('HOME widgets as the member arranges them', () => {
   it('lists every widget the themes place', () => {
     expect(WIDGETS.map((w) => w.id)).toEqual([
-      'clock', 'gauges', 'weather', 'solat', 'pet', 'disks', 'sentinel', 'automations', 'calendar', 'sweep', 'usage', 'today', 'notes', 'projects', 'diary', 'dreams', 'growth', 'backup', 'database',
+      'clock', 'gauges', 'weather', 'solat', 'pet', 'music', 'disks', 'sentinel', 'automations', 'calendar', 'sweep', 'usage', 'today', 'notes', 'projects', 'diary', 'dreams', 'growth', 'backup', 'database',
       'credit-openai', 'credit-seedance', 'credit-suno', 'credit-elevenlabs',
     ])
+  })
+
+  it('is known card by card to the core, which else forgets its switch, size and place at the next save', () => {
+    const rust = readFileSync(new URL('../../../src-tauri/src/settings.rs', import.meta.url), 'utf8')
+    const list = (name) => [...rust.slice(rust.indexOf(`pub const ${name}:`)).split('];')[0].matchAll(/"([a-z-]+)"/g)].map((m) => m[1])
+    expect(list('WIDGETS').sort()).toEqual(WIDGETS.map((w) => w.id).sort())
+    expect(list('WIDGET_OPT_IN').sort()).toEqual(WIDGETS.filter((w) => !isOn(w.id, {})).map((w) => w.id).sort())
   })
 
   it('keeps an opt-in widget hidden until it is switched on', () => {
@@ -30,6 +37,8 @@ describe('HOME widgets as the member arranges them', () => {
     expect(switchPatch('weather', true, {})).toEqual({ widgetsOn: ['weather'] })
     expect(switchPatch('weather', false, { widgetsOn: ['weather'] })).toEqual({ widgetsOn: [] })
     expect(switchPatch('diary', false, {})).toEqual({ widgetsOff: ['diary'] })
+    expect(isOn('music', {})).toBe(false)
+    expect(isOn('music', { widgetsOn: ['music'] })).toBe(true)
   })
 
   it('shows a widget that belongs to a room only while that room is on', () => {

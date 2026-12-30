@@ -18,7 +18,7 @@ export const FLEX = {
   LBOT: { side: 'L', cap: 1, home: ['weather', 'solat', 'pet'] },
   RIN: { side: 'R', cap: 1, home: ['usage'] },
   ROUT: { side: 'R', cap: 1, home: ['disks'] },
-  RBOT: { side: 'R', cap: 1, home: ['credit-openai', 'credit-seedance', 'credit-suno', 'credit-elevenlabs'] },
+  RBOT: { side: 'R', cap: 1, home: ['music', 'credit-openai', 'credit-seedance', 'credit-suno', 'credit-elevenlabs'] },
 }
 // One widget each, always in the same place: the clock, the gauges under it, the Sweep ring.
 export const FIXED = { clock: 'CLOCK', gauges: 'GAUGE', sweep: 'RCOL' }

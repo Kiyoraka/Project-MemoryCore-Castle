@@ -76,7 +76,7 @@ From nothing to your companion saying hello. You never need to know what a termi
 | 1 | **The rooms** | Each word in the top bar is a room. Press one to go there; drag one to move it. When they do not all fit, turn the mouse wheel over them | [Every room](#apps) |
 | 2 | **The shield** | Whether your companion's watch over this computer is quiet or found something | [The Sentinel](#18-the-sentinel) |
 | 3 | **The clock** | Your local time. Off, or in 12 hours, on the Start-up page | Step 5 |
-| 4 | **Music** and **Music volume** | The switch and the slider beside ♫. The mouse wheel over them changes the volume | [Music](#music) |
+| 4 | **Silence all of Castle** and **Castle's volume** | The small speaker and the slider. The mouse wheel over them changes the volume. Beside them, **Music** (♫) is WORLD's own music | [The sound button](#the-sound-button) |
 | 5 | **Window size** | Full screen (**F11**), full width, the left half, the right half, or a size you drag | The small window icon |
 | 6 | **Guide** | What you are reading | Step 3 |
 | 7 | **Settings** | Everything that can be changed, in five places | [Settings](#settings-five-places) |
@@ -121,6 +121,31 @@ If the download cannot happen (no internet, for example), Castle still opens and
 - Closing the window only hides Castle. Use **Quit** in the tray to end it; if your companion's session is running, Castle asks first.
 - **Start with Windows** (Settings > Start-up) opens Castle after you sign in. Each time Castle starts, it checks that Windows' start-up and the Start menu open this Castle, and points them back at it if they open another copy.
 - **Smooth GPU drawing** (Settings > Start-up > Drawing, on to begin with): if the mouse cursor looks frozen inside Castle (seen on some AMD graphics cards), turn it off, then **Quit** from the tray and open Castle again.
+
+### The sound button
+
+The small speaker at the top right silences the whole Castle: voices, music, STORY, WORLD, alerts and the pages in BROWSER.
+
+1. **Make it quiet.**
+   - **What to press:** The speaker, or **Ctrl+Shift+K** (**⌘⇧K** on a Mac).
+   - **What appears:** A line through the speaker, and silence. Notices still show, only without their sound.
+   - **If it does not:** The key works while Castle's own window is in front. A game or another program has its own sound.
+
+   ![The top right of Castle, with the speaker and the slider numbered](manual/sound-1.webp)
+2. **Bring it back.**
+   - **What to press:** The speaker again.
+   - **What appears:** Everything as it was. What plays went on meanwhile, only unheard.
+   - **If it does not:** Look at the slider beside it, and at your computer's own volume.
+3. **Make it softer.**
+   - **What to press:** The slider beside the speaker, or the mouse wheel over it.
+   - **What appears:** Voices, songs and films in Castle follow it. In the middle a voice is as loud as it can be; WORLD's music goes on up to the end.
+   - **If it does not:** Alert sounds follow your computer's volume, not the slider. So do the pages in BROWSER.
+
+**Good to know**
+
+- Castle remembers it: a Castle you left silent starts silent.
+- **Silence BROWSER too** (**Settings › Rooms › Look**, the small arrow beside BROWSER) is on to begin with. Off, the pages in BROWSER keep their sound.
+- On a Mac, the speaker quiets Castle's own rooms and alerts, but not the pages in BROWSER: use the sound button of the site.
 
 ### Update by itself
 
@@ -559,6 +584,7 @@ At the top: your companion's picture (or the glowing crystal), their name, and t
 | **Weather** | The weather where you are: the temperature, how it feels, humidity and wind, today's high and low and the next four days. The small gear sets the place: **Use my location** (Windows asks you first; only a spot rounded to about 1 km is kept, on this computer) or a city you search for, and °C or °F | Your place, sent to [Open-Meteo](https://open-meteo.com/), a free weather service that needs no account or key. Only a city name you type or the rounded coordinates leave your computer |
 | **Solat** | The prayer times of your zone in Malaysia, the next one first. Off until you switch it on (see [Prayer times](#prayer-times-on-home)) | [JAKIM e-solat](https://www.e-solat.gov.my/). Only the zone's code is sent |
 | **Pet** | A small animal that keeps you company: black cat, orange cat, fox, kitsune, nine-tailed, Shiba Inu, husky, or your own. Off until you switch it on (see [A pet](#a-pet-on-home)) | Drawn by Castle; your own pets stay on your computer |
+| **Music** | Your own songs, with a wave that dances and the line being sung. Off until you switch it on (see [The music card](#the-music-card)) | The songs in your memory folder |
 | **Disks** | Every drive of your computer with a bar for how full it is (amber from 85%, red from 95%) and how much is free of its size. Read only: Sweep is the widget that frees space. | Your computer |
 | **Automations** | What your automations last reported (a result, a failure, a phone delivery that did not arrive) and whether they are paused, with a button to open AUTOMATIONS. Shown while the AUTOMATIONS room is on. | Your automations |
 | **Calendar** | Event reminders (including ones missed while Castle was closed), each with a dismiss button, and the next few events, with a button to open CALENDAR. Shown while the CALENDAR room is on. | Your calendar |
@@ -568,6 +594,7 @@ At the top: your companion's picture (or the glowing crystal), their name, and t
 | **NOTES** | Short notes you type yourself: write one and press **Add** (or Ctrl+Enter), click a note to edit it, **✕** deletes it. Newest first. A file memory shows that notes need the memory database | Your memory database |
 | **PROJECTS** | Your active projects, most recent first. Click one to open its file | `projects/project-list.md` (MemoryCore's Projects) |
 | **DIARY** | Your newest diary entry. Click it to open the page | `daily-diary/` |
+| **DREAMS** | How many changes to its own memory your companion proposes, and which parts they are about. Shown while your memory lives in its database (see [Dreams](#dreams)) | Your memory database |
 | **GROWTH** | How many memory files, days since your first diary, and skills | Your MemoryCore folder |
 | **BACKUP** | When your memory was last backed up, with **Back up now** | Your private GitHub backup (chapter 5) |
 | **SWEEP** | How much space can be freed and when you last swept, with a **Sweep** button | Your computer's temp and cache folders (see Sweep below) |
@@ -625,6 +652,37 @@ The **Pet** card holds a small animal that follows your pointer, naps when nothi
    ![The pet out for a walk over HOME, with Call it home ringed](manual/pet-3.webp)
 
 Your own pets are kept on your computer.
+
+### The music card
+
+Your own songs on HOME: the ones you made in MUSIC STUDIO and STUDIO. The song goes on in every room, and the card wears your theme.
+
+1. **Switch it on.**
+   - **What to press:** **Manage widgets** at the bottom right of HOME, then the switch of **Music**.
+   - **What appears:** A card one row high. Take its corner to make it half as wide.
+   - **If it does not:** It is off to begin with, because it needs a free place on HOME. **Arrange on HOME** makes one.
+2. **Play a song.**
+   - **What to press:** The round button. To choose another song, press the cover, then an album, then the song.
+   - **What appears:** The wave dances with the sound, and the line being sung stands under it.
+   - **If it does not:** *No songs yet* means that Castle found none. Make one in [MUSIC STUDIO](#25-music-studio), or put a song file in the `music` folder of your memory.
+
+   ![The music card on HOME with a song: its cover, the slider, Play and Next song numbered](manual/music-card-1.webp)
+3. **Go to a place in the song.**
+   - **What to press:** The thin line under the wave. Drag its small mark, or use the arrow keys.
+   - **What appears:** The song goes on from there.
+   - **If it does not:** The wave above only dances: pressing it does nothing.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Albums and repeat** | Your albums, and whether the album or the song repeats | Press the cover |
+| 2 | The slider | Where the song is. Each theme draws it its own way | Step 3 |
+| 3 | **Previous song**, **Play**, **Pause**, **Next song** | The buttons | Step 2 |
+
+**Good to know**
+
+- WORLD's music and STORY's tune step aside while your song plays, and come back after it. MUSIC STUDIO's player and this one take turns.
+- Castle remembers the song and the place in it. Nothing starts by itself.
+- [The sound button](#the-sound-button) and its slider hold for the card too. Switching the card off stops the song.
 
 ### Sweep
 
@@ -862,9 +920,44 @@ Every time your companion wakes it reads its memory: its memory files and its se
 - **Wake with.** **Everything** (the default) or **The newest notes, up to** a number of tokens (8,000 to begin with; 1,000 to 100,000). With the second, the newest session sections wake as long as they fit; the others stay asleep, marked **asleep, no room**, and your companion is told their titles.
 - **Each session section.** **Automatic** follows **Wake with**, **Always wakes** wakes however old it is and takes its room first, and **Sleeps** keeps it out of the wake until it is asked for. Your companion is told at the end of its wake about the parts that slept and the command that reads one when it matters - nothing is forgotten, only carried less often.
 - **A cap.** **Cap at...** (it suggests a size with room to breathe) gives a section a cap. A write that would leave the section above its cap *and* heavier than before is refused with one plain sentence, so your companion replaces or shortens instead of piling on; the refused words are kept in the section's history, so nothing is lost. A write that makes a section lighter always passes, so an over-full section can be cut down in steps. **no cap** takes it away. A section with no cap is never refused.
-- **Dreams.** **Dream** asks your companion to read its recent diary and session memory and propose tidier words: a long section shortened, a line the diary shows has changed, the same thing said twice. Each change shows the old words and the new side by side, the reason and its proof (the diary day that holds the words). **Accept** writes it (the older words are kept in the history, and a cap still applies), **Set aside** leaves it, and **Undo** puts the old words back - the change stays on the list either way. Your companion can propose a dream itself (`castle-memory dream propose`), but only you accept or undo. A dream never drops a question nobody answered, a promise or a date still ahead.
+- **Dreams.** Your companion can tidy its own memory, and you answer each change: see [Dreams](#dreams).
 
 If you never open this, nothing changes: your companion wakes with all of its memory, as before.
+
+### Dreams
+
+At rest, your companion can look over what it remembers and propose what to tidy: a thing long done, the same thing said twice, a date that moved. It never changes anything itself. You answer each one.
+
+1. **Open Dreams.**
+   - **What to press:** **Open** on the **DREAMS** card on HOME.
+   - **What appears:** The changes that wait on the left, and one of them open on the right.
+   - **If it does not:** No card? It shows once your memory lives in its database, and **Manage widgets** on HOME switches it on or off. **Settings › Data › Database** has **Open Dreams** too.
+2. **Let it dream.**
+   - **What to press:** **Dream now**.
+   - **What appears:** After a few minutes, up to five changes. *Nothing waits for you* means that all is tidy.
+   - **If it does not:** The reason stands in red. A dream needs the app your companion thinks with, and uses a little of your plan.
+3. **Answer each change.**
+   - **What to press:** Read **WAS** and **BECOMES**, and **WHY** and **PROOF** under them. Then **Accept**, or **No**.
+   - **What appears:** The change goes to **Answered**. An accepted one has **Undo**, which puts the old words back.
+   - **If it does not:** When those words have changed meanwhile, Castle leaves them as they are and says so.
+
+   ![The Dreams page with one change open: Dream now, WAS, BECOMES and Accept numbered](manual/dreams-1.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Dream now** | Your companion looks over its memory once | Step 2 |
+| 2 | **WAS**, **BECOMES** | The old words and the new. What moves is marked | Step 3 |
+| 3 | **WHY**, **PROOF** | The reason, and the diary day that shows it | Step 3 |
+| 4 | **Accept**, **No** | Your answer. Nothing is changed without it | Step 3 |
+| 5 | **Answered**, **Undo** | What you answered before, and the way back | Step 3 |
+| 6 | **Dream at night** | One dream each night by itself | Off to begin with |
+
+**Good to know**
+
+- **Dream at night** runs between 3 and 6 in the morning, once, while Castle is open and has been left alone for ten minutes. It uses your plan, so it is off until you want it. It waits while five changes or more are unanswered.
+- **Four kinds:** *replace* gives a part new words, *drop* takes finished lines away, *merge* makes one line of two that say the same, *add* writes one new line.
+- **What it never drops:** a question nobody answered, a promise, or a date still ahead.
+- Once you said **No** to a change, it is not proposed again while those words stay the same.
 
 ### PROJECTS
 
@@ -1309,7 +1402,7 @@ Your companion's crystal shines with how much of your **weekly limit** is left o
 
 ### Music
 
-The first screen showing a world plays the music: Castle's own (*Floating Isles* for 3D worlds, *Castle Theme* for 2D ones), then the songs your companion has made. Turn it on or off and set the volume with the **♫** switch and slider in the top bar, from any room. The music has its own switch: it keeps playing even when you switch the WORLD room off in Settings › Rooms.
+The first screen showing a world plays the music: Castle's own (*Floating Isles* for 3D worlds, *Castle Theme* for 2D ones), then the songs your companion has made. Turn it on or off with the **♫** switch in the top bar, from any room, and set how loud it is with the slider beside it (see [The sound button](#the-sound-button)). The music has its own switch: it keeps playing even when you switch the WORLD room off in Settings › Rooms.
 
 ### Resting
 

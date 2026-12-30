@@ -116,7 +116,7 @@ export function privateIn(text, own = []) {
 
 // ---------- the list of pictures, and when one is old ----------
 
-const STEPS = ['room', 'settings', 'click', 'hover', 'type', 'key', 'wait', 'ask', 'receipt', 'reports']
+const STEPS = ['room', 'settings', 'click', 'hover', 'type', 'key', 'wait', 'ask', 'receipt', 'reports', 'dream', 'song']
 
 /** What is wrong with docs/manual/shots.json, in words; none when it can be shot. */
 export function shotProblems({ shots } = {}) {

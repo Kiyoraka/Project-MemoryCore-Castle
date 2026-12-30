@@ -104,6 +104,10 @@ const engine = createEngine({
     playhead.value = 0
     state.value = withAt(state.value, 0, false)
   },
+  onStopped: (at) => {
+    playhead.value = at
+    state.value = withAt(state.value, at, false)
+  },
 })
 
 function say(text) {

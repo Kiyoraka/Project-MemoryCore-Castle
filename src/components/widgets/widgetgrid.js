@@ -41,6 +41,8 @@ const SPANS = {
   growth: { w: 2, h: 1, minW: 1, minH: 1 },
   backup: { w: 1, h: 1, minW: 1, minH: 1 },
   database: { w: 1, h: 1, minW: 1, minH: 1 },
+  // always one row high: `sizes` are its own two choices, the wide one and the narrow one
+  music: { w: 4, h: 1, minW: 2, minH: 1, maxH: 1, sizes: [[4, 1], [2, 1]] },
 }
 const CREDIT_SPAN = { w: 1, h: 1, minW: 1, minH: 1 }
 const OTHER_SPAN = { w: 2, h: 2, minW: 1, minH: 1 }
@@ -108,7 +110,7 @@ export function clampCell(c, { snap = true, cols = COLS } = {}) {
   const minW = snap ? span.minW : 1
   const minH = snap ? span.minH : 1
   const w = Math.min(cols, Math.max(Math.min(minW, cols), q(num(c.w, span.w))))
-  const h = Math.min(MAX_H, Math.max(minH, q(num(c.h, span.h))))
+  const h = Math.min(span.maxH ?? MAX_H, Math.max(minH, q(num(c.h, span.h))))
   const x = Math.min(cols - w, Math.max(0, q(num(c.x))))
   const y = Math.max(0, q(num(c.y)))
   return { id: c.id, x, y, w, h }
@@ -333,9 +335,10 @@ export function resizeTo(list, id, w, h, { snap = true } = {}) {
 }
 
 // The sizes the member can choose for a widget: snap on, the w x h chips (greyed below its
-// minimum); snap off, S / M / L.
+// minimum); snap off, S / M / L. A widget with sizes of its own has those, snap on or off.
 export function sizeChoices(id, snap) {
   const span = spanOf(id)
+  if (span.sizes) return span.sizes.map(([w, h]) => ({ key: `${w}x${h}`, label: `${w}×${h}`, w, h, ok: true }))
   if (snap) return GRID_PRESETS.map(([w, h]) => ({ key: `${w}x${h}`, label: `${w}×${h}`, w, h, ok: w >= span.minW && h >= span.minH }))
   return Object.entries(FREE_SIZES).map(([key, f]) => ({ key, label: key.toUpperCase(), w: r2(span.w * f), h: r2(span.h * f), ok: true }))
 }

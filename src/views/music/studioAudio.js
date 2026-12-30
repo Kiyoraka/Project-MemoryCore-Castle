@@ -1,4 +1,5 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { sharedPlayback } from '../../components/playerstate.js'
 import { follow } from '../../components/sound.js'
 
 // MUSIC STUDIO's sound: one AudioContext, a gain per voice. The chosen take plays alone, or the
@@ -8,7 +9,7 @@ import { follow } from '../../components/sound.js'
 
 const CACHE = 10
 
-export function createEngine({ onEnd } = {}) {
+export function createEngine({ onEnd, onStopped } = {}) {
   let ctx = null
   const buffers = new Map() // path -> Promise<AudioBuffer>
   let voices = [] // { name, source, gain }
@@ -103,6 +104,10 @@ export function createEngine({ onEnd } = {}) {
     startedAt = now
     offset = at
     playing = true
+    // a song that begins elsewhere (HOME's MUSIC card, STUDIO) stops this one, where it is
+    sharedPlayback.claim('music-studio', () => {
+      if (playing) onStopped?.(pause())
+    })
     return true
   }
 
