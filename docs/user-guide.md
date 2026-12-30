@@ -1503,14 +1503,16 @@ When you ask for something that takes a while, your companion may start it in th
 
 1. In Telegram, message **@BotFather** and send `/newbot`; it hands you a token.
 2. In MESSAGING's Telegram card, turn it **On** and paste that token in, then press **Save**.
-3. Message your new bot once from Telegram. The card shows who just messaged it; press
-   **Approve this chat** - this is what stops a stranger who finds your bot from reaching your
-   companion.
+3. Message your new bot once from Telegram. The card shows who just messaged it, with their
+   @username; if that is you, press **Approve this chat** - this is what stops a stranger who
+   finds your bot from reaching your companion. **Not this one** lets someone else go; then
+   message the bot again.
 4. From then on, anything you text it goes to your companion's real session (waking it first if
    it was asleep) and the answer comes back on Telegram. It never posts into the shared chat room.
 
 Only one chat can be approved at a time; **Forget this chat** on the card lets a different one
-pair instead.
+pair instead. It must be your own private chat with the bot: a message in a group is never read,
+for everyone in the group would be speaking to your companion.
 
 ### Discord
 
@@ -1518,7 +1520,8 @@ pair instead.
    Content Intent** - without it, Discord sends every message with its text stripped out.
 2. In MESSAGING's Discord card, turn it **On** and paste the bot's token in, then press **Save**.
 3. Invite the bot to a server you're in, or DM it directly once it's online, and send it a
-   message. The card shows who just messaged it; press **Approve this chat**.
+   message. The card shows who just messaged it; if that is you, press **Approve this chat**, and
+   if not, **Not this one**.
 4. From then on, DMing that bot reaches your companion's real session, same as Telegram.
 
 ### WhatsApp

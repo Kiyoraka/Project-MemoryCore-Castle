@@ -376,15 +376,8 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, m: IncomingMessag
             Who::Guest(i) => crate::bridges::guests::heard(&app, settings.whatsapp_guests[i].clone(), text, send, client.clone()),
             Who::Stranger => {
                 let wa_state = app.state::<WhatsAppState>();
-                let mut pending = wa_state.pending.lock().unwrap();
                 // one waits at a time; a second stranger is not told anything until the first is settled
-                if pending.as_ref().is_some_and(|w| w.chat_id != chat_id) {
-                    return;
-                }
-                let first = pending.is_none();
-                *pending = Some(Waiting { chat_id: chat_id.clone(), name, digits });
-                drop(pending);
-                if first {
+                if super::waiting::hold(&wa_state.pending, Waiting { chat_id: chat_id.clone(), name, digits }, |w| w.chat_id.clone()) {
                     let _ = send(&client, &chat_id, "Hi! Approve this chat on Castle's MESSAGING room before I can answer.");
                 }
             }
@@ -460,20 +453,17 @@ pub fn whatsapp_bridge_status(store: State<SettingsStore>, state: State<WhatsApp
 
 /// Settles the chat waiting: `as_who` "me" (the member's own number, whose words reach the
 /// companion's real session) or "guest" (answered by the guest-only run); "no" lets it go
-/// unanswered.
+/// unanswered. Only the chat the card showed (`chat_id`) is settled.
 #[tauri::command]
-pub fn whatsapp_bridge_approve(store: State<SettingsStore>, state: State<WhatsAppState>, as_who: Option<String>) -> Result<(), String> {
-    let Some(waiting) = state.pending.lock().unwrap().take() else {
-        return Err("There is no chat waiting to be approved.".into());
-    };
-    match as_who.as_deref().unwrap_or("me") {
+pub fn whatsapp_bridge_approve(store: State<SettingsStore>, state: State<WhatsAppState>, chat_id: String, as_who: String) -> Result<(), String> {
+    super::waiting::settle(&state.pending, &chat_id, |w| w.chat_id.clone(), |waiting| match as_who.as_str() {
         "me" => save_with(&store, |s| {
             approve_as_me(s, &waiting.chat_id, &waiting.name, waiting.digits.as_deref());
             Ok(())
         }),
         "guest" => save_with(&store, |s| approve_as_guest(s, &waiting.chat_id, &waiting.name, waiting.digits.as_deref(), now_secs())),
         _ => Ok(()),
-    }
+    })
 }
 
 /// Makes a guest the member's own number; the old "me" leaves the list.
