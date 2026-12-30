@@ -10,6 +10,9 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - New: choose your ElevenLabs voice by name in Settings > Keys, and hear it first. It speaks in STUDIO, in your companion's sessions and in a brain's replies, and in CHAT unless you chose another there (#233, thanks, SherlockianAsh).
 - New: a room in a window of its own opens where you last left it, and is out again the next time Castle starts (#234, thanks, SherlockianAsh).
 - New: choose which Seedance version makes your videos, from what your own key can see; the estimate follows it, and newer ones make clips of up to 30 seconds (#235, thanks, SherlockianAsh).
+- Security: your memory backup goes only to a repository that GitHub says is private. One that has become public gets nothing more, and Castle says what to do (#238, thanks, SherlockianAsh).
+- Fixed: a backup made by an older Castle comes back into a newer one. A restore that was cut off is offered again, and what the database held before is kept in a file (#236, thanks, SherlockianAsh).
+- Fixed: Move back to files dropped what has no file of its own, such as notes, the calendar, receipts and saved logins. It keeps a whole copy of the database first, and can be tried again without writing diary pages twice (#237, thanks, SherlockianAsh).
 - Fixed: in an installed Castle the Log had crooked columns and no colours. It is a real terminal again, and stays readable on a theme with light panels (#231, thanks, Ruebe56).
 - Fixed: Stop could take several seconds on Windows, and what it stopped went on meanwhile. ComfyUI, Codex, a video download, a project's run and a git past its time limit now end at once.
 - Fixed: DIARY's five tabs, and the days Find a memory finds, were plain grey boxes; they wear your theme now.

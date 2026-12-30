@@ -484,7 +484,7 @@ Your memory is precious. Castle can keep a copy on GitHub in a **private** repos
 5. **Keep it fresh.**
    - **What to press:** **Back up now** whenever you like. Tick **Back up after every Save diary** and Castle does it by itself, a minute after each one.
    - **What appears:** *Backed up.*, with when the last backup was and how many files changed since.
-   - **If it does not:** Without the internet it cannot be sent: try again later. If your memory lives in the database, the database must be running (**Settings > Data > Database**).
+   - **If it does not:** Without the internet it cannot be sent: try again later. If GitHub says your repository is public, nothing is sent until you make it private: **How to make it private** shows the way. If your memory lives in the database, the database must be running (**Settings > Data > Database**).
 
 | Nr | Name | What it does | How to |
 |----|------|--------------|--------|
@@ -501,6 +501,7 @@ Your memory is precious. Castle can keep a copy on GitHub in a **private** repos
 **Good to know**
 
 - Castle never backs up your `.env`, key files or videos.
+- **On a new computer,** get your backup folder from GitHub, choose it as your memory in Castle's setup, and in **Settings › Data › Database** press **Restore from my backup**. A backup made by an older Castle comes back too. If it is cut off half way, press it again. Whatever the database held before is kept beside the backup, as `backup/before-restore-<date and time>.sql`, on that computer only.
 
 **Safety:** if your folder came from MemoryCore's public template, it still points at that public repository. Castle will **never** send your memory there. It tells you so and creates your own private backup instead, keeping the template as `upstream`. If your backup repository is ever public, Castle stops sending to it, says so, and goes on once you have made it private again. It does the same while GitHub does not say which it is.
 
