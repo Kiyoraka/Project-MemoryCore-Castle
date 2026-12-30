@@ -12,6 +12,8 @@ mod runner;
 pub mod health;
 mod schedule;
 mod store;
+mod waiting;
+pub use runner::Launch;
 pub mod triggers;
 pub mod watch;
 use crate::settings::SettingsStore;
@@ -237,7 +239,7 @@ pub async fn automation_archive(app: AppHandle, id: u64) -> Result<(), String> {
 #[tauri::command]
 pub async fn automation_run(app: AppHandle, id: u64, test: bool) -> Result<u64, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        runner::launch(&app, id, if test { "test" } else { "manual" })
+        runner::launch_now(&app, id, if test { "test" } else { "manual" })
     })
     .await
     .map_err(|_| "Job could not be started.".to_string())?

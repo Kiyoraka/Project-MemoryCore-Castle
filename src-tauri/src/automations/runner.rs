@@ -31,31 +31,89 @@ impl Drop for ActiveRun {
             .remove(&self.1);
     }
 }
-pub fn launch(app: &AppHandle, id: u64, cause: &str) -> Result<u64, String> {
-    let payload = json!({"cause":cause,"time":schedule::stamp(chrono::Local::now()),"text":if cause == "test" {"Sample invoice message"} else {""}});
-    launch_payload(app, id, cause, payload, None)
+/// What came of a start.
+#[derive(Debug, PartialEq)]
+pub enum Launch {
+    Started(u64),
+    /// Written in the history as skipped, with the reason.
+    Skipped(u64, &'static str),
+    /// Nothing was written: the caller tries again.
+    Later(&'static str),
 }
-pub fn launch_payload(
+impl Launch {
+    /// The run in the history, whichever way it went.
+    fn run(self) -> Option<u64> {
+        match self {
+            Launch::Started(run) | Launch::Skipped(run, _) => Some(run),
+            Launch::Later(_) => None,
+        }
+    }
+}
+pub const BUSY: &str = "A job is already running or both run slots are occupied.";
+pub const HOURLY: &str = "Hourly run limit reached.";
+pub const UNREAD: &str = "The memory database did not answer.";
+/// Something that happened once is not written off because the database was silent for a moment: it is tried again.
+fn unread(cause: &str, e: String) -> Result<Launch, String> {
+    if cause != "schedule" && waits(cause, false) { Ok(Launch::Later(UNREAD)) } else { Err(e) }
+}
+/// Whether a start that finds no room is tried again instead of being written off. What happened once (a file, a
+/// message, an event, a follow-up) waits its turn. A time waits for a free slot, but not for its own job still at work:
+/// that one simply comes round again. Run now and a web request are answered at once.
+fn waits(cause: &str, own_running: bool) -> bool {
+    match cause {
+        "file" | "message" | "event" | "chain" => true,
+        "schedule" => !own_running,
+        _ => false,
+    }
+}
+/// Whether a job is still the one that was read a moment ago. What changes as it runs is not a change of the job.
+fn same_job(a: &Value, b: &Value) -> bool {
+    let fixed = |j: &Value| {
+        let mut j = j.clone();
+        if let Some(o) = j.as_object_mut() {
+            o.remove("lastStatus");
+            o.remove("nextRun");
+        }
+        j
+    };
+    fixed(a) == fixed(b)
+}
+pub fn launch(app: &AppHandle, id: u64, cause: &str) -> Result<Launch, String> {
+    let payload = json!({"cause":cause,"time":schedule::stamp(chrono::Local::now()),"text":if cause == "test" {"Sample invoice message"} else {""}});
+    try_launch(app, id, cause, payload, None)
+}
+/// Starts a job a person or the companion asked for by hand: a run in the history, whichever way it went.
+pub fn launch_now(app: &AppHandle, id: u64, cause: &str) -> Result<u64, String> {
+    launch(app, id, cause)?.run().ok_or_else(|| BUSY.to_string())
+}
+pub fn try_launch(
     app: &AppHandle,
     id: u64,
     cause: &str,
     payload: Value,
     expected: Option<&Value>,
-) -> Result<u64, String> {
+) -> Result<Launch, String> {
     let state = app.state::<Running>();
     let mut active = state.0.lock().unwrap();
     if !allowed(&app.state::<SettingsStore>().get()) {
         return Err("Automations are off or paused.".into());
     }
-    let mut c = connection(&app.state::<SettingsStore>())?;
-    recover_once(&mut c, &state)?;
-    let j = store::get(&mut c, id)?;
+    let read = connection(&app.state::<SettingsStore>()).and_then(|mut c| {
+        recover_once(&mut c, &state)?;
+        let jobs = store::list(&mut c)?;
+        Ok((c, jobs))
+    });
+    let (mut c, jobs) = match read {
+        Ok(read) => read,
+        Err(e) => return unread(cause, e),
+    };
+    let j = jobs.into_iter().find(|j| j["id"].as_u64() == Some(id)).ok_or("That job no longer exists.")?;
     if j["state"] != "active" {
         return Err("Only approved active jobs may run.".into());
     }
     validate(&j)?;
     if matches!(cause, "message" | "file" | "webhook" | "event")
-        && (j["enabled"] != 1 || j["triggerKind"] != cause || expected != Some(&j))
+        && (j["enabled"] != 1 || j["triggerKind"] != cause || !expected.is_some_and(|e| same_job(e, &j)))
     {
         return Err(format!(
             "The {cause} job changed or was switched off before it started."
@@ -63,7 +121,7 @@ pub fn launch_payload(
     }
     let payload = chains::payload(payload, id, cause, &j);
     if cause == "chain" {
-        if j["enabled"] != 1 || expected != Some(&j) {
+        if j["enabled"] != 1 || !expected.is_some_and(|e| same_job(e, &j)) {
             return Err("Follow-up changed or was disabled.".into());
         }
         let mut origin = payload.clone();
@@ -74,31 +132,42 @@ pub fn launch_payload(
         chains::guard(&origin, id, &j)?;
     }
     if !room_capacity(&active, id) {
+        if waits(cause, active.contains(&id)) {
+            return Ok(Launch::Later(BUSY));
+        }
         let run = begin_run(&mut c, &j, cause)?;
         store::finish(
             &mut c,
             run,
             "skipped",
             "",
-            Some("A job is already running or both run slots are occupied."),
+            Some(BUSY),
             json!([]),
         )?;
-        return Ok(run);
+        return Ok(Launch::Skipped(run, BUSY));
     }
-    let recent:Option<u64>=c.exec_first("SELECT COUNT(*) FROM automation_runs WHERE job_id=? AND started_at>DATE_SUB(NOW(),INTERVAL 1 HOUR) AND status NOT IN ('skipped','cancelled')",(id,)).map_err(|_|"Run limit could not be checked.")?;
+    let recent:Result<Option<u64>,_>=c.exec_first("SELECT COUNT(*) FROM automation_runs WHERE job_id=? AND started_at>DATE_SUB(NOW(),INTERVAL 1 HOUR) AND status NOT IN ('skipped','cancelled')",(id,));
+    let Ok(recent) = recent else { return unread(cause, "Run limit could not be checked.".into()) };
     if recent.unwrap_or(0) >= j["policy"]["rate_per_hour"].as_u64().unwrap_or(6) {
+        // the file is still in its folder: it comes up again when the hour allows
+        if cause == "file" {
+            return Ok(Launch::Later(HOURLY));
+        }
         let run = begin_run(&mut c, &j, cause)?;
         store::finish(
             &mut c,
             run,
             "skipped",
             "",
-            Some("Hourly run limit reached."),
+            Some(HOURLY),
             json!([]),
         )?;
-        return Ok(run);
+        return Ok(Launch::Skipped(run, HOURLY));
     }
-    let run = begin_run(&mut c, &j, cause)?;
+    let run = match begin_run(&mut c, &j, cause) {
+        Ok(run) => run,
+        Err(e) => return unread(cause, e),
+    };
     active.insert(id);
     drop(active);
     let app = app.clone();
@@ -168,10 +237,12 @@ pub fn launch_payload(
         }
         drop(active_guard);
         if !test && allowed(&app.state::<SettingsStore>().get()) {
+            // what came while this job ran goes first; its follow-up stands behind it
+            waiting::start(&app);
             chains::follow(&app, &j, run, status, &payload);
         }
     });
-    Ok(run)
+    Ok(Launch::Started(run))
 }
 pub fn due(j: &Value, now: &str) -> bool {
     j["triggerKind"].as_str().unwrap_or("schedule") == "schedule"
@@ -211,6 +282,7 @@ pub fn start(app: &AppHandle) {
         let mut continuity = health::Continuity::default();
         let mut retention = Instant::now() - Duration::from_secs(86400);
         loop {
+            waiting::awake();
             let h = app.state::<health::Health>();
             if let Some(reason) = h.take_interruption() {
                 continuity.interrupted(reason);
@@ -256,6 +328,7 @@ pub fn start(app: &AppHandle) {
                         }
                     }
                     if !paused {
+                        waiting::start(&app);
                         if problems.is_empty() {
                             if let Some(reason) = interruption {
                                 h.interruption(reason);
@@ -289,6 +362,33 @@ pub fn start(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_happened_once_waits_and_a_press_is_answered_at_once() {
+        for cause in ["file", "message", "event", "chain"] {
+            assert!(waits(cause, true) && waits(cause, false), "{cause}");
+        }
+        assert!(waits("schedule", false), "both slots taken by others: its time still counts");
+        assert!(!waits("schedule", true), "its own last run is not finished: it comes round again");
+        for cause in ["manual", "test", "webhook"] {
+            assert!(!waits(cause, true) && !waits(cause, false), "{cause}");
+            assert!(unread(cause, "x".into()).is_err(), "{cause} is told");
+        }
+        assert_eq!(unread("message", "x".into()), Ok(Launch::Later(UNREAD)), "a silent database loses no message");
+        assert!(unread("schedule", "x".into()).is_err(), "the runner shows it, and the time stays due");
+    }
+    #[test]
+    fn a_job_that_ran_is_still_the_same_job() {
+        let j = json!({"id":1,"name":"A","enabled":1,"action":{"kind":"castle"},"lastStatus":null,"nextRun":null});
+        let mut ran = j.clone();
+        ran["lastStatus"] = json!("running");
+        ran["nextRun"] = json!("2026-12-30 08:00:00");
+        assert!(same_job(&j, &ran));
+        for (key, value) in [("enabled", json!(0)), ("name", json!("B")), ("action", json!({"kind":"command"}))] {
+            let mut other = ran.clone();
+            other[key] = value;
+            assert!(!same_job(&j, &other), "{key}");
+        }
+    }
     #[test]
     fn concurrency_and_same_job() {
         let mut ids = BTreeSet::new();
@@ -355,6 +455,10 @@ mod reliability_tests {
         )
         .unwrap();
         let due = store::get(&mut c, id).unwrap();
+        let run = store::begin(&mut c, id, "event").unwrap();
+        let ran = store::get(&mut c, id).unwrap();
+        assert!(ran != due && same_job(&ran, &due), "a run at work does not make it another job");
+        store::finish(&mut c, run, "ok", "", None, json!([])).unwrap();
         assert!(skip_missed(&mut c, &due, Some("Database was unavailable")).unwrap());
         assert_eq!(store::runs(&mut c, id).unwrap()[0]["status"], "skipped");
         assert!(store::begin_scheduled(&mut c, &due).is_err());

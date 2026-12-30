@@ -186,7 +186,7 @@ pub fn requests(app: &AppHandle, c: &mut Conn) {
         {
             continue;
         }
-        let result = runner::launch(app, job, "manual");
+        let result = runner::launch_now(app, job, "manual");
         let (run, error) = match result {
             Ok(run) => (Some(run), None),
             Err(e) => (None, Some(e)),

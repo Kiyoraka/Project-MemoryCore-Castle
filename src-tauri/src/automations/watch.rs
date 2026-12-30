@@ -17,6 +17,8 @@ const JOBS_EVERY: Duration = Duration::from_secs(10);
 /// Most files one folder scan looks at, and most runs one scan may start for one job.
 const MAX_FILES: usize = 2000;
 const MAX_FIRES_PER_SCAN: usize = 5;
+/// How long a file waits before its job is asked again, when the reason will not pass in a moment.
+const TRY_AGAIN_MS: u64 = 15_000;
 pub const MAX_JOBS: u64 = 16;
 use std::time::Duration;
 
@@ -115,8 +117,21 @@ struct Seen {
 pub struct Tracker {
     files: HashMap<String, Seen>,
     baselined: bool,
+    /// The job's hourly limit is reached and files wait for it.
+    limited: bool,
+    /// Nothing is ready before this moment.
+    hold_ms: u64,
 }
 impl Tracker {
+    /// A file that could not start its job comes up again, in its old place.
+    fn put_back(&mut self, name: &str) {
+        if let Some(seen) = self.files.get_mut(name) {
+            seen.done = None;
+        }
+    }
+    fn waiting(&self) -> usize {
+        self.files.values().filter(|f| f.done.is_none()).count()
+    }
     /// `files` is what the folder holds now; `now_ms` is any steady clock. Returns the names that
     /// are ready to fire. Files already there when watching began never fire, and a file fires
     /// once per appearance (once per change for `changed`), after `settle_s` of stillness.
@@ -150,7 +165,11 @@ impl Tracker {
                 ready.push(name.clone());
             }
         }
-        ready.sort();
+        if now_ms < self.hold_ms {
+            ready.clear();
+        }
+        // the one that has waited longest goes first
+        ready.sort_by_key(|name| (self.files[name].since_ms, name.clone()));
         ready.truncate(MAX_FIRES_PER_SCAN);
         for name in &ready {
             if let Some(seen) = self.files.get_mut(name) {
@@ -218,7 +237,8 @@ pub fn start(app: &AppHandle) {
                 loaded = Instant::now();
                 match connection(&settings).and_then(|mut c|store::list(&mut c)) {
                     Ok(list)=>{jobs=list.into_iter().filter(|j|j["state"]=="active" && j["enabled"]==1 && j["triggerKind"]=="file").collect();*PROBLEM.lock().unwrap()=None;},
-                    Err(e)=>{jobs.clear();trackers.clear();*PROBLEM.lock().unwrap()=Some(e);continue;}
+                    // what is known of each folder is kept: a file that came meanwhile, or still waits, is not "already there"
+                    Err(e)=>{jobs.clear();*PROBLEM.lock().unwrap()=Some(e);continue;}
                 }
             }
             if jobs.is_empty(){continue;}
@@ -241,19 +261,43 @@ pub fn start(app: &AppHandle) {
                         continue;
                     }
                 };
-                for name in entry.1.observe(&files, clock.elapsed().as_millis() as u64, &s) {
+                let mut ready = entry.1.observe(&files, clock.elapsed().as_millis() as u64, &s).into_iter();
+                while let Some(name) = ready.next() {
                     if !allowed(&settings.get()) {
                         break;
                     }
+                    let now_ms = clock.elapsed().as_millis() as u64;
                     if !readable(&s.folder, &name) {
                         // still being written: look again next time instead of losing it
                         if let Some(seen) = entry.1.files.get_mut(&name) {
                             seen.done = None;
-                            seen.since_ms = clock.elapsed().as_millis() as u64;
+                            seen.since_ms = now_ms;
                         }
                         continue;
                     }
-                    if let Err(e)=runner::launch_payload(&app,id,"file",payload(&s,&name),Some(j)){problems.push(e);}
+                    // no file is lost to a busy job: this one and the rest come up again
+                    match runner::try_launch(&app, id, "file", payload(&s, &name), Some(j)) {
+                        Ok(runner::Launch::Later(why)) => {
+                            entry.1.limited = why == runner::HOURLY;
+                            if why != runner::BUSY {
+                                entry.1.hold_ms = now_ms + TRY_AGAIN_MS;
+                            }
+                        }
+                        Ok(_) => {
+                            entry.1.limited = false;
+                            continue;
+                        }
+                        Err(e) => {
+                            problems.push(e);
+                            entry.1.hold_ms = now_ms + TRY_AGAIN_MS;
+                        }
+                    }
+                    entry.1.put_back(&name);
+                    ready.by_ref().for_each(|rest| entry.1.put_back(&rest));
+                }
+                let left = entry.1.waiting();
+                if entry.1.limited && left > 0 {
+                    problems.push(format!("{}: the hourly run limit is reached, so {left} file(s) wait.", j["name"].as_str().unwrap_or("A job")));
                 }
             }
             *PROBLEM.lock().unwrap() = (!problems.is_empty()).then(|| problems.join(" "));
@@ -358,6 +402,30 @@ mod tests {
         t.observe(&many, 20_000, &f);
         assert_eq!(t.observe(&many, 30_000, &f).len(), MAX_FIRES_PER_SCAN);
         assert_eq!(t.observe(&many, 31_000, &f).len(), MAX_FIRES_PER_SCAN);
+    }
+
+    #[test]
+    fn a_file_whose_job_had_no_room_comes_up_again_the_oldest_first() {
+        let mut t = Tracker::default();
+        let f = s("created");
+        t.observe(&[], 0, &f);
+        let mut all = vec![("m.pdf".to_string(), 1, 1), ("n.pdf".to_string(), 1, 1)];
+        t.observe(&all, 1_000, &f);
+        all.push(("a.pdf".into(), 1, 1));
+        t.observe(&all, 5_000, &f);
+        assert_eq!(t.observe(&all, 10_000, &f), vec!["m.pdf", "n.pdf", "a.pdf"], "by when they came, not by name");
+        // the first runs; the other two found no room
+        t.put_back("n.pdf");
+        t.put_back("a.pdf");
+        t.hold_ms = 25_000;
+        assert_eq!(t.waiting(), 2);
+        assert!(t.observe(&all, 24_000, &f).is_empty(), "held until its time");
+        assert_eq!(t.observe(&all, 25_000, &f), vec!["n.pdf", "a.pdf"], "and in the same order");
+        assert!(t.observe(&all, 90_000, &f).is_empty() && t.waiting() == 0, "each one once");
+        // one that is gone before its turn never runs
+        t.put_back("a.pdf");
+        all.pop();
+        assert!(t.observe(&all, 95_000, &f).is_empty());
     }
 
     #[test]

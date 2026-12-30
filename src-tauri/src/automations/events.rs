@@ -30,7 +30,10 @@ const POLL_EVERY: Duration = Duration::from_secs(15);
 
 static QUEUE: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 static PROBLEM: Mutex<Option<String>> = Mutex::new(None);
-pub(super) fn discard_pending(){QUEUE.lock().unwrap_or_else(|p|p.into_inner()).clear();}
+pub(super) fn discard_pending(){QUEUE.lock().unwrap_or_else(|p|p.into_inner()).clear();waiting::discard();}
+pub(super) fn trouble(e: String) {
+    *PROBLEM.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+}
 pub fn problem() -> Option<String> {
     PROBLEM.lock().ok().and_then(|p| p.clone())
 }
@@ -57,8 +60,9 @@ pub fn conflict(event: &str, action: &Value) -> Result<(), String> {
 
 /// CALENDAR: start the one job a calendar event is linked to. Only a job whose trigger is the calendar
 /// event can be started this way, and it goes through the same launch path as every other trigger,
-/// so it must be switched on, unpaused and unchanged, and it keeps the concurrency and hourly limits.
-pub fn fire_linked(app: &AppHandle, job_id: u64, text: &str) -> Result<u64, String> {
+/// so it must be switched on, unpaused and unchanged, and it keeps the concurrency and hourly limits. With no
+/// room for it now it waits its turn, for at most `wait_s` seconds; `row` is the calendar's record of this start.
+pub fn fire_linked(app: &AppHandle, job_id: u64, text: &str, row: u64, wait_s: i64) -> Result<runner::Launch, String> {
     let settings = app.state::<SettingsStore>();
     let mut c = connection(&settings)?;
     let j = store::get(&mut c, job_id)?;
@@ -66,7 +70,7 @@ pub fn fire_linked(app: &AppHandle, job_id: u64, text: &str) -> Result<u64, Stri
         return Err("That automation is switched off, or no longer waits for calendar events.".into());
     }
     let text: String = text.chars().take(500).collect();
-    runner::launch_payload(app, job_id, "event", payload("calendar_event", &text), Some(&j))
+    waiting::launch(app, job_id, "event", payload("calendar_event", &text), &j, waiting::Told::Calendar(row), Some(wait_s))
 }
 
 /// Called from the place an event happens. Never blocks and never fails the caller.
@@ -196,7 +200,7 @@ pub fn start(app: &AppHandle) {
             last_tick=now;
             let settings = app.state::<SettingsStore>();
             if !allowed(&settings.get()) {
-                QUEUE.lock().unwrap().clear();
+                discard_pending();
                 marks = Marks::default();
                 *PROBLEM.lock().unwrap() = None;
                 continue;
@@ -238,7 +242,7 @@ pub fn start(app: &AppHandle) {
                         continue;
                     }
                     *PROBLEM.lock().unwrap() = None;
-                    if let Err(e)=runner::launch_payload(&app,id,"event",payload(&name,&text),Some(j)){*PROBLEM.lock().unwrap()=Some(e);}
+                    if let Err(e)=waiting::launch(&app,id,"event",payload(&name,&text),j,waiting::Told::Room,None){*PROBLEM.lock().unwrap()=Some(e);}
                 }
             }
         }
