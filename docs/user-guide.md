@@ -70,7 +70,7 @@ From nothing to your companion saying hello. You never need to know what a termi
 
 | Nr | Name | What it does | How to |
 |----|------|--------------|--------|
-| 1 | **The rooms** | Each word in the top bar is a room. Press one to go there; drag one to move it | [Every room](#apps) |
+| 1 | **The rooms** | Each word in the top bar is a room. Press one to go there; drag one to move it. When they do not all fit, turn the mouse wheel over them | [Every room](#apps) |
 | 2 | **The shield** | Whether your companion's watch over this computer is quiet or found something | [The Sentinel](#18-the-sentinel) |
 | 3 | **The clock** | Your local time. Off, or in 12 hours, on the Start-up page | Step 5 |
 | 4 | **Music** and **Music volume** | The switch and the slider beside ♫. The mouse wheel over them changes the volume | [Music](#music) |

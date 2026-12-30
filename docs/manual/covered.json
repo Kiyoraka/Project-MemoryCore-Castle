@@ -1,5 +1,10 @@
 [
   {"line": "New: four more parts of the guide", "guide": "#1-getting-started"},
+  {"line": "New: an arrow back to the newest line", "guide": "#chat"},
+  {"line": "New: with more rooms in the top bar than fit", "guide": "#1-getting-started"},
+  {"line": "New: choose your ElevenLabs voice by name", "guide": "#keys"},
+  {"line": "New: a room in a window of its own opens where", "guide": "#a-room-in-a-window-of-its-own"},
+  {"line": "New: choose which Seedance version", "guide": "#video-song-and-voice"},
   {"line": "New: the guide is inside Castle.", "guide": "#this-guide-inside-castle"},
   {"line": "New: three themes with a living scene", "guide": "#7-themes"},
   {"line": "New: Solat, a HOME card", "guide": "#prayer-times-on-home"},
