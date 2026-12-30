@@ -2,6 +2,7 @@
 //! would be drawn (`env::picture_way`) - the member's OpenAI key, or Codex signed in with ChatGPT.
 //! Nothing is drawn and nothing is kept; the words go back to the page to be changed.
 
+use crate::answer::{self, Within};
 use base64::Engine;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -86,7 +87,7 @@ pub fn ask_openai_with(base: &str, key: &str, data_url: &str, instruction: &str)
         .send()
         .map_err(|_| "OpenAI could not be reached.".to_string())?;
     let status = answer.status().as_u16();
-    let body: Value = answer.json().map_err(|_| "OpenAI sent something unreadable.".to_string())?;
+    let body: Value = answer.json_within(answer::JSON, TIME_LIMIT).map_err(|_| "OpenAI sent something unreadable.".to_string())?;
     if status == 401 {
         return Err("The OpenAI key was not accepted. Check it in Settings > Keys.".into());
     }

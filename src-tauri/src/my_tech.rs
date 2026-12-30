@@ -10,6 +10,7 @@
 //! A kind is read from where the file lives, never chosen. Room packs are built outside Castle and
 //! offered from their own folder, so they are not listed here. Nothing is sent anywhere by this module.
 
+use crate::answer::{self, Within};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -277,7 +278,7 @@ pub async fn tech_offer(offer: OfferIn, store: tauri::State<'_, crate::settings:
         let item = item_path(&folder, memory.as_deref(), &offer.kind, &offer.id)?;
         let form = offer_form(&offer, &item)?;
         let base = crate::signin::portfolio();
-        crate::market_shop::answer(crate::market_shop::client(std::time::Duration::from_secs(120))?.post(format!("{base}/api/member/market/offers")).bearer_auth(crate::market_shop::token()?).multipart(form).send())
+        crate::market_shop::answer(crate::market_shop::client(std::time::Duration::from_secs(120))?.post(format!("{base}/api/member/market/offers")).bearer_auth(crate::market_shop::token()?).multipart(form).send(), std::time::Duration::from_secs(120))
     })
     .await
     .map_err(|_| "The offer could not be sent.".to_string())?
@@ -426,7 +427,7 @@ pub async fn tech_install(id: String, kind: String, title: String, store: tauri:
         let r = crate::market_shop::client(std::time::Duration::from_secs(120))?.get(path).bearer_auth(crate::market_shop::token()?).send().map_err(|_| "The tree could not be reached.".to_string())?;
         let status = r.status().as_u16();
         let sha = r.headers().get("X-Item-Sha256").and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
-        let bytes = r.bytes().map_err(|_| "The download stopped.".to_string())?.to_vec();
+        let bytes = r.bytes_within(answer::DOWNLOAD, std::time::Duration::from_secs(120)).map_err(|_| "The download stopped.".to_string())?;
         if status != 200 {
             return Err(crate::market_shop::words_for(status, &String::from_utf8_lossy(&bytes)));
         }

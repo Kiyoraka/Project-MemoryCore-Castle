@@ -9,6 +9,7 @@
 //! right one to pair, never a primary personal one, same as Hermes' own docs disclose.
 //! v1 answers one-to-one chats only - the sidecar script itself drops groups and broadcasts.
 
+use crate::answer::{self, Within};
 use crate::settings::{Settings, SettingsStore, WhatsAppGuest};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -144,7 +145,7 @@ struct SentReply {
 
 /// Sends one message through the helper; the id WhatsApp gave it, so a reaction can be placed.
 fn send(client: &reqwest::blocking::Client, to: &str, text: &str) -> Option<String> {
-    ask(client, client.post(door("/send")).json(&json!({ "to": to, "text": text })))?.json::<SentReply>().ok()?.id
+    ask(client, client.post(door("/send")).json(&json!({ "to": to, "text": text })))?.json_within::<SentReply>(answer::JSON, Duration::from_secs(10)).ok()?.id
 }
 
 // ---------- who is writing: the member, a guest, or someone not approved ----------
@@ -423,14 +424,14 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, m: IncomingMessag
 
 fn poll(app: &AppHandle, client: &reqwest::blocking::Client, state: &WhatsAppState) {
     let Some(response) = ask(client, client.get(door("/status"))) else { return }; // the sidecar is still starting up - not an error worth surfacing
-    let Ok(status) = response.json::<SidecarStatus>() else { return };
+    let Ok(status) = response.json_within::<SidecarStatus>(answer::JSON, Duration::from_secs(10)) else { return };
     *state.connected.lock().unwrap() = status.connected;
     *state.paired.lock().unwrap() = status.paired;
     *state.qr.lock().unwrap() = status.qr;
     *state.problem.lock().unwrap() = status.problem;
 
     let Some(response) = ask(client, client.get(door("/incoming"))) else { return };
-    let Ok(incoming) = response.json::<SidecarIncoming>() else { return };
+    let Ok(incoming) = response.json_within::<SidecarIncoming>(answer::LIST, Duration::from_secs(10)) else { return };
     for m in incoming.messages {
         if m.kind == "reaction" {
             // only the member's own hearts are shown
@@ -689,5 +690,5 @@ pub(super) fn notify(app:&AppHandle,store:&SettingsStore,expected:&str,text:&str
  let current=super::notification_target(&store.get(),"whatsapp")?;if current!=expected{return Err("The approved WhatsApp chat changed.".into());}
  if !*app.state::<WhatsAppState>().connected.lock().unwrap(){return Err("The WhatsApp helper is not connected.".into());}
  let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|_|"WhatsApp could not start.")?;let response=ask(&client, client.post(door("/send")).json(&json!({"to":current,"text":text}))).ok_or("WhatsApp did not take the notice.")?;
- if !response.status().is_success(){return Err("WhatsApp refused the notice.".into());}let body:serde_json::Value=response.json().map_err(|_|"WhatsApp did not confirm the notice.")?;if body["ok"]==true{Ok(())}else{Err("WhatsApp did not confirm the notice.".into())}
+ if !response.status().is_success(){return Err("WhatsApp refused the notice.".into());}let body:serde_json::Value=response.json_within(answer::JSON, Duration::from_secs(10)).map_err(|_|"WhatsApp did not confirm the notice.")?;if body["ok"]==true{Ok(())}else{Err("WhatsApp did not confirm the notice.".into())}
 }

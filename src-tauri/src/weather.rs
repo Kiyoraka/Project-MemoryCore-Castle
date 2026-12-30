@@ -6,6 +6,7 @@
 //! or the computer is sent. The place is kept in Castle's own settings, only on this computer.
 //! Readings are kept for ten minutes, so a busy HOME does not ask again and again.
 
+use crate::answer::{self, Within};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Mutex;
@@ -207,7 +208,7 @@ fn ask(url: &str, query: &[(&str, String)]) -> Result<Value, String> {
     if !response.status().is_success() {
         return Err(format!("The weather service answered with an error ({}).", response.status().as_u16()));
     }
-    response.json::<Value>().map_err(|_| "The weather service sent something Castle could not read.".to_string())
+    response.json_within::<Value>(answer::JSON, Duration::from_secs(10)).map_err(|_| "The weather service sent something Castle could not read.".to_string())
 }
 
 /// Reads the weather at a place from Open-Meteo.

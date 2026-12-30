@@ -8,6 +8,7 @@
 //! cannot be reached. A code JAKIM answers for but does not list yet can be typed. A code may come to stand for other
 //! places (Selangor's nine zones of 2027), so the places are kept with the member's choice and a change is said.
 
+use crate::answer::{self, Within};
 use crate::settings::{Settings, SettingsStore};
 use chrono::{DateTime, Datelike, Days, FixedOffset, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,6 @@ const DAYS_AHEAD: u64 = 90;
 const FRESH_DAYS: i64 = 7;
 /// After JAKIM could not be reached, how long Castle leaves it alone.
 const REST: Duration = Duration::from_secs(10 * 60);
-const ANSWER_MAX: u64 = 2 * 1024 * 1024;
 pub const REMIND: [u8; 6] = [0, 5, 10, 15, 20, 30];
 /// The five prayers, in the day's order.
 const PRAYERS: [&str; 5] = ["Subuh", "Zohor", "Asar", "Maghrib", "Isyak"];
@@ -246,7 +246,6 @@ enum Ask<'a> {
 }
 
 fn ask_jakim(what: Ask) -> Result<String, String> {
-    use std::io::Read;
     let cannot = |_| "JAKIM e-solat could not be reached.".to_string();
     let client = reqwest::blocking::Client::builder().user_agent(concat!("MemoryCoreCastle/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(20)).build().map_err(cannot)?;
     let request = match what {
@@ -257,9 +256,7 @@ fn ask_jakim(what: Ask) -> Result<String, String> {
             .body(format!("datestart={from}&dateend={to}")),
     };
     let answer = request.send().and_then(|r| r.error_for_status()).map_err(cannot)?;
-    let mut text = Vec::new();
-    answer.take(ANSWER_MAX).read_to_end(&mut text).map_err(|_| "JAKIM e-solat could not be reached.".to_string())?;
-    Ok(String::from_utf8_lossy(&text).into_owned())
+    answer.text_within(answer::JSON, Duration::from_secs(20)).map_err(|_| "JAKIM e-solat could not be reached.".to_string())
 }
 
 /// Written whole beside it first, so a half-written file is never read.

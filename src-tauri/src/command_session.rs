@@ -8,6 +8,7 @@
 //! screen on as `command-output-<node>-<session>` events and keeps the recent screen for the Log to
 //! draw again. The key never leaves Castle's side; it goes only to the node's own address.
 
+use crate::answer::{self, Within};
 use crate::nodes::{self, Node};
 use crate::transcript::{claude, ChatEntry, Follower};
 use base64::Engine;
@@ -333,7 +334,7 @@ fn catch_up(node: &Node, session: &str, path: &PathBuf) -> Result<u64, String> {
     for _ in 0..TRANSCRIPT_ROUNDS {
         let answer = nodes::request(node, reqwest::Method::GET, &format!("/sessions/{session}/transcript?offset={have}"), None)?;
         let total = answer.headers().get("X-Transcript-Size").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
-        let bytes = answer.bytes().map_err(|_| "The node's record could not be read.".to_string())?;
+        let bytes = answer.bytes_within(answer::LIST, nodes::ASK_TIMEOUT).map_err(|_| "The node's record could not be read.".to_string())?;
         if total.is_some_and(|t| t < have) {
             // the node's record is shorter than the mirror (a new record): start the mirror again
             std::fs::write(path, b"").map_err(|_| "Castle could not keep the conversation's record.".to_string())?;
@@ -409,7 +410,7 @@ pub async fn command_session_start(node: String, project: String, mode: Option<S
             body["mode"] = m.into();
         }
         nodes::request(&node, reqwest::Method::POST, "/sessions", Some(body))?
-            .json()
+            .json_within(answer::JSON, nodes::ASK_TIMEOUT)
             .map_err(|_| "The node answered with something Castle could not read.".to_string())
     })
     .await

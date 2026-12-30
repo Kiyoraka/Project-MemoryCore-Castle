@@ -2,6 +2,7 @@
 //! MemoryCore's name placeholders, and writing Castle's block into CLAUDE.md and AGENTS.md so
 //! Claude Code and Codex both load the memory by themselves.
 
+use crate::answer::{self, Within};
 use crate::env;
 use crate::settings::Cli;
 use serde::Serialize;
@@ -616,7 +617,8 @@ fn download_zip(target: &Path) -> Result<(), String> {
         .build()
         .and_then(|c| c.get(&url).send())
         .and_then(|r| r.error_for_status())
-        .and_then(|r| r.bytes())
+        .map_err(answer::Unread::from)
+        .and_then(|r| r.bytes_within(answer::DOWNLOAD, Duration::from_secs(120)))
         .map_err(|_| "MemoryCore could not be downloaded. Check the internet connection and try again.".to_string())?;
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| "The download was not a readable zip.".to_string())?;
     for i in 0..archive.len() {

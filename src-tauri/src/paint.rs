@@ -5,6 +5,7 @@
 //! is kept, here and again in the page. Paintings are saved under the memory folder's
 //! `media-generation/paint/<name>/`, never outside it.
 
+use crate::answer::{self, Within};
 use crate::settings::{Cli, SettingsStore};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -519,7 +520,7 @@ fn ask_key(key: &str, prompt: &str, pictures: &[String]) -> Result<String, Strin
         .send()
         .map_err(|_| "OpenAI could not be reached.".to_string())?;
     let status = answer.status().as_u16();
-    let body: Value = answer.json().map_err(|_| "OpenAI sent something unreadable.".to_string())?;
+    let body: Value = answer.json_within(answer::JSON, LIMIT).map_err(|_| "OpenAI sent something unreadable.".to_string())?;
     if status == 401 {
         return Err("The OpenAI key was not accepted. Check it in Settings > Keys.".into());
     }

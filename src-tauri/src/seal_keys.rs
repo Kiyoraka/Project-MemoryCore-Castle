@@ -6,6 +6,7 @@
 //! once a day, and the last list stays in use offline. His own seal is built in (packs.rs
 //! `SEAL_PUBLIC_KEY`) and never needs this list.
 
+use crate::answer::{self, Within};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -82,7 +83,7 @@ pub fn refresh() -> bool {
     if !answer.status().is_success() {
         return false;
     }
-    let Ok(text) = answer.text() else { return false };
+    let Ok(text) = answer.text_within(answer::JSON, Duration::from_secs(15)) else { return false };
     // a body that is not a list at all is not an empty list: keep the last one
     if serde_json::from_str::<Vec<serde_json::Value>>(&text).is_err() {
         return false;

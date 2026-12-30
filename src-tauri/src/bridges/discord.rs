@@ -9,6 +9,7 @@
 //! reaching the member's own machine, not just spending tokens.
 
 use super::waiting;
+use crate::answer::{self, Within};
 use crate::settings::SettingsStore;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -111,7 +112,7 @@ fn send_message(client: &reqwest::blocking::Client, token: &str, channel_id: &st
     if !response.status().is_success() {
         return Err("Discord refused the reply.".to_string());
     }
-    let body: Value = response.json().unwrap_or_default();
+    let body: Value = response.json_within(answer::JSON, Duration::from_secs(15)).unwrap_or_default();
     Ok(body.get("id").and_then(Value::as_str).map(str::to_string))
 }
 

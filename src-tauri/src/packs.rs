@@ -12,6 +12,7 @@
 //!   permissions name - never the internet, a terminal or CLI, keys, Settings, other rooms' data,
 //!   or files outside itself.
 
+use crate::answer::{self, Within};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -957,9 +958,11 @@ pub struct ShelfPack {
     pub installed: Option<String>,
 }
 
+const SHELF_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn shelf_client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
+        .timeout(SHELF_TIMEOUT)
         .user_agent("MemoryCoreCastle")
         .build()
         .map_err(|_| "The shelf could not be reached.".to_string())
@@ -982,7 +985,7 @@ pub fn shelf_words(status: u16, body: &str) -> String {
 pub fn shelf_list(base: &str, token: &str) -> Result<Vec<ShelfPack>, String> {
     let r = shelf_client()?.get(format!("{base}/api/member/tech/packs")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
     let status = r.status().as_u16();
-    let body = r.text().unwrap_or_default();
+    let body = r.text_within(answer::LIST, SHELF_TIMEOUT).unwrap_or_default();
     if status != 200 {
         return Err(shelf_words(status, &body));
     }
@@ -996,7 +999,7 @@ pub fn shelf_research(base: &str, token: &str, id: &str) -> Result<serde_json::V
     }
     let r = shelf_client()?.post(format!("{base}/api/member/tech/packs/{id}/research")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
     let status = r.status().as_u16();
-    let body = r.text().unwrap_or_default();
+    let body = r.text_within(answer::LIST, SHELF_TIMEOUT).unwrap_or_default();
     if status != 200 {
         return Err(shelf_words(status, &body));
     }
@@ -1011,7 +1014,7 @@ pub fn shelf_download(base: &str, token: &str, id: &str) -> Result<(Vec<u8>, Str
     let r = shelf_client()?.get(format!("{base}/api/member/tech/packs/{id}/download")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
     let status = r.status().as_u16();
     let said = r.headers().get("X-Pack-Fingerprint").and_then(|h| h.to_str().ok()).unwrap_or("").to_lowercase();
-    let bytes = r.bytes().map_err(|_| "The download stopped.".to_string())?.to_vec();
+    let bytes = r.bytes_within(answer::DOWNLOAD, SHELF_TIMEOUT).map_err(|_| "The download stopped.".to_string())?;
     if status != 200 {
         return Err(shelf_words(status, &String::from_utf8_lossy(&bytes)));
     }

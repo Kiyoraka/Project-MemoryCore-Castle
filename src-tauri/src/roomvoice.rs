@@ -5,6 +5,7 @@
 //! Speaking runs on its own thread, one at a time; when a voice cannot be made or the room
 //! refuses it, the words are posted as plain text, so the line is never lost.
 
+use crate::answer::{self, Within};
 use crate::chatroom::{check_voice, Room};
 use crate::roomdraw::{left_today, Day};
 use crate::settings::{Settings, SettingsStore};
@@ -103,11 +104,11 @@ fn eleven_speak(key: &str, voice: &str, text: &str) -> Result<Vec<u8>, String> {
         .map_err(|_| "ElevenLabs could not be reached.".to_string())?;
     let status = answer.status().as_u16();
     if !(200..300).contains(&status) {
-        let body: Value = answer.json().unwrap_or(Value::Null);
+        let body: Value = answer.json_within(answer::JSON, Duration::from_secs(60)).unwrap_or(Value::Null);
         let said = body.pointer("/detail/message").or_else(|| body.get("detail")).and_then(Value::as_str).unwrap_or("the request was refused");
         return Err(format!("ElevenLabs said ({status}): {}", said.chars().take(200).collect::<String>()));
     }
-    let bytes = answer.bytes().map_err(|_| "ElevenLabs' voice could not be read.".to_string())?.to_vec();
+    let bytes = answer.bytes_within(answer::ROOM_FILE, Duration::from_secs(60)).map_err(|_| "ElevenLabs' voice could not be read.".to_string())?;
     check_voice(&bytes).map_err(|no| no.message)?;
     Ok(bytes)
 }

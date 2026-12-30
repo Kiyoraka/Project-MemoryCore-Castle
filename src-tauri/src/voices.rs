@@ -3,17 +3,18 @@
 //! A voice's sample is the one ElevenLabs keeps ready (`preview_url`), so hearing it makes no speech.
 //! The page may not play sound from another site, so the sample is fetched here and handed over whole.
 
+use crate::answer::{self, Within};
 use base64::Engine;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::Read;
 use std::sync::Mutex;
 use std::time::Duration;
 
 const LIST: &str = "https://api.elevenlabs.io/v2/voices";
 /// ElevenLabs gives at most 100 voices at a time; this many turns is more than an account's list needs.
 const TURNS: usize = 10;
+const ASK_TIMEOUT: Duration = Duration::from_secs(20);
 /// The largest sample taken (a ready-made one is a few seconds of mp3).
 const SAMPLE_MAX: u64 = 5 * 1024 * 1024;
 
@@ -63,7 +64,7 @@ fn refusal(status: u16, body: &str) -> String {
 fn client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
         .user_agent(concat!("MemoryCoreCastle/", env!("CARGO_PKG_VERSION")))
-        .timeout(Duration::from_secs(20))
+        .timeout(ASK_TIMEOUT)
         .https_only(true)
         .build()
         .map_err(|_| "Castle could not ask ElevenLabs.".to_string())
@@ -81,9 +82,9 @@ fn ask() -> Result<Vec<Voice>, String> {
         let answer = client.get(LIST).query(&query).header("xi-api-key", &key).send().map_err(|_| "ElevenLabs could not be reached.".to_string())?;
         let status = answer.status();
         if !status.is_success() {
-            return Err(refusal(status.as_u16(), &answer.text().unwrap_or_default()));
+            return Err(refusal(status.as_u16(), &answer.text_within(answer::JSON, ASK_TIMEOUT).unwrap_or_default()));
         }
-        let (list, next) = turn_of(&answer.json::<Value>().map_err(|_| "ElevenLabs' answer could not be read.".to_string())?);
+        let (list, next) = turn_of(&answer.json_within::<Value>(answer::LIST, ASK_TIMEOUT).map_err(|_| "ElevenLabs' answer could not be read.".to_string())?);
         for (voice, address) in list {
             // the first turn may bring the default voices again
             if voices.iter().any(|v| v.id == voice.id) {
@@ -111,9 +112,8 @@ fn sample(id: &str) -> Result<String, String> {
     if !answer.status().is_success() {
         return Err(lost());
     }
-    let mut bytes = Vec::new();
-    answer.take(SAMPLE_MAX + 1).read_to_end(&mut bytes).map_err(|_| lost())?;
-    if bytes.is_empty() || bytes.len() as u64 > SAMPLE_MAX {
+    let bytes = answer.bytes_within(SAMPLE_MAX, ASK_TIMEOUT).map_err(|_| lost())?;
+    if bytes.is_empty() {
         return Err(lost());
     }
     Ok(format!("data:audio/mpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))

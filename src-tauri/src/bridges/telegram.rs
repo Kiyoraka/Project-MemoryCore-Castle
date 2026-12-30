@@ -8,6 +8,7 @@
 //! Private chats only: in a group everyone in it would speak to the companion, not the member alone.
 
 use super::waiting;
+use crate::answer::{self, Within};
 use crate::settings::SettingsStore;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -107,7 +108,7 @@ fn photo_of(update: &Value) -> Option<(i64, String, String, String)> {
 /// folder: only the member's is moved on, by `bridges::take_picture`). The token goes only into
 /// the request; it is never written down.
 fn download_photo(client: &reqwest::blocking::Client, token: &str, store: &SettingsStore, file_id: &str, name: &str) -> Option<std::path::PathBuf> {
-    let body: Value = client.get(format!("{}?file_id={file_id}", api(token, "getFile"))).send().ok()?.json().ok()?;
+    let body: Value = client.get(format!("{}?file_id={file_id}", api(token, "getFile"))).send().ok()?.json_within(answer::JSON, REQUEST_TIMEOUT).ok()?;
     let path = body.pointer("/result/file_path")?.as_str()?;
     if body.pointer("/result/file_size").and_then(Value::as_u64).unwrap_or(0) > crate::finance::companion::MAX_PICTURE {
         return None;
@@ -116,10 +117,7 @@ fn download_photo(client: &reqwest::blocking::Client, token: &str, store: &Setti
     if !response.status().is_success() {
         return None;
     }
-    let bytes = response.bytes().ok()?;
-    if bytes.len() as u64 > crate::finance::companion::MAX_PICTURE {
-        return None;
-    }
+    let bytes = response.bytes_within(crate::finance::companion::MAX_PICTURE, REQUEST_TIMEOUT).ok()?;
     let dir = store.folder().join("telegram-media");
     std::fs::create_dir_all(&dir).ok()?;
     let file = dir.join(format!("{}.img", name.chars().filter(char::is_ascii_alphanumeric).collect::<String>()));
@@ -165,7 +163,7 @@ fn send_message(client: &reqwest::blocking::Client, token: &str, chat_id: i64, t
     if !response.status().is_success() {
         return Err("Telegram refused the reply.".to_string());
     }
-    let body: Value = response.json().unwrap_or_default();
+    let body: Value = response.json_within(answer::JSON, REQUEST_TIMEOUT).unwrap_or_default();
     Ok(body.pointer("/result/message_id").and_then(Value::as_i64))
 }
 
@@ -200,7 +198,7 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, chat
 /// and a message that waited while the bridge was off is not answered late.
 fn catch_up(client: &reqwest::blocking::Client, token: &str) -> Result<i64, String> {
     let url = format!("{}?timeout=0&offset=-1&allowed_updates={ALLOWED_UPDATES}", api(token, "getUpdates"));
-    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json().map_err(|_| "Telegram sent something unreadable.".to_string())?;
+    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json_within(answer::LIST, REQUEST_TIMEOUT).map_err(|_| "Telegram sent something unreadable.".to_string())?;
     if body.get("ok").and_then(Value::as_bool) != Some(true) {
         let message = body.get("description").and_then(Value::as_str).unwrap_or("Telegram refused the request.");
         return Err(message.to_string());
@@ -211,7 +209,7 @@ fn catch_up(client: &reqwest::blocking::Client, token: &str) -> Result<i64, Stri
 
 fn poll(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, offset: &mut i64) -> Result<(), String> {
     let url = format!("{}?timeout={LONG_POLL_SECS}&offset={offset}&allowed_updates={ALLOWED_UPDATES}", api(token, "getUpdates"));
-    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json().map_err(|_| "Telegram sent something unreadable.".to_string())?;
+    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json_within(answer::LIST, REQUEST_TIMEOUT).map_err(|_| "Telegram sent something unreadable.".to_string())?;
     if body.get("ok").and_then(Value::as_bool) != Some(true) {
         let message = body.get("description").and_then(Value::as_str).unwrap_or("Telegram refused the request.");
         return Err(message.to_string());
@@ -405,5 +403,5 @@ pub(super) fn notify(store:&SettingsStore,expected:&str,text:&str)->Result<(),St
  let current=super::notification_target(&store.get(),"telegram")?;if current!=expected{return Err("The approved Telegram chat changed.".into());}let id=current.parse::<i64>().map_err(|_|"Approve a valid Telegram chat.")?;
  let token=crate::key::load(ACCOUNT).ok_or("The Telegram token is missing.")?;let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|_|"Telegram could not start.")?;
  let response=client.post(api(&token,"sendMessage")).json(&json!({"chat_id":id,"text":text})).send().map_err(|_|"Telegram did not take the notice.")?;
- if !response.status().is_success(){return Err("Telegram refused the notice.".into());}let body:Value=response.json().map_err(|_|"Telegram did not confirm the notice.")?;if body["ok"]==true{Ok(())}else{Err("Telegram did not confirm the notice.".into())}
+ if !response.status().is_success(){return Err("Telegram refused the notice.".into());}let body:Value=response.json_within(answer::JSON, Duration::from_secs(10)).map_err(|_|"Telegram did not confirm the notice.")?;if body["ok"]==true{Ok(())}else{Err("Telegram did not confirm the notice.".into())}
 }

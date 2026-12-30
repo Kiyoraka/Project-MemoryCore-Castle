@@ -22,6 +22,7 @@
 //! GPT), each with a week and five hours, printed as the share LEFT. A plan without five hours, on
 //! any CLI, simply has no five-hour bar.
 
+use crate::answer::{self, Within};
 use crate::settings::{Cli, SettingsStore};
 use crate::transcript::codex;
 use serde::Serialize;
@@ -155,7 +156,7 @@ fn codex_answer(token: &Secret, account_id: Option<&str>) -> Result<Value, &'sta
     if !answer.status().is_success() {
         return Err("unknown");
     }
-    answer.json().map_err(|_| "unknown")
+    answer.json_within(answer::JSON, Duration::from_secs(15)).map_err(|_| "unknown")
 }
 
 /// Codex's usage answer -> its windows. Each window says how long it is, so a plan with only a
@@ -291,7 +292,7 @@ fn claude_answer(wait: Duration) -> Result<Value, &'static str> {
     if !answer.status().is_success() {
         return Err("unknown");
     }
-    answer.json().map_err(|_| "unknown")
+    answer.json_within(answer::JSON, wait).map_err(|_| "unknown")
 }
 
 /// What Castle last heard from Claude Code's usage endpoint. The USAGE card and the crystal both

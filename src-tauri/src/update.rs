@@ -6,6 +6,7 @@
 //! keys are never touched. The page saves the diary first (it asks the companion), then calls
 //! update_install.
 
+use crate::answer::{self, Within};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Mutex;
@@ -96,7 +97,7 @@ fn latest_release(version: &str) -> Option<Release> {
         if !answer.status().is_success() {
             return None;
         }
-        parse_release(&answer.json::<Value>().ok()?)
+        parse_release(&answer.json_within::<Value>(answer::JSON, Duration::from_secs(10)).ok()?)
     };
     let release = read();
     *SOURCE_CHECK.lock().unwrap() = Some((Instant::now(), release.clone()));
@@ -242,7 +243,7 @@ pub async fn releases_page() -> String {
         if !answer.status().is_success() {
             return None;
         }
-        page_from(&answer.json::<Value>().ok()?)
+        page_from(&answer.json_within::<Value>(answer::JSON, Duration::from_secs(8)).ok()?)
     })
     .await
     .ok()

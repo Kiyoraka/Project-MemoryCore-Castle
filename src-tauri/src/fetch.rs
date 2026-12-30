@@ -40,6 +40,10 @@ pub fn download(url: &str, fallback_total: u64, what: &str, progress: impl Fn(u6
         .and_then(|r| r.error_for_status())
         .map_err(|_| offline())?;
     let total = response.content_length().unwrap_or(fallback_total);
+    // kept in memory, so never past what a download may weigh, whatever size the server names or sends
+    if total > crate::answer::DOWNLOAD {
+        return Err(offline());
+    }
     let mut bytes = Vec::with_capacity(total as usize);
     let mut chunk = [0u8; 256 * 1024];
     let mut last = Instant::now();
@@ -49,6 +53,9 @@ pub fn download(url: &str, fallback_total: u64, what: &str, progress: impl Fn(u6
             break;
         }
         bytes.extend_from_slice(&chunk[..n]);
+        if bytes.len() as u64 > crate::answer::DOWNLOAD {
+            return Err(offline());
+        }
         if last.elapsed() > Duration::from_millis(250) {
             progress(bytes.len() as u64, total);
             last = Instant::now();

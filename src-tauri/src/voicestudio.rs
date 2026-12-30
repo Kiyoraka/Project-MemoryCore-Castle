@@ -3,6 +3,7 @@
 //! member turns it on in Settings > Companion; while it is off Castle never contacts it. Nothing
 //! leaves this computer, and Castle never starts VoiceStudio: it only talks to it while it runs.
 
+use crate::answer::{self, Within};
 use crate::settings::SettingsStore;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -54,7 +55,7 @@ const VOICE: &str = "female, low pitch, british accent";
 /// A saved voice of VoiceStudio's (its own, not the demo), as (id, language). A saved voice also keeps
 /// short words from coming out as noise, and keeps Castle sounding like the same person every time.
 fn saved_voice(client: &reqwest::blocking::Client) -> Option<(String, String)> {
-    let list = client.get(format!("{BASE}/profiles")).send().ok()?.json::<serde_json::Value>().ok()?;
+    let list = client.get(format!("{BASE}/profiles")).send().ok()?.json_within::<serde_json::Value>(answer::JSON, SPEAK_TIMEOUT).ok()?;
     pick_voice(&list)
 }
 
@@ -72,6 +73,8 @@ fn pick_voice(list: &serde_json::Value) -> Option<(String, String)> {
 /// VoiceStudio's model sometimes returns noise instead of speech (most often for one or two words).
 /// Each clip is checked with its own transcriber and made again, up to this many times.
 const ATTEMPTS: usize = 5;
+/// How long VoiceStudio may take for one ask (a clip on a slow card takes minutes).
+const SPEAK_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn generate(client: &reqwest::blocking::Client, text: &str, voice: &Option<(String, String)>) -> Result<Vec<u8>, String> {
     let form = reqwest::blocking::multipart::Form::new().text("text", text.to_string());
@@ -87,11 +90,11 @@ fn generate(client: &reqwest::blocking::Client, text: &str, voice: &Option<(Stri
     if !response.status().is_success() {
         return Err(format!("VoiceStudio refused the request ({}).", response.status().as_u16()));
     }
-    let bytes = response.bytes().map_err(|_| "VoiceStudio's answer was cut off.".to_string())?;
+    let bytes = response.bytes_within(answer::MEDIA, SPEAK_TIMEOUT).map_err(|_| "VoiceStudio's answer was cut off.".to_string())?;
     if bytes.len() < 64 || &bytes[..4] != b"RIFF" {
         return Err("VoiceStudio did not return audio.".into());
     }
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 /// True when VoiceStudio's transcriber hears words in the clip. If the check itself cannot run,
@@ -101,7 +104,7 @@ fn has_speech(client: &reqwest::blocking::Client, wav: &[u8]) -> bool {
     let form = reqwest::blocking::multipart::Form::new().part("audio", part);
     match client.post(format!("{BASE}/transcribe")).multipart(form).send() {
         Ok(r) if r.status().is_success() => r
-            .json::<serde_json::Value>()
+            .json_within::<serde_json::Value>(answer::JSON, SPEAK_TIMEOUT)
             .ok()
             .and_then(|v| v.get("text").and_then(|t| t.as_str()).map(|t| !t.trim().is_empty()))
             .unwrap_or(true),
@@ -111,7 +114,7 @@ fn has_speech(client: &reqwest::blocking::Client, wav: &[u8]) -> bool {
 
 fn speak(text: &str, folder: &Path) -> Result<String, String> {
     let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(300))
+        .timeout(SPEAK_TIMEOUT)
         .build()
         .map_err(|_| "Castle could not prepare the request.".to_string())?;
     let voice = saved_voice(&client);

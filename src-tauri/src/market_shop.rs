@@ -4,6 +4,7 @@
 //! page sees only what the doors answered. The tab shows only when `/api/member/me` says
 //! `marketplace.live`, and Publish only when it says `marketplace.selling`.
 
+use crate::answer::{self, Within};
 use crate::key;
 use crate::settings::SettingsStore;
 use serde_json::Value;
@@ -36,26 +37,31 @@ pub(crate) fn client(timeout: Duration) -> Result<reqwest::blocking::Client, Str
     reqwest::blocking::Client::builder().user_agent(USER_AGENT).timeout(timeout).build().map_err(|_| "Castle could not reach the internet.".to_string())
 }
 
-pub(crate) fn answer(response: Result<reqwest::blocking::Response, reqwest::Error>) -> Result<Value, String> {
+/// `timeout` is the client's own, for the body's read (answer.rs).
+pub(crate) fn answer(response: Result<reqwest::blocking::Response, reqwest::Error>, timeout: Duration) -> Result<Value, String> {
     let response = response.map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
     let status = response.status().as_u16();
-    let body = response.text().unwrap_or_default();
+    let body = response.text_within(answer::LIST, timeout);
     if !(200..300).contains(&status) {
-        return Err(words_for(status, &body));
+        return Err(words_for(status, &body.unwrap_or_default()));
     }
+    // an answer refused for its size is never taken for an empty one
+    let body = body.map_err(|_| "The Marketplace sent something unreadable.".to_string())?;
     if body.trim().is_empty() {
         return Ok(Value::Null);
     }
     serde_json::from_str(&body).map_err(|_| "The Marketplace sent something unreadable.".to_string())
 }
 
+const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// One JSON call to a Marketplace door. `base` is the Portfolio (a test passes its own).
 pub fn call(base: &str, token: &str, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value, String> {
-    let mut request = client(Duration::from_secs(30))?.request(method, format!("{base}{path}")).bearer_auth(token);
+    let mut request = client(CALL_TIMEOUT)?.request(method, format!("{base}{path}")).bearer_auth(token);
     if let Some(body) = body {
         request = request.json(&body);
     }
-    answer(request.send())
+    answer(request.send(), CALL_TIMEOUT)
 }
 
 fn door(method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value, String> {
@@ -173,11 +179,11 @@ fn shop_form(f: &ShopFields, keeper_picture: Option<&str>, backdrop: Option<&str
 
 /// A door whose 404 only means "not there yet" (the shops before E.134, a member with no shop).
 pub fn call_or_none(base: &str, token: &str, path: &str) -> Result<Option<Value>, String> {
-    let response = client(Duration::from_secs(30))?.get(format!("{base}{path}")).bearer_auth(token).send().map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
+    let response = client(CALL_TIMEOUT)?.get(format!("{base}{path}")).bearer_auth(token).send().map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
     if response.status().as_u16() == 404 {
         return Ok(None);
     }
-    answer(Ok(response)).map(Some)
+    answer(Ok(response), CALL_TIMEOUT).map(Some)
 }
 
 /// The shops' address, searched like the items'.
@@ -196,7 +202,7 @@ fn slug(s: &str) -> Result<&str, String> {
 
 fn send_listing(method: reqwest::Method, path: &str, form: reqwest::blocking::multipart::Form) -> Result<Value, String> {
     let base = crate::signin::portfolio();
-    answer(client(Duration::from_secs(120))?.request(method, format!("{base}{path}")).bearer_auth(token()?).multipart(form).send())
+    answer(client(Duration::from_secs(120))?.request(method, format!("{base}{path}")).bearer_auth(token()?).multipart(form).send(), Duration::from_secs(120))
 }
 
 fn open(url: &str) -> Result<(), String> {
@@ -400,6 +406,19 @@ mod tests {
         handle.join().unwrap();
         assert_eq!(said, "Connect Stripe first.");
         assert!(!said.contains("member-token"));
+    }
+
+    #[test]
+    fn an_answer_too_big_is_never_taken_for_an_empty_one() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = write!(stream, "HTTP/1.1 200 X\r\nContent-Length: 300000000\r\n\r\n[");
+            std::thread::sleep(Duration::from_secs(3));
+        });
+        assert_eq!(call(&base, "member-token", reqwest::Method::GET, "/api/member/market/shop", None).unwrap_err(), "The Marketplace sent something unreadable.");
     }
 
     #[test]

@@ -7,6 +7,7 @@
 //! allow downloading only through its own app: this is for the member's own videos, ones they have the
 //! right to keep, and offline viewing.
 
+use crate::answer::{self, Within};
 use crate::downloads::{self, Item};
 use serde::Serialize;
 use serde_json::Value;
@@ -236,15 +237,18 @@ pub fn video_tool_state(app: AppHandle) -> ToolState {
     ToolState { installed: tool_path(&app).is_file(), ffmpeg: ffmpeg().is_some() }
 }
 
+/// How long each part of getting the tool may take.
+const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
+
 /// Get the video tool (the member's press): yt-dlp's own release, its SHA-256 checked before it is kept.
 #[tauri::command]
 pub async fn video_tool_get(app: AppHandle) -> Result<ToolState, String> {
     let path = tool_path(&app);
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(300)).build().map_err(|e| e.to_string())?;
-        let sums = c.get(format!("{RELEASE}/SHA2-256SUMS")).send().and_then(|r| r.error_for_status()).and_then(|r| r.text()).map_err(|_| "The tool's checksums could not be fetched.".to_string())?;
+        let c = reqwest::blocking::Client::builder().timeout(TOOL_TIMEOUT).build().map_err(|e| e.to_string())?;
+        let sums = c.get(format!("{RELEASE}/SHA2-256SUMS")).send().and_then(|r| r.error_for_status()).map_err(answer::Unread::from).and_then(|r| r.text_within(answer::JSON, TOOL_TIMEOUT)).map_err(|_| "The tool's checksums could not be fetched.".to_string())?;
         let want = sum_for(&sums, TOOL).ok_or("The release did not list the tool.")?;
-        let bytes = c.get(format!("{RELEASE}/{TOOL}")).send().and_then(|r| r.error_for_status()).and_then(|r| r.bytes()).map_err(|_| "The tool could not be fetched.".to_string())?;
+        let bytes = c.get(format!("{RELEASE}/{TOOL}")).send().and_then(|r| r.error_for_status()).map_err(answer::Unread::from).and_then(|r| r.bytes_within(answer::DOWNLOAD, TOOL_TIMEOUT)).map_err(|_| "The tool could not be fetched.".to_string())?;
         if !crate::fetch::matches(&bytes, &want) {
             return Err("The tool did not match its checksum, so it was not kept.".into());
         }

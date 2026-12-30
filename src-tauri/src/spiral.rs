@@ -5,6 +5,7 @@
 //!   GET  {portfolio}/api/public/library/read/{ref} anyone else: a free book, or a priced one's preview
 //! Nothing is written to the Portfolio. A book read whole may be kept in My books (spiral_keep).
 
+use crate::answer::{self, Within};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
@@ -170,12 +171,14 @@ fn get(url: &str, token: Option<&str>) -> Result<Value, String> {
     }
     let answer = request.send().map_err(|_| "The Spiral Library could not be reached. Check the connection and try Refresh.".to_string())?;
     let status = answer.status().as_u16();
-    let body: Value = answer.json().unwrap_or(Value::Null);
+    let body: Result<Value, _> = answer.json_within(answer::LIST, Duration::from_secs(20));
     if !(200..300).contains(&status) {
+        let body = body.unwrap_or(Value::Null);
         let said = body.get("error").and_then(Value::as_str).unwrap_or("the library refused the request");
         return Err(format!("The Spiral Library said: {}", said.chars().take(200).collect::<String>()));
     }
-    Ok(body)
+    // one refused for its size is never shown as an empty library
+    body.map_err(|_| "The Spiral Library sent something Castle could not read. Try Refresh.".to_string())
 }
 
 fn member_token() -> Option<String> {

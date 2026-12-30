@@ -12,6 +12,7 @@
 //! This only hides rooms; the real lock is the Portfolio refusing an account the data or service
 //! of a room it does not have (403 ROOM_NOT_IN_EDITION). Castle's code is public.
 
+use crate::answer::{self, Within};
 use crate::edition::Edition;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -170,7 +171,7 @@ fn read_traveller() -> Option<Vec<String>> {
     if !answer.status().is_success() {
         return None;
     }
-    traveller_rooms(&answer.text().ok()?)
+    traveller_rooms(&answer.text_within(answer::JSON, std::time::Duration::from_secs(15)).ok()?)
 }
 
 /// What a fresh status means for the public Castle's list. Pure, tested.

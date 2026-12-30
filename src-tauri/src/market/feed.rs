@@ -7,6 +7,7 @@
 // The MARKET room calls into this file in later tasks; until then its items are not used yet.
 #![allow(dead_code)]
 
+use crate::answer::{self, Within};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -443,7 +444,7 @@ impl BybitFeed {
             200..=299 => {}
             _ => return Err(format!("Bybit answered HTTP {status}")),
         }
-        response.json::<Value>().map_err(|_| "Bybit did not answer in JSON".to_string())
+        response.json_within::<Value>(answer::JSON, TIMEOUT).map_err(|_| "Bybit did not answer in JSON".to_string())
     }
 
     /// Every coin at once, in one large answer.

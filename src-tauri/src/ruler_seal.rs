@@ -6,6 +6,7 @@
 //! `pack.key` (the key's id), then a `.castlepack` ready to offer. Every Castle checks it against the
 //! approved keys (packs.rs `tier_with`, seal_keys.rs).
 
+use crate::answer::{self, Within};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -89,8 +90,10 @@ fn token() -> Result<String, String> {
     crate::key::load("member").ok_or_else(|| "Sign in with your Library card first.".to_string())
 }
 
+const ASK_TIMEOUT: Duration = Duration::from_secs(20);
+
 fn http() -> Result<reqwest::blocking::Client, String> {
-    reqwest::blocking::Client::builder().timeout(Duration::from_secs(20)).build().map_err(|_| "Castle could not reach the internet.".to_string())
+    reqwest::blocking::Client::builder().timeout(ASK_TIMEOUT).build().map_err(|_| "Castle could not reach the internet.".to_string())
 }
 
 fn kept_key_id() -> Option<String> {
@@ -104,7 +107,11 @@ pub fn state_now() -> SealState {
     match http.get(format!("{}{DOOR}", crate::signin::portfolio())).bearer_auth(token).send() {
         Ok(a) => {
             let status = a.status().as_u16();
-            state_from(status, &a.text().unwrap_or_default(), kept.as_deref())
+            // a good status whose words could not be read says nothing: as if it could not be reached
+            match a.text_within(answer::JSON, ASK_TIMEOUT) {
+                Err(_) if (200..300).contains(&status) => state_from(0, "", kept.as_deref()),
+                body => state_from(status, &body.unwrap_or_default(), kept.as_deref()),
+            }
         }
         Err(_) => state_from(0, "", kept.as_deref()),
     }
@@ -130,7 +137,7 @@ pub fn make() -> Result<SealState, String> {
         .send()
         .map_err(|_| "The Portfolio could not be reached.".to_string())?;
     let status = r.status().as_u16();
-    let body = r.text().unwrap_or_default();
+    let body = r.text_within(answer::JSON, ASK_TIMEOUT).unwrap_or_default();
     if !(200..300).contains(&status) {
         return Err(state_from(status, &body, None).problem.unwrap_or_else(|| "The seal could not be sent.".into()));
     }
