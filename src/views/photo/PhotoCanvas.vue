@@ -44,6 +44,7 @@ import {
   shiftMask,
   startTransform,
   transformHit,
+  stillOpen,
 } from './viewHelpers.js'
 import CompanionCursor from './CompanionCursor.vue'
 import TransformBox from './TransformBox.vue'
@@ -1368,7 +1369,7 @@ function endStroke() {
   if (!s.touched) return bump()
   const png = s.canvas.toDataURL('image/png')
   remember(png, s.canvas)
-  const now = props.doc?.layers.some((l) => l.id === s.id) ? props.doc : s.doc
+  const now = props.doc?.opened === s.doc.opened && props.doc.layers.some((l) => l.id === s.id) ? props.doc : s.doc
   version += 1
   if (s.target === 'mask') {
     emit('change', setMask(now, s.id, png), s.rgba[0] ? 'Mask painted' : 'Mask hidden')
@@ -1484,7 +1485,7 @@ async function runRetouch(path) {
     if (path.tool !== 'spotHeal') op.strength = strength
     if (path.tool === 'dodge' || path.tool === 'burn') op.range = range
     if (path.tool === 'sponge') op.mode = mode
-    emit('change', setLayer(props.doc, layer.id, { png: pngFrom(out?.data ? out : out?.pixels || pixels) }), RETOUCH_LABELS[path.tool], { op })
+    emit('change', setLayer(stillOpen(props.doc, doc), layer.id, { png: pngFrom(out?.data ? out : out?.pixels || pixels) }), RETOUCH_LABELS[path.tool], { op })
   } catch (reason) {
     emit('problem', String(reason?.message || reason))
   } finally {
@@ -1501,6 +1502,7 @@ async function runQuickSelect(path) {
     const prev = await selectionMask(doc)
     const size = Math.max(2, Math.round(props.brush.size))
     const mask = quickSelect(comp, [{ points: path.points, size }], { add: !path.alt, prevMask: prev, size })
+    stillOpen(props.doc, doc)
     const any = mask.some((v) => v > 0)
     const strokes = [{ points: roundPts(path.points).slice(0, 500), size, mode: path.alt ? 'subtract' : 'add' }]
     setSelection(any ? { kind: 'mask', png: selectionPng(mask, doc.width, doc.height) } : null, any ? 'Quick selected' : 'Deselected', { op: { op: 'select', quick: { strokes } } })
@@ -1517,6 +1519,7 @@ async function runObjectSelect(r) {
   try {
     const comp = await composite(doc)
     const mask = objectSelect(comp, r)
+    stillOpen(props.doc, doc)
     if (!mask.some((v) => v > 0)) return emit('problem', 'No object was found in that box.')
     setSelection({ kind: 'mask', png: selectionPng(mask, doc.width, doc.height) }, 'Object selected', { op: { op: 'select', object: { ...r } } })
   } catch (reason) {
@@ -1541,7 +1544,7 @@ async function runPatch(dx, dy) {
     const out = patch(pixels, hole, { dx, dy })
     const b = maskBounds(area, doc.width, doc.height)
     const op = b ? { op: 'patch', layer: layer.name, ...b, dx, dy } : null
-    emit('change', setLayer(props.doc, layer.id, { png: pngFrom(out) }), 'Patched', op ? { op } : undefined)
+    emit('change', setLayer(stillOpen(props.doc, doc), layer.id, { png: pngFrom(out) }), 'Patched', op ? { op } : undefined)
   } catch (reason) {
     emit('problem', String(reason?.message || reason))
   } finally {
@@ -1579,8 +1582,7 @@ async function endHeal() {
     const local = sel ? localMask(sel, doc.width, doc.height, layer.x, layer.y, pixels.width, pixels.height) : null
     const points = path.points.map(([x, y]) => [x - layer.x, y - layer.y])
     const out = heal(pixels, { source: [first[0] + healOffset.x - layer.x, first[1] + healOffset.y - layer.y], points, size: Math.max(2, props.brush.size), hardness: props.brush.hardness }, local)
-    const fresh = props.doc
-    emit('change', setLayer(fresh, layer.id, { png: pngFrom(out) }), 'Healed spot')
+    emit('change', setLayer(stillOpen(props.doc, doc), layer.id, { png: pngFrom(out) }), 'Healed spot')
   } catch (reason) {
     emit('problem', String(reason?.message || reason))
   } finally {
@@ -2070,13 +2072,15 @@ const flip = (axis) => runTransform({ op: 'flip', axis })
 
 // Enter: the crop rect, or the selection's bounds when nothing was dragged.
 async function applyCrop() {
+  const doc = props.doc
   let r = cropRect.value
-  if (!r && props.doc?.selection) {
-    const sel = props.doc.selection
+  if (!r && doc?.selection) {
+    const sel = doc.selection
     if (sel.kind === 'rect') r = { x: sel.x, y: sel.y, w: sel.w, h: sel.h }
     else {
-      const mask = await selectionMask(props.doc)
-      r = mask ? maskBounds(mask, props.doc.width, props.doc.height) : null
+      const mask = await selectionMask(doc)
+      r = mask ? maskBounds(mask, doc.width, doc.height) : null
+      if (props.doc?.opened !== doc.opened) return
     }
   }
   cropRect.value = null
