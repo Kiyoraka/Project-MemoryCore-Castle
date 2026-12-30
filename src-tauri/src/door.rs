@@ -34,9 +34,9 @@
 //!  castle-memory skill proposals                     what waits and what was decided
 //!  castle-memory skill stub --plugin p --name n      a small SKILL.md on disk, the instructions loaded from here
 //!  castle-memory skill full --plugin p --name n      back to the whole SKILL.md on disk
-//!  castle-memory agent list | agent show --name n | agent save --name n --file <n.md> | agent remove --name n
-//!  castle-memory agent import --dir <folder>          every <name>.md of a folder into the database
-//!  castle-memory agent on | agent off | agent write   ~/.claude/agents written from the database
+//!  castle-memory agent list | agent show --name n | agent save --name n --file <n.md> --confirmed | agent remove --name n
+//!  castle-memory agent import --dir <folder> --confirmed   every <name>.md of a folder into the database
+//!  castle-memory agent on --confirmed | agent off | agent write --confirmed   ~/.claude/agents written from the database
 //!  castle-memory plan copy [--plan <file.md>] [--folder <dir>]   an approved plan into the project's rows
 //!  castle-memory plan status | plan next | plan show [--id N]    the project folder's open plans
 //!  castle-memory plan mark [--next | --item N] [--state done|carried|flagged] [--note ".."] [--id N]
@@ -53,7 +53,7 @@
 //!                                            MUSIC STUDIO's state and one action on its page (through the room's files)
 //!  castle-memory sites list | sites search --site <name> --words ".."   a link to a search on the member's own sites
 //!  castle-memory export --to <folder>        the memory back out as markdown
-//!  castle-memory dump --to backup/memory.sql | restore --from backup/memory.sql
+//!  castle-memory dump --to backup/memory.sql | restore --from backup/memory.sql --confirmed   (export and dump to a place outside the memory folder ask for --confirmed too)
 //! ```
 //!
 //! `castle-memory` is Castle's own program started with `--memory` (the tools folder holds the
@@ -302,11 +302,33 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
         ["library", "show"] => library_show(conn, ask, memory),
         ["library", "add"] => library_add(conn, ask, memory),
         ["library", "set"] => library_set(conn, ask, memory),
-        ["export"] => export(conn, Path::new(ask.need("to")?)),
-        ["dump"] => dump(conn, Path::new(ask.need("to")?)),
-        ["restore"] => restore(conn, Path::new(ask.need("from")?)),
+        ["export"] => export(conn, going_out(ask, memory)?),
+        ["dump"] => dump(conn, going_out(ask, memory)?),
+        ["restore"] => {
+            agreed(ask, "Putting a backup in the memory's place")?;
+            restore(conn, Path::new(ask.need("from")?))
+        }
         _ => Err(format!("castle-memory does not know `{}`. Verbs: boot, memory, session, skill, agent, diary, reminder, project, link, plan, trait, decree, mood, heart, look, library, worldsmith, scriptorium, music, sites, export, dump, restore.", words.join(" "))),
     }
+}
+
+/// The member said yes: `--confirmed` is only for after they were asked. `what` begins the sentence that says so.
+fn agreed(ask: &Ask, what: &str) -> Result<(), String> {
+    if ask.get("confirmed").is_some() {
+        return Ok(());
+    }
+    Err(format!("{what} needs the member's yes. Ask them first, saying what it will do, then run it again with --confirmed."))
+}
+
+/// Where the memory is written to (`--to`). Out of the memory folder it leaves the member's private place, so they are
+/// asked first.
+fn going_out<'a>(ask: &'a Ask, memory: &Path) -> Result<&'a Path, String> {
+    let to = Path::new(ask.need("to")?);
+    let at = std::path::absolute(to).map_err(|_| "That is not a place Castle can write to.".to_string())?;
+    if !crate::files::would_live_in(memory, &at) {
+        agreed(ask, "Writing the memory outside its own folder")?;
+    }
+    Ok(to)
 }
 
 // ---------- diary ----------
@@ -973,6 +995,13 @@ fn agent(conn: &mut Conn, verb: &str, ask: &Ask) -> Result<String, String> {
             None => line,
         })
     };
+    // an agent is instructions, with tools of its own, that later sessions in any folder may follow
+    match verb {
+        "save" => agreed(ask, "Keeping an agent")?,
+        "import" => agreed(ask, "Taking agents in")?,
+        "on" | "write" => agreed(ask, "Writing agents to ~/.claude/agents, where every Claude Code session on this computer finds them,")?,
+        _ => {}
+    }
     match verb {
         "list" => {
             let kept = agents::kept(conn)?;
@@ -1556,6 +1585,13 @@ mod tests {
         assert!(go(&["sing"]).is_err());
 
         let out = folder.join("out");
+        let away = std::env::temp_dir().join(format!("castle-door-away-{}", std::process::id()));
+        for verb in ["export", "dump"] {
+            assert!(go(&[verb, "--to", away.to_str().unwrap()]).unwrap_err().contains("--confirmed"), "out of the memory folder: the member is asked");
+        }
+        assert!(!away.exists());
+        assert!(go(&["agent", "save", "--name", "helper", "--body", "x"]).unwrap_err().contains("--confirmed"));
+        assert!(go(&["agent", "on"]).unwrap_err().contains("--confirmed") && go(&["agent", "write", "--confirmed"]).unwrap_err().contains("switched off"));
         assert!(go(&["export", "--to", out.to_str().unwrap()]).unwrap().starts_with("EXPORT 3 diary page(s), 2 reminder(s), 1 project(s), 0 original file(s)"));
         let day = std::fs::read_to_string(out.join("daily-diary/current/2026-11-10.md")).unwrap();
         assert!(day.starts_with("# Daily Diary - 2026-11-10\n\n## Session 1 - The garden\n") && day.contains("## Session 2 - Evening\nTea.\n"));
@@ -1608,7 +1644,8 @@ mod tests {
         conn.query_drop("DROP TABLE diary_entries, reminders, project_tasks, projects, link_notes, link_terminals, imported_files, memory_files, memory_file_history, session_sections, session_section_history, skills, skill_files, skill_file_history, diary_entry_history, project_plan_items, project_plans, companion_trait_history, companion_traits, profile_notes, profile_scores, profile_readings, schema_migrations").unwrap();
         let mut go =|line: &[&str]| run(&mut conn, &parse(&args(line)).unwrap(), &folder);
         assert!(go(&["diary", "list"]).is_err());
-        assert!(go(&["restore", "--from", file.to_str().unwrap()]).unwrap().starts_with("RESTORE "));
+        assert!(go(&["restore", "--from", file.to_str().unwrap()]).unwrap_err().contains("--confirmed"));
+        assert!(go(&["restore", "--from", file.to_str().unwrap(), "--confirmed"]).unwrap().starts_with("RESTORE "));
         assert_eq!(go(&["diary", "show", "--date", "2026-11-10"]).unwrap(), before);
         assert_eq!(go(&["reminder", "list"]).unwrap(), "#2 Water plants");
         drop(go);

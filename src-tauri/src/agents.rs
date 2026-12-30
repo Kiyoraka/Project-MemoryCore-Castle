@@ -347,7 +347,11 @@ pub fn set_switch(conn: &mut impl Queryable, on: bool) -> Result<(), String> {
 
 /// Writes the kept agents into `folder` as `plan` says: new and changed ones written, marked files
 /// of removed agents taken away, the member's own files and refused agents left alone.
+/// Refused while the member has it switched off, whoever asks.
 pub fn write_out(conn: &mut impl Queryable, folder: &Path) -> Result<Plan, String> {
+    if !switched_on(conn) {
+        return Err("Writing the agents out is switched off. It is the member's to switch on: ask them first, then run `castle-memory agent on --confirmed`.".into());
+    }
     let disk = on_disk(folder)?;
     // a file that could not be read stands as the member's own: no mark, never written over
     let plan = plan(&kept(conn)?, &disk.iter().map(|(name, (_, text))| (name.clone(), text.clone().unwrap_or_default())).collect());
@@ -548,6 +552,9 @@ mod tests {
         // off by default: nothing is written anywhere
         assert!(!switched_on(&mut conn));
         assert_eq!(settle(&mut conn).unwrap(), None);
+        assert!(write_out(&mut conn, &out).unwrap_err().contains("switched off"), "not even when asked for by name");
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+        set_switch(&mut conn, true).unwrap();
 
         std::fs::write(out.join("Kitsune.MD"), "---\nname: kitsune\ndescription: the member's own\n---\nmine\n").unwrap();
         let plan = write_out(&mut conn, &out).unwrap();
@@ -584,6 +591,7 @@ mod tests {
 
         // Castle's own sessions: nothing handed over while off, a plugin folder of the same files when on
         let plugin = root.join("plugin");
+        set_switch(&mut conn, false).unwrap();
         assert!(session_plugin(&mut conn, &plugin).unwrap().is_none());
         assert!(!plugin.exists());
         assert!(save(&mut conn, "tanuki", &soul("tanuki", "Scout.")).unwrap());
