@@ -84,6 +84,7 @@ async function attach() {
 async function letCompanionChoose() {
   if (!props.ask || asking.value) return
   asking.value = true
+  problem.value = ''
   suggestion.value = null
   heard = ''
   stopListening?.()
@@ -99,7 +100,16 @@ async function letCompanionChoose() {
       stopListening = null
     }
   })
-  await props.ask('choose game\r')
+  try {
+    await props.ask('choose game')
+  } catch (reason) {
+    // not sent: she is asking something of her own
+    problem.value = String(reason?.message ?? reason)
+    asking.value = false
+    stopListening?.()
+    stopListening = null
+    return
+  }
   setTimeout(() => (asking.value = false), 90000)
 }
 

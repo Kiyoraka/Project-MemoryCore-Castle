@@ -52,6 +52,10 @@ pub async fn fresh_phone_notice(app: AppHandle, percent: u8) -> Result<bool, Str
         let Some((id, _)) = main.started() else {
             return Ok(false);
         };
+        // asked only once, so it waits for a question to be answered instead of giving up
+        if !crate::unstick::wait_until_free(main, id) {
+            return Ok(false);
+        }
         main.knock(&notice(percent.min(100), &settings.companion_label()))?;
         ARMED.store(id, Ordering::SeqCst);
         Ok(true)

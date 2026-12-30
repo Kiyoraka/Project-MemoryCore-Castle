@@ -1958,6 +1958,10 @@ tab, **Mailbox**, helps you tidy your email.
 
 When you ask for something that takes a while, your companion may start it in the background and answer "I've started it" first. Castle keeps listening for half an hour after each reply, and the real answer comes to the same chat when the work is done.
 
+While your companion is asking you something in Castle (a permission, a choice), nothing you text is typed
+in, for it would answer that question for you. You are told so on the phone: answer it in Castle first, in
+Chat or Log, then send your message again.
+
 ### Telegram
 
 1. In Telegram, message **@BotFather** and send `/newbot`; it hands you a token.

@@ -45,8 +45,11 @@ fn reply_and_record(app: &AppHandle, store: &SettingsStore, text: &str, timeout:
         // A session that is not running yet can take the first message as its own launch
         // argument - no PTY write race against a CLI that has not started reading stdin yet.
         crate::session::wake_with_prompt(app, store, host, Room::Main, 120, 40, Some(text))?;
+    } else {
+        // words from a phone must never press Enter on a question the member has not seen
+        host.free_to_type()?;
     }
-    let (_, started) = host.started().ok_or("Your companion's session did not start.")?;
+    let (session, started) = host.started().ok_or("Your companion's session did not start.")?;
     let settings = store.get();
     let folder = Room::Main.folder(&settings).ok_or("No MemoryCore folder is chosen yet.")?;
     let cli = host.provider().unwrap_or(settings.cli);
@@ -70,8 +73,13 @@ fn reply_and_record(app: &AppHandle, store: &SettingsStore, text: &str, timeout:
         // Already running: anything already said is not this message's reply, so it is skipped
         // before the word is typed in - never after, or a fast answer could be skipped too.
         let _ = follower.read_new();
+        host.free_to_type()?;
         host.write(text.as_bytes())?;
         std::thread::sleep(Duration::from_millis(150));
+        // it began to ask in that moment: the Enter waits for the member's answer
+        if !crate::unstick::enter_may_follow(host, Some(session), text, Some(timeout)) {
+            return Err("Your companion began to ask something just as your words went in, so they were not sent. They may still wait in its message box in Castle.".into());
+        }
         host.write(b"\r")?;
     }
     let deadline = Instant::now() + timeout;

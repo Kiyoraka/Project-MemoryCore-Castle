@@ -129,11 +129,12 @@ export const chatHistory = (room) => {
 export const sendMessage = (text, room) => {
   const onNode = nodeRoomOf(room)
   if (onNode) return typeLine((data) => commandSessionWrite(onNode.node, onNode.session, data), pasted(text)).then(() => ({ queued: false }))
-  const slot = devSlotOf(room)
-  if (slot === null) return invoke('send_message', { text, room })
-  // as typed: one bracketed paste, then Enter after a pause (Codex needs it)
-  return typeLine((data) => devWrite(slot, data), pasted(text)).then(() => ({ queued: false }))
+  // a DEV tab (`dev:<slot>`) goes the same way as every room: the core pastes the words and presses Enter,
+  // and refuses while the session asks something, for the Enter would answer it
+  return invoke('send_message', { text, room })
 }
+// words that were typed but got no Enter after all -> { room, text }
+export const onMessageNotSent = (handler) => listen('message-not-sent', (event) => handler(event.payload))
 export const queuedMessages = () => invoke('queued_messages')
 export const queuedMessageAction = (id, retry = false) => invoke('queued_message_action', { id, retry })
 // whether the room's Claude Code session still holds the sent words in its input box (messages.rs)

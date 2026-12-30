@@ -76,52 +76,49 @@ pub fn enter_delay(text: &str) -> std::time::Duration {
 /// The delayed Enter goes only to the session the text went to: if that session ended or was
 /// replaced in the pause (a switch, a restart), a stray Enter could answer the new one's startup
 /// question, so it is dropped.
-fn enter_after_pause(delay: std::time::Duration, session: Option<u64>, now: impl Fn() -> Option<u64>, press: impl FnOnce()) {
+/// A question that came up in the pause is not answered by it either: `free` waits until it is gone.
+fn enter_after_pause(delay: std::time::Duration, session: Option<u64>, now: impl Fn() -> Option<u64>, free: impl FnOnce() -> bool, press: impl FnOnce()) {
     std::thread::sleep(delay);
-    if session.is_some() && now() == session {
+    if session.is_some() && now() == session && free() {
         press();
     }
 }
 
 fn send_main(app: &AppHandle, text: &str) -> Result<(), String> {
-    let host = &app.state::<MainHost>().0;
-    let session = host.started().map(|(id, _)| id);
-    host.write(paste(text).as_bytes())?;
+    send_room(app, None, text)?;
     // a /clear (or Codex's /new) starts Chat empty, as in the Log; the talk before stays kept
     if crate::providers::is_clear_word(text) {
         if let Err(error) = crate::providers::start_shown_from_now(&app.state::<SettingsStore>(), crate::session::Room::Main) {
             eprintln!("MemoryCore Castle: {error}");
         }
     }
-    let delay = enter_delay(text);
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let host = &app.state::<MainHost>().0;
-        enter_after_pause(delay, session, || host.started().map(|(id, _)| id), || {
-            let _ = host.write(b"\r");
-        });
-    });
     Ok(())
 }
 
-fn send_story(app: &AppHandle, text: &str) -> Result<(), String> {
-    send_room::<StoryHost>(app, text, |h| &h.0)
-}
+/// Told when words that were typed got no Enter after all: `{ room, text }`, room null for the home chat.
+const NOT_SENT: &str = "message-not-sent";
 
-/// A room of its own (STORY, WORLDSMITH, SCRIPTORIUM): the words pasted whole, Enter after the pictures land.
-fn send_room<H: Send + Sync + 'static>(app: &AppHandle, text: &str, pty: fn(&H) -> &crate::pty::PtyHost) -> Result<(), String> {
-    let state = app.state::<H>();
-    let host = pty(&state);
-    let session = host.started().map(|(id, _)| id);
-    host.write(paste(text).as_bytes())?;
+/// The words pasted whole into a room's session (named as `with_host` does), Enter after the pictures
+/// land. Refused while the session asks something: the Enter would answer it.
+fn send_room(app: &AppHandle, room: Option<&str>, text: &str) -> Result<(), String> {
+    let session = with_host(room, app, |host| {
+        host.free_to_type()?;
+        let session = host.started().map(|(id, _)| id);
+        host.write(paste(text).as_bytes()).map(|_| session)
+    })
+    .ok_or("Castle does not know that room. Your message has not been sent.")??;
     let delay = enter_delay(text);
-    let app = app.clone();
+    let (app, room, text) = (app.clone(), room.map(str::to_string), text.to_string());
     std::thread::spawn(move || {
-        let state = app.state::<H>();
-        let host = pty(&state);
-        enter_after_pause(delay, session, || host.started().map(|(id, _)| id), || {
-            let _ = host.write(b"\r");
+        let pressed = with_host(room.as_deref(), &app, |host| {
+            let mut pressed = false;
+            enter_after_pause(delay, session, || host.started().map(|(id, _)| id), || crate::unstick::enter_may_follow(host, session, &text, None), || pressed = host.write(b"\r").is_ok());
+            pressed
         });
+        if pressed != Some(true) {
+            use tauri::Emitter;
+            let _ = app.emit(NOT_SENT, serde_json::json!({ "room": room, "text": text }));
+        }
     });
     Ok(())
 }
@@ -131,25 +128,9 @@ pub fn send_message(text: String, room: Option<String>, app: AppHandle) -> Resul
     if text.trim().is_empty() || text.len() > 128_000 {
         return Err("Use a nonempty message shorter than 128 KB.".into());
     }
-    match crate::session::Room::known(room.as_deref()) {
-        Some(crate::session::Room::Story) => {
-            send_story(&app, &text)?;
-            return Ok(Sent { queued: false });
-        }
-        Some(crate::session::Room::Worldsmith) => {
-            send_room::<WorldsmithHost>(&app, &text, |h| &h.0)?;
-            return Ok(Sent { queued: false });
-        }
-        Some(crate::session::Room::Scriptorium) => {
-            send_room::<ScriptoriumHost>(&app, &text, |h| &h.0)?;
-            return Ok(Sent { queued: false });
-        }
-        Some(crate::session::Room::Music) => {
-            send_room::<crate::session::MusicHost>(&app, &text, |h| &h.0)?;
-            return Ok(Sent { queued: false });
-        }
-        Some(crate::session::Room::Main) => {}
-        None => return Err("Castle does not know that room. Your message has not been sent.".into()),
+    if !matches!(room.as_deref(), None | Some("") | Some("main")) {
+        send_room(&app, room.as_deref(), &text)?;
+        return Ok(Sent { queued: false });
     }
     let store = app.state::<SettingsStore>();
     let control = app.state::<Control>();
@@ -337,19 +318,24 @@ pub fn prompt_holds(screen_plain: &str, text: &str) -> bool {
 /// any session that is not a running Claude Code. It only reads the screen.
 #[tauri::command]
 pub fn chat_prompt_holds(room: Option<String>, text: String, app: AppHandle) -> bool {
-    use crate::unstick::claude_screen;
-    let screen = match room.as_deref() {
-        None | Some("") | Some("main") => claude_screen(&app.state::<MainHost>().0),
-        Some("story") => claude_screen(&app.state::<StoryHost>().0),
-        Some("worldsmith") => claude_screen(&app.state::<WorldsmithHost>().0),
-        Some("scriptorium") => claude_screen(&app.state::<ScriptoriumHost>().0),
-        Some("music") => claude_screen(&app.state::<crate::session::MusicHost>().0),
-        Some(other) => other
-            .strip_prefix("dev:")
-            .and_then(|n| n.parse::<usize>().ok())
-            .and_then(|slot| app.state::<crate::dev::DevHosts>().0.get(slot).and_then(claude_screen)),
-    };
-    screen.is_some_and(|screen| prompt_holds(&screen, &text))
+    // a question stands over the box: the page would press Enter again and answer it
+    with_host(room.as_deref(), &app, |host| !crate::unstick::asks_now(host) && crate::unstick::claude_screen(host).is_some_and(|screen| prompt_holds(&screen, &text))).unwrap_or(false)
+}
+
+/// The host of a room as the page names it: None (or "main") for the home chat, a room's own name,
+/// `dev:<slot>` for a DEV tab. None for a name Castle does not know.
+fn with_host<T>(room: Option<&str>, app: &AppHandle, read: impl FnOnce(&crate::pty::PtyHost) -> T) -> Option<T> {
+    match room {
+        None | Some("") | Some("main") => Some(read(&app.state::<MainHost>().0)),
+        Some("story") => Some(read(&app.state::<StoryHost>().0)),
+        Some("worldsmith") => Some(read(&app.state::<WorldsmithHost>().0)),
+        Some("scriptorium") => Some(read(&app.state::<ScriptoriumHost>().0)),
+        Some("music") => Some(read(&app.state::<crate::session::MusicHost>().0)),
+        Some(other) => {
+            let slot = other.strip_prefix("dev:")?.parse::<usize>().ok()?;
+            app.state::<crate::dev::DevHosts>().0.get(slot).map(read)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -421,12 +407,14 @@ mod tests {
     fn the_delayed_enter_reaches_only_the_session_the_text_went_to() {
         use std::cell::Cell;
         let pressed = Cell::new(0);
-        enter_after_pause(Duration::ZERO, Some(7), || Some(7), || pressed.set(pressed.get() + 1));
+        enter_after_pause(Duration::ZERO, Some(7), || Some(7), || true, || pressed.set(pressed.get() + 1));
         assert_eq!(pressed.get(), 1, "same session: Enter is pressed");
-        enter_after_pause(Duration::ZERO, Some(7), || Some(8), || pressed.set(pressed.get() + 1));
+        enter_after_pause(Duration::ZERO, Some(7), || Some(8), || true, || pressed.set(pressed.get() + 1));
         assert_eq!(pressed.get(), 1, "replaced in the pause: no stray Enter");
-        enter_after_pause(Duration::ZERO, Some(7), || None, || pressed.set(pressed.get() + 1));
-        enter_after_pause(Duration::ZERO, None, || None, || pressed.set(pressed.get() + 1));
+        enter_after_pause(Duration::ZERO, Some(7), || None, || true, || pressed.set(pressed.get() + 1));
+        enter_after_pause(Duration::ZERO, None, || None, || true, || pressed.set(pressed.get() + 1));
         assert_eq!(pressed.get(), 1, "ended, or never running: nothing is pressed");
+        enter_after_pause(Duration::ZERO, Some(7), || Some(7), || false, || pressed.set(pressed.get() + 1));
+        assert_eq!(pressed.get(), 1, "a question stood there and the session ended with it: nothing is pressed");
     }
 }
