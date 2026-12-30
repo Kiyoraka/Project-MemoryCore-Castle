@@ -177,8 +177,8 @@ function due(date) {
         <button @click="$emit('backup')">Back up now</button>
       </template>
       <template v-else>
-        <p class="empty">Not set up yet.</p>
-        <button @click="$emit('backup', 'setup')">Set up backup</button>
+        <p class="empty">{{ backup.visibility === 'PUBLIC' ? 'Stopped: your backup repository is public.' : 'Not ready yet.' }}</p>
+        <button @click="$emit('backup', 'setup')">{{ backup.remoteOwned ? 'See what to do' : 'Set up backup' }}</button>
       </template>
     </template>
 

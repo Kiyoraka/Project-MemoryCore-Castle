@@ -544,9 +544,11 @@ pub async fn db_move_in(app: AppHandle) -> Result<crate::import::Counts, String>
         let folder = memory_folder(&store)?;
         let mut conn = crate::memdb::open_for(&folder)?;
         crate::memdb::migrate(&mut conn)?;
+        // asked before anything moves, so a refusal leaves the memory as it was
+        crate::backup::wanted_before_delete(&crate::backup::status(&folder))?;
         let counts = crate::import::move_in(&mut conn, &folder, || {
             // the old files stay in the backup's history; a backup that fails stops the delete
-            if crate::backup::status(&folder).ready {
+            if crate::backup::wanted_before_delete(&crate::backup::status(&folder))? {
                 crate::backup::back_up_now(&folder, "Memory backup before moving into the database").map(|_| ())
             } else {
                 Ok(())
