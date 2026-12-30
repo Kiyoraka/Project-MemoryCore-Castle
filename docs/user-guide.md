@@ -438,6 +438,8 @@ What stays a file: the pictures, audio and video themselves, your `.env`, Castle
 
 Already moved in on an older Castle? The first launch after the update moves the rest in by itself: each file is kept whole in the database and read back before it is removed. Files your companion's helpers write later are taken in too: a new chapter or scene the next time its room reads it, a picture's prompt at Castle's next start. A chapter is added to, never overwritten. **Export** and **Move back to files** (Settings > Database) write every one of them back where it was.
 
+**What files cannot hold.** Some things live only in the database: your notes, calendar, FINANCE's receipts, AUTOMATIONS, BROWSER's history, bookmarks and saved logins, your companion's mood and heart, MARKET, WORLDSMITH's games and more. When you press **Move back to files** they leave their rooms, and Castle first keeps a whole copy of the database in your memory folder, as `backup/before-move-out-<date and time>.sql`. If that copy cannot be written, nothing is moved. The copy stays on this computer: the GitHub backup does not carry it. To have everything back as it was, first copy your whole memory folder somewhere safe, because the database is read instead of the files from then on and can write over them later. Then rename the kept copy to `memory.sql`, make the database again without moving in, and press **Restore from my backup**. What you wrote in the files since the move is only in the folder you copied.
+
 ### Keys
 
 | Key | What it adds | Without it |

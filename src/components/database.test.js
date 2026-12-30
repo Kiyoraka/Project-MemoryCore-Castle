@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allSkillsLine, canAnswer, card, checkedLine, elsewhere, switchPlan, thisComputer, installButton, installLine, megabytes, moveLine, nextStep, progressLine, proposalKind, proposalLine, setupStepLabel, shouldOffer, skillSize, steps } from './database.js'
+import { allSkillsLine, canAnswer, card, checkedLine, elsewhere, switchPlan, thisComputer, installButton, installLine, megabytes, movedOutLine, moveLine, nextStep, progressLine, proposalKind, proposalLine, setupStepLabel, shouldOffer, skillSize, steps } from './database.js'
 
 const none = { state: 'notInstalled', external: null }
 const stopped = { state: 'stopped', port: 3307 }
@@ -8,6 +8,13 @@ const xampp = (answering) => ({ state: 'external', port: 3306, answering })
 const empty = { name: null, reachable: false, movedIn: false, canRestore: false }
 const made = { name: 'lyra_memorycoredb', reachable: true, movedIn: false, canRestore: false }
 const home = { ...made, movedIn: true }
+
+describe('the memory back in files', () => {
+  it('names the whole copy, and says nothing of one it does not know', () => {
+    expect(movedOutLine('MOVED OUT 3 diary page(s) -> D:\\Mem; whole copy: backup/before-move-out-20261230-120000.sql')).toContain('A whole copy of it is in backup/before-move-out-20261230-120000.sql, in your memory folder.')
+    expect(movedOutLine('MOVED OUT 3 diary page(s)')).toBe('Your memory is in files again. The database is empty and can be used again any time.')
+  })
+})
 
 describe('the database steps', () => {
   it('walks install, start, create, move in order', () => {

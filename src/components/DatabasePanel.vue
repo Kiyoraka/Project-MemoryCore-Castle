@@ -11,7 +11,7 @@ import { installState, runInstall, runningInstall } from '../composables/useDbIn
 import HelpTip from './HelpTip.vue'
 import SettingConfirm from './settings/SettingConfirm.vue'
 import { valueOf } from './settings/settingsDefaults.js'
-import { allSkillsLine, canAnswer, checkedLine, elsewhere, installButton, installLine, moveLine, nextStep, proposalLine, skillSize, steps as stepsOf, switchPlan, thisComputer } from './database.js'
+import { allSkillsLine, canAnswer, checkedLine, elsewhere, installButton, installLine, movedOutLine, moveLine, nextStep, proposalLine, skillSize, steps as stepsOf, switchPlan, thisComputer } from './database.js'
 
 const here = thisComputer()
 
@@ -155,7 +155,7 @@ async function restore() {
 async function moveOut() {
   const line = await attempt('Moving your memory back to files…', dbMoveOut)
   sureOut.value = false
-  if (line) done.value = 'Your memory is in files again. The database is empty and can be used again any time.'
+  if (line) done.value = movedOutLine(line)
   await check()
 }
 
@@ -349,7 +349,7 @@ onMounted(async () => {
 
       <details class="back">
         <summary>Move my memory back to files</summary>
-        <label class="toggle has-tip"><input v-model="sureOut" type="checkbox" /> Yes, put my memory back in files<HelpTip block :text="`Castle writes everything back into your memory folder as files, exactly as it was plus what was added since, then empties the database. Do this while ${companion} is asleep.`" /></label>
+        <label class="toggle has-tip"><input v-model="sureOut" type="checkbox" /> Yes, put my memory back in files<HelpTip block :text="`Castle writes your memory back into its folder as files, as it was plus what was added since, then empties the database. Some things have no file of their own: your notes, calendar, receipts, automations, bookmarks, saved logins and ${companion}'s mood and heart, among others. They leave their rooms, and stay in a whole copy of the database in the backup folder. Do this while ${companion} is asleep.`" /></label>
         <div class="row">
           <button :disabled="!!busy || !sureOut" @click="moveOut">Move back to files</button>
         </div>

@@ -725,24 +725,44 @@ pub fn move_in(conn: &mut Conn, folder: &Path, before_delete: impl FnOnce() -> R
 /// The way back: the whole memory written out into the memory folder as files again, every
 /// skill a whole file, the database emptied, and the folder no longer pointed at it. After
 /// this the memory is exactly a memory kept in files, and it can be moved in again.
+/// Rows that have no file of their own (notes, the calendar, receipts, bookmarks and more) stay in
+/// a whole copy of the database beside them; without that copy nothing is emptied.
 pub fn move_out(conn: &mut Conn, folder: &Path) -> Result<String, String> {
     // every skill back to a whole SKILL.md before the database lets go of it
     let stubbed: Vec<(String, String)> = conn.query("SELECT plugin, name FROM skills WHERE stubbed = 1").map_err(sql("Reading the skills"))?;
     for (plugin, name) in stubbed {
         crate::mirror::set_stub(conn, folder, &plugin, &name, false)?;
     }
+    // the copy holds everything private, so git must already leave it alone
+    crate::backup::ensure_safety_ignore(folder).map_err(|_| "The backup's safety list could not be written. Nothing was moved.".to_string())?;
+    let before = crate::memplace::checksums(conn)?;
+    let kept = kept_copy(folder, &chrono::Local::now().format("%Y%m%d-%H%M%S").to_string());
+    crate::door::dump(conn, &folder.join(&kept)).map_err(|why| format!("{why} Nothing was moved."))?;
     let ask = crate::door::parse(&["export".to_string(), "--to".to_string(), folder.display().to_string()])?;
     let line = crate::door::run(conn, &ask, folder)?;
+    let written = crate::memplace::written_since(&before, &crate::memplace::checksums(conn)?);
+    if !written.is_empty() {
+        return Err(format!("Something was written to the memory meanwhile ({}), so the database was not emptied and stays your memory. Try again when nothing is running.", written.join(", ")));
+    }
     // only now, with the files written: the tables go, the .env lets go, the dump goes
     let tables: Vec<String> = conn.query("SHOW TABLES").map_err(sql("Reading the database"))?;
-    conn.query_drop("SET FOREIGN_KEY_CHECKS=0").map_err(sql("Emptying the database"))?;
+    let halfway = |_| format!("Your memory is written as files, but the database could not be emptied to the end. Everything it held is in {kept}, in your memory folder.");
+    conn.query_drop("SET FOREIGN_KEY_CHECKS=0").map_err(halfway)?;
     for table in tables {
-        conn.query_drop(format!("DROP TABLE IF EXISTS `{table}`")).map_err(sql("Emptying the database"))?;
+        conn.query_drop(format!("DROP TABLE IF EXISTS `{table}`")).map_err(halfway)?;
     }
-    crate::memdb::clear_env(folder)?;
+    crate::memdb::clear_env(folder).map_err(|why| format!("{why} Everything the database held is in {kept}, in your memory folder."))?;
     let _ = std::fs::remove_file(folder.join(crate::backup::DUMP_FILE));
-    let _ = std::fs::remove_dir(folder.join("backup"));
-    Ok(line.replacen("EXPORT", "MOVED OUT", 1))
+    Ok(format!("{}; whole copy: {kept}", line.replacen("EXPORT", "MOVED OUT", 1)))
+}
+
+/// Where a whole copy of the database stays when the memory goes back to files: a name no copy has
+/// yet, and never the backup's own, which would say that the memory still lives in a database.
+fn kept_copy(folder: &Path, stamp: &str) -> String {
+    (1..)
+        .map(|n| if n == 1 { format!("backup/before-move-out-{stamp}.sql") } else { format!("backup/before-move-out-{stamp}-{n}.sql") })
+        .find(|name| !folder.join(name).exists())
+        .expect("a free name")
 }
 
 #[cfg(test)]
@@ -1098,6 +1118,80 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    #[test]
+    fn a_kept_copy_never_takes_the_name_of_another() {
+        let root = std::env::temp_dir().join(format!("castle-kept-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("backup")).unwrap();
+        let first = kept_copy(&root, "20261230-120000");
+        assert_eq!(first, "backup/before-move-out-20261230-120000.sql");
+        assert_ne!(first, crate::backup::DUMP_FILE);
+        std::fs::write(root.join(&first), "x").unwrap();
+        assert_eq!(kept_copy(&root, "20261230-120000"), "backup/before-move-out-20261230-120000-2.sql");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Against a real server, on demand (CASTLE_TEST_DB="<port>:<admin>:<password>"): what has no
+    /// file of its own is in the whole copy, and that copy brings every table back as it was. A copy
+    /// that cannot be written empties nothing. Uses and drops its own database.
+    #[test]
+    #[ignore]
+    fn live_moving_out_keeps_what_files_cannot_hold() {
+        let spec = std::env::var("CASTLE_TEST_DB").expect("CASTLE_TEST_DB=port:admin:password");
+        let mut parts = spec.splitn(3, ':');
+        let port: u16 = parts.next().unwrap().parse().unwrap();
+        let (admin, admin_pw) = (parts.next().unwrap().to_string(), parts.next().unwrap_or("").to_string());
+        let access = crate::memdb::provision(port, &admin, &admin_pw, &format!("Kept Copy Test {}", std::process::id())).unwrap();
+        let mut conn = crate::memdb::open(&access).unwrap();
+        crate::memdb::migrate(&mut conn).unwrap();
+        let root = std::env::temp_dir().join(format!("castle-kept-copy-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        crate::memdb::write_env(&root, &access).unwrap();
+        conn.query_drop("INSERT INTO diary_entries (entry_date, session_no, title, body) VALUES ('2026-11-08', 1, 'A page', 'kept')").unwrap();
+        conn.query_drop("INSERT INTO browser_visits (host, path, title) VALUES ('example.com', '/', 'Example')").unwrap();
+        let snapshot = |conn: &mut Conn| -> Vec<(String, Vec<String>)> {
+            let tables: Vec<String> = conn.query("SHOW TABLES").unwrap();
+            tables
+                .into_iter()
+                // caches Castle fills again by itself travel without their rows
+                .filter(|t| !crate::door::CACHE_TABLES.contains(&t.as_str()))
+                .map(|t| {
+                    let rows: Vec<mysql::Row> = conn.query(format!("SELECT * FROM `{t}`")).unwrap();
+                    let mut rows: Vec<String> = rows.into_iter().map(|r| r.unwrap().iter().map(|v| v.as_sql(false)).collect::<Vec<_>>().join(",")).collect();
+                    rows.sort();
+                    (t, rows)
+                })
+                .collect()
+        };
+        let before = snapshot(&mut conn);
+
+        // a file stands where the folder should be: the copy cannot be written, so nothing goes
+        std::fs::write(root.join("backup"), "in the way").unwrap();
+        assert!(move_out(&mut conn, &root).unwrap_err().ends_with("Nothing was moved."));
+        assert_eq!(snapshot(&mut conn), before);
+        assert!(crate::setup::has_database(&root));
+        std::fs::remove_file(root.join("backup")).unwrap();
+
+        let line = move_out(&mut conn, &root).unwrap();
+        let kept = line.rsplit_once("; whole copy: ").unwrap().1.to_string();
+        assert!(!crate::setup::lives_in_database(&root), "the kept copy does not pass for a backup");
+        assert!(snapshot(&mut conn).is_empty());
+        crate::door::restore(&mut conn, &root.join(&kept)).unwrap();
+        assert_eq!(snapshot(&mut conn), before);
+
+        drop(conn);
+        std::fs::remove_dir_all(&root).unwrap();
+        let mut root_conn = mysql::Conn::new(mysql::Opts::from(
+            mysql::OptsBuilder::new().ip_or_hostname(Some("127.0.0.1")).tcp_port(port).user(Some(admin)).pass(Some(admin_pw)).prefer_socket(false),
+        ))
+        .unwrap();
+        root_conn.query_drop(format!("DROP DATABASE `{}`", access.name)).unwrap();
+        for host in ["localhost", "127.0.0.1"] {
+            let _ = root_conn.query_drop(format!("DROP USER IF EXISTS '{}'@'{host}'", access.user));
+        }
+    }
+
     /// Against a real server, on demand (CASTLE_TEST_DB="<port>:<admin>:<password>"): approved
     /// plans moved back to files and in again keep their text, ticks, flags, notes, times and
     /// status. Uses and drops its own database.
@@ -1346,7 +1440,7 @@ mod tests {
         let line = move_out(&mut conn, &root).unwrap();
         assert!(line.starts_with("MOVED OUT "), "{line}");
         assert!(!crate::setup::has_database(&root) && !crate::setup::lives_in_database(&root));
-        assert!(!root.join("backup").exists());
+        assert!(!root.join(crate::backup::DUMP_FILE).exists(), "the backup's dump goes; the whole copy stays");
         assert_eq!(std::fs::read_to_string(root.join("master-memory.md")).unwrap(), before.body_of("master-memory.md").unwrap());
         assert_eq!(std::fs::read_to_string(root.join("daily-diary/current/2026-11-10/diary-1.md")).unwrap(), "# Diary\r\n\r\n## Morning - The clinic moved\r\nRows now.\r\n");
         assert_eq!(std::fs::read_to_string(root.join("main/relationship-memory.md")).unwrap(), "# Rin\nlikes coffee now\n");
