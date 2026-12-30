@@ -64,6 +64,8 @@ struct Reader {
     system: System,
     read_at: Option<Instant>,
     last: Option<Reading>,
+    /// each program has a reading of its own to be compared with
+    settled: bool,
 }
 
 pub struct Vitals {
@@ -82,7 +84,7 @@ impl Vitals {
         if guard.is_none() {
             // a system that cannot be read at all gives an empty reading, never a failure
             let Ok(system) = System::new() else { return Reading::default() };
-            *guard = Some(Reader { system, read_at: None, last: None });
+            *guard = Some(Reader { system, read_at: None, last: None, settled: false });
         }
         let Some(reader) = guard.as_mut() else { return Reading::default() };
         if let (Some(at), Some(last)) = (reader.read_at, &reader.last) {
@@ -115,8 +117,11 @@ impl Vitals {
             node_memory_bytes: me.and_then(|me| system.process(me)).map(|p| p.memory()),
             sessions_memory_bytes,
             sessions_processes,
-            busy: busiest(system, first),
+            // on Windows sysinfo keeps nothing of a program's first reading: the second is its whole life
+            // against the computer's, no measure of now
+            busy: busiest(system, first || (cfg!(windows) && !reader.settled)),
         };
+        reader.settled = !first;
         reader.read_at = Some(Instant::now());
         reader.last = Some(reading.clone());
         reading
@@ -218,6 +223,9 @@ mod tests {
         std::thread::sleep(KEEP_FOR + Duration::from_millis(300));
         let second = vitals.read();
         assert!(second.cpu_percent.is_some_and(|p| (0.0..=100.0).contains(&p)));
+        assert_eq!(second.busy.iter().all(|b| b.cpu_percent.is_none()), cfg!(windows), "a program's own figure comes with the third on Windows");
+        std::thread::sleep(KEEP_FOR + Duration::from_millis(300));
+        assert!(vitals.read().busy.iter().any(|b| b.cpu_percent.is_some()));
         let disk = second.disk.expect("the temp folder is on a disk");
         assert!(disk.total_bytes > 0 && disk.free_bytes <= disk.total_bytes);
     }

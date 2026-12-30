@@ -238,14 +238,24 @@ fn dev_owners(app: &AppHandle) -> (Vec<(u8, u32)>, Vec<(u8, PathBuf)>) {
     (sessions, projects)
 }
 
-/// Every process with its CPU (two samples a second apart), memory, owner and whether it may be closed.
-fn eaters(app: &AppHandle) -> Vec<Eater> {
+/// Every process, its CPU measured over the last second. sysinfo keeps nothing of a process's first reading on
+/// Windows, so the second one is its whole life against the computer's: what was busy days ago came first, and what is
+/// busy now stood at 0%. The second reading is the start here, the third the measure.
+fn measured() -> Option<sysinfo::System> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-    let Ok(mut system) = System::new() else { return Vec::new() };
+    let mut system = System::new().ok()?;
     let kind = ProcessRefreshKind::nothing().with_cpu().with_memory().with_exe(UpdateKind::OnlyIfNotSet).with_cwd(UpdateKind::OnlyIfNotSet);
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
-    std::thread::sleep(Duration::from_millis(1000));
-    system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    for pause in [sysinfo::MINIMUM_CPU_UPDATE_INTERVAL + Duration::from_millis(50), Duration::from_millis(1000)] {
+        std::thread::sleep(pause);
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    }
+    Some(system)
+}
+
+/// Every process with its CPU, memory, owner and whether it may be closed.
+fn eaters(app: &AppHandle) -> Vec<Eater> {
+    let Some(system) = measured() else { return Vec::new() };
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f32;
     let procs: HashMap<u32, Proc> = system
         .processes()
@@ -461,6 +471,28 @@ mod tests {
 
     fn eater(pid: u32, cpu: f32, mem_mb: u64) -> Eater {
         Eater { pid, name: format!("p{pid}"), cpu, mem_mb, owner: String::new(), closable: true }
+    }
+
+    #[test]
+    fn what_is_busy_now_is_measured_and_what_rests_is_not() {
+        let start = |words: &[&str]| {
+            let mut c = if cfg!(windows) { std::process::Command::new("cmd") } else { std::process::Command::new("sh") }; // platform: windows-only
+            c.args(words).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap()
+        };
+        let (mut busy, mut resting) = if cfg!(windows) {
+            (start(&["/C", "for /L %i in (0,0,1) do @rem"]), start(&["/C", "ping -n 30 127.0.0.1"]))
+        } else {
+            (start(&["-c", "while :; do :; done"]), start(&["-c", "sleep 30"]))
+        };
+        let system = measured().unwrap();
+        let of = |pid: u32| system.process(sysinfo::Pid::from_u32(pid)).map(|p| p.cpu_usage());
+        let (hot, cold) = (of(busy.id()), of(resting.id()));
+        for child in [&mut busy, &mut resting] {
+            crate::providers::end_process_tree(child);
+        }
+        // of one core; a crowded computer may give it less than the whole
+        assert!(hot.unwrap() > 15.0, "busy: {hot:?}");
+        assert!(cold.unwrap() < 5.0, "resting: {cold:?}");
     }
 
     #[test]
