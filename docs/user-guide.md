@@ -1161,7 +1161,7 @@ With **Paint** chosen, STUDIO becomes a painting room: tools and a colour wheel 
 - **Ask your companion to draw**: write a line in the chat (*"draw a moon over the hills"*) and pick a style chip if you like (**Anime**, **Watercolour**, **Pixel**, **Crayon**). It looks at your canvas and draws with vector strokes that animate onto the canvas, each thing on its own named layer (*"Alice - moon"*). Ask again (*"make the moon bigger"*) and only that layer changes; it never touches your layers.
 - **A reference picture**: paste, drop or pick one to send with your line. **Trace** shows it faintly under your drawing (it cannot be painted on and is never saved).
 - **What to expect**: the companion's drawings are playful, editable vector strokes, not photo-real renders. With Claude Code it draws through your plan; otherwise it uses your OpenAI key, and with neither it says so. Everything it draws is cleaned before it reaches the canvas: only shapes and colours are kept, never scripts, links or outside pictures.
-- **Saving**: **New**, **Open** (a strip of your paintings), **Save** and **Export** (a PNG wherever you choose). A painting is a folder in your memory folder, `media-generation/paint/<name>/`, and its finished picture also shows in the gallery.
+- **Saving**: **New**, **Open** (a strip of your paintings), **Save** and **Export** (a PNG wherever you choose). A painting is a folder in your memory folder, `media-generation/paint/<name>/`, and its finished picture also shows in the gallery. A new painting with a name you used before gets a number, so the old one stays.
 
 Your painting stays as you left it while you visit other rooms or other powers.
 
@@ -2900,8 +2900,8 @@ All of that is free and happens on your computer. Only one thing costs money: **
 
 ### Saving and exporting
 
-- **Save** (Ctrl+S) keeps the project, with every layer and setting, in your memory folder under `media-generation/photo/<name>/`; **Open recent** brings one back. Opening another picture over unsaved work asks for a second press.
-- **Export As** and the quick exports save the finished picture as PNG, JPG or WebP wherever you choose.
+- **Save** (Ctrl+S) keeps the project, with every layer and setting, in your memory folder under `media-generation/photo/<name>/`; **Open recent** brings one back. The name can be in any language. A new picture with a name you used before is kept beside the old one with a number (`Untitled 2`), and the line under the bar says so. Opening another picture over unsaved work asks for a second press.
+- **Export As** and the quick exports save the finished picture as PNG, JPG or WebP wherever you choose. **Export As** never replaces a file in the folder: a name that is taken gets a number.
 
 ### From DEV
 

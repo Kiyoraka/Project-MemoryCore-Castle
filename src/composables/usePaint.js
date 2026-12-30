@@ -20,8 +20,10 @@ export const paint = reactive({
   tolerance: 32,
   colour: '#5b4bff',
   last: '#ffffff',
+  // the name it is kept under already, '' until its first save
   name: '',
   dirty: false,
+  saving: false,
   // the chat: { who: 'member' | 'companion', text, ref (a reference picture's address), problem }
   chat: [],
   style: '',

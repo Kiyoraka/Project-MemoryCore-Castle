@@ -25,6 +25,26 @@ pub fn fenced_in(root: &Path, path: &str) -> Result<PathBuf, String> {
     }
 }
 
+/// A letter or digit a name keeps, in any script. The accents, vowel signs and tone marks that stand on
+/// a letter count as part of it (some, as in Thai or Hindi, are not letters by themselves).
+pub fn name_letter(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '\u{300}'..='\u{36f}' | '\u{610}'..='\u{61a}' | '\u{64b}'..='\u{65f}' | '\u{900}'..='\u{dff}' | '\u{e31}'..='\u{e4e}' | '\u{eb1}'..='\u{ece}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17d3}')
+}
+
+/// `name`, or the first of `name 2`, `name 3`... that nothing else has: a new thing never lands on
+/// another of the same name. At most `max` characters.
+pub fn free_name(name: &str, max: usize, taken: impl Fn(&str) -> bool) -> String {
+    let mut free = name.to_string();
+    let mut n = 2;
+    while taken(&free) {
+        let number = format!(" {n}");
+        let short: String = name.chars().take(max.saturating_sub(number.len())).collect();
+        free = format!("{}{number}", short.trim_end());
+        n += 1;
+    }
+    free
+}
+
 /// The type the screen needs for a picture or sound file, or None for anything else.
 pub fn mime(path: &Path) -> Option<&'static str> {
     match path.extension()?.to_str()?.to_lowercase().as_str() {
@@ -55,6 +75,13 @@ pub fn data_url(path: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_free_name_is_the_name_or_its_next_number_and_stays_short() {
+        assert_eq!(free_name("Beach", 60, |_| false), "Beach");
+        assert_eq!(free_name("Beach", 60, |n| ["Beach", "Beach 2"].contains(&n)), "Beach 3");
+        assert_eq!(free_name(&"x".repeat(10), 10, |n| n.len() == 10 && !n.contains(' ')), format!("{} 2", "x".repeat(8)));
+    }
 
     #[test]
     fn only_files_inside_the_folder_pass() {

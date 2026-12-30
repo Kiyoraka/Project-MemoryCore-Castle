@@ -28,6 +28,7 @@ import {
   photoSaveBack,
 } from '../api/castle.js'
 import { pictureCost } from '../components/appearance.js'
+import { savedLine } from '../components/savedname.js'
 import { doorDone, formatForPath, nativeOnly, readRequest, takeOnce } from './photo/photoDoor.js'
 import { applyAdjust, cleanName, emptyAdjust, hexToRgba, isAdjustEmpty, maskBounds, newDoc, renameLayer, restorePixels, setLayer } from './photo/engine.js'
 import { addNoise, colorRange, contentAwareFill, drawShape, gaussianBlur, grabCut, invertMask, median, refineMask, skyMask, unsharp, vignette } from './photo/engine2.js'
@@ -160,6 +161,9 @@ const viewMask = ref('')
 const transformT = ref(null)
 const histogram = ref(null)
 const dirty = ref(false)
+// this picture's own record of the name it is kept under ('' until its first save); each picture opened gets a
+// new one, so a slow save never names another picture
+const savedAs = ref({ name: '' })
 const pills = ref([])
 const sayLines = ref([])
 const asking = ref(false)
@@ -306,6 +310,7 @@ function startDoc(next, title) {
   historyTick.value++
   selectedId.value = next.layers.at(-1)?.id ?? ''
   name.value = cleanName(title)
+  savedAs.value = { name: '' }
   pills.value = []
   problem.value = ''
   dirty.value = false
@@ -443,6 +448,7 @@ async function openRecent(entry) {
   try {
     const got = await photoLoad(entry.name)
     startDoc(restorePixels(normaliseDoc3(got?.doc, BLENDS), got?.layers), entry.name)
+    savedAs.value.name = entry.name
     showRecent.value = false
   } catch (reason) {
     say(String(reason))
@@ -478,12 +484,18 @@ async function save() {
   busy.value = 'save'
   try {
     const d = doc.value
+    const mine = savedAs.value
+    const asked = cleanName(name.value)
     const layers = []
     for (const l of d.layers) if (l.kind === 'image') layers.push({ id: l.id, png: await canvas.value.layerPngBase64(l.id) })
-    const answer = await photoSave({ name: cleanName(name.value), doc: stripForSave(d), layers })
-    name.value = answer?.name || cleanName(name.value)
-    dirty.value = false
-    say(`Saved as "${name.value}".`)
+    const kept = (await photoSave({ name: asked, was: mine.name, doc: stripForSave(d), layers }))?.name || asked
+    // another picture may have been opened while this one was being written
+    mine.name = kept
+    if (mine === savedAs.value) {
+      name.value = kept
+      if (doc.value === d) dirty.value = false
+    }
+    say(savedLine(asked, kept, 'picture'))
   } catch (reason) {
     say(String(reason))
   } finally {

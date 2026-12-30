@@ -400,6 +400,22 @@ pub fn doc_load(memory: &Path, kind: &str, name: &str) -> Option<String> {
     conn.exec_first("SELECT doc FROM studio_docs WHERE kind = ? AND name = ?", (kind, name)).ok()?
 }
 
+/// Whether a saved picture or painting already has this name: a folder with anything in it, or a row
+/// (the database reads some names as one that are two folders: "Cafe" and "Café").
+pub fn doc_taken(memory: &Path, kind: &str, name: &str) -> bool {
+    let folder = memory.join("media-generation").join(kind).join(name);
+    std::fs::read_dir(folder).is_ok_and(|mut inside| inside.next().is_some()) || doc_load(memory, kind, name).is_some()
+}
+
+/// The name a picture or painting is saved under: `name` while it is the one it already has (`was`, in
+/// small or capital letters), else the first free one, so it never replaces another.
+pub fn doc_name(memory: &Path, kind: &str, name: &str, was: Option<String>) -> String {
+    match was {
+        Some(was) if was.to_lowercase() == name.to_lowercase() => was,
+        _ => crate::files::free_name(name, 60, |n| doc_taken(memory, kind, n)),
+    }
+}
+
 /// The names of a studio's documents kept as rows (after taking in any files).
 pub fn doc_names(memory: &Path, kind: &str) -> Option<Vec<String>> {
     let mut conn = crate::store::source(memory)?;

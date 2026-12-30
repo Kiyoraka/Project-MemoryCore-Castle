@@ -438,4 +438,5 @@ describe('history', () => {
 it('cleans a name for a file', () => {
   expect(cleanName('  my/photo:*1  ')).toBe('myphoto1')
   expect(cleanName('')).toBe('Untitled')
+  for (const name of ['صورة ١', 'น้ำ', 'हिन्दी', '海の写真', 'Café']) expect(cleanName(name)).toBe(name)
 })

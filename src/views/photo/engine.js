@@ -762,7 +762,8 @@ export class History {
   }
 }
 
-// A name fit for a file: letters, digits, spaces, dashes and underscores.
+// A name fit for a file: letters (of any script, with their marks), digits, spaces, dashes and underscores.
 export function cleanName(name) {
-  return String(name || '').replace(/[^\w\- ]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Untitled'
+  const kept = String(name || '').replace(/[^\p{L}\p{M}\p{N}_\- ]+/gu, '').replace(/\s+/g, ' ').trim()
+  return [...kept].slice(0, 60).join('').trim() || 'Untitled'
 }
