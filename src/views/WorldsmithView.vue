@@ -548,6 +548,49 @@ watch(attached, (game) => game || stopAuto())
   padding: 0;
   border-radius: 10px;
 }
+.tools-button,
+.first-use button,
+.canvas-bar button,
+.tag button,
+.details button,
+button.recipe,
+.recipe.proposed button {
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.2));
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.first-use button,
+.canvas-bar button,
+.tag button,
+.details button,
+.recipe.proposed button {
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.first-use button {
+  justify-self: center;
+  padding: 8px 20px;
+}
+.first-use .primary,
+.canvas-bar .primary {
+  border-color: transparent;
+  background: var(--accent, #b7a6ff);
+  color: #07142e;
+  font-weight: 600;
+}
+.tools-button:hover,
+.canvas-bar button:hover:not(:disabled, .primary) {
+  background: var(--hover, rgba(255, 255, 255, 0.1));
+}
+.first-use button:disabled,
+.canvas-bar button:disabled,
+.details button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .tools-button svg {
   width: 20px;
   height: 20px;
@@ -751,6 +794,10 @@ watch(attached, (game) => game || stopAuto())
   backdrop-filter: blur(14px);
   overflow: auto;
 }
+/* the panel is glass: what lies under the chooser would show through its words */
+.chooser ~ * {
+  visibility: hidden;
+}
 .chooser-head {
   display: flex;
   align-items: baseline;
@@ -767,6 +814,7 @@ watch(attached, (game) => game || stopAuto())
   gap: 14px;
 }
 .tool-card {
+  font: inherit;
   display: grid;
   justify-items: start;
   gap: 6px;
@@ -871,6 +919,8 @@ watch(attached, (game) => game || stopAuto())
   opacity: 0.7;
 }
 .link {
+  font: inherit;
+  font-size: 0.85rem;
   background: none;
   border: none;
   color: var(--accent, #b7a6ff);

@@ -15,7 +15,10 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: Move back to files dropped what has no file of its own, such as notes, the calendar, receipts and saved logins. It keeps a whole copy of the database first, and can be tried again without writing diary pages twice (#237, thanks, SherlockianAsh).
 - Fixed: in an installed Castle the Log had crooked columns and no colours. It is a real terminal again, and stays readable on a theme with light panels (#231, thanks, Ruebe56).
 - Fixed: Stop could take several seconds on Windows, and what it stopped went on meanwhile. ComfyUI, Codex, a video download, a project's run and a git past its time limit now end at once.
-- Fixed: DIARY's five tabs, and the days Find a memory finds, were plain grey boxes; they wear your theme now.
+- Fixed: when your computer was at its limit, the notice named programs that had been busy days ago, with Close beside them. It names the ones busy now.
+- Fixed: buttons in DIARY, WORLDSMITH and FINANCE, and the days Find a memory finds, were plain grey boxes; they wear your theme now.
+- Fixed: SCRIPTORIUM says that it is getting your first page ready; its buttons only stood grey for some seconds. In a narrow window its message box no longer shows through the resting card, and MUSIC STUDIO's Add stays inside its frame.
+- Castle no longer carries the source text of its Settings pages inside it; an antivirus could take it for something bad.
 - Fixed: the test of an ElevenLabs key made only for voices called it a wrong key (#232, thanks, SherlockianAsh).
 - Fixed: the settings of the Pet and Solat cards ran off the edge of the window when the card stood on the right.
 - Fixed: the backup page said GitHub's sign-in opens in the Log; it opens in a small window of its own, and the page now says so.

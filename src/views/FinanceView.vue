@@ -218,6 +218,31 @@ h2 {
   gap: 10px;
 }
 
+.month button,
+.actions button,
+.latest-head button {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.month button:hover,
+.actions button:hover:not(:disabled),
+.latest-head button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.actions button:disabled,
+.latest-head button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .problem {
   color: var(--danger, #e07070);
 }
@@ -280,7 +305,7 @@ h2 {
   gap: 8px;
 }
 
-.keep {
+.actions .keep {
   border-color: var(--accent);
 }
 

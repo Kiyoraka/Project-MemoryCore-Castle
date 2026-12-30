@@ -109,6 +109,7 @@ function addTyped() {
 
 .typed input {
   flex: 1;
+  min-width: 0;
   padding: 6px 9px;
   border: 1px solid var(--line);
   border-radius: 8px;

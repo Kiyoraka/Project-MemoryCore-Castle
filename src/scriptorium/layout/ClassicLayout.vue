@@ -399,5 +399,10 @@ const titleOf = (b) => (b.ready ? b.title : `${b.title} - comes to ${label.value
   .chat {
     grid-column: 1 / -1;
   }
+  /* so low that the resting card lies over the message box, which must not show through it */
+  .chat :deep(.asleep) {
+    background: var(--background, #0b1024);
+    padding: 8px;
+  }
 }
 </style>

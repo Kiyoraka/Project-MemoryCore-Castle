@@ -801,7 +801,15 @@ onMounted(async () => {
       if (payload && payload.doc === doc.value) refresh().catch(() => {})
     })
   }
+  // the first page reads every font of this computer, seconds on a cold or busy one: say so, or the grey
+  // buttons look broken
+  const READING = 'Getting your first page ready: reading the fonts of this computer…'
+  const slow = setTimeout(() => {
+    if (busy.value && doc.value === null) status.value = READING
+  }, 700)
   await step(() => show('scroll'))
+  clearTimeout(slow)
+  if (status.value === READING) status.value = ''
   await loadRecent()
 })
 
