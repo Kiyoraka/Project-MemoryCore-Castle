@@ -603,12 +603,14 @@ pub async fn db_restore(app: AppHandle) -> Result<String, String> {
         let store = app.state::<SettingsStore>();
         let folder = memory_folder(&store)?;
         let mut conn = crate::memdb::open_for(&folder)?;
-        crate::memdb::migrate(&mut conn)?;
+        // a restore cut off before its end is simply made again
+        if !crate::memdb::unfinished(&mut conn) {
+            crate::memdb::migrate(&mut conn)?;
+        }
         if crate::store::moved_in(&mut conn) {
             return Err("This database already holds a memory, so nothing was restored over it.".into());
         }
         let line = crate::door::restore(&mut conn, &folder.join(crate::backup::DUMP_FILE))?;
-        crate::memdb::migrate(&mut conn)?;
         let _ = crate::mirror::sync_skills(&mut conn, &folder);
         // the rooms the member removed on the old PC stay removed here
         let _ = crate::rooms::settle(&app, &mut conn);

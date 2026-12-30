@@ -179,8 +179,7 @@ pub fn place_of(text: Option<&str>, known: impl Fn(&Access) -> bool) -> Place {
 
 // ---------- the database ----------
 
-/// Stands in a database while a memory is copied into it, and goes last: a copy cut off is never taken for a memory.
-const UNFINISHED: &str = "castle_copy_unfinished";
+use crate::memdb::UNFINISHED;
 /// Tables whose rows are no memory: Castle's own list of its changes, and what a migration writes by itself.
 const NO_MEMORY: [&str; 2] = ["schema_migrations", "market_setting"];
 
@@ -191,6 +190,13 @@ fn counts(rows: &BTreeMap<String, u64>) -> Counts {
     let all: u64 = rows.iter().filter(|(t, _)| !memdb_cache(t) && !NO_MEMORY.contains(&t.as_str())).map(|(_, n)| n).sum();
     c.other = all - (c.diary + c.files + c.reminders + c.projects);
     c
+}
+
+/// True when a database holds anything its member put there. A new database holds none.
+pub(crate) fn has_rows(conn: &mut Conn) -> Result<bool, String> {
+    let mut rows = table_rows(conn)?;
+    rows.remove(UNFINISHED);
+    Ok(counts(&rows).any())
 }
 
 /// What a database holds before anything is written there, and whether a copy to it was cut off. One with tables that
@@ -264,7 +270,7 @@ pub fn check_blocking(folder: &Path, access: &Access) -> Result<Checked, String>
 
 /// Castle's tables made at a new place, or why its user may not.
 fn prepare(conn: &mut Conn) -> Result<(), String> {
-    memdb::migrate(conn).map(|_| ()).map_err(|why| format!("{why} That user needs every right on its own database (CREATE, ALTER, INDEX, DROP, SELECT, INSERT, UPDATE, DELETE, REFERENCES)."))
+    memdb::migrate_all(conn).map(|_| ()).map_err(|why| format!("{why} That user needs every right on its own database (CREATE, ALTER, INDEX, DROP, SELECT, INSERT, UPDATE, DELETE, REFERENCES)."))
 }
 
 const DUMP_PREFIX: &str = "castle-memory-move-";
@@ -295,8 +301,8 @@ fn copy(from: &mut Conn, to: &mut Conn) -> Result<(), String> {
     let dump = Dump(std::env::temp_dir().join(format!("{DUMP_PREFIX}{}.sql", std::process::id())));
     let before = checksums(from)?;
     crate::door::dump(from, &dump.0)?;
-    to.query_drop(format!("CREATE TABLE IF NOT EXISTS `{UNFINISHED}` (since DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)")).map_err(|_| "That user may not make tables in its database.".to_string())?;
-    crate::door::restore(to, &dump.0)?;
+    memdb::begin_copy(to)?;
+    crate::door::replay(to, &dump.0)?;
     prepare(to)?;
     let wrong = differences(&table_rows(from)?, &table_rows(to)?);
     if !wrong.is_empty() {
@@ -306,7 +312,7 @@ fn copy(from: &mut Conn, to: &mut Conn) -> Result<(), String> {
     if !written.is_empty() {
         return Err(format!("Something was written to the memory during the copy ({}), so Castle stayed where it was. Try again when nothing is running.", written.join(", ")));
     }
-    to.query_drop(format!("DROP TABLE `{UNFINISHED}`")).map_err(|_| "The copy could not be finished. Try again.".to_string())
+    memdb::end_copy(to)
 }
 
 /// Points the memory at `access`: copies the memory over when the new place is empty and the

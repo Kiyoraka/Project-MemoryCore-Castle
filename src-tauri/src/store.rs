@@ -16,6 +16,9 @@ pub const PAGE_PREFIX: &str = "db/";
 
 /// True once anything of the memory is in the database.
 pub fn moved_in(conn: &mut Conn) -> bool {
+    if crate::memdb::unfinished(conn) {
+        return false; // a restore cut off half way is not a memory
+    }
     conn.query_first::<u64, _>(
         "SELECT (SELECT COUNT(*) FROM imported_files) + (SELECT COUNT(*) FROM diary_entries) + (SELECT COUNT(*) FROM memory_files) \
          + (SELECT COUNT(*) FROM reminders) + (SELECT COUNT(*) FROM projects)",
