@@ -1,0 +1,128 @@
+/* The start-up screen, linked from index.html so it is there before any script. */
+html,
+body {
+  margin: 0;
+  background: #050b1f;
+}
+#castle-loader {
+  --loader-accent: #8fb8ff;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 38%, #12214f 0%, #070e28 58%, #030614 100%);
+  color: #eef3ff;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  transition: opacity 0.45s ease;
+}
+#castle-loader.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-castle-bare] #castle-loader {
+  display: none !important;
+}
+#castle-loader .art {
+  position: absolute;
+  inset: 0;
+  background: url('/loader/loader.webp') center / cover no-repeat;
+}
+#castle-loader .shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(3, 6, 20, 0.88) 0%, rgba(3, 6, 20, 0.35) 34%, rgba(3, 6, 20, 0) 60%);
+}
+#castle-loader .panel {
+  position: relative;
+  width: min(640px, 86vw);
+  padding: 0 0 7vh;
+  text-align: center;
+}
+#castle-loader .brand {
+  font-size: 12px;
+  letter-spacing: 0.42em;
+  color: var(--loader-accent);
+  text-shadow: 0 0 18px var(--loader-accent);
+}
+#castle-loader .quip {
+  min-height: 2.6em;
+  margin: 12px 0 14px;
+  font-size: 17px;
+  line-height: 1.4;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+#castle-loader .bar {
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#castle-loader .bar i {
+  display: block;
+  height: 100%;
+  width: 4%;
+  border-radius: 4px;
+  background: var(--loader-accent);
+  box-shadow: 0 0 12px var(--loader-accent);
+  transition: width 0.35s ease;
+}
+#castle-loader .status {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: rgba(238, 243, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#castle-loader .status code {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  font-size: 12px;
+  color: #eef3ff;
+}
+/* where the words sit, when a theme asks (loader.position in theme.json) */
+#castle-loader.pos-center {
+  align-items: center;
+}
+#castle-loader.pos-center .panel {
+  padding: 0;
+}
+#castle-loader.pos-center .shade {
+  background: radial-gradient(ellipse at center, rgba(3, 6, 20, 0.7) 0%, rgba(3, 6, 20, 0) 62%);
+}
+#castle-loader.pos-top {
+  align-items: flex-start;
+}
+#castle-loader.pos-top .panel {
+  padding: 7vh 0 0;
+}
+#castle-loader.pos-top .shade {
+  background: linear-gradient(to bottom, rgba(3, 6, 20, 0.88) 0%, rgba(3, 6, 20, 0.35) 34%, rgba(3, 6, 20, 0) 60%);
+}
+#castle-loader .version {
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(238, 243, 255, 0.6);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+}
+#castle-loader .version:empty {
+  display: none;
+}
+#castle-loader .status code:empty {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #castle-loader,
+  #castle-loader .bar i {
+    transition: none;
+  }
+}
