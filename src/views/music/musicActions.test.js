@@ -23,6 +23,7 @@ import {
   sectionsOf,
   seedKind,
   setSectionLyrics,
+  songUnsaved,
   stateForHer,
   stemGain,
   undoLast,
@@ -545,5 +546,30 @@ describe('timing files', () => {
     expect(selectionForHer(s)).toEqual({ from: 40, to: 60, section: 'Chorus', lyrics: 'c\nd' })
     // across sections, mostly in none of them: no section is named
     expect(selectionForHer({ ...s, selection: { from: 20, to: 140 } }).section).toBeUndefined()
+  })
+})
+
+describe('a song only the page holds', () => {
+  const run = (s, name, values) => runAction(s, name, values).state
+
+  it('a blank song, and one just opened, hold nothing unsaved', () => {
+    expect(songUnsaved(newState())).toBe(false)
+    const opened = run(newState(), 'song.open', { album: 'a', track: 1, title: 'Rain', lyrics: 'la' })
+    expect(songUnsaved(opened, opened)).toBe(false)
+    expect(songUnsaved(run(run(opened, 'stems.set', { stems: [{ name: 'drums', path: 'd.mp3' }] }), 'dial.set', { name: 'length', value: 90 }), opened)).toBe(false)
+  })
+
+  it('new words are unsaved until the shelf has them', () => {
+    const s = run(newState(), 'draft.set', { lyrics: 'new words' })
+    expect(songUnsaved(s)).toBe(true)
+    expect(songUnsaved(s, newState(), { title: 'Rain', style: '', lyrics: 'other' })).toBe(true)
+    expect(songUnsaved(s, newState(), { title: 'Rain', style: '', lyrics: 'new words' })).toBe(false)
+  })
+
+  it('a changed stem is work, and put back it is not', () => {
+    const s = run(newState(), 'stems.set', { stems: [{ name: 'drums', path: 'd.mp3' }] })
+    const muted = run(s, 'stem.mute', { stem: 'drums', on: true })
+    expect(songUnsaved(muted)).toBe(true)
+    expect(songUnsaved(run(muted, 'stem.mute', { stem: 'drums', on: false }))).toBe(false)
   })
 })

@@ -997,6 +997,7 @@ macro_rules! castle_handlers {
                 chatroom::room_file,
                 chatroom::room_picture_save,
                 update::update_check,
+                update::update_download,
                 update::update_install,
                 update::version_seen,
                 update::releases_page,

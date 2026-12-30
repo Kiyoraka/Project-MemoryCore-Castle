@@ -3,6 +3,7 @@
 // here (the room only shows them); the companion's layers keep their cleaned SVG.
 import { markRaw, reactive } from 'vue'
 import { newId } from '../components/paint/layers.js'
+import { useUnsaved } from './useUnsaved.js'
 import { cleanSvg, svgDataUrl } from '../components/paint/svgclean.js'
 
 export const CANVAS_W = 1280
@@ -32,6 +33,9 @@ export const paint = reactive({
   // a layer's small picture, by its id
   thumbs: {},
 })
+
+// kept for the whole run, so its unsaved strokes are too
+useUnsaved('paint', () => paint.dirty)
 
 export function makeCanvas(width, height) {
   const canvas = document.createElement('canvas')

@@ -1,6 +1,6 @@
 // The only file that talks to Castle's Rust core.
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
+import { emit, listen } from '@tauri-apps/api/event'
 import { typeLine } from '../components/typeline.js'
 import { devSlotOf, pasted } from '../views/dev/devtabs.js'
 import { nodeRoomOf } from '../views/command/command.js'
@@ -515,6 +515,9 @@ export const roomWindowClose = (room) => invoke('room_window_close', { room })
 // the rooms that were out when Castle quit, out again (once Castle has loaded)
 export const roomWindowsRestore = () => invoke('room_windows_restore')
 export const onRoomWindow = (handler) => listen('room-window', (event) => handler(event.payload))
+// a room's own window tells the main one what is at work there (rooms/windowbusy.js)
+export const roomBusySay = (state) => emit('room-busy', state)
+export const onRoomBusy = (handler) => listen('room-busy', (event) => handler(event.payload))
 export const worldIdentify = (index) => invoke('world_identify', { index })
 export const castleMoveToScreen = (index) => invoke('castle_move_to_screen', { index })
 export const worldMusic = (patch) => invoke('world_music', { music: patch.music ?? null, volume: patch.volume ?? null })
@@ -639,6 +642,8 @@ export const roomCardSave = (text) => invoke('room_card_save', { text })
 
 // Updates (official builds only). -> { official, version, available, notes, message }
 export const updateCheck = () => invoke('update_check')
+// down and checked first, installed after one more look for unsaved work
+export const updateDownload = () => invoke('update_download')
 export const updateInstall = () => invoke('update_install')
 // remembers the version whose "What's new" was shown; answers the one seen before
 export const versionSeen = (version) => invoke('version_seen', { version })

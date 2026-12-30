@@ -157,7 +157,17 @@ async fn check(_app: &AppHandle, version: String) -> UpdateStatus {
     UpdateStatus { official: true, version, available: None, notes: None, message: "This build was made without the updater.".into(), can_install: false, release_url: None }
 }
 
-/// Downloads, checks the signature, installs and restarts. The page has saved the diary first.
+/// Downloads the update and checks its signature; it is kept until `update_install`. Apart from the
+/// installing, so the page can look once more for work begun meanwhile.
+#[tauri::command]
+pub async fn update_download(app: AppHandle) -> Result<(), String> {
+    if !official() {
+        return Err("Your own build does not update itself.".into());
+    }
+    download(&app).await
+}
+
+/// Installs the update that came down and restarts. The page has saved the diary first.
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
     if !official() {
@@ -167,19 +177,39 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
 }
 
 #[cfg(feature = "official")]
-async fn install(app: &AppHandle) -> Result<(), String> {
+static READY: Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>> = Mutex::new(None);
+
+#[cfg(feature = "official")]
+async fn download(app: &AppHandle) -> Result<(), String> {
     let updater = app.updater().map_err(|_| "Updates could not be started.".to_string())?;
     let update = updater.check().await.map_err(|_| "Updates could not be checked.".to_string())?.ok_or("Castle is already up to date.")?;
+    // already here from a try that was put off
+    if READY.lock().unwrap().as_ref().is_some_and(|(kept, _)| kept.version == update.version) {
+        return Ok(());
+    }
+    let bytes = update.download(|_, _| {}, || {}).await.map_err(|_| "The update could not be downloaded. Castle stays as it is.".to_string())?;
+    *READY.lock().unwrap() = Some((update, bytes));
+    Ok(())
+}
+
+#[cfg(feature = "official")]
+async fn install(app: &AppHandle) -> Result<(), String> {
+    let (update, bytes) = READY.lock().unwrap().take().ok_or("The update has not come down yet.")?;
     // the installer may end Castle before any exit event: the tabs are kept as they stand now,
     // and a video download stops here
     crate::browser_session::leave();
     crate::downloads_video::leave(app);
-    if update.download_and_install(|_, _| {}, || {}).await.is_err() {
+    if update.install(bytes).is_err() {
         crate::browser_session::stay();
         crate::downloads_video::stay();
         return Err("The update could not be installed. Castle stays as it is.".to_string());
     }
     app.restart();
+}
+
+#[cfg(not(feature = "official"))]
+async fn download(_app: &AppHandle) -> Result<(), String> {
+    Err("This build was made without the updater.".into())
 }
 
 #[cfg(not(feature = "official"))]

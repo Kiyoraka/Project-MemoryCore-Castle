@@ -87,11 +87,15 @@ const props = defineProps({
   aiName: { type: String, default: 'AI' },
 })
 
+const emit = defineEmits(['unsaved'])
+
 const editor = ref('scroll')
 // each editor's open document, so switching back finds it as it was
 const docs = reactive({})
 // per document: { title, path, mark (the newest done step when opened or saved), dirty, page }
 const files = reactive({})
+// said to the host, which must not close over it
+watch(() => Object.values(files).some((f) => f.dirty), (on) => emit('unsaved', on), { flush: 'sync' })
 const doc = ref(null)
 const page = ref(0)
 const nav = shallowRef({ kind: 'pages', count: 1 })
@@ -799,6 +803,8 @@ onMounted(async () => {
   if (typeof props.api.onChanged === 'function') {
     stopChanged = await props.api.onChanged((payload) => {
       if (payload && payload.doc === doc.value) refresh().catch(() => {})
+      // changed while another document is on show: counted as unsaved, and read again when it is shown
+      else if (files[payload?.doc]) files[payload.doc].dirty = true
     })
   }
   await step(() => show('scroll'))

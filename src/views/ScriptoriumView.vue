@@ -5,6 +5,7 @@
 // and closes its documents.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import TerminalPanel from '../components/TerminalPanel.vue'
+import { useUnsaved } from '../composables/useUnsaved.js'
 import ScriptoriumRoom from '../scriptorium/ScriptoriumRoom.vue'
 import {
   onScriptoriumChanged,
@@ -46,6 +47,8 @@ defineProps({
 const ready = ref(false)
 const stamp = ref(0)
 const problem = ref('')
+const unsaved = ref(false)
+useUnsaved('scriptorium', unsaved)
 
 // the room shell's api: the Castle's edge to the scriptorium crate
 const api = {
@@ -102,7 +105,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="scriptorium-view">
-    <ScriptoriumRoom :layout="layout" :api="api" :ai-name="companion">
+    <ScriptoriumRoom @unsaved="unsaved = $event" :layout="layout" :api="api" :ai-name="companion">
       <template #chat>
         <div class="chat" style="--panel-left: 0px; --panel-top: 0px; --panel-bottom: 0px; --panel-width: 100%">
           <TerminalPanel v-if="ready" room="scriptorium" :settings-stamp="stamp" :companion="companion" :cli="cli" @setup="prepare" @settings="prepare" />
