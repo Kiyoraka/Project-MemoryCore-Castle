@@ -10,7 +10,7 @@ mod math;
 mod stats;
 mod text;
 
-use super::eval::{Ctx, Frame};
+use super::eval::{Ctx, Frame, Reach};
 use super::parse::Expr;
 use super::value::*;
 
@@ -229,27 +229,41 @@ impl Criterion {
     }
 }
 
-/// Positions (row-major indices) of a rectangle matching every (range, criterion) pair; all the
-/// ranges must share one shape.
-pub(crate) fn criteria_hits(cx: &Ctx, pairs: &[(Value, Value)], shape: Option<(usize, usize)>) -> Result<(Vec<bool>, usize, usize), ErrKind> {
-    let mut mask: Option<Vec<bool>> = None;
-    let (mut rows, mut cols) = shape.unwrap_or((0, 0));
+/// Where a rectangle matches every (range, criterion) pair.
+pub(crate) struct Hits {
+    /// Row by row.
+    pub mask: Vec<bool>,
+    pub rows: usize,
+    pub cols: usize,
+    /// Matching cells past the part of the ranges that was read (they are all empty).
+    pub beyond: f64,
+    /// How far the ranges were read, for the values that go with them.
+    pub reach: Reach,
+}
+
+/// Finds the matches of every (range, criterion) pair; all the ranges, and `target` when there is one,
+/// must share one shape.
+pub(crate) fn criteria_hits(cx: &Ctx, pairs: &[(Value, Value)], target: Option<&Value>) -> Result<Hits, ErrKind> {
+    let ranges = target.into_iter().chain(pairs.iter().map(|p| &p.0));
+    let reach = cx.reach_same(ranges.clone())?;
+    let mut hits: Option<Hits> = None;
     for (range, crit) in pairs {
-        let arr = cx.array(range);
-        if mask.is_none() && shape.is_none() {
-            rows = arr.rows;
-            cols = arr.cols;
-        }
-        if arr.rows != rows || arr.cols != cols {
+        let arr = cx.array_in(range, reach)?;
+        let c = Criterion::parse(crit, cx.date1904);
+        let past = match range {
+            Value::Ref(a) if c.matches(&Value::Blank) => a.range.rows() as f64 * a.range.cols() as f64 - arr.data.len() as f64,
+            _ => 0.0,
+        };
+        let h = hits.get_or_insert_with(|| Hits { mask: vec![true; arr.data.len()], rows: arr.rows, cols: arr.cols, beyond: past, reach });
+        if arr.rows != h.rows || arr.cols != h.cols {
             return Err(ErrKind::Value);
         }
-        let c = Criterion::parse(crit, cx.date1904);
-        let m = mask.get_or_insert_with(|| vec![true; rows * cols]);
-        for (i, v) in arr.data.iter().enumerate() {
-            if m[i] && !c.matches(v) {
-                m[i] = false;
+        h.beyond = h.beyond.min(past);
+        for (hit, v) in h.mask.iter_mut().zip(&arr.data) {
+            if *hit && !c.matches(v) {
+                *hit = false;
             }
         }
     }
-    Ok((mask.unwrap_or_else(|| vec![true; rows * cols]), rows, cols))
+    hits.ok_or(ErrKind::Value)
 }

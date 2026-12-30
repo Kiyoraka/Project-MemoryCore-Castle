@@ -4,6 +4,7 @@
 //
 // Env vars Castle sets when it starts this: WA_AUTH_DIR (where the paired session is kept, so a
 // restart does not ask for the QR again), WA_PORT (the local port this door listens on),
+// WA_KEY (a new secret for each start; see fromCastle),
 // WA_MEDIA_DIR (where a picture sent in a chat is saved for Castle to take; Castle moves it on or
 // deletes it).
 //
@@ -20,6 +21,7 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { makeWASocket, useMultiFileAuthState, DisconnectReason, isJidGroup, isJidBroadcast, isJidStatusBroadcast, downloadContentFromMessage } from '@whiskeysockets/baileys'
 
 // v1: one-to-one chats only, no groups/broadcasts/status updates
@@ -27,6 +29,7 @@ const isOneToOne = (jid) => !!jid && !isJidGroup(jid) && !isJidBroadcast(jid) &&
 
 const AUTH_DIR = process.env.WA_AUTH_DIR ?? './castle-whatsapp-auth'
 const PORT = Number(process.env.WA_PORT ?? 51847)
+const KEY = process.env.WA_KEY ?? ''
 const MEDIA_DIR = process.env.WA_MEDIA_DIR ?? null
 // a picture over this is not saved (Castle takes receipts up to 25 MB)
 const MAX_PICTURE = 25 * 1024 * 1024
@@ -153,8 +156,21 @@ function readBody(req) {
   })
 }
 
+// Any program on this computer, and any page in its browser, can knock on a local door: it could read
+// the member's messages and send in their name. So each request brings a random number and a proof
+// made of it and the key, and the answer brings a proof of its own, so Castle knows it was this helper
+// that answered. A proof is good for its own request only (`GET /status`), never for another. The key itself is never sent. Without a key the door stays shut.
+const proof = (side, once) => createHash('sha256').update(`${KEY}:${side}:${once}`).digest('hex')
+
+function fromCastle(req) {
+  const once = String(req.headers['x-castle-once'] ?? '')
+  return KEY !== '' && /^[0-9a-f]{32}$/.test(once) && req.headers['x-castle-proof'] === proof(`${req.method} ${req.url}`, once)
+}
+
 const server = http.createServer(async (req, res) => {
   try {
+    if (!fromCastle(req)) return json(res, 403, { error: 'only for Castle' })
+    res.setHeader('x-castle-proof', proof('helper', req.headers['x-castle-once']))
     // local-only by design: this door is bound to 127.0.0.1 below, never the network
     if (req.method === 'GET' && req.url === '/status') {
       return json(res, 200, { paired: !!(state?.creds?.me || state?.creds?.registered), connected, qr: latestQr, problem: lastProblem })

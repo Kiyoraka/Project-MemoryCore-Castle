@@ -61,6 +61,19 @@ export function newState() {
   }
 }
 
+// What only the page holds besides the words: the marked parts, the changed stems, the loops and the seeds.
+const handOf = (s) =>
+  JSON.stringify([s.sections, s.stems.filter((x) => x.muted || x.solo || x.volume !== 1).map((x) => [x.name, x.muted, x.solo, x.volume]), s.loops, s.karaoke, s.seeds.map((x) => x.path)])
+
+/**
+ * True while the page holds work no file has. `rest`: the state when the song was opened or begun;
+ * `track`: the song on the shelf, whose words count as saved once it has them.
+ */
+export function songUnsaved(s, rest = newState(), track = null) {
+  if (handOf(s) !== handOf(rest)) return true
+  return Object.keys(s.draft).some((key) => s.draft[key] !== rest.draft[key] && s.draft[key] !== track?.[key])
+}
+
 // ---------- cleaning values ----------
 
 const fail = (text) => {

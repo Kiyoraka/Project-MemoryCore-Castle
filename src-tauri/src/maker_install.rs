@@ -10,6 +10,7 @@
 //!
 //! A program already there is never replaced, and the member's own PATH is left alone: Castle looks in these folders.
 
+use crate::answer::{self, Within};
 use crate::settings::Cli;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -109,7 +110,7 @@ fn client() -> Result<reqwest::blocking::Client, String> {
 
 fn newest(cli: Cli) -> Result<Release, String> {
     let read = |url: &str| {
-        client()?.get(url).send().and_then(|r| r.error_for_status()).and_then(|r| r.text()).map_err(|_| format!("{} could not be reached at its maker's address. Check the internet connection and try again.", cli.label()))
+        client()?.get(url).send().and_then(|r| r.error_for_status()).map_err(answer::Unread::from).and_then(|r| r.text_within(answer::JSON, Duration::from_secs(30))).map_err(|_| format!("{} could not be reached at its maker's address. Check the internet connection and try again.", cli.label()))
     };
     match cli {
         Cli::Gemini => google_release(&read(&format!("{GOOGLE_LIST}/windows_{}.json", if is_arm() { "arm64" } else { "amd64" }))?),

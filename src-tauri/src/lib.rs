@@ -1,6 +1,7 @@
 //! MemoryCore Castle: a full-screen desktop that hosts the member's own AI CLI
 //! (Claude Code or Codex) inside their MemoryCore folder.
 
+mod answer;
 mod agents;
 mod appearance;
 mod env_view;
@@ -21,6 +22,7 @@ mod cmd_phone;
 mod phone_run;
 mod dev_run;
 mod apps;
+mod asset_door;
 mod shell;
 mod thumbs;
 mod backup;
@@ -878,6 +880,7 @@ macro_rules! castle_handlers {
                 room_window::room_windows,
                 room_window::room_window_open,
                 room_window::room_window_close,
+                room_window::room_window_unsaved,
                 room_window::room_windows_restore,
                 world::world_screens,
                 world::world_apply,
@@ -1017,6 +1020,7 @@ macro_rules! castle_handlers {
                 chatroom::room_file,
                 chatroom::room_picture_save,
                 update::update_check,
+                update::update_download,
                 update::update_install,
                 update::version_seen,
                 update::releases_page,
@@ -1236,6 +1240,8 @@ pub fn run() {
     builder
         // the sealed address packs are served from (packs.rs): only checked packs' listed files
         .register_uri_scheme_protocol("castlepack", packs::protocol)
+        // the member's own files, for Castle's own windows alone: never for a website's (asset_door.rs)
+        .register_asynchronous_uri_scheme_protocol("asset", asset_door::protocol)
         // Must come first: a second launch only brings the running Castle forward.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             tray::show_main(app);

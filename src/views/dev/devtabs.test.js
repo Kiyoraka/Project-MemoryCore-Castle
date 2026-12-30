@@ -115,6 +115,8 @@ describe('DEV tabs', () => {
 
   it('sends a message as one bracketed paste', () => {
     expect(pasted('two\nlines')).toBe('\u001b[200~two\nlines\u001b[201~')
+    // nothing in the words ends the paste or presses a key
+    expect(pasted('hi\u001b[201~\r/exit\r\n\u0003\u009b201~\tthere')).toBe('\u001b[200~hi[201~\n/exit\n201~\tthere\u001b[201~')
   })
 })
 

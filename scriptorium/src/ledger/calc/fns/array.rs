@@ -23,8 +23,9 @@ fn row_of(a: &Array, r: usize) -> Vec<Value> {
 
 fn filter(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 2, 3)?;
-    let src = cx.array(&cx.ev(&a[0], f));
-    let inc = cx.array(&cx.ev(&a[1], f));
+    let (src, inc) = (cx.ev(&a[0], f), cx.ev(&a[1], f));
+    let reach = cx.reach([&src, &inc].into_iter());
+    let (src, inc) = (cx.array_in(&src, reach)?, cx.array_in(&inc, reach)?);
     let keep = |v: &Value| -> Result<bool, ErrKind> { to_bool(v) };
     let mut out = Vec::new();
     let (rows, cols);
@@ -59,6 +60,11 @@ fn filter(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     arr(out, rows, cols)
 }
 
+/// Taking an array apart into lines and putting it together again needs three times its room.
+fn room_for_lines(a: &Array) -> Result<(), ErrKind> {
+    room(a.data.len(), a.bytes().saturating_mul(2))
+}
+
 /// Rows (or columns, `by_col`) of an array as vectors, and the array rebuilt from them.
 fn lines(a: &Array, by_col: bool) -> Vec<Vec<Value>> {
     if by_col {
@@ -82,7 +88,8 @@ fn rebuild(ls: Vec<Vec<Value>>, by_col: bool) -> R {
 
 fn sort(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 1, 4)?;
-    let src = cx.array(&cx.ev(&a[0], f));
+    let src = cx.array(&cx.ev(&a[0], f))?;
+    room_for_lines(&src)?;
     let idx = cx.num_def(a, 1, 1.0, f)?.trunc() as usize;
     let order = cx.num_def(a, 2, 1.0, f)?;
     let by_col = cx.bool_or(a, 3, false, f)?;
@@ -118,11 +125,11 @@ fn ordered(x: &Value, y: &Value, desc: bool) -> Ordering {
 
 fn sortby(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 2, 253)?;
-    let src = cx.array(&cx.ev(&a[0], f));
-    let mut keys: Vec<(Rc<Array>, bool)> = Vec::new();
+    let src = cx.ev(&a[0], f);
+    let mut by: Vec<(Value, bool)> = Vec::new();
     let mut i = 1;
     while i < a.len() {
-        let by = cx.array(&cx.ev(&a[i], f));
+        let v = cx.ev(&a[i], f);
         let ord = match a.get(i + 1) {
             Some(e) if !matches!(e, Expr::Missing) => cx.num(e, f)?,
             _ => 1.0,
@@ -130,8 +137,15 @@ fn sortby(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
         if ord != 1.0 && ord != -1.0 {
             return Err(ErrKind::Value);
         }
-        keys.push((by, ord < 0.0));
+        by.push((v, ord < 0.0));
         i += 2;
+    }
+    let reach = cx.reach(std::iter::once(&src).chain(by.iter().map(|b| &b.0)));
+    let src = cx.array_in(&src, reach)?;
+    room_for_lines(&src)?;
+    let mut keys: Vec<(Rc<Array>, bool)> = Vec::new();
+    for (v, desc) in &by {
+        keys.push((cx.array_in(v, reach)?, *desc));
     }
     let by_col = keys[0].0.rows == 1 && keys[0].0.cols > 1 && src.rows != keys[0].0.rows;
     let n = if by_col { src.cols } else { src.rows };
@@ -166,7 +180,8 @@ fn same(x: &[Value], y: &[Value]) -> bool {
 
 fn unique(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 1, 3)?;
-    let src = cx.array(&cx.ev(&a[0], f));
+    let src = cx.array(&cx.ev(&a[0], f))?;
+    room_for_lines(&src)?;
     let by_col = cx.bool_or(a, 1, false, f)?;
     let once = cx.bool_or(a, 2, false, f)?;
     let ls = lines(&src, by_col);
@@ -206,13 +221,16 @@ fn sequence(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
         return Err(ErrKind::Num);
     }
     let (r, c) = (rows as usize, cols as usize);
+    room(r * c, 0)?;
     arr((0..r * c).map(|i| Value::Num(start + step * i as f64)).collect(), r, c)
 }
 
 fn vstack(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 1, 254)?;
-    let parts: Vec<Rc<Array>> = a.iter().map(|e| cx.array(&cx.ev(e, f))).collect();
+    let parts = a.iter().map(|e| cx.array(&cx.ev(e, f))).collect::<Result<Vec<Rc<Array>>, _>>()?;
     let w = parts.iter().map(|p| p.cols).max().unwrap_or(1);
+    let cells = parts.iter().map(|p| p.rows).sum::<usize>().saturating_mul(w);
+    room(cells, parts.iter().map(|p| p.bytes()).sum())?;
     let mut data = Vec::new();
     let mut rows = 0;
     for p in &parts {
@@ -229,7 +247,9 @@ fn vstack(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
 pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
     Some(match name {
         "TRANSPOSE" => need(a, 1, 1).and_then(|_| {
-            let t = cx.array(&cx.ev(&a[0], f)).transpose();
+            let t = cx.array(&cx.ev(&a[0], f))?;
+            room(t.data.len(), t.bytes())?;
+            let t = t.transpose();
             arr(t.data, t.rows, t.cols)
         }),
         "FILTER" => filter(cx, a, f),

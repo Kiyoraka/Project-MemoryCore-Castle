@@ -62,7 +62,7 @@ if (!version) {
     process.exit(1)
   }
   console.log(weight)
-  console.log(`Suggested: ${nextVersion(current, measured.kind)}. Run: npm run bump ${nextVersion(current, measured.kind)}`)
+  console.log(`Suggested: ${nextVersion(current, measured.kind, measured.counts.features)}. Run: npm run bump ${nextVersion(current, measured.kind, measured.counts.features)}`)
   process.exit(1)
 }
 if (!isVersion(version)) {
@@ -76,7 +76,7 @@ if (compareVersions(version, current) <= 0) {
 if (measured && versionTooSmall(current, version, measured) && !(patchOnPurpose && changeKind(current, version) === 'patch')) {
   console.error(weight)
   console.error(
-    `${version} is a ${changeKind(current, version)} step, smaller than this release weighs. Use ${nextVersion(current, measured.kind)},` +
+    `${version} is smaller than this release weighs. Use ${nextVersion(current, measured.kind, measured.counts.features)},` +
       ` or add --patch when a patch is meant on purpose.`,
   )
   process.exit(1)

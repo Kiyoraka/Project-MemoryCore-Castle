@@ -5,7 +5,10 @@
 //! The first chat to message the bot is held as "pending" until the member approves it from
 //! Settings - after that, only the approved chat gets replies. A leaked token or a found bot
 //! would otherwise mean a stranger reaching the member's own machine, not just spending tokens.
+//! Private chats only: in a group everyone in it would speak to the companion, not the member alone.
 
+use super::waiting;
+use crate::answer::{self, Within};
 use crate::settings::SettingsStore;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -46,6 +49,8 @@ pub struct TelegramStatus {
     connected: bool,
     has_token: bool,
     paired: bool,
+    /// the approved chat is a group, from before only private chats were taken: it gets no answers
+    group: bool,
     pending: Option<TelegramPending>,
     problem: Option<String>,
 }
@@ -54,23 +59,40 @@ fn api(token: &str, method: &str) -> String {
     format!("https://api.telegram.org/bot{token}/{method}")
 }
 
+/// A message in a private chat, written by a person; None for a group or a channel.
+fn private(update: &Value) -> Option<&Value> {
+    let message = update.get("message")?;
+    (message.pointer("/chat/type").and_then(Value::as_str) == Some("private")).then_some(message)
+}
+
+/// Who writes, as the card shows them: the full name and the @username. Anyone can take any name; the
+/// username is theirs alone.
+fn name_of(message: &Value) -> String {
+    let of = |key: &str| message.pointer(&format!("/from/{key}")).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let name = [of("first_name"), of("last_name")].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let name = if name.is_empty() { "Someone".to_string() } else { name };
+    match of("username") {
+        Some(username) => format!("{name} (@{username})"),
+        None => name,
+    }
+}
+
 /// The chat id, its sender's text and the name Telegram gave, from one `getUpdates` item - or
 /// None for anything that is not a plain text message (a photo, an edit, a channel post, ...).
 fn incoming(update: &Value) -> Option<(i64, String, String)> {
-    let message = update.get("message")?;
+    let message = private(update)?;
     let chat_id = message.pointer("/chat/id")?.as_i64()?;
     let text = message.get("text")?.as_str()?.trim().to_string();
     if text.is_empty() {
         return None;
     }
-    let name = message.pointer("/from/first_name").and_then(Value::as_str).unwrap_or("Someone").to_string();
-    Some((chat_id, text, name))
+    Some((chat_id, text, name_of(message)))
 }
 
 /// A photo from one `getUpdates` item: (chat id, the largest size's file id, its caption, the
 /// sender's name). A size over 25 MB is passed over (Castle takes receipts up to that).
 fn photo_of(update: &Value) -> Option<(i64, String, String, String)> {
-    let message = update.get("message")?;
+    let message = private(update)?;
     let chat_id = message.pointer("/chat/id")?.as_i64()?;
     let sizes = message.get("photo")?.as_array()?;
     let largest = sizes
@@ -79,15 +101,14 @@ fn photo_of(update: &Value) -> Option<(i64, String, String, String)> {
         .max_by_key(|s| s.get("width").and_then(Value::as_u64).unwrap_or(0) * s.get("height").and_then(Value::as_u64).unwrap_or(0))?;
     let file_id = largest.get("file_id")?.as_str()?.to_string();
     let caption = message.get("caption").and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let name = message.pointer("/from/first_name").and_then(Value::as_str).unwrap_or("Someone").to_string();
-    Some((chat_id, file_id, caption, name))
+    Some((chat_id, file_id, caption, name_of(message)))
 }
 
 /// Downloads a photo by its file id into Castle's own `telegram-media` folder (never the memory
 /// folder: only the member's is moved on, by `bridges::take_picture`). The token goes only into
 /// the request; it is never written down.
 fn download_photo(client: &reqwest::blocking::Client, token: &str, store: &SettingsStore, file_id: &str, name: &str) -> Option<std::path::PathBuf> {
-    let body: Value = client.get(format!("{}?file_id={file_id}", api(token, "getFile"))).send().ok()?.json().ok()?;
+    let body: Value = client.get(format!("{}?file_id={file_id}", api(token, "getFile"))).send().ok()?.json_within(answer::JSON, REQUEST_TIMEOUT).ok()?;
     let path = body.pointer("/result/file_path")?.as_str()?;
     if body.pointer("/result/file_size").and_then(Value::as_u64).unwrap_or(0) > crate::finance::companion::MAX_PICTURE {
         return None;
@@ -96,10 +117,7 @@ fn download_photo(client: &reqwest::blocking::Client, token: &str, store: &Setti
     if !response.status().is_success() {
         return None;
     }
-    let bytes = response.bytes().ok()?;
-    if bytes.len() as u64 > crate::finance::companion::MAX_PICTURE {
-        return None;
-    }
+    let bytes = response.bytes_within(crate::finance::companion::MAX_PICTURE, REQUEST_TIMEOUT).ok()?;
     let dir = store.folder().join("telegram-media");
     std::fs::create_dir_all(&dir).ok()?;
     let file = dir.join(format!("{}.img", name.chars().filter(char::is_ascii_alphanumeric).collect::<String>()));
@@ -145,13 +163,13 @@ fn send_message(client: &reqwest::blocking::Client, token: &str, chat_id: i64, t
     if !response.status().is_success() {
         return Err("Telegram refused the reply.".to_string());
     }
-    let body: Value = response.json().unwrap_or_default();
+    let body: Value = response.json_within(answer::JSON, REQUEST_TIMEOUT).unwrap_or_default();
     Ok(body.pointer("/result/message_id").and_then(Value::as_i64))
 }
 
 /// One incoming message: approved, it goes to the companion's real session and the answer (or
 /// the trouble reaching it) is sent back; not yet approved, the sender is told so and held
-/// pending for Settings to approve; a different, already-rejected-by-silence chat is ignored.
+/// pending for Settings to approve; a different chat, or a second one while the first waits, is ignored.
 fn handle(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, chat_id: i64, text: String, name: String, event: String) -> Result<(), String> {
     let store = app.state::<SettingsStore>();
     let settings = store.get();
@@ -167,7 +185,9 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, chat
         }
         Some(_) => Ok(()),
         None => {
-            *app.state::<TelegramState>().pending.lock().unwrap() = Some((chat_id, name));
+            if !waiting::hold(&app.state::<TelegramState>().pending, (chat_id, name), chat_id_of) {
+                return Ok(());
+            }
             send_message(client, token, chat_id, "Hi! Ask in Castle's Settings > Messaging to approve this chat before I can answer.").map(|_| ())
         }
     }
@@ -178,7 +198,7 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, chat
 /// and a message that waited while the bridge was off is not answered late.
 fn catch_up(client: &reqwest::blocking::Client, token: &str) -> Result<i64, String> {
     let url = format!("{}?timeout=0&offset=-1&allowed_updates={ALLOWED_UPDATES}", api(token, "getUpdates"));
-    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json().map_err(|_| "Telegram sent something unreadable.".to_string())?;
+    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json_within(answer::LIST, REQUEST_TIMEOUT).map_err(|_| "Telegram sent something unreadable.".to_string())?;
     if body.get("ok").and_then(Value::as_bool) != Some(true) {
         let message = body.get("description").and_then(Value::as_str).unwrap_or("Telegram refused the request.");
         return Err(message.to_string());
@@ -189,7 +209,7 @@ fn catch_up(client: &reqwest::blocking::Client, token: &str) -> Result<i64, Stri
 
 fn poll(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, offset: &mut i64) -> Result<(), String> {
     let url = format!("{}?timeout={LONG_POLL_SECS}&offset={offset}&allowed_updates={ALLOWED_UPDATES}", api(token, "getUpdates"));
-    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json().map_err(|_| "Telegram sent something unreadable.".to_string())?;
+    let body: Value = client.get(url).send().map_err(|_| "Telegram did not answer.".to_string())?.json_within(answer::LIST, REQUEST_TIMEOUT).map_err(|_| "Telegram sent something unreadable.".to_string())?;
     if body.get("ok").and_then(Value::as_bool) != Some(true) {
         let message = body.get("description").and_then(Value::as_str).unwrap_or("Telegram refused the request.");
         return Err(message.to_string());
@@ -205,7 +225,7 @@ fn poll(app: &AppHandle, client: &reqwest::blocking::Client, token: &str, offset
         } else if let Some((chat_id, message_id, emoji)) = reaction_of(&update) {
             // only the approved chat's hearts are shown
             let approved = app.state::<SettingsStore>().get().telegram_bridge_chat_id.and_then(|id| id.parse::<i64>().ok());
-            if approved == Some(chat_id) {
+            if approved == Some(chat_id) && chat_id > 0 {
                 crate::bridges::reactions::record(app, "telegram", &message_id.to_string(), &emoji);
             }
         }
@@ -225,6 +245,7 @@ pub fn start(app: &AppHandle) {
             // MESSAGING removed: the bridge stays idle even when its own switch is on
             let (true, Some(token)) = (settings.telegram_bridge_on && settings.room_on("messaging"), token) else {
                 offset = None; // switched on again: do not answer messages sent while it was off
+                *state.pending.lock().unwrap() = None;
                 *state.connected.lock().unwrap() = false;
                 *state.problem.lock().unwrap() = None;
                 std::thread::sleep(Duration::from_secs(3));
@@ -267,24 +288,41 @@ pub fn telegram_bridge_status(store: State<SettingsStore>, state: State<Telegram
         connected: *state.connected.lock().unwrap(),
         has_token: crate::key::load(ACCOUNT).is_some(),
         paired: settings.telegram_bridge_chat_id.is_some(),
-        pending: state.pending.lock().unwrap().clone().map(|(chat_id, name)| TelegramPending { chat_id, name }),
+        group: settings.telegram_bridge_chat_id.as_deref().is_some_and(is_group),
+        // a message read just before the approval may still have been held after it
+        pending: state.pending.lock().unwrap().clone().filter(|_| settings.telegram_bridge_chat_id.is_none()).map(|(chat_id, name)| TelegramPending { chat_id, name }),
         problem: state.problem.lock().unwrap().clone(),
     }
 }
 
-/// Approves the chat currently held pending (if any) as the only one the bridge answers.
+fn chat_id_of(chat: &(i64, String)) -> String {
+    chat.0.to_string()
+}
+
+/// Telegram gives groups and channels ids below zero.
+fn is_group(chat_id: &str) -> bool {
+    chat_id.starts_with('-')
+}
+
+/// Settles the chat waiting, when it is the one the card showed (`chat_id`): `yes` makes it the only one
+/// the bridge answers, else it is let go unanswered.
 #[tauri::command]
-pub fn telegram_bridge_approve(store: State<SettingsStore>, state: State<TelegramState>) -> Result<(), String> {
-    let Some((chat_id, _)) = state.pending.lock().unwrap().take() else {
-        return Err("There is no chat waiting to be approved.".into());
-    };
-    store.update(|s| s.telegram_bridge_chat_id = Some(chat_id.to_string())).map_err(|_| "The choice could not be saved.".to_string())
+pub fn telegram_bridge_approve(store: State<SettingsStore>, state: State<TelegramState>, chat_id: i64, yes: bool) -> Result<(), String> {
+    waiting::settle(&state.pending, &chat_id.to_string(), chat_id_of, |chat| {
+        if !yes {
+            return Ok(());
+        }
+        store.update(|s| s.telegram_bridge_chat_id = Some(chat_id_of(chat))).map_err(|_| "The choice could not be saved.".to_string())
+    })
 }
 
 /// Forgets the approved chat, so a new one can pair (e.g. the member switched phones).
 #[tauri::command]
-pub fn telegram_bridge_forget(store: State<SettingsStore>) -> Result<(), String> {
-    store.update(|s| s.telegram_bridge_chat_id = None).map_err(|_| "The choice could not be saved.".to_string())
+pub fn telegram_bridge_forget(store: State<SettingsStore>, state: State<TelegramState>) -> Result<(), String> {
+    store.update(|s| s.telegram_bridge_chat_id = None).map_err(|_| "The choice could not be saved.".to_string())?;
+    // someone held before the approval must not stand in the new one's way
+    *state.pending.lock().unwrap() = None;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -292,7 +330,7 @@ mod tests {
     use super::*;
 
     fn update(id: i64, chat_id: i64, name: &str, text: &str) -> Value {
-        json!({ "update_id": id, "message": { "chat": { "id": chat_id }, "from": { "first_name": name }, "text": text } })
+        json!({ "update_id": id, "message": { "chat": { "id": chat_id, "type": "private" }, "from": { "first_name": name }, "text": text } })
     }
 
     #[test]
@@ -309,12 +347,12 @@ mod tests {
         assert!(incoming(&json!({ "update_id": 3, "message": { "chat": { "id": 1 } } })).is_none());
         assert!(incoming(&json!({ "update_id": 4, "edited_message": { "chat": { "id": 1 }, "text": "edit" } })).is_none());
         // no name given: a plain fallback, never a panic
-        let anon = incoming(&json!({ "update_id": 5, "message": { "chat": { "id": 7 }, "text": "hi" } })).unwrap();
+        let anon = incoming(&json!({ "update_id": 5, "message": { "chat": { "id": 7, "type": "private" }, "text": "hi" } })).unwrap();
         assert_eq!(anon.2, "Someone");
         // a reaction is not a message
         assert!(incoming(&json!({ "update_id": 6, "message_reaction": { "chat": { "id": 7 }, "message_id": 3 } })).is_none());
         // a photo is not a text message; photo_of reads it
-        let photo = json!({ "update_id": 7, "message": { "chat": { "id": 42 }, "from": { "first_name": "Rin" }, "caption": " lunch ", "photo": [
+        let photo = json!({ "update_id": 7, "message": { "chat": { "id": 42, "type": "private" }, "from": { "first_name": "Rin" }, "caption": " lunch ", "photo": [
             { "file_id": "small", "width": 90, "height": 120, "file_size": 2000 },
             { "file_id": "large", "width": 960, "height": 1280, "file_size": 180000 },
             { "file_id": "huge", "width": 9000, "height": 12000, "file_size": 30000000 }
@@ -322,6 +360,25 @@ mod tests {
         assert!(incoming(&photo).is_none());
         assert_eq!(photo_of(&photo), Some((42, "large".to_string(), "lunch".to_string(), "Rin".to_string())), "the largest under 25 MB");
         assert!(photo_of(&update(8, 42, "Rin", "hello")).is_none());
+    }
+
+    #[test]
+    fn a_group_is_never_heard_and_so_never_waits_for_approval() {
+        for kind in ["group", "supergroup", "channel"] {
+            let words = json!({ "update_id": 1, "message": { "chat": { "id": -100, "type": kind }, "from": { "first_name": "Rin" }, "text": "hi" } });
+            assert!(incoming(&words).is_none(), "{kind}");
+            let photo = json!({ "update_id": 2, "message": { "chat": { "id": -100, "type": kind }, "from": { "first_name": "Rin" }, "photo": [{ "file_id": "a", "width": 9, "height": 9 }] } });
+            assert!(photo_of(&photo).is_none(), "{kind}");
+        }
+        assert!(is_group("-100123") && !is_group("42"));
+    }
+
+    #[test]
+    fn the_card_shows_the_username_because_a_name_can_be_anyones() {
+        let from = |from: Value| name_of(&json!({ "from": from }));
+        assert_eq!(from(json!({ "first_name": "Rin", "last_name": "Aoki", "username": "rin_a" })), "Rin Aoki (@rin_a)");
+        assert_eq!(from(json!({ "first_name": "Rin", "last_name": " " })), "Rin");
+        assert_eq!(from(json!({ "username": "rin_a" })), "Someone (@rin_a)");
     }
 
     #[test]
@@ -346,5 +403,5 @@ pub(super) fn notify(store:&SettingsStore,expected:&str,text:&str)->Result<(),St
  let current=super::notification_target(&store.get(),"telegram")?;if current!=expected{return Err("The approved Telegram chat changed.".into());}let id=current.parse::<i64>().map_err(|_|"Approve a valid Telegram chat.")?;
  let token=crate::key::load(ACCOUNT).ok_or("The Telegram token is missing.")?;let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|_|"Telegram could not start.")?;
  let response=client.post(api(&token,"sendMessage")).json(&json!({"chat_id":id,"text":text})).send().map_err(|_|"Telegram did not take the notice.")?;
- if !response.status().is_success(){return Err("Telegram refused the notice.".into());}let body:Value=response.json().map_err(|_|"Telegram did not confirm the notice.")?;if body["ok"]==true{Ok(())}else{Err("Telegram did not confirm the notice.".into())}
+ if !response.status().is_success(){return Err("Telegram refused the notice.".into());}let body:Value=response.json_within(answer::JSON, Duration::from_secs(10)).map_err(|_|"Telegram did not confirm the notice.")?;if body["ok"]==true{Ok(())}else{Err("Telegram did not confirm the notice.".into())}
 }

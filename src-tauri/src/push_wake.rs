@@ -103,8 +103,10 @@ pub fn start(app: AppHandle) {
                         if !crate::link::should_knock(true, &host.idle(), None) {
                             continue;
                         }
-                        let _ = host.knock(KNOCK);
-                        remember(&look);
+                        // not typed (the tab asks something): tried again the next minute
+                        if host.knock(KNOCK).is_ok() {
+                            remember(&look);
+                        }
                     }
                 }
             }

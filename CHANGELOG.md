@@ -18,6 +18,29 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - New: a room in a window of its own opens where you last left it, and is out again the next time Castle starts (#234, thanks, SherlockianAsh).
 - New: choose which Seedance version makes your videos, from what your own key can see; the estimate follows it, and newer ones make clips of up to 30 seconds (#235, thanks, SherlockianAsh).
 - Security: your memory backup goes only to a repository that GitHub says is private. One that has become public gets nothing more, and Castle says what to do (#238, thanks, SherlockianAsh).
+- Security: on MESSAGING's cards, Approve means the chat you see there and no other. **Not this one** lets a stranger go. Telegram answers private chats only: a group you approved before goes silent, and its card says so (#240, thanks, SherlockianAsh).
+- Security: only Castle can use the WhatsApp helper on your computer; another program or a web page is refused (#241, thanks, SherlockianAsh).
+- Fixed: Castle typed Enter into a question your companion was asking, and so answered it for you. It types nothing while a question stands, and says so, also on your phone (#239, thanks, SherlockianAsh).
+- Fixed: a new picture in PHOTO or PAINT with a name you used before took the place of the old one. Both stay now, and Export As never replaces a file (#242, thanks, SherlockianAsh).
+- Fixed: Save back in PHOTO could write one picture into another picture's file (#243, thanks, SherlockianAsh).
+- Fixed: SCRIPTORIUM saves a CSV as it was read: dates, `1.50`, long numbers, leading zeros, and the file's own separator (#244, thanks, SherlockianAsh).
+- Fixed: Update by itself waits while PHOTO, PAINT, MUSIC STUDIO or SCRIPTORIUM holds work you did not save, and Update now asks once more (#245, thanks, SherlockianAsh).
+- Fixed: STUDIO in a window of its own asks before it closes over a painting you did not save (#246, thanks, SherlockianAsh).
+- Security: moving in, the library, stories, songs and skills take only what lies in your memory folder. A file a link or a project list leads to somewhere else stays where it is, and the move-in names it (thanks, AmirWilayah of ADGepuk Research).
+- Security: what Castle tidies by itself, such as old notes and answers, it tidies only in its own folders (thanks, AmirWilayah of ADGepuk Research).
+- Security: your companion asks you before it keeps an agent for every Claude Code session, puts a backup in the memory's place, or copies the memory outside its folder (thanks, AmirWilayah of ADGepuk Research).
+- Security: a message from your phone goes in as one message, and nothing in it can press a key in your companion's session (thanks, AmirWilayah of ADGepuk Research).
+- Security: a calendar subscription is checked again at every step it is sent on to, and never reaches into your home network (thanks, AmirWilayah of ADGepuk Research).
+- Security: a job in AUTOMATIONS may not set names that make a program load other code. One that does is stopped, and says which name to remove (thanks, AmirWilayah of ADGepuk Research).
+- Security: a torrent whose files could land outside its own folder is refused before anything is written (thanks, AmirWilayah of ADGepuk Research).
+- Security: a spreadsheet or document made to crash SCRIPTORIUM is refused or shows an error instead (thanks, AmirWilayah of ADGepuk Research).
+- Security: Castle reads no more of a server's answer than it should be, and rests between looks at the Aegis Network (thanks, AmirWilayah of ADGepuk Research).
+- Fixed: each alert sound stayed in memory every time it played (thanks, AmirWilayah of ADGepuk Research).
+- Security: a page in BROWSER, or in any other window that shows a website, gets no file of yours from Castle. Before, one that knew a file's exact place in your memory folder could read it.
+- Security: a private or cancelled download in BROWSER leaves no web address behind on your disk. A private one can be paused and resumed until Castle closes (#249, thanks, SherlockianAsh).
+- Fixed: two downloads of the same name each get a file of their own, videos too, and a file saved under that name meanwhile is never replaced (#248, thanks, SherlockianAsh).
+- Fixed: Sweep no longer offers a whole worktree that holds an installer or a database, and every installer in a Rust build folder stays (#247, thanks, SherlockianAsh).
+- Fixed: files, messages and events that come while an automation is busy wait their turn; only the first one ran before (#250, thanks, SherlockianAsh).
 - Fixed: a backup made by an older Castle comes back into a newer one. A restore that was cut off is offered again, and what the database held before is kept in a file (#236, thanks, SherlockianAsh).
 - Fixed: Move back to files dropped what has no file of its own, such as notes, the calendar, receipts and saved logins. It keeps a whole copy of the database first, and can be tried again without writing diary pages twice (#237, thanks, SherlockianAsh).
 - Fixed: in an installed Castle the Log had crooked columns and no colours. It is a real terminal again, and stays readable on a theme with light panels (#231, thanks, Ruebe56).
@@ -32,6 +55,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: the test of an ElevenLabs key made only for voices called it a wrong key (#232, thanks, SherlockianAsh).
 - Fixed: the settings of the Pet and Solat cards ran off the edge of the window when the card stood on the right.
 - Fixed: the backup page said GitHub's sign-in opens in the Log; it opens in a small window of its own, and the page now says so.
+- For builders: `SECURITY.md` says how to tell us about a security problem in private.
 
 ## 0.18.0 - 2026-12-27
 

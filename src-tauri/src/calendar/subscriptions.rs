@@ -3,15 +3,16 @@
 //! about the member, and nothing from the file can become an event, a reminder or an instruction.
 //!
 //! The one network rule set: HTTPS only, no address typed as an IP number, no login or cookie, at most
-//! 2 MB, 30 seconds, and a host that resolves to a private or local address is refused. A failed
-//! refresh keeps the last good copy and says so quietly.
+//! 2 MB, 30 seconds, and a host that resolves to a private or local address is refused. The rules hold
+//! for every step of a redirect, and Castle connects to the very address it checked. A failed refresh
+//! keeps the last good copy and says so quietly.
 use super::ics;
 use super::repeat::{self, Exception, Series};
 use super::Item;
 use chrono::{Duration, Local, NaiveDate, NaiveDateTime, TimeZone};
 use mysql::{prelude::Queryable, Conn};
 use serde::Serialize;
-use std::net::{IpAddr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration as Wait, Instant};
@@ -32,7 +33,10 @@ const KEEP_AHEAD_DAYS: i64 = 731;
 /// A refresh is tried once a day; after a failure again after six hours.
 const REFRESH_AFTER_HOURS: i64 = 24;
 const RETRY_AFTER_HOURS: i64 = 6;
+/// For the whole download, its redirects included.
 const TIMEOUT: Wait = Wait::from_secs(30);
+/// How many times a calendar's server may send Castle on to another address.
+const MAX_REDIRECTS: usize = 2;
 
 // ------------------------------------------------------------------------------ what may be fetched
 
@@ -57,43 +61,90 @@ pub fn check_url(text: &str) -> Result<reqwest::Url, String> {
 /// May Castle talk to this address? Loopback, private, link-local and similar are never a public calendar.
 pub fn public_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v) => !(v.is_loopback() || v.is_private() || v.is_link_local() || v.is_unspecified() || v.is_broadcast() || v.is_documentation() || v.octets()[0] == 0 || (v.octets()[0] == 100 && (64..128).contains(&v.octets()[1]))),
+        IpAddr::V4(v) => {
+            // 198.18/15 is let through: some VPN tools answer every name with an address of it and carry it on themselves
+            let o = v.octets();
+            let kept_apart = matches!(
+                (o[0], o[1], o[2]),
+                (0, ..) | (100, 64..=127, _) | (192, 0, 0) | (192, 88, 99) | (224.., ..) // this network, carrier NAT, protocol use, old 6to4 relays, multicast and reserved
+            );
+            !(kept_apart || v.is_loopback() || v.is_private() || v.is_link_local() || v.is_documentation())
+        }
         IpAddr::V6(v) => {
             if let Some(mapped) = v.to_ipv4_mapped() {
                 return public_ip(IpAddr::V4(mapped));
             }
             let s = v.segments();
-            !(v.is_loopback() || v.is_unspecified() || (s[0] & 0xfe00) == 0xfc00 || (s[0] & 0xffc0) == 0xfe80 || (s[0] & 0xff00) == 0xff00)
+            // NAT64: an IPv6-only network reaches an ordinary IPv4 address this way, so that one is asked about
+            if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                return public_ip(IpAddr::V4(Ipv4Addr::from(((s[6] as u32) << 16) | s[7] as u32)));
+            }
+            // only 2000::/3 is given out for the public internet; inside it, tunnels to an IPv4 address
+            // (Teredo, 6to4), protocol use and documentation are not
+            let kept_apart = (s[0] == 0x2001 && (s[1] < 0x200 || s[1] == 0xdb8)) || s[0] == 0x2002 || (s[0] == 0x3fff && s[1] < 0x1000);
+            (s[0] & 0xe000) == 0x2000 && !kept_apart
         }
     }
 }
 
-fn host_is_public(url: &reqwest::Url) -> Result<(), String> {
-    let host = url.host_str().ok_or("That address has no name.")?;
-    let found: Vec<IpAddr> = (host, 443u16).to_socket_addrs().map_err(|_| "That address could not be found. Check the internet connection and the address.".to_string())?.map(|a| a.ip()).collect();
-    if found.is_empty() || found.iter().any(|ip| !public_ip(*ip)) {
-        return Err("That address points to this computer or a private network, so Castle will not fetch it.".into());
-    }
-    Ok(())
+/// The addresses a name has now, asked once.
+fn resolve(host: &str) -> Result<Vec<IpAddr>, String> {
+    let found = (host, 443u16).to_socket_addrs().map_err(|_| "That address could not be found. Check the internet connection and the address.".to_string())?;
+    Ok(found.map(|a| a.ip()).collect())
 }
 
-/// Download one calendar file. No cookies, no login, a generic name, at most 2 MB.
-pub fn fetch(address: &str) -> Result<String, String> {
-    let url = check_url(address)?;
-    host_is_public(&url)?;
-    let follow = reqwest::redirect::Policy::custom(|attempt| {
-        let ok = attempt.previous().len() < 3 && check_url(attempt.url().as_str()).is_ok();
-        if ok { attempt.follow() } else { attempt.stop() }
-    });
-    let client = reqwest::blocking::Client::builder()
+/// What one address answered.
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Moved(String),
+    File(String),
+}
+
+/// Follow a calendar's address to its file. Every step, the first and each redirect, is checked in full
+/// before anything is sent to it: the address itself, then every IP address its name has now. `get` is
+/// handed those checked addresses and connects to no other. Pure but for `resolve` and `get`.
+fn follow(address: &str, resolve: &dyn Fn(&str) -> Result<Vec<IpAddr>, String>, get: &dyn Fn(&reqwest::Url, &[SocketAddr]) -> Result<Answer, String>) -> Result<String, String> {
+    let mut url = check_url(address)?;
+    for _ in 0..=MAX_REDIRECTS {
+        let found = resolve(url.host_str().ok_or("That address has no name.")?)?;
+        if found.is_empty() || found.iter().any(|ip| !public_ip(*ip)) {
+            return Err("That address points to this computer or a private network, so Castle will not fetch it.".into());
+        }
+        let checked: Vec<SocketAddr> = found.into_iter().map(|ip| SocketAddr::new(ip, 443)).collect();
+        match get(&url, &checked)? {
+            Answer::File(text) => return Ok(text),
+            Answer::Moved(to) => {
+                url = url.join(&to).ok().and_then(|next| check_url(next.as_str()).ok()).ok_or("The calendar address sends Castle on to an address it will not fetch.")?;
+            }
+        }
+    }
+    Err("The calendar address sends Castle on too many times.".into())
+}
+
+/// A client for one step: it follows no redirect by itself, and connects to `checked` for this name
+/// without asking for the name's address again. No proxy: one would look the name up itself.
+fn client_for(url: &reqwest::Url, checked: &[SocketAddr], limit: Wait) -> Result<reqwest::blocking::Client, String> {
+    reqwest::blocking::Client::builder()
         .user_agent(concat!("MemoryCore-Castle/", env!("CARGO_PKG_VERSION")))
         .https_only(true)
-        .redirect(follow)
-        .timeout(TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .resolve_to_addrs(url.host_str().unwrap_or_default(), checked)
+        .timeout(limit)
         .connect_timeout(Wait::from_secs(10))
         .build()
-        .map_err(|_| "The internet connection could not be prepared.".to_string())?;
-    let response = client.get(url).header("Accept", "text/calendar, text/plain;q=0.5").send().map_err(|_| "The calendar could not be reached. Castle will try again later.".to_string())?;
+        .map_err(|_| "The internet connection could not be prepared.".to_string())
+}
+
+/// Ask one address, at the IP addresses already checked. No cookies, no login, a generic name, at most 2 MB.
+fn get_step(url: &reqwest::Url, checked: &[SocketAddr], limit: Wait) -> Result<Answer, String> {
+    let client = client_for(url, checked, limit)?;
+    let response = client.get(url.clone()).header("Accept", "text/calendar, text/plain;q=0.5").send().map_err(|_| "The calendar could not be reached. Castle will try again later.".to_string())?;
+    if matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+        if let Some(to) = response.headers().get("location").and_then(|l| l.to_str().ok()) {
+            return Ok(Answer::Moved(to.to_string()));
+        }
+    }
     if !response.status().is_success() {
         return Err(format!("The calendar address answered with an error ({}).", response.status().as_u16()));
     }
@@ -106,7 +157,13 @@ pub fn fetch(address: &str) -> Result<String, String> {
     if bytes.len() > ics::MAX_BYTES {
         return Err("That calendar file is bigger than 2 MB.".into());
     }
-    Ok(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string())
+    Ok(Answer::File(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string()))
+}
+
+/// Download one calendar file.
+pub fn fetch(address: &str) -> Result<String, String> {
+    let until = Instant::now() + TIMEOUT;
+    follow(address, &resolve, &|url, checked| get_step(url, checked, until.saturating_duration_since(Instant::now())))
 }
 
 // ------------------------------------------------------------------------------------- reading it
@@ -404,12 +461,98 @@ mod tests {
 
     #[test]
     fn private_and_local_hosts_are_never_public() {
-        for ok in ["8.8.8.8", "142.250.4.100", "2001:4860:4860::8888"] {
+        for ok in ["8.8.8.8", "142.250.4.100", "100.63.0.1", "100.128.0.1", "198.20.0.1", "223.255.255.1", "198.18.0.1", "2001:4860:4860::8888", "2404:6800:4001::200e", "::ffff:8.8.8.8", "64:ff9b::8.8.8.8"] {
             assert!(public_ip(ok.parse().unwrap()), "{ok}");
         }
         for no in ["127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.0.1", "169.254.1.1", "0.0.0.0", "100.64.0.1", "::1", "fe80::1", "fc00::1", "fd12::1", "::ffff:127.0.0.1", "::ffff:10.1.1.1", "ff02::1"] {
             assert!(!public_ip(no.parse().unwrap()), "{no}");
         }
+        // carrier NAT, documentation, multicast, reserved, NAT64 and tunnels to a private one
+        for no in ["0.1.2.3", "100.127.255.255", "192.0.0.8", "192.0.2.1", "192.88.99.1", "198.51.100.1", "203.0.113.1", "224.0.0.251", "239.1.1.1", "240.0.0.1", "255.255.255.255"] {
+            assert!(!public_ip(no.parse().unwrap()), "{no}");
+        }
+        for no in ["::", "::10.0.0.1", "::ffff:100.64.0.1", "::ffff:224.0.0.1", "64:ff9b::10.0.0.5", "64:ff9b::7f00:1", "64:ff9b:1::1", "100::1", "2001::1", "2001:db8::1", "2002:a00:5::1", "3fff::1", "fec0::1"] {
+            assert!(!public_ip(no.parse().unwrap()), "{no}");
+        }
+    }
+
+    /// Walk redirects with names and answers made up here: what came back, and each step that was sent
+    /// (its address, and the IP addresses it was told to connect to). No network.
+    fn walk(start: &str, names: &[(&str, &[&str])], answers: &[(&str, Answer)]) -> (Result<String, String>, Vec<(String, Vec<String>)>, Vec<String>) {
+        let (sent, asked) = (std::cell::RefCell::new(Vec::new()), std::cell::RefCell::new(Vec::new()));
+        let resolve = |host: &str| {
+            asked.borrow_mut().push(host.to_string());
+            names.iter().find(|(n, _)| *n == host).map(|(_, ips)| ips.iter().map(|ip| ip.parse().unwrap()).collect()).ok_or_else(|| "not found".to_string())
+        };
+        let get = |url: &reqwest::Url, checked: &[SocketAddr]| {
+            sent.borrow_mut().push((url.to_string(), checked.iter().map(|a| a.to_string()).collect()));
+            match answers.iter().find(|(a, _)| *a == url.as_str()) {
+                Some((_, Answer::Moved(to))) => Ok(Answer::Moved(to.clone())),
+                Some((_, Answer::File(text))) => Ok(Answer::File(text.clone())),
+                None => Err("no answer".to_string()),
+            }
+        };
+        let end = follow(start, &resolve, &get);
+        (end, sent.into_inner(), asked.into_inner())
+    }
+    fn moved(to: &str) -> Answer {
+        Answer::Moved(to.into())
+    }
+
+    #[test]
+    fn a_redirect_to_a_private_network_is_never_asked() {
+        let start = "https://cal.example.com/feed.ics";
+        for private in [&["10.0.0.5"][..], &["127.0.0.1"], &["169.254.169.254"], &["::1"], &["8.8.8.8", "192.168.1.1"], &[]] {
+            let names = [("cal.example.com", &["8.8.8.8"][..]), ("intra.example.com", private)];
+            let (end, sent, _) = walk(start, &names, &[(start, moved("https://intra.example.com/")), ("https://intra.example.com/", Answer::File("secret".into()))]);
+            assert!(end.unwrap_err().contains("private network"), "{private:?}");
+            assert_eq!(sent.len(), 1, "only the public address was asked: {sent:?}");
+        }
+        let (end, sent, _) = walk(start, &[("cal.example.com", &["10.0.0.5"])], &[(start, Answer::File("secret".into()))]);
+        assert!(end.is_err() && sent.is_empty(), "the first address is held to the same rule");
+    }
+
+    #[test]
+    fn each_step_connects_to_the_addresses_that_were_checked() {
+        let names = [("cal.example.com", &["8.8.8.8", "2001:4860:4860::8888"][..]), ("files.example.net", &["1.1.1.1"])];
+        let answers = [("https://cal.example.com/feed.ics", moved("/moved.ics")), ("https://cal.example.com/moved.ics", moved("https://files.example.net/a.ics")), ("https://files.example.net/a.ics", Answer::File("BEGIN:VCALENDAR".into()))];
+        let (end, sent, asked) = walk("https://cal.example.com/feed.ics", &names, &answers);
+        assert_eq!(end.unwrap(), "BEGIN:VCALENDAR", "an honest redirect still arrives");
+        assert_eq!(sent[0].1, ["8.8.8.8:443", "[2001:4860:4860::8888]:443"]);
+        assert_eq!(sent[2], ("https://files.example.net/a.ics".to_string(), vec!["1.1.1.1:443".to_string()]));
+        assert_eq!(asked, ["cal.example.com", "cal.example.com", "files.example.net"], "a name is looked up once for each step");
+    }
+
+    #[test]
+    fn a_redirect_keeps_the_address_rules_and_ends() {
+        let start = "https://cal.example.com/0";
+        let names = [("cal.example.com", &["8.8.8.8"][..])];
+        for bad in ["http://cal.example.com/a", "https://10.0.0.5/a", "https://[::1]/a", "https://cal.example.com:8443/a", "https://me:pw@cal.example.com/a", "file:///C:/a.ics", "//localhost/a"] {
+            let (end, sent, _) = walk(start, &names, &[(start, moved(bad))]);
+            assert!(end.is_err() && sent.len() == 1, "{bad}");
+        }
+        let (end, sent, _) = walk(start, &names, &[(start, moved("/1")), ("https://cal.example.com/1", moved("/2")), ("https://cal.example.com/2", moved("/3")), ("https://cal.example.com/3", Answer::File("late".into()))]);
+        assert!(end.unwrap_err().contains("too many times"));
+        assert_eq!(sent.len(), 1 + MAX_REDIRECTS);
+    }
+
+    #[test]
+    fn the_client_goes_to_the_checked_address_without_asking_again() {
+        // `.invalid` never has an address, so only the one handed over can bring the client here
+        let here = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = here.local_addr().unwrap();
+        let heard = std::thread::spawn(move || {
+            use std::io::Read;
+            let mut first = [0u8; 1];
+            here.accept().unwrap().0.read_exact(&mut first).unwrap();
+            first[0]
+        });
+        let url = reqwest::Url::parse(&format!("https://calendar.invalid:{}/a.ics", at.port())).unwrap();
+        // the listener hangs up, so the answer is an error; that it was reached is what counts
+        assert!(get_step(&url, &[at], Wait::from_secs(5)).is_err());
+        // had it gone elsewhere, this empty call ends the wait and the test fails instead of hanging
+        let _ = std::net::TcpStream::connect(at);
+        assert_eq!(heard.join().unwrap(), 0x16, "a TLS hello arrived");
     }
 
     #[test]

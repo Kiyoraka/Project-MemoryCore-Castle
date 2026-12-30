@@ -6,6 +6,7 @@
 //! plain text-to-picture workflow, a workflow of the member's own with Castle's values put in, and
 //! `draw`, which the picture queue (providers.rs) calls for a plain picture.
 
+use crate::answer::{self, Within};
 use crate::settings::SettingsStore;
 use reqwest::blocking::{Client, Response};
 use serde::{Deserialize, Serialize};
@@ -491,7 +492,7 @@ impl Server {
         if !response.status().is_success() {
             return Err(format!("ComfyUI at {} answered with an error ({}).", self.base, response.status().as_u16()));
         }
-        response.json::<Value>().map_err(|_| format!("ComfyUI at {} sent something Castle could not read.", self.base))
+        response.json_within::<Value>(answer::MEDIA, ASK_LIMIT).map_err(|_| format!("ComfyUI at {} sent something Castle could not read.", self.base))
     }
 
     /// Whether a ComfyUI answers at this address. A different program on the same port is told
@@ -520,7 +521,7 @@ impl Server {
     pub fn submit(&self, graph: &Value, client_id: &str) -> Result<String, String> {
         let response = self.post("/prompt", &json!({ "prompt": graph, "client_id": client_id }), ASK_LIMIT)?;
         let status = response.status();
-        let body: Value = response.json().unwrap_or(Value::Null);
+        let body: Value = response.json_within(answer::LIST, ASK_LIMIT).unwrap_or(Value::Null);
         if !status.is_success() {
             return Err(rejection_words(&body, status.as_u16()));
         }
@@ -568,11 +569,11 @@ impl Server {
         if !response.status().is_success() {
             return Err(format!("ComfyUI would not hand over the picture ({}).", response.status().as_u16()));
         }
-        let bytes = response.bytes().map_err(|_| "The picture could not be read from ComfyUI.".to_string())?;
+        let bytes = response.bytes_within(answer::MEDIA, FETCH_LIMIT).map_err(|_| "The picture could not be read from ComfyUI.".to_string())?;
         if bytes.is_empty() {
             return Err("ComfyUI handed over an empty picture.".into());
         }
-        Ok(bytes.to_vec())
+        Ok(bytes)
     }
 
     /// Takes a workflow off the queue; when it is the one drawing right now, interrupts it. Best

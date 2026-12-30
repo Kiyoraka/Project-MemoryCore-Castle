@@ -477,6 +477,7 @@ describe('PHOTO v3: rulers, brushes, text, navigator, export, actions', () => {
   it('plans Export As files with safe names', () => {
     const doc = { ...newDoc(200, 100), artboards: [{ id: 'b1', name: 'App icon', x: 0, y: 0, w: 64, h: 64 }] }
     expect(exportName('my/icon?', '16', 'jpeg')).toBe('myicon-16.jpg')
+    expect(exportName('صورة', '', 'png')).toBe('صورة.png')
     const plan = exportPlan(doc, { boards: ['b1'], sizes: [16, 32], format: 'png' })
     expect(plan.map((p) => p.name)).toEqual(['App-icon-16.png', 'App-icon-32.png'])
     expect(plan[0]).toMatchObject({ w: 16, h: 16 })

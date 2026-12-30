@@ -3,6 +3,7 @@
 // here (the room only shows them); the companion's layers keep their cleaned SVG.
 import { markRaw, reactive } from 'vue'
 import { newId } from '../components/paint/layers.js'
+import { useUnsaved } from './useUnsaved.js'
 import { cleanSvg, svgDataUrl } from '../components/paint/svgclean.js'
 
 export const CANVAS_W = 1280
@@ -20,8 +21,10 @@ export const paint = reactive({
   tolerance: 32,
   colour: '#5b4bff',
   last: '#ffffff',
+  // the name it is kept under already, '' until its first save
   name: '',
   dirty: false,
+  saving: false,
   // the chat: { who: 'member' | 'companion', text, ref (a reference picture's address), problem }
   chat: [],
   style: '',
@@ -32,6 +35,9 @@ export const paint = reactive({
   // a layer's small picture, by its id
   thumbs: {},
 })
+
+// kept for the whole run, so its unsaved strokes are too
+useUnsaved('paint', () => paint.dirty)
 
 export function makeCanvas(width, height) {
   const canvas = document.createElement('canvas')
@@ -63,6 +69,12 @@ export function startPainting(width = CANVAS_W, height = CANVAS_H) {
   paint.thumbs = {}
   refreshThumb(background)
   refreshThumb(first)
+}
+
+/** STUDIO moved to its own window, where the painting is opened from the gallery: a saved one is let go here, so an older copy never comes back over it. Strokes made meanwhile stay, as a painting without a name yet. */
+export function letGo() {
+  paint.name = ''
+  if (!paint.dirty) paint.layers = []
 }
 
 export function ensurePainting() {

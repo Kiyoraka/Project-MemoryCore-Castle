@@ -12,11 +12,16 @@
 //! - **The book**: `torrents.json` keeps what librqbit does not (the name, when it came, the verdict,
 //!   where it went); a private tab's torrent is never written there, and it runs in an engine of its own that keeps
 //!   nothing on disk, so it does not come back after a restart.
+//! - **Its own folder only**: the engine asks `OwnFolder` before it makes a torrent's files, on every road in
+//!   (a magnet once its file list has come, a .torrent, a torrent carried on after a restart, a private tab's),
+//!   and a torrent with a file name that could lead elsewhere is refused with nothing written.
 //! - **Direct**: torrents connect from this computer; the panel says so.
 
 use librqbit::api::TorrentIdOrHash;
 use librqbit::limits::LimitsConfig;
-use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig, TorrentStatsState};
+use librqbit::storage::filesystem::{FilesystemStorage, FilesystemStorageFactory};
+use librqbit::storage::{BoxStorageFactory, StorageFactory, StorageFactoryExt};
+use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ManagedTorrent, ManagedTorrentShared, Session, SessionOptions, SessionPersistenceConfig, TorrentMetadata, TorrentStatsState};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -80,9 +85,9 @@ impl TorrentSettings {
         Some(if self.peers > 0 { self.peers.into() } else { 128 })
     }
 
-    /// An engine's options with the member's choices in them.
+    /// An engine's options with the member's choices in them, and the guard over where its files go.
     fn within(&self, options: SessionOptions) -> SessionOptions {
-        SessionOptions { ratelimits: self.limits(), peer_limit: self.peer_limit(), dht: options.dht.filter(|_| self.dht), ..options }
+        SessionOptions { ratelimits: self.limits(), peer_limit: self.peer_limit(), dht: options.dht.filter(|_| self.dht), default_storage_factory: Some(OwnFolder.boxed()), ..options }
     }
 }
 
@@ -125,11 +130,68 @@ pub fn btih_of(magnet: &str) -> Option<String> {
 pub fn folder_name(name: &str) -> String {
     let cleaned: String = name.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
     let trimmed = cleaned.trim().trim_end_matches(['.', ' ']).chars().take(120).collect::<String>();
-    let reserved = ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "LPT1", "LPT2", "LPT3"];
-    if trimmed.is_empty() || reserved.contains(&trimmed.to_ascii_uppercase().as_str()) {
+    if trimmed.is_empty() || is_device(&trimmed) {
         "torrent".into()
     } else {
         trimmed
+    }
+}
+
+/// A name Windows keeps for a device, whatever follows its first dot: `NUL`, `com1.txt` (pure).
+fn is_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_uppercase();
+    let numbered = |rest: &str| matches!(rest, "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "\u{b9}" | "\u{b2}" | "\u{b3}");
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || stem.strip_prefix("COM").or(stem.strip_prefix("LPT")).is_some_and(numbered)
+}
+
+/// One name from a torrent, a file's or a folder's, that stays where it is put (pure). No system takes a
+/// separator, `.`, `..` or an empty name. Windows also reads a drive or a second stream in a `:`, opens a device
+/// by its name, and drops a dot or space at the end; on a Mac those are ordinary names (`Part 1: Intro`, the
+/// Finder's own `Icon\r`) and cannot lead out of the folder.
+fn plain_name(name: &str, windows: bool) -> bool {
+    let anywhere = !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', '\0']);
+    anywhere && !(windows && (name.contains(|c: char| c == ':' || c.is_control()) || name.ends_with(['.', ' ']) || is_device(name)))
+}
+
+/// Why a torrent with these names is refused, or None (pure). It reads on after "The torrent could not start:".
+fn refusal<'a>(names: impl IntoIterator<Item = std::borrow::Cow<'a, str>>, windows: bool) -> Option<String> {
+    let bad = names.into_iter().find(|n| !plain_name(n, windows))?;
+    let shown: String = bad.chars().map(|c| if c.is_control() { ' ' } else { c }).take(60).collect();
+    Some(format!("it has a file or folder name that is not safe on this computer (\"{shown}\"), so Castle refused it."))
+}
+
+/// The engine's error, by the one name for it that the engine gives out.
+type EngineError = <TorrentIdOrHash as TryFrom<&'static str>>::Error;
+
+/// The engine's own way to keep files, with a look at the torrent's names first. The engine asks it for every
+/// torrent, whichever way it came in, before it makes the first folder or file.
+#[derive(Clone, Copy)]
+struct OwnFolder;
+
+impl StorageFactory for OwnFolder {
+    type Storage = FilesystemStorage;
+
+    fn create(&self, shared: &ManagedTorrentShared, metadata: &TorrentMetadata) -> Result<FilesystemStorage, EngineError> {
+        let info = &metadata.info;
+        // the names as they are written in the torrent: joined to a path, one with a drive has already lost its folder.
+        // What a torrent of many files is called ("Film: Part 2") is only shown, never a place on the disk; a torrent
+        // of one file has that name as its file's
+        let names = info.iter_file_details().flat_map(|f| f.filename.iter_components());
+        if let Some(why) = refusal(names, cfg!(windows)) {
+            // one carried on from an older Castle has a card already
+            with_entry(&shared.info_hash.as_string(), |e| e.line = format!("The torrent could not start: {why}"));
+            return Err(EngineError::msg(why));
+        }
+        FilesystemStorageFactory::default().create(shared, metadata)
+    }
+
+    /// The engine keeps its list of torrents only for files on the disk, which these are.
+    fn is_type_id(&self, id: std::any::TypeId) -> bool {
+        FilesystemStorageFactory::default().is_type_id(id)
+    }
+
+    fn clone_box(&self) -> BoxStorageFactory {
+        self.boxed()
     }
 }
 
@@ -1040,6 +1102,105 @@ mod tests {
             assert!(s.get_dht().is_none());
             assert_eq!(s.ratelimits.get_config(), odd.limits());
             assert_eq!((s.ratelimits.get_download_bps().map(|b| b.get()), s.peer_limit), (Some(50 * 1024), Some(20)));
+            s.stop().await;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_name_from_a_torrent_stays_in_its_folder() {
+        let bad = |name: &str, windows| refusal([std::borrow::Cow::from(name)], windows).is_some();
+        for name in ["Film.mkv", "Season 1", ".pad", "a..b", "...and more", "Console.txt", "COM10", "Комедия.mkv", "映画"] {
+            assert!(!bad(name, true) && !bad(name, false), "{name}");
+        }
+        for name in ["", ".", "..", "/", "/etc", "\\evil.txt", "a/b", "..\\up", "C:\\evil.txt", "\\\\server\\share", "a\0b"] {
+            assert!(bad(name, true) && bad(name, false), "{name:?}");
+        }
+        for name in ["C:evil.txt", "c:", "film.mkv:hidden", "film.mkv::$DATA", "Part 1: Intro", "CON", "nul", "NUL.txt", "com1.tar.gz", "LPT9", "COM\u{b9}", "aux .txt", "CONOUT$", "end.", "end ", "a\nb", "Icon\r"] {
+            assert!(bad(name, true), "{name:?}");
+            assert!(!bad(name, false), "an ordinary name on a Mac: {name:?}");
+        }
+        let why = refusal(["ok".into(), "C:evil\n.txt".into()], true).unwrap();
+        assert!(why.contains("\"C:evil .txt\"") && !why.contains('\n'), "{why}");
+    }
+
+    /// A .torrent written by hand: one small file for each path, each path a list of names.
+    fn a_torrent(name: &str, files: &[&[&str]]) -> Vec<u8> {
+        let text = |t: &str| format!("{}:{t}", t.len());
+        let list: String = files.iter().map(|path| format!("d6:lengthi4e4:pathl{}ee", path.iter().map(|p| text(p)).collect::<String>())).collect();
+        let mut out = format!("d4:infod5:filesl{list}e4:name{}12:piece lengthi16384e6:pieces20:", text(name)).into_bytes();
+        out.extend_from_slice(&[7; 20]);
+        out.extend_from_slice(b"ee");
+        out
+    }
+
+    /// Everything under a folder, by name.
+    fn all_under(folder: &Path) -> Vec<PathBuf> {
+        std::fs::read_dir(folder).into_iter().flatten().flatten().flat_map(|f| if f.path().is_dir() { [vec![f.path()], all_under(&f.path())].concat() } else { vec![f.path()] }).collect()
+    }
+
+    #[test]
+    fn a_torrent_that_names_a_file_elsewhere_is_refused_with_nothing_written() {
+        tauri::async_runtime::block_on(async {
+            let dir = std::env::temp_dir().join(format!("castle-torrent-names-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            // no network in a test
+            let off = TorrentSettings { dht: false, ..Default::default() };
+            let s = Session::new_with_opts(dir.clone(), SessionOptions { disable_local_service_discovery: true, ..off.within(private_options()) }).await.unwrap();
+            let folder = dir.join("q");
+            let add = |bytes: Vec<u8>| {
+                let opts = AddTorrentOptions { output_folder: Some(folder.display().to_string()), overwrite: true, paused: true, ..Default::default() };
+                s.add_torrent(AddTorrent::from_bytes(bytes), Some(opts))
+            };
+            let mut bad = vec![a_torrent("Film", &[&["fine.txt"], &["sub", ".", "x.txt"]])];
+            let elsewhere = format!("castle-escaped-{}.txt", std::process::id());
+            if cfg!(windows) {
+                let drive = std::env::current_dir().unwrap().display().to_string().chars().next().unwrap();
+                let named = format!("{drive}:{elsewhere}");
+                bad.push(a_torrent("Film", &[&["fine.txt"], &[&named]]));
+                bad.push(a_torrent("Film", &[&["fine.txt"], &["sub", &named]]));
+                bad.push(a_torrent("Film", &[&["fine.txt"], &["NUL.txt"]]));
+            }
+            for torrent in bad {
+                let why = add(torrent).await.err().expect("refused").to_string();
+                assert!(why.contains("not safe on this computer"), "{why}");
+                assert_eq!(all_under(&dir), Vec::<PathBuf>::new(), "nothing was written");
+                assert_eq!(s.with_torrents(|it| it.count()), 0);
+            }
+            assert!(!Path::new(&elsewhere).exists());
+            let h = add(a_torrent("Film: Part 2", &[&["fine.txt"], &["sub", "x.txt"]])).await.unwrap().into_handle().unwrap();
+            looked(&h).await.unwrap();
+            assert!(folder.join("fine.txt").exists() && folder.join("sub/x.txt").exists(), "an ordinary torrent is as before");
+            drop(h);
+            s.stop().await;
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_torrent_kept_by_an_older_castle_is_looked_at_too() {
+        tauri::async_runtime::block_on(async {
+            let dir = std::env::temp_dir().join(format!("castle-torrent-older-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let kept = || SessionOptions { dht: None, disable_local_service_discovery: true, persistence: Some(SessionPersistenceConfig::Json { folder: Some(dir.join("kept")) }), fastresume: true, ..Default::default() };
+            let add = |s: Arc<Session>, bytes: Vec<u8>, folder: &str| {
+                let opts = AddTorrentOptions { output_folder: Some(dir.join(folder).display().to_string()), overwrite: true, paused: true, ..Default::default() };
+                async move { s.add_torrent(AddTorrent::from_bytes(bytes), Some(opts)).await.unwrap().into_handle().unwrap().info_hash().as_string() }
+            };
+            // the engine as it was, without the look at the names
+            let s = Session::new_with_opts(dir.join("files"), kept()).await.unwrap();
+            add(s.clone(), a_torrent("Old", &[&["a.txt"], &["sub", ".", "x.txt"]]), "bad").await;
+            let good = add(s.clone(), a_torrent("Good", &[&["a.txt"], &["b.txt"]]), "good").await;
+            s.stop().await;
+            drop(s);
+            std::fs::remove_dir_all(dir.join("bad")).unwrap();
+            // the engine of today carries on the good one only, and still keeps its list
+            let s = Session::new_with_opts(dir.join("files"), TorrentSettings::default().within(kept())).await.unwrap();
+            let here: Vec<String> = s.with_torrents(|it| it.map(|(_, h)| h.info_hash().as_string()).collect());
+            assert_eq!(here, [good]);
+            assert!(!dir.join("bad").exists());
+            add(s.clone(), a_torrent("New", &[&["c.txt"], &["d.txt"]]), "new").await;
             s.stop().await;
             let _ = std::fs::remove_dir_all(&dir);
         });

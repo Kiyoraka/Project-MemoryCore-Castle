@@ -7,6 +7,7 @@
 //! The doors are the Portfolio's (`/api/room/aegis/**`, its contract page), called with the
 //! member's room key the way the chat room is.
 
+use crate::answer::{self, Within};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -137,7 +138,7 @@ impl Door {
             .send()
             .map_err(|_| Away::Offline)?;
         let status = response.status().as_u16();
-        let body = response.text().unwrap_or_default();
+        let body = response.text_within(answer::JSON, REPORT_TIMEOUT).unwrap_or_default();
         if !(200..300).contains(&status) {
             return Err(away_for(status, &body));
         }
@@ -152,13 +153,14 @@ impl Door {
             Some(v) => format!("/aegis/list?since={v}&wait={wait}"),
             None => "/aegis/list".to_string(),
         };
-        let response = Self::client(if since.is_some() && wait > 0 { HELD_TIMEOUT } else { REPORT_TIMEOUT })?
+        let timeout = if since.is_some() && wait > 0 { HELD_TIMEOUT } else { REPORT_TIMEOUT };
+        let response = Self::client(timeout)?
             .get(crate::chatroom::room_url(&self.base, &path))
             .bearer_auth(&self.key)
             .send()
             .map_err(|_| Away::Offline)?;
         let status = response.status().as_u16();
-        let body = response.text().unwrap_or_default();
+        let body = response.text_within(answer::JSON, timeout).unwrap_or_default();
         if !(200..300).contains(&status) {
             return Err(away_for(status, &body));
         }
@@ -398,6 +400,17 @@ pub fn blocked_today(conn: &mut mysql::Conn) -> u32 {
     conn.query_first("SELECT COUNT(*) FROM sentinel_actions WHERE asked_by = 'network' AND state = 'done' AND done_at > NOW() - INTERVAL 1 DAY").ok().flatten().unwrap_or(0)
 }
 
+/// The rest after a good answer that took `took`, and how many came soon in a row (`soon` before it). A held read
+/// that waited at least half its time paces itself, so the next follows at once; one that came sooner is real news
+/// the first time (a second's rest), and a server that does not hold its answers when it goes on: twice the rest
+/// each time, up to a held read's own length, so the list is never asked for more often than when it is held. Pure.
+pub fn rest_after(took: Duration, soon: u32) -> (Duration, u32) {
+    if took >= Duration::from_secs(HELD_WAIT / 2) {
+        return (Duration::ZERO, 0);
+    }
+    (Duration::from_secs(HELD_WAIT.min(1 << soon.min(5))), soon.saturating_add(1))
+}
+
 /// Listens to the shared list while the member is joined: one catch-up ask when Castle starts,
 /// when the member joins again and after the computer slept, then one held read after another.
 /// Off, or signed out, it asks nothing and looks again in a while.
@@ -407,6 +420,7 @@ pub fn listen(app: &tauri::AppHandle) {
     let _ = std::thread::Builder::new().name("aegis-network".into()).spawn(move || {
         let mut version: Option<i64> = None;
         let mut last = std::time::Instant::now();
+        let mut soon = 0;
         loop {
             let settings = app.state::<crate::settings::SettingsStore>().get();
             let (Some(door), Some(memory)) = (door(&settings), settings.memory_folder.clone()) else {
@@ -418,6 +432,7 @@ pub fn listen(app: &tauri::AppHandle) {
             if last.elapsed() > Duration::from_secs(600) {
                 version = None;
             }
+            let asked = std::time::Instant::now();
             let answer = door.list(version, if version.is_some() { HELD_WAIT } else { 0 });
             last = std::time::Instant::now();
             match answer {
@@ -433,6 +448,11 @@ pub fn listen(app: &tauri::AppHandle) {
                             }
                         }
                     }
+                    // after the list is acted on, so news waits for nothing and a list that changes every
+                    // time still opens the database no more often than this
+                    let (rest, now_soon) = rest_after(last - asked, soon);
+                    soon = now_soon;
+                    std::thread::sleep(rest);
                 }
                 Err(away) => std::thread::sleep(away.rest()),
             }
@@ -598,6 +618,53 @@ mod tests {
         }
         assert!(is_public("185.220.101.4") && is_public("2a01:4f8::1"));
         assert!(!drill_on() || cfg!(debug_assertions), "a release never drills");
+    }
+
+    #[test]
+    fn a_held_answer_is_followed_at_once_and_an_instant_one_rests_longer_each_time() {
+        let at_once = Duration::from_millis(3);
+        assert_eq!(rest_after(at_once, 0), (Duration::from_secs(1), 1), "news answered at once costs one short rest");
+        let (mut soon, mut rests) = (0, Vec::new());
+        for _ in 0..8 {
+            let (rest, next) = rest_after(at_once, soon);
+            rests.push(rest.as_secs());
+            soon = next;
+        }
+        assert_eq!(rests, vec![1, 2, 4, 8, 16, 25, 25, 25], "up to a held read's own length");
+        assert_eq!(rest_after(Duration::from_secs(HELD_WAIT), soon), (Duration::ZERO, 0), "a held answer starts over");
+        assert_eq!(rest_after(at_once, 0).0, Duration::from_secs(1));
+        assert_eq!(rest_after(at_once, u32::MAX), (Duration::from_secs(HELD_WAIT), u32::MAX), "no count overflows it");
+    }
+
+    #[test]
+    fn no_server_makes_the_list_be_asked_for_without_rest() {
+        // an hour of answers that each took `took`: how many asks, so how often the database could be opened
+        let asks = |took: Duration| {
+            let (mut at, mut soon, mut n) = (Duration::ZERO, 0, 0);
+            while at < Duration::from_secs(3600) {
+                let (rest, next) = rest_after(took, soon);
+                (at, soon, n) = (at + took + rest, next, n + 1);
+            }
+            n
+        };
+        assert_eq!(asks(Duration::from_secs(HELD_WAIT)), 144, "held as it should be");
+        assert!(asks(Duration::ZERO) < 160, "answered at once: {}", asks(Duration::ZERO));
+        assert!(asks(Duration::from_secs(HELD_WAIT / 2)) <= 300, "answered just late enough to pass as held");
+    }
+
+    #[test]
+    fn a_list_too_big_to_be_one_is_refused_and_rested_on() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = write!(stream, "HTTP/1.1 200 X\r\nContent-Length: 300000000\r\n\r\n{{\"version\":1,\"items\":[");
+            std::thread::sleep(Duration::from_secs(3));
+        });
+        let no = Door::new(&base, "k").list(Some(1), HELD_WAIT).unwrap_err();
+        assert_eq!(no, Away::Other(200));
+        assert!(no.rest() >= Duration::from_secs(10));
     }
 
     #[test]

@@ -28,9 +28,11 @@ import {
   photoSaveBack,
 } from '../api/castle.js'
 import { pictureCost } from '../components/appearance.js'
+import { savedLine } from '../components/savedname.js'
 import { doorDone, formatForPath, nativeOnly, readRequest, takeOnce } from './photo/photoDoor.js'
 import { applyAdjust, cleanName, emptyAdjust, hexToRgba, isAdjustEmpty, maskBounds, newDoc, renameLayer, restorePixels, setLayer } from './photo/engine.js'
 import { addNoise, colorRange, contentAwareFill, drawShape, gaussianBlur, grabCut, invertMask, median, refineMask, skyMask, unsharp, vignette } from './photo/engine2.js'
+import { useUnsaved } from '../composables/useUnsaved.js'
 import * as engine3 from './photo/engine3.js'
 import { psdToLayers, readPsd } from './photo/psd.js'
 import {
@@ -68,6 +70,7 @@ import {
   ungroupLayers,
   uniqueActionName,
   whiteMask,
+  stillOpen,
 } from './photo/viewHelpers.js'
 import * as ops from './photo/ops.js'
 import PhotoCanvas from './photo/PhotoCanvas.vue'
@@ -160,9 +163,13 @@ const viewMask = ref('')
 const transformT = ref(null)
 const histogram = ref(null)
 const dirty = ref(false)
+// this picture's own record of the name it is kept under ('' until its first save); each picture opened gets a
+// new one, so a slow save never names another picture
+const savedAs = ref({ name: '' })
 const pills = ref([])
 const sayLines = ref([])
 const asking = ref(false)
+useUnsaved('photo', dirty)
 const problem = ref('')
 const portrait = ref(null)
 const recent = ref([])
@@ -288,9 +295,10 @@ function rerecordLast(match, op) {
 }
 
 // Every finished edit: the new document, one history step with its label (hers marked); meta.op is the step
-// as her op, kept while an action records.
+// as her op, kept while an action records. Slow work that began on a picture no longer on the canvas stops here.
 function commit(next, label, meta = {}) {
   if (!next || next === doc.value) return
+  mustBeOpen(next)
   doc.value = next
   history.push(next, { label: label || 'Edit', hers: !!meta.hers })
   historyTick.value++
@@ -300,12 +308,33 @@ function commit(next, label, meta = {}) {
   return label
 }
 
+// Every document made from a picture carries the number of its opening.
+let opened = 0
+function mustBeOpen(d) {
+  stillOpen(doc.value, d)
+}
+
+function onCanvasChange(...edit) {
+  try {
+    commit(...edit)
+  } catch (reason) {
+    fail(reason)
+  }
+}
+
 function startDoc(next, title) {
+  next = { ...next, opened: ++opened }
+  // a workspace or a dialog still open belongs to the picture before
+  workspace.value = null
+  styleDialog.value = null
+  exportOpen.value = false
+  closeDialog()
   doc.value = next
   history.reset(next, { label: 'Open' })
   historyTick.value++
   selectedId.value = next.layers.at(-1)?.id ?? ''
   name.value = cleanName(title)
+  savedAs.value = { name: '' }
   pills.value = []
   problem.value = ''
   dirty.value = false
@@ -368,7 +397,7 @@ function bytesOf(b64) {
 
 // A Photoshop file: its layers and groups (pictures; text and smart objects as they were drawn), or its merged
 // picture when it has none. What could not come in is said plainly.
-async function openPsd(path) {
+async function readPsdFile(path) {
   const psd = readPsd(bytesOf(await photoReadBytes(path)))
   const layers = []
   for (const l of psdToLayers(psd)) {
@@ -377,27 +406,44 @@ async function openPsd(path) {
   }
   if (!layers.some((l) => l.kind === 'image') && psd.merged) layers.splice(0, layers.length, { id: 'psd-merged', name: 'Background', kind: 'image', png: canvas.value.pngFrom(psd.merged), x: 0, y: 0 })
   if (!layers.length) throw new Error('That PSD has no picture in it.')
-  const title = stem(path)
-  startDoc(normaliseDoc3({ width: psd.width, height: psd.height, layers }, BLENDS), title)
-  if (psd.notes?.length) say(`PSD opened. ${psd.notes.join('; ')}.`)
+  return { doc: normaliseDoc3({ width: psd.width, height: psd.height, layers }, BLENDS), title: stem(path), note: psd.notes?.length ? `PSD opened. ${psd.notes.join('; ')}.` : '' }
 }
 
-async function openPath(path) {
-  if (!confirmed(`open:${path}`, 'Unsaved changes - open it again to throw them away.')) return
+// Every way a picture comes in from outside: read first (load -> { doc, title, back?, note? }), then put on the
+// canvas whole or not at all, with the file "Save back" may write only once it is really there. -> whether it is.
+let opening = 0
+async function bring(load) {
+  const turn = ++opening
+  const seen = doc.value
   busy.value = 'open'
   try {
-    if (/\.psd$/i.test(path)) return await openPsd(path)
+    const got = await load()
+    // another one was asked for while this one was read
+    if (turn !== opening) return false
+    if (dirty.value && doc.value !== seen) throw new Error('You changed the open picture meanwhile, so the other one was not opened. Save it, then open the other again.')
+    startDoc(got.doc, got.title)
+    saveBackPath.value = got.back || ''
+    if (got.note) say(got.note)
+    return true
+  } catch (reason) {
+    if (turn === opening) fail(reason)
+    return false
+  } finally {
+    if (turn === opening) busy.value = ''
+  }
+}
+
+async function openPath(path, back = '') {
+  if (!confirmed(`open:${path}`, 'Unsaved changes - open it again to throw them away.')) return false
+  return bring(async () => {
+    if (/\.psd$/i.test(path)) return readPsdFile(path)
     const got = await photoRead(path)
     const pic = await toPng(got.png)
     pic.width ||= got.width
     pic.height ||= got.height
     const title = stem(got.name || path)
-    startDoc(docFromPicture(pic, title), title)
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    busy.value = ''
-  }
+    return { doc: docFromPicture(pic, title), title, back }
+  })
 }
 
 async function openPicked() {
@@ -412,18 +458,11 @@ async function openPicked() {
 // A picture handed in from elsewhere in Castle; with saveBackPath a "Save back" button appears.
 async function openExternal({ png, name: title, saveBackPath: back } = {}) {
   if (!png) return
-  busy.value = 'open'
-  try {
-    const src = String(png).startsWith('data:') ? png : `data:image/png;base64,${png}`
-    const pic = await toPng(src)
+  await bring(async () => {
+    const pic = await toPng(String(png).startsWith('data:') ? png : `data:image/png;base64,${png}`)
     const label = stem(title || back || 'Photo')
-    startDoc(docFromPicture(pic, label), label)
-    saveBackPath.value = back || ''
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    busy.value = ''
-  }
+    return { doc: docFromPicture(pic, label), title: label, back }
+  })
 }
 
 async function toggleRecent() {
@@ -439,16 +478,13 @@ async function toggleRecent() {
 
 async function openRecent(entry) {
   if (!confirmed(`recent:${entry.name}`, 'Unsaved changes - choose it again to open anyway.')) return
-  busy.value = 'open'
-  try {
+  const there = await bring(async () => {
     const got = await photoLoad(entry.name)
-    startDoc(restorePixels(normaliseDoc3(got?.doc, BLENDS), got?.layers), entry.name)
-    showRecent.value = false
-  } catch (reason) {
-    say(String(reason))
-  } finally {
-    busy.value = ''
-  }
+    return { doc: restorePixels(normaliseDoc3(got?.doc, BLENDS), got?.layers), title: entry.name }
+  })
+  if (!there) return
+  savedAs.value.name = entry.name
+  showRecent.value = false
 }
 
 function blankPng(w, h, fill = '') {
@@ -467,6 +503,8 @@ function newDocument({ width, height, background }) {
   if (!confirmed('new', 'Unsaved changes - choose New again to throw them away.')) return
   const w = Math.max(1, Math.min(12000, Math.round(width)))
   const h = Math.max(1, Math.min(12000, Math.round(height)))
+  opening++
+  if (busy.value === 'open') busy.value = ''
   const fill = background === 'white' ? '#ffffff' : background === 'black' ? '#000000' : ''
   startDoc(normaliseDoc3(addFullLayer(newDoc(w, h), blankPng(w, h, fill), 'Background').doc, BLENDS), 'Untitled')
 }
@@ -478,12 +516,18 @@ async function save() {
   busy.value = 'save'
   try {
     const d = doc.value
+    const mine = savedAs.value
+    const asked = cleanName(name.value)
     const layers = []
     for (const l of d.layers) if (l.kind === 'image') layers.push({ id: l.id, png: await canvas.value.layerPngBase64(l.id) })
-    const answer = await photoSave({ name: cleanName(name.value), doc: stripForSave(d), layers })
-    name.value = answer?.name || cleanName(name.value)
-    dirty.value = false
-    say(`Saved as "${name.value}".`)
+    const kept = (await photoSave({ name: asked, was: mine.name, doc: stripForSave(d), layers }))?.name || asked
+    // another picture may have been opened while this one was being written
+    mine.name = kept
+    if (mine === savedAs.value) {
+      name.value = kept
+      if (doc.value === d) dirty.value = false
+    }
+    say(savedLine(asked, kept, 'picture'))
   } catch (reason) {
     say(String(reason))
   } finally {
@@ -507,19 +551,23 @@ async function exportAs(format, quality = 90) {
 
 // Save back to the project's file: encoded in the file's own format, the old file kept once as .bak
 async function writeBack() {
-  const format = formatForPath(saveBackPath.value)
+  const d = doc.value
+  const path = saveBackPath.value
+  const format = formatForPath(path)
   if (!format) throw new Error('That file cannot be saved back as a picture.')
   const image = await canvas.value.flattenBase64(true, { format, quality: 92 })
-  await photoSaveBack(saveBackPath.value, image)
-  dirty.value = false
+  mustBeOpen(d)
+  await photoSaveBack(path, image)
+  if (doc.value === d) dirty.value = false
 }
 
 async function saveBack() {
   if (!doc.value || !saveBackPath.value) return
   busy.value = 'save'
+  const file = saveBackName.value
   try {
     await writeBack()
-    say(`Saved back to ${saveBackName.value} (the old one is kept as .bak).`)
+    say(`Saved back to ${file} (the old one is kept as .bak).`)
   } catch (reason) {
     fail(reason)
   } finally {
@@ -835,8 +883,10 @@ function deselect() {
   if (doc.value?.selection) commit({ ...doc.value, selection: null }, 'Deselected', { op: { op: 'select', none: true } })
 }
 
-function maskSelection(mask, label, op) {
-  const d = doc.value
+// d: the document the mask was made from
+function maskSelection(d, mask, label, op) {
+  mustBeOpen(d)
+  d = doc.value
   if (!mask.some((v) => v > 0)) {
     say('Nothing was found to select.')
     return
@@ -853,21 +903,21 @@ async function smartSelect(kind, extra = {}) {
     if (kind === 'invert') {
       const sel = await canvas.value.selectionMask(d)
       if (!sel) return selectAll()
-      return maskSelection(invertMask(sel), 'Selection inverted', { op: 'select', invert: true })
+      return maskSelection(d, invertMask(sel), 'Selection inverted', { op: 'select', invert: true })
     }
     if (kind === 'refine') {
       const sel = await canvas.value.selectionMask(d)
       if (!sel) return
-      return maskSelection(refineMask(sel, d.width, d.height, extra), 'Edge refined')
+      return maskSelection(d, refineMask(sel, d.width, d.height, extra), 'Edge refined')
     }
     const pixels = await canvas.value.composite(d)
     if (kind === 'subject') {
       const sel = await canvas.value.selectionMask(d)
       const b = sel ? maskBounds(sel, d.width, d.height) : null
       const rect = b || { x: Math.round(d.width * 0.08), y: Math.round(d.height * 0.06), w: Math.round(d.width * 0.84), h: Math.round(d.height * 0.9) }
-      maskSelection(grabCut(pixels, rect), 'Subject selected', { op: 'select', subject: true })
-    } else if (kind === 'sky') maskSelection(skyMask(pixels), 'Sky selected', { op: 'select', sky: true })
-    else if (kind === 'range') maskSelection(colorRange(pixels, primary.value, extra.fuzz), 'Colour range selected', { op: 'select', color: primary.value, fuzz: extra.fuzz })
+      maskSelection(d, grabCut(pixels, rect), 'Subject selected', { op: 'select', subject: true })
+    } else if (kind === 'sky') maskSelection(d, skyMask(pixels), 'Sky selected', { op: 'select', sky: true })
+    else if (kind === 'range') maskSelection(d, colorRange(pixels, primary.value, extra.fuzz), 'Colour range selected', { op: 'select', color: primary.value, fuzz: extra.fuzz })
   } catch (reason) {
     fail(reason)
   } finally {
@@ -901,7 +951,7 @@ async function loadChannel(id) {
       const a = p.data[i + 3]
       mask[j] = k === 3 ? a : k === undefined ? ((0.299 * p.data[i] + 0.587 * p.data[i + 1] + 0.114 * p.data[i + 2]) * a) / 255 : (p.data[i + k] * a) / 255
     }
-    maskSelection(mask, `${id === 'rgb' ? 'RGB' : id.toUpperCase()} channel loaded`)
+    maskSelection(d, mask, `${id === 'rgb' ? 'RGB' : id.toUpperCase()} channel loaded`)
   } catch (reason) {
     fail(reason)
   } finally {
@@ -914,7 +964,9 @@ async function openSelectMask() {
   if (!d) return
   busy.value = 'work'
   try {
-    workspace.value = { kind: 'mask', pixels: await canvas.value.composite(d), mask: await canvas.value.selectionMask(d) }
+    const [pixels, mask] = [await canvas.value.composite(d), await canvas.value.selectionMask(d)]
+    mustBeOpen(d)
+    workspace.value = { kind: 'mask', pixels, mask }
   } catch (reason) {
     fail(reason)
   } finally {
@@ -926,7 +978,7 @@ function doneSelectMask({ mask, output }) {
   workspace.value = null
   const d = doc.value
   const l = selectedLayer.value
-  if (output === 'selection' || !l) return maskSelection(mask, 'Select and Mask')
+  if (output === 'selection' || !l) return maskSelection(doc.value, mask, 'Select and Mask')
   const png = canvas.value.maskPngFrom(mask, d.width, d.height)
   if (output === 'mask') return commit(setMask(d, l.id, png), 'Mask from Select and Mask')
   const made = duplicateLayer3(d, l.id)
@@ -957,7 +1009,9 @@ async function changePixels(label, work, op) {
     const t = await imageTarget()
     if (!t) return
     const out = await work(t)
-    if (out) commit(setLayer(doc.value, t.l.id, { png: canvas.value.pngFrom(out) }), label, op ? { op: { ...op, layer: t.l.name } } : {})
+    if (!out) return
+    mustBeOpen(t.d)
+    commit(setLayer(doc.value, t.l.id, { png: canvas.value.pngFrom(out) }), label, op ? { op: { ...op, layer: t.l.name } } : {})
   } catch (reason) {
     fail(reason)
   } finally {
@@ -1130,7 +1184,10 @@ async function openLiquify() {
   if (!l || l.kind !== 'image') return say('Choose a picture layer to liquify.')
   busy.value = 'work'
   try {
-    workspace.value = { kind: 'liquify', id: l.id, name: l.name, origin: { x: l.x, y: l.y }, pixels: await canvas.value.pixelsOf(doc.value, l.id) }
+    const d = doc.value
+    const pixels = await canvas.value.pixelsOf(d, l.id)
+    mustBeOpen(d)
+    workspace.value = { kind: 'liquify', id: l.id, name: l.name, origin: { x: l.x, y: l.y }, pixels }
   } catch (reason) {
     fail(reason)
   } finally {
@@ -1164,13 +1221,17 @@ async function newArtboard({ name: title, w, h }) {
   if (!d) return
   const { doc: next, board } = addArtboard(d, { name: title, w, h })
   let out = next
-  const needW = Math.max(d.width, board.x + board.w)
-  const needH = Math.max(d.height, board.y + board.h)
-  if (needW > d.width || needH > d.height) {
-    if (needW > 12000 || needH > 12000) return say('That artboard would make the canvas too big.')
-    out = { ...(await canvas.value.transformDoc(next, { op: 'canvas', width: needW, height: needH, x: 0, y: 0 })), artboards: next.artboards, guides: next.guides }
+  try {
+    const needW = Math.max(d.width, board.x + board.w)
+    const needH = Math.max(d.height, board.y + board.h)
+    if (needW > d.width || needH > d.height) {
+      if (needW > 12000 || needH > 12000) return say('That artboard would make the canvas too big.')
+      out = { ...(await canvas.value.transformDoc(next, { op: 'canvas', width: needW, height: needH, x: 0, y: 0 })), artboards: next.artboards, guides: next.guides }
+    }
+    commit(out, `Artboard ${board.w}×${board.h}`, { op: { op: 'artboard', name: board.name, w: board.w, h: board.h } })
+  } catch (reason) {
+    fail(reason)
   }
-  commit(out, `Artboard ${board.w}×${board.h}`, { op: { op: 'artboard', name: board.name, w: board.w, h: board.h } })
 }
 
 function onGuideAdd(axis, at) {
@@ -1731,8 +1792,9 @@ const helpers = {
 // The companion's ask, shared by the chat and a project terminal's door edit (which passes the native-only api)
 async function runAsk(message, api = { photoAsk, photoGenerate: generateNew }) {
   canvas.value.cancelTransform()
+  const d = doc.value
   // her ops read the selection at once: have it decoded first
-  await canvas.value.selectionMask(doc.value)
+  await canvas.value.selectionMask(d)
   const flat = await canvas.value.flattenBase64()
   // while an action records, her ops are kept too
   let asked = []
@@ -1744,7 +1806,8 @@ async function runAsk(message, api = { photoAsk, photoGenerate: generateNew }) {
       return reply
     },
   }
-  const answer = await ops.ask({ doc: doc.value, flat, message }, watched, helpers)
+  const answer = await ops.ask({ doc: d, flat, message }, watched, helpers)
+  mustBeOpen(d)
   for (const result of answer?.results ?? []) {
     if (!result?.doc) continue
     commit(result.doc, result.label, { hers: true })
@@ -1778,20 +1841,22 @@ async function onRequest(raw) {
   const request = readRequest(raw)
   if (!request) return
   if (request.kind === 'open') {
-    await openPath(request.path)
-    if (request.saveBack) saveBackPath.value = request.path
+    await openPath(request.path, request.saveBack ? request.path : '')
     return
   }
   const where = { id: request.id, file: request.path }
-  if (dirty.value || asking.value) {
+  if (busy.value || asking.value) {
+    await photoDoorDone(doorDone(where, { ok: false, reason: 'PHOTO is busy with another picture - ask again in a moment.' })).catch(() => {})
+    return
+  }
+  if (dirty.value) {
     await photoDoorDone(doorDone(where, { ok: false, reason: 'PHOTO has unsaved work open - save it first, then ask again.' })).catch(() => {})
     return
   }
   try {
-    await openPath(request.path)
-    if (!doc.value) throw new Error('The picture could not be opened.')
-    saveBackPath.value = request.path
     asking.value = true
+    problem.value = ''
+    if (!(await openPath(request.path, request.path))) throw new Error(problem.value || 'The picture could not be opened.')
     const answer = await runAsk(request.say, nativeOnly({ photoAsk, photoGenerate: generateNew }))
     await writeBack()
     await photoDoorDone(doorDone(where, { ok: true, say: answer?.say }))
@@ -2084,7 +2149,7 @@ watch(dialog, async (d, old) => {
           :channel="channel"
           :quick-mask="quickMask"
           :active-path="activePath"
-          @change="commit"
+          @change="onCanvasChange"
           @select="selectedId = $event"
           @colour="primary = $event"
           @problem="say"

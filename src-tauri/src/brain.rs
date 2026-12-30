@@ -12,6 +12,7 @@
 //!
 //! This file is the talk itself, pure but for the wire: the choice, what a brain is told, the asks and the answers.
 
+use crate::answer::{self, Within};
 use crate::brain_store::TalkLine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -481,12 +482,16 @@ pub struct Answer {
 
 // ---------- the wire ----------
 
+/// The most a streamed reply may weigh: each word comes wrapped in some 300 bytes, so this is far past any model's
+/// longest reply, and a service that never stops ends here.
+const STREAM_MAX: u64 = 128 * 1024 * 1024;
+
 fn client(limit: Duration) -> Result<reqwest::blocking::Client, String> {
     // never a redirect: the key and the words go to the address the member gave, nowhere else
     reqwest::blocking::Client::builder().timeout(limit).connect_timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()).build().map_err(|_| "The brain could not be asked.".to_string())
 }
 
-fn asked(req: reqwest::blocking::RequestBuilder, key: Option<&str>, home: bool) -> Result<reqwest::blocking::Response, String> {
+fn asked(req: reqwest::blocking::RequestBuilder, key: Option<&str>, home: bool, limit: Duration) -> Result<reqwest::blocking::Response, String> {
     let req = match key {
         Some(k) => req.bearer_auth(k),
         None => req,
@@ -500,7 +505,7 @@ fn asked(req: reqwest::blocking::RequestBuilder, key: Option<&str>, home: bool) 
     if code.is_success() {
         return Ok(resp);
     }
-    let body = resp.text().unwrap_or_default();
+    let body = resp.text_within(answer::JSON, limit).unwrap_or_default();
     let said = serde_json::from_str::<Value>(&body).ok().and_then(|v| v.pointer("/error/message").or_else(|| v.get("error")).and_then(Value::as_str).map(str::to_string)).unwrap_or(body);
     let hint = match code.as_u16() {
         300..=399 => " - it sends elsewhere; give its real address",
@@ -524,7 +529,7 @@ pub fn scrub(text: &str, key: Option<&str>) -> String {
 /// The models a provider offers, from the provider itself.
 pub fn provider_models(base: &str, key: Option<&str>) -> Result<Vec<String>, String> {
     let base = base_ok(base)?;
-    let v: Value = asked(client(Duration::from_secs(15))?.get(format!("{base}/models")), key, !leaves_home("provider", &base))?.json().map_err(|_| "The list of models could not be read.".to_string())?;
+    let v: Value = asked(client(Duration::from_secs(15))?.get(format!("{base}/models")), key, !leaves_home("provider", &base), Duration::from_secs(15))?.json_within(answer::LIST, Duration::from_secs(15)).map_err(|_| "The list of models could not be read.".to_string())?;
     let mut out: Vec<String> = v["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(str::to_string)).filter(|m| !["embed", "image", "whisper", "tts"].iter().any(|w| m.contains(w))).collect();
     out.sort();
     out.dedup();
@@ -554,11 +559,11 @@ fn take_piece(line: &str, into: &mut Answer) -> Result<bool, String> {
 
 /// One turn asked over the wire; `tell` hears the reply so far as it is written.
 pub fn chat(url: &str, key: Option<&str>, body: &Value, limit: Duration, tell: &dyn Fn(&str)) -> Result<Answer, String> {
-    use std::io::BufRead;
+    use std::io::{BufRead, Read};
     let home = tauri::Url::parse(url).ok().and_then(|u| u.host_str().map(is_home)).unwrap_or(false);
-    let resp = asked(client(limit)?.post(url).json(body), key, home)?;
+    let resp = asked(client(limit)?.post(url).json(body), key, home, limit)?;
     let mut answer = Answer::default();
-    for line in std::io::BufReader::new(resp).lines() {
+    for line in std::io::BufReader::new(resp.take(STREAM_MAX)).lines() {
         let line = line.map_err(|_| "The brain's answer stopped part-way.".to_string())?;
         if take_piece(&line, &mut answer).map_err(|e| scrub(&e, key))? {
             tell(&shown(&answer.text));

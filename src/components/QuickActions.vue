@@ -1,15 +1,12 @@
 <script setup>
 // One-click commands for members who do not know MemoryCore's words: each button types its
-// command into the session and presses Enter, exactly as if typed. Castle's own buttons follow
+// command into the main session, exactly as if sent in Chat. Castle's own buttons follow
 // the features the memory folder holds; the member's own buttons come after them.
 import { computed, onMounted, ref, watch } from 'vue'
-import { getSettings, memoryFeatures } from '../api/castle.js'
-import { typeLine } from './typeline.js'
+import { getSettings, memoryFeatures, sendMessage } from '../api/castle.js'
 
 const props = defineProps({
   running: { type: Boolean, default: false },
-  // Sends text into the session, as if typed in the Log.
-  write: { type: Function, required: true },
   // Changes whenever Settings saves, so the buttons are read again.
   settingsStamp: { type: Number, default: 0 },
 })
@@ -17,6 +14,7 @@ const props = defineProps({
 const features = ref({})
 const own = ref([])
 const sentLabel = ref('')
+const problem = ref('')
 let sentTimer
 
 const buttons = computed(() => [
@@ -37,13 +35,15 @@ async function load() {
 
 async function run(button) {
   if (!props.running) return
+  problem.value = ''
   try {
-    await typeLine(props.write, button.command)
+    await sendMessage(button.command)
     sentLabel.value = button.label
     clearTimeout(sentTimer)
     sentTimer = setTimeout(() => (sentLabel.value = ''), 2500)
-  } catch {
-    // Nothing typed; the session may have just ended.
+  } catch (reason) {
+    // Not sent: the companion asks something, or the session has just ended.
+    problem.value = String(reason?.message ?? reason)
   }
 }
 
@@ -62,6 +62,7 @@ watch(() => props.running, (on) => on && load())
       :class="{ sent: sentLabel === button.label }"
       @click="run(button)"
     >{{ sentLabel === button.label ? 'Sent ✓' : button.label }}</button>
+    <span v-if="problem" class="problem" role="alert">{{ problem }}</span>
   </div>
 </template>
 
@@ -82,6 +83,12 @@ button {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+}
+
+.problem {
+  align-self: center;
+  color: var(--warn, #f5b25a);
+  font-size: 12px;
 }
 
 button.sent {

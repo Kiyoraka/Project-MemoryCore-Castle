@@ -10,7 +10,7 @@ use crate::ground::draw::{
     PictureMode, Theme, Xfrm,
 };
 use crate::ground::opc::name_key;
-use crate::ground::picture::{jpeg, png};
+use crate::ground::picture::{jpeg, png, DOCUMENT_BUDGET};
 use crate::ground::text::{layout_paragraph, Align, FontCache, LineSpacing, ParaOptions, ParagraphLayout, StyledRun, TabKind, TabStop, TextStyle};
 use crate::ground::xml::Element;
 
@@ -380,7 +380,7 @@ pub fn resolve_paras(scene: &Scene, tx: &Element, chain: &TextChain, font_scale:
                 if c.1 != *scheme || c.0 == 0 {
                     *c = (*start, scheme.clone());
                 } else {
-                    c.0 += 1;
+                    c.0 = c.0.saturating_add(1);
                 }
                 Some(autonum_text(scheme, c.0))
             }
@@ -952,7 +952,8 @@ impl<'a> Painter<'a> {
         if let Some(v) = self.images.get(&key) {
             return *v;
         }
-        let img = deck.pkg.part_bytes(&name).ok().and_then(|b| decode_image(&b));
+        let room = self.res.images.iter().map(|i| i.rgba.len()).sum::<usize>() < DOCUMENT_BUDGET;
+        let img = deck.pkg.part_bytes(&name).ok().filter(|_| room).and_then(|b| decode_image(&b));
         let id = img.map(|img| {
             let id = self.res.images.iter().map(|i| i.id).max().unwrap_or(0) + 1;
             self.res.add_image(ImageRes { id, width: img.width, height: img.height, rgba: img.pixels });

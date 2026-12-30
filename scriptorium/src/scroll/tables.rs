@@ -5,6 +5,7 @@
 
 use super::dom::{self, el_at, el_at_mut, prefix_of, set_child, wel, PPR_ORDER, TBLPR_ORDER, TCPR_ORDER, TRPR_ORDER};
 use super::edit::{hex_arg, Tx};
+use super::model::{MAX_SPAN, MAX_TABLE_COLS};
 use super::pos::{atom_count, Flow, SPos, Span};
 use super::ScrollDoc;
 use crate::ground::bus::json::Json;
@@ -47,14 +48,14 @@ pub(crate) fn grid_of(tbl: &Element) -> Grid {
         if tr.local() != "tr" {
             continue;
         }
-        let mut col = tr.child("trPr").and_then(|p| p.child("gridBefore")).and_then(|g| twips_of(g, "val")).unwrap_or(0.0) as usize;
+        let mut col = tr.child("trPr").and_then(|p| p.child("gridBefore")).and_then(|g| twips_of(g, "val")).unwrap_or(0.0).min(MAX_TABLE_COLS as f64) as usize;
         let mut cells = Vec::new();
         for (ci, tc) in tr.elements().enumerate() {
             if tc.local() != "tc" {
                 continue;
             }
             let pr = tc.child("tcPr");
-            let span = pr.and_then(|p| p.child("gridSpan")).and_then(|g| twips_of(g, "val")).unwrap_or(1.0).max(1.0) as usize;
+            let span = pr.and_then(|p| p.child("gridSpan")).and_then(|g| twips_of(g, "val")).unwrap_or(1.0).clamp(1.0, MAX_SPAN as f64) as usize;
             let cont = pr.and_then(|p| p.child("vMerge")).is_some_and(|v| dom::attr_local(v, "val").map(str::trim) != Some("restart"));
             cells.push(CellG { el: ci, col, span, cont });
             col += span;

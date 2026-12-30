@@ -19,6 +19,7 @@
 //! for Claude Code, unchanged. Gemini and Grok start on their own default for now (their CLIs name no
 //! model flag Castle has checked).
 
+use crate::answer::{self, Within};
 use crate::settings::{Cli, Settings};
 use serde::{Deserialize, Serialize};
 
@@ -212,7 +213,7 @@ fn claude_models() -> Result<Vec<ModelInfo>, String> {
     if !answer.status().is_success() {
         return Err("The model list could not be fetched just now.".into());
     }
-    let list = models_in(&answer.json().map_err(|_| "The model list could not be read.".to_string())?);
+    let list = models_in(&answer.json_within(answer::JSON, std::time::Duration::from_secs(10)).map_err(|_| "The model list could not be read.".to_string())?);
     if list.is_empty() {
         Err("The model list came back empty.".into())
     } else {

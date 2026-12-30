@@ -365,11 +365,11 @@ fn roman(mut n: u32) -> String {
     s
 }
 
-/// A, B, ..., Z, AA, BB, ... (PowerPoint repeats the letter).
+/// A, B, ..., Z, AA, BB, ... (PowerPoint repeats the letter; fifty of it are enough to see).
 fn alpha(n: u32) -> String {
     if n == 0 {
         return "0".into();
     }
     let letter = (b'A' + ((n - 1) % 26) as u8) as char;
-    std::iter::repeat(letter).take(((n - 1) / 26 + 1) as usize).collect()
+    std::iter::repeat(letter).take((((n - 1) / 26 + 1) as usize).min(50)).collect()
 }

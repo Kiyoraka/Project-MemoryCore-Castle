@@ -12,3 +12,14 @@ pub mod ground;
 pub mod ledger;
 pub mod scroll;
 pub mod stage;
+
+/// Runs a test on a thread with the 2 MiB stack a host opens documents on: a walk that goes too deep
+/// ends the whole process there, however large the test runner's own stack is.
+#[cfg(test)]
+pub(crate) fn small_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let t = std::thread::Builder::new().stack_size(2 * 1024 * 1024).spawn(f).expect("a thread");
+    match t.join() {
+        Ok(v) => v,
+        Err(e) => std::panic::resume_unwind(e),
+    }
+}

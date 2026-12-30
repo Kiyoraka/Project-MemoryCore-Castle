@@ -95,11 +95,15 @@ const STEPS = ['Token', 'Message it', 'Approve']
             <button class="primary" :disabled="busy || !token.trim()" @click="saveToken">Save</button>
           </div>
           <div v-if="status.hasToken && status.pending" class="callout ask">
-            <span><strong>{{ status.pending.name }}</strong> just messaged this bot.</span>
-            <button class="primary" :disabled="busy" @click="emit('approve')">Approve this chat</button>
+            <span><strong>{{ status.pending.name }}</strong> just messaged this bot. Approve only if this is you.</span>
+            <div class="actions">
+              <button class="primary" :disabled="busy" @click="emit('approve', status.pending, true)">Approve this chat</button>
+              <button class="quiet" :disabled="busy" @click="emit('approve', status.pending, false)">Not this one</button>
+            </div>
           </div>
           <template v-else-if="status.hasToken && status.paired">
-            <p class="hint">{{ status.connected ? 'Paired and connected - text away.' : (status.problem ?? 'Paired, but not connected yet.') }}</p>
+            <p v-if="status.group" class="callout warn">The chat you approved is a group, where everyone in it could speak to your companion, so it gets no answers and no notices any more. Press Forget this chat, then message your bot directly.</p>
+            <p v-else class="hint">{{ status.connected ? 'Paired and connected - text away.' : (status.problem ?? 'Paired, but not connected yet.') }}</p>
             <div class="actions">
               <button :disabled="busy" @click="emit('refresh')">Check again</button>
               <button class="quiet" :disabled="busy" @click="emit('forget')">Forget this chat</button>

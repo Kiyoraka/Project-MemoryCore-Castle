@@ -623,27 +623,33 @@ fn mtime_secs(path: &Path) -> u64 {
     std::fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-fn files_under(dir: &Path, base: &Path, out: &mut Vec<(String, PathBuf)>) {
+fn files_under(memory: &Path, dir: &Path, base: &Path, out: &mut Vec<(String, PathBuf)>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
+        if crate::files::leads_out(memory, &path) {
+            continue;
+        }
         if path.is_dir() {
-            files_under(&path, base, out);
+            files_under(memory, &path, base, out);
         } else if let Ok(relative) = path.strip_prefix(base) {
             out.push((relative.display().to_string().replace('\\', "/"), path));
         }
     }
 }
 
-/// Every text file of every skill on disk: (plugin, skill, path in the skill) -> (text, changed at).
+/// Every text file of every skill on disk: (plugin, skill, path in the skill) -> (text, changed at). A plugin or skill
+/// that is a link to a folder outside the memory (somebody's working copy) is theirs: it works as it stands there, and
+/// is never read, emptied or written.
 pub fn skills_on_disk(folder: &Path) -> BTreeMap<SkillKey, (String, u64)> {
     let mut found = BTreeMap::new();
-    let Ok(plugins) = std::fs::read_dir(folder.join("plugins")) else { return found };
+    let here = |p: &Path| crate::files::lives_in(folder, p);
+    let Some(plugins) = Some(folder.join("plugins")).filter(|p| here(p)).and_then(|p| std::fs::read_dir(p).ok()) else { return found };
     for plugin in plugins.flatten().filter(|p| p.path().is_dir()) {
-        let Ok(skills) = std::fs::read_dir(plugin.path().join("skills")) else { continue };
-        for skill in skills.flatten().filter(|s| s.path().join("SKILL.md").is_file()) {
+        let Some(skills) = Some(plugin.path().join("skills")).filter(|p| here(p)).and_then(|p| std::fs::read_dir(p).ok()) else { continue };
+        for skill in skills.flatten().filter(|s| s.path().join("SKILL.md").is_file() && here(&s.path())) {
             let mut files = Vec::new();
-            files_under(&skill.path(), &skill.path(), &mut files);
+            files_under(folder, &skill.path(), &skill.path(), &mut files);
             for (relative, path) in files {
                 if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(u64::MAX) > SKILL_FILE_LIMIT {
                     continue;
@@ -674,15 +680,19 @@ fn skill_dir(folder: &Path, plugin: &str, name: &str) -> PathBuf {
     folder.join("plugins").join(plugin).join("skills").join(name)
 }
 
-fn write_skill_file(folder: &Path, key: &SkillKey, body: &str) -> Result<(), String> {
+/// Writes one file of a skill; false when its place is a link that leads out of the memory folder, and is left alone.
+fn write_skill_file(folder: &Path, key: &SkillKey, body: &str) -> Result<bool, String> {
     if !folder_name_ok(&key.0) || !folder_name_ok(&key.1) || key.2.split('/').any(|part| !folder_name_ok(part)) {
         return Err("A skill in the database has a name that cannot be a file.".into());
     }
     let path = skill_dir(folder, &key.0, &key.1).join(&key.2);
+    if !crate::files::would_live_in(folder, &path) {
+        return Ok(false);
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|_| "A skill folder could not be created.".to_string())?;
     }
-    std::fs::write(&path, body).map_err(|_| format!("The skill file {} could not be written.", key.2))
+    std::fs::write(&path, body).map(|_| true).map_err(|_| format!("The skill file {} could not be written.", key.2))
 }
 
 fn put_skill_file(conn: &mut impl Queryable, key: &SkillKey, body: &str, at: u64) -> Result<(), String> {
@@ -731,8 +741,7 @@ pub fn sync_skills(conn: &mut impl Queryable, folder: &Path) -> Result<SkillSync
             if *body == stub {
                 report.same += 1;
             } else {
-                write_skill_file(folder, key, &stub)?;
-                report.to_disk += 1;
+                report.to_disk += usize::from(write_skill_file(folder, key, &stub)?);
             }
             continue;
         }
@@ -770,16 +779,14 @@ pub fn sync_skills(conn: &mut impl Queryable, folder: &Path) -> Result<SkillSync
                 report.to_database += 1;
             }
             Some((kept, _)) => {
-                write_skill_file(folder, key, kept)?;
-                report.to_disk += 1;
+                report.to_disk += usize::from(write_skill_file(folder, key, kept)?);
             }
         }
     }
     for (key, (body, _)) in &database {
         if !disk.contains_key(key) && !lives_in_rows(key) {
             let text = if is_stubbed(key) { stub_of(&key.0, &key.1, body, &flows_of_key(key)) } else { body.clone() };
-            write_skill_file(folder, key, &text)?;
-            report.to_disk += 1;
+            report.to_disk += usize::from(write_skill_file(folder, key, &text)?);
         }
     }
 
@@ -807,8 +814,7 @@ pub fn sync_skills(conn: &mut impl Queryable, folder: &Path) -> Result<SkillSync
             let key = (plugin.clone(), name.clone(), "SKILL.md".to_string());
             if let (Some(true), Some((master, _))) = (stubbed, database.get(&key).or_else(|| disk.get(&key))) {
                 if !is_stub(master) {
-                    write_skill_file(folder, &key, &stub_of(plugin, name, master, &flows_of_key(&key)))?;
-                    report.to_disk += 1;
+                    report.to_disk += usize::from(write_skill_file(folder, &key, &stub_of(plugin, name, master, &flows_of_key(&key)))?);
                 }
             }
         }
@@ -843,7 +849,7 @@ pub fn set_stub(conn: &mut impl Queryable, folder: &Path, plugin: &str, name: &s
             write_skill_file(folder, &key, &body)?;
         } else {
             let file = skill_dir(folder, plugin, name).join(&key.2);
-            if std::fs::read_to_string(&file).ok().as_deref() == Some(body.as_str()) {
+            if crate::files::lives_in(folder, &file) && std::fs::read_to_string(&file).ok().as_deref() == Some(body.as_str()) {
                 let _ = std::fs::remove_file(file);
             }
         }
@@ -867,7 +873,8 @@ pub fn remove_skill(conn: &mut impl Queryable, folder: &Path, plugin: &str, name
     conn.exec_drop("DELETE FROM skills WHERE plugin = ? AND name = ?", (plugin, name)).map_err(sql("Removing the skill"))?;
     conn.exec_drop("DELETE FROM skill_flows WHERE plugin = ? AND name = ?", (plugin, name)).map_err(sql("Removing the skill"))?;
     let dir = skill_dir(folder, plugin, name);
-    if dir.is_dir() {
+    // a link to somebody's working copy stays, and so does what it leads to
+    if dir.is_dir() && crate::files::lives_in(folder, &dir) {
         std::fs::remove_dir_all(&dir).map_err(|_| "The skill's folder could not be removed.".to_string())?;
     }
     Ok(there)
@@ -875,6 +882,31 @@ pub fn remove_skill(conn: &mut impl Queryable, folder: &Path, plugin: &str, name
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_skill_that_is_a_link_to_a_working_copy_is_left_alone() {
+        use super::{skills_on_disk, write_skill_file};
+        use crate::files::tests::{clear, link_folder, memory_and_outside};
+        let (base, memory, outside) = memory_and_outside("skills");
+        for dir in ["mine/skills/tea", "copy", "plugin/skills/far"] {
+            let root = if dir.starts_with("mine") { memory.join("plugins") } else { outside.clone() };
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+            std::fs::write(root.join(dir).join("SKILL.md"), "---\nname: x\n---\nwhole").unwrap();
+        }
+        let inside_one = memory.join("plugins/mine/skills/tea/more");
+        let links = [memory.join("plugins/mine/skills/copy"), memory.join("plugins/linked"), inside_one];
+        for (link, to) in links.iter().zip(["copy", "plugin", "plugin"]) {
+            link_folder(link, &outside.join(to));
+        }
+        let keys: Vec<_> = skills_on_disk(&memory).into_keys().collect();
+        assert_eq!(keys, [("mine".to_string(), "tea".to_string(), "SKILL.md".to_string())]);
+        let key = |plugin: &str, name: &str| (plugin.to_string(), name.to_string(), "SKILL.md".to_string());
+        assert_eq!(write_skill_file(&memory, &key("mine", "copy"), "stub"), Ok(false));
+        assert_eq!(write_skill_file(&memory, &key("linked", "new"), "stub"), Ok(false));
+        assert_eq!(write_skill_file(&memory, &key("mine", "new"), "stub"), Ok(true));
+        assert!(std::fs::read_to_string(outside.join("copy/SKILL.md")).unwrap().ends_with("whole") && !outside.join("plugin/skills/new").exists());
+        clear(&base, &links);
+    }
+
     #[test]
     fn the_wake_prompt_teaches_the_dev_marker_after_the_memory() {
         let prompt = super::prompt_text("===== master-memory.md =====\nlikes tea\n", "/m/media-generation/image-generation");

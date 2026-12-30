@@ -28,8 +28,10 @@ pub const XMLNS_NS: &str = "http://www.w3.org/2000/xmlns/";
 /// An empty attribute list for [`Writer::start`] / [`Writer::empty`].
 pub const NO_ATTRS: &[(&str, &str)] = &[];
 
-/// Deepest element nesting the reader accepts (keeps every consumer's recursion safe).
-pub const MAX_DEPTH: usize = 4096;
+/// Deepest element nesting the reader accepts. A tree this deep can be cloned, compared, written and
+/// dropped, and walked by anything that reads it one call per level, on a 2 MiB stack in a debug build.
+/// Office files stay far below: 63 tables in each other's cells, Word's own limit, are about 200 levels.
+pub const MAX_DEPTH: usize = 512;
 /// Largest replacement text a single DTD entity may expand to.
 pub const MAX_ENTITY_LEN: usize = 1 << 20;
 /// Total bytes all entity expansions of one document may produce (the billion-laughs cap).
@@ -48,6 +50,15 @@ pub struct XmlError {
     pub offset: usize,
     pub line: usize,
     pub column: usize,
+}
+
+const TOO_DEEP: &str = "elements nest too deeply";
+
+impl XmlError {
+    /// The document nests past [`MAX_DEPTH`].
+    pub fn too_deep(&self) -> bool {
+        self.message == TOO_DEEP
+    }
 }
 
 impl fmt::Display for XmlError {
@@ -936,7 +947,7 @@ impl<'a> Reader<'a> {
             Ok(Event::Empty { name, attrs, span })
         } else {
             if self.stack.len() >= MAX_DEPTH {
-                return Err(self.err(start, "elements nest too deeply"));
+                return Err(self.err(start, TOO_DEEP));
             }
             self.stack.push((full, mark));
             self.after_start = Some(start);
@@ -1941,6 +1952,30 @@ mod tests {
         assert!(err.message.contains("deep"));
         let ok = format!("{}{}", "<a>".repeat(100), "</a>".repeat(100));
         assert!(read_all(ok.as_bytes()).is_ok());
+    }
+
+    #[test]
+    fn the_deepest_tree_lives_on_a_small_stack() {
+        crate::small_stack(|| {
+            let src = format!("{}<b x=\"1\"/>t{}", "<a>".repeat(MAX_DEPTH), "</a>".repeat(MAX_DEPTH));
+            let root = parse_dom(src.as_bytes()).unwrap();
+            let copy = root.clone();
+            assert_eq!(copy, root);
+            assert_eq!(root.text(), "t");
+            assert!(write_dom(&copy).ends_with(src.as_bytes()));
+            assert!(format!("{root:?}").len() > MAX_DEPTH);
+            // The same through an edit at the bottom, which copies everything else from the source.
+            let edited = crate::ground::opc::patch_xml(src.as_bytes(), |r| {
+                let mut e = r;
+                while e.child("a").is_some() {
+                    e = e.child_mut("a").unwrap();
+                }
+                e.set_attr("y", "2");
+            });
+            assert_eq!(edited.len(), src.len() + 6);
+            let err = parse_dom("<a>".repeat(1_000_000).as_bytes()).unwrap_err();
+            assert!(err.too_deep());
+        });
     }
 
     #[test]

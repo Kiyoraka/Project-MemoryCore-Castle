@@ -3,6 +3,7 @@
 //! gets ids. BytePlus lists what the account can see, not what it has activated: a version not activated
 //! yet is said by the video helper when a clip is asked for (castle-video.mjs).
 
+use crate::answer::{self, Within};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Duration;
@@ -61,7 +62,7 @@ fn ask() -> Result<Vec<VideoModel>, String> {
     if !answer.status().is_success() {
         return Err(refusal(answer.status().as_u16()));
     }
-    Ok(models_of(&answer.json::<Value>().map_err(|_| "BytePlus' answer could not be read.".to_string())?))
+    Ok(models_of(&answer.json_within::<Value>(answer::JSON, Duration::from_secs(20)).map_err(|_| "BytePlus' answer could not be read.".to_string())?))
 }
 
 /// The Seedance versions the member's key can see.

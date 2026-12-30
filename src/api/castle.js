@@ -1,6 +1,6 @@
 // The only file that talks to Castle's Rust core.
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
+import { emit, listen } from '@tauri-apps/api/event'
 import { typeLine } from '../components/typeline.js'
 import { devSlotOf, pasted } from '../views/dev/devtabs.js'
 import { nodeRoomOf } from '../views/command/command.js'
@@ -129,11 +129,12 @@ export const chatHistory = (room) => {
 export const sendMessage = (text, room) => {
   const onNode = nodeRoomOf(room)
   if (onNode) return typeLine((data) => commandSessionWrite(onNode.node, onNode.session, data), pasted(text)).then(() => ({ queued: false }))
-  const slot = devSlotOf(room)
-  if (slot === null) return invoke('send_message', { text, room })
-  // as typed: one bracketed paste, then Enter after a pause (Codex needs it)
-  return typeLine((data) => devWrite(slot, data), pasted(text)).then(() => ({ queued: false }))
+  // a DEV tab (`dev:<slot>`) goes the same way as every room: the core pastes the words and presses Enter,
+  // and refuses while the session asks something, for the Enter would answer it
+  return invoke('send_message', { text, room })
 }
+// words that were typed but got no Enter after all -> { room, text }
+export const onMessageNotSent = (handler) => listen('message-not-sent', (event) => handler(event.payload))
 export const queuedMessages = () => invoke('queued_messages')
 export const queuedMessageAction = (id, retry = false) => invoke('queued_message_action', { id, retry })
 // whether the room's Claude Code session still holds the sent words in its input box (messages.rs)
@@ -511,10 +512,16 @@ export const worldApply = (screens) => invoke('world_apply', { screens })
 // back, and the event both windows hear ({ room, out }).
 export const roomWindows = () => invoke('room_windows')
 export const roomWindowOpen = (room) => invoke('room_window_open', { room })
-export const roomWindowClose = (room) => invoke('room_window_close', { room })
+// a window with unsaved work asks first (onRoomWindowAsk), unless the member said it may go
+export const roomWindowClose = (room, anyway = false) => invoke('room_window_close', { room, anyway })
+export const roomWindowUnsaved = (on) => invoke('room_window_unsaved', { on })
+export const onRoomWindowAsk = (handler) => listen('room-window-ask', () => handler())
 // the rooms that were out when Castle quit, out again (once Castle has loaded)
 export const roomWindowsRestore = () => invoke('room_windows_restore')
 export const onRoomWindow = (handler) => listen('room-window', (event) => handler(event.payload))
+// a room's own window tells the main one what is at work there (rooms/windowbusy.js)
+export const roomBusySay = (state) => emit('room-busy', state)
+export const onRoomBusy = (handler) => listen('room-busy', (event) => handler(event.payload))
 export const worldIdentify = (index) => invoke('world_identify', { index })
 export const castleMoveToScreen = (index) => invoke('castle_move_to_screen', { index })
 // The top bar's speaker and slider, for the whole Castle (sound.rs): each left out stays as it is. The
@@ -656,6 +663,8 @@ export const roomCardSave = (text) => invoke('room_card_save', { text })
 
 // Updates (official builds only). -> { official, version, available, notes, message }
 export const updateCheck = () => invoke('update_check')
+// down and checked first, installed after one more look for unsaved work
+export const updateDownload = () => invoke('update_download')
 export const updateInstall = () => invoke('update_install')
 // remembers the version whose "What's new" was shown; answers the one seen before
 export const versionSeen = (version) => invoke('version_seen', { version })
@@ -797,17 +806,18 @@ export const paintOpen = (name) => invoke('paint_open', { name })
 export const paintExport = (png, name) => invoke('paint_export', { png, name })
 // MemoryCore in your pocket, Telegram: { on, connected, hasToken, paired, pending: { chatId, name } | null, problem }
 export const telegramBridgeStatus = () => invoke('telegram_bridge_status')
-export const telegramBridgeApprove = () => invoke('telegram_bridge_approve')
+// approving names the chat the card showed; the core refuses when another one waits by then
+export const telegramBridgeApprove = (chatId, yes = true) => invoke('telegram_bridge_approve', { chatId, yes })
 export const telegramBridgeForget = () => invoke('telegram_bridge_forget')
 // MemoryCore in your pocket, Discord: { on, connected, hasToken, paired, pending: { channelId, name } | null, problem }
 export const discordBridgeStatus = () => invoke('discord_bridge_status')
-export const discordBridgeApprove = () => invoke('discord_bridge_approve')
+export const discordBridgeApprove = (channelId, yes = true) => invoke('discord_bridge_approve', { channelId, yes })
 export const discordBridgeForget = () => invoke('discord_bridge_forget')
 // MemoryCore in your pocket, WhatsApp: { on, connected, paired, qr: string | null, problem,
 // pending / me: { chatId, name, number } | null, guests: [{ chatId, name, number }] } (number: '+601 2345 6789' or null)
 export const whatsappBridgeStatus = () => invoke('whatsapp_bridge_status')
 // the chat waiting: asWho 'me' (your own number), 'guest', or 'no' (not this one)
-export const whatsappBridgeApprove = (asWho = 'me') => invoke('whatsapp_bridge_approve', { asWho })
+export const whatsappBridgeApprove = (chatId, asWho) => invoke('whatsapp_bridge_approve', { chatId, asWho })
 export const whatsappBridgeMakeMe = (chatId) => invoke('whatsapp_bridge_make_me', { chatId })
 export const whatsappBridgeRemoveGuest = (chatId) => invoke('whatsapp_bridge_remove_guest', { chatId })
 // forgets your own number; the guests stay

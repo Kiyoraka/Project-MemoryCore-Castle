@@ -2,7 +2,7 @@
 // changes, and a dream that runs is running for all of them.
 import { ref } from 'vue'
 import { automationList, brainBusy, downloadsList, dreamAccept, dreamChanges, dreamDismiss, dreamNow, dreamUndo, dreamWaiting, getSettings, imageJobs, providerSwitchStatus, saveSettings } from '../../api/castle.js'
-import { busyNow, busyTimes, quietSince, reportBusy } from '../busy.js'
+import { anyRuns, busyNow, busyTimes, quietSince, reportBusy } from '../busy.js'
 import { dreamedWords, splitChanges } from './dreams.js'
 import { anythingRuns, createNight } from './night.js'
 
@@ -113,7 +113,8 @@ function keepNight(day) {
 
 const nightTick = createNight({
   state: () => {
-    const { busy } = busyNow()
+    // a painting nobody saved must not keep every night's dream away
+    const busy = anyRuns(busyNow().reasons)
     return { on: night.value, last: lastNight, busy: busy || dreaming.value, quietSince: quietSince({ busy, lastInput: busyTimes.lastInput, lastBusy: busyTimes.lastBusy }) }
   },
   runs: () => anythingRuns({ images: imageJobs, automations: automationList, providerSwitch: providerSwitchStatus, brains: brainBusy, downloads: downloadsList }),

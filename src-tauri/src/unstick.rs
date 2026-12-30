@@ -210,16 +210,55 @@ pub fn asks_choice(screen_plain: &str) -> bool {
 
 /// True when the session shows a question to pick an answer for: one of the menus above, or a permission or a
 /// question of the companion's own ("Do you want to proceed?" with a marked `❯ 1. Yes`). An Enter typed now would
-/// answer it. The menu counts only at the end of the screen, with no prompt of its own after it. Pure.
+/// answer it. The menu counts only at the end of the screen, with no prompt of its own after it; a list the
+/// member is still writing in the message box is not one. Pure.
 pub fn waits_for_answer(screen_plain: &str) -> bool {
-    let lines: Vec<&str> = tail_lines(screen_plain, QUESTION_LINES).iter().map(|l| l.trim_matches(|c: char| c.is_whitespace() || "│┃║╭╮╰╯─━┌┐└┘".contains(c))).filter(|l| !l.is_empty()).collect();
+    let drawn = tail_lines(screen_plain, QUESTION_LINES);
+    // the box's own border may carry a name; a table's border has corners and is not one
+    let rule = |l: &&str| {
+        let l = l.trim();
+        l.starts_with('─') && l.ends_with('─') && l.chars().filter(|c| *c == '─').count() >= 8
+    };
+    let in_the_box = |at: usize| at > 0 && rule(&drawn[at - 1]) && drawn[at..].iter().any(rule);
+    // only the last mark is the box: the member's words stay on the screen above, with a mark of their own
+    if drawn.iter().rposition(|l| l.trim_start().starts_with(['❯', '›', '>'])).is_some_and(in_the_box) {
+        return false;
+    }
+    let lines: Vec<&str> = drawn.iter().map(|l| l.trim_matches(|c: char| c.is_whitespace() || "│┃║╭╮╰╯─━┌┐└┘".contains(c))).filter(|l| !l.is_empty()).collect();
     let unmarked = |line: &str| line.trim_start_matches(['❯', '›', '>']).trim_start().to_lowercase();
     let option = |line: &str| {
         let rest = unmarked(line);
         let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
         !number.is_empty() && number.len() <= 2 && rest[number.len()..].starts_with(['.', ')']) || rest.starts_with("yes, i trust") || rest.starts_with("no, exit")
     };
+    // the mark can stand on a line that is no numbered answer ("More models"): the menu's own footer tells
+    let footer = lines.iter().rev().take(2).any(|l| {
+        let low = l.to_lowercase();
+        low.starts_with("press enter to") || low.contains("enter to submit answer") || low.contains("navigate") && low.contains("enter") || low.contains("esc to cancel") && ["enter to", "tab to amend", "to navigate"].iter().any(|keys| low.contains(keys))
+    });
+    if footer && lines.iter().filter(|l| option(l)).count() >= 2 {
+        return true;
+    }
+    // a menu whose answers have no numbers (Claude Code's first question, the text style): its own footer
+    // under a marked answer, and the message box was ruled out above
+    let plain_footer = lines.iter().rev().take(2).any(|l| ["enter to continue", "enter to confirm", "enter to select"].iter().any(|keys| l.to_lowercase().starts_with(keys)));
+    if plain_footer && lines.iter().any(|l| l.starts_with('❯')) {
+        return true;
+    }
     let Some(marked) = lines.iter().rposition(|l| l.starts_with(['❯', '›', '>']) && option(l)) else { return false };
+    // a message box without a border (Codex in some versions, other CLIs): a list being written there looks
+    // the same, only without the footer; a `>` menu may instead stand under its question
+    let mark = lines[marked].chars().next();
+    let number = |l: &str| unmarked(l).split(['.', ')']).next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+    // the menu's first answer: its numbers fall going up, where a list above it would start over
+    let mut top = marked;
+    while top > 0 && option(lines[top - 1]) && number(lines[top - 1]) < number(lines[top]).max(1) {
+        top -= 1;
+    }
+    let asked = top > 0 && lines[top - 1].ends_with('?');
+    if mark == Some('›') || mark == Some('>') && !asked {
+        return false;
+    }
     let last = lines.iter().rposition(|l| option(l)).unwrap_or(marked);
     lines.iter().filter(|l| option(l)).count() >= 2 && lines.len() - last <= 8 && !lines[marked + 1..].iter().any(|l| l.starts_with(['❯', '›', '>']))
 }
@@ -574,9 +613,72 @@ pub fn claude_screen(host: &PtyHost) -> Option<String> {
     (host.is_running() && host.provider() == Some(Cli::Claude)).then(|| plain(screen_tail(&host.snapshot())))
 }
 
-/// Whether this session, whoever it runs, shows a question now.
+/// Why Castle typed nothing: said to the member, and to their phone when the words came from there.
+pub const ASKING: &str = "Your companion is asking you something. Answer that first in Castle, in Chat or Log, then send this again.";
+
+/// Whether this session, whoever it runs, shows a question now: read from the drawn screen, for the raw
+/// output is written in cursor jumps and hides a question that plainly stands there.
 pub fn asks_now(host: &PtyHost) -> bool {
-    host.is_running() && waits_for_answer(&plain(screen_tail(&host.snapshot())))
+    host.is_running() && waits_for_answer(&host.screen_now())
+}
+
+/// How often a waiting Enter looks again.
+const ASK_AGAIN: Duration = Duration::from_millis(500);
+
+/// Waits until the session shows no question, on two looks in a row: a menu being redrawn is gone for a
+/// moment. False when the session ends or another takes its place meanwhile, or `until` passes.
+pub fn when_free(session: impl Fn() -> Option<u64>, asks: impl Fn() -> bool, wait: impl Fn(), until: impl Fn() -> bool) -> bool {
+    let first = session();
+    if first.is_none() {
+        return false;
+    }
+    let mut looks = 0;
+    let mut needed = 1;
+    while session() == first && !until() {
+        if asks() {
+            (looks, needed) = (0, 2);
+        } else {
+            looks += 1;
+            if looks >= needed {
+                return true;
+            }
+        }
+        wait();
+    }
+    false
+}
+
+/// How long an Enter waits for the member to answer a question that came up just before it.
+const ENTER_WAITS: Duration = Duration::from_secs(10 * 60);
+
+/// Whether the Enter for `text`, typed a moment ago into this `session`, may be pressed. A question that
+/// came up meanwhile is waited out, ten minutes or `most`. After such a wait the member may have written in
+/// the box or emptied it, so Claude Code's box must still hold the words.
+pub fn enter_may_follow(host: &PtyHost, session: Option<u64>, text: &str, most: Option<Duration>) -> bool {
+    let started = std::time::Instant::now();
+    let most = most.unwrap_or(ENTER_WAITS).min(ENTER_WAITS);
+    let waited = std::cell::Cell::new(false);
+    let free = when_free(
+        || host.started().map(|(id, _)| id).filter(|id| Some(*id) == session),
+        || asks_now(host),
+        || {
+            waited.set(true);
+            std::thread::sleep(ASK_AGAIN);
+        },
+        || started.elapsed() >= most,
+    );
+    free && still_meant(waited.get(), host.provider(), &host.screen_now(), text)
+}
+
+/// After a wait, whether the box still holds the words the Enter is for. Only Claude Code's box can be read.
+fn still_meant(waited: bool, cli: Option<Cli>, screen: &str, text: &str) -> bool {
+    !waited || cli != Some(Cli::Claude) || crate::messages::prompt_holds(screen, text)
+}
+
+/// Waits until the session asks nothing, ten minutes at most. False when it still does or has ended.
+pub fn wait_until_free(host: &PtyHost, session: u64) -> bool {
+    let started = std::time::Instant::now();
+    when_free(|| host.started().map(|(id, _)| id).filter(|id| *id == session), || asks_now(host), || std::thread::sleep(ASK_AGAIN), || started.elapsed() >= ENTER_WAITS)
 }
 
 /// Tells a panel its line (`slot` None for the home chat; an empty line clears it).
@@ -643,12 +745,18 @@ pub fn start(app: AppHandle) {
                 // the compact the tab's record says just finished, read only when the record changed
                 let folder = crate::dev::folder_of(&app.state::<crate::settings::SettingsStore>().get(), slot).ok();
                 let boundary = folder.as_deref().and_then(|f| entry.2.look(f, since));
+                let before = entry.1.clone();
                 match step_full(&mut entry.1, &screen, now_secs(), boundary.as_ref()) {
+                    // not typed (the tab asks something): nothing happened, so the next look decides again
                     Action::Compact => {
-                        let _ = host.knock("/compact");
+                        if host.knock("/compact").is_err() {
+                            entry.1 = before;
+                        }
                     }
                     Action::Continue => {
-                        let _ = host.knock("continue");
+                        if host.knock("continue").is_err() {
+                            entry.1 = before;
+                        }
                     }
                     Action::GiveUp => tell(&app, Some(slot), GAVE_UP_LINE),
                     Action::Clear => tell(&app, Some(slot), ""),
@@ -975,6 +1083,89 @@ mod tests {
         assert_eq!(step(&mut tab, &screen(&["> a new word\r\n", BOX]), 70), Action::Clear);
     }
 
+    /// A stream drawn as a terminal draws it, 100 by 30.
+    fn drawn(stream: &str) -> String {
+        let mut screen = crate::pty::Drawn::blank(100, 30);
+        screen.step(|p| p.process(stream.as_bytes()));
+        screen.text()
+    }
+
+    /// As Claude Code 2.1.358 drew them on Windows: rows joined by cursor jumps, no line end between them.
+    #[test]
+    fn a_real_question_is_seen_on_the_drawn_screen_and_missed_in_the_raw_output() {
+        let line = "─".repeat(100);
+        let gap = " ".repeat(76);
+        let asked = format!("\x1b[17;1H{line}Bash command\r\n Create directory shop\x1b[23;1H Rule Bash from settings says to ask.\r\n\r\n Do you want to proceed?{gap} ❯ 1. Yes\r\n   2. No\r\n\r\n tab to amend · esc to cancel\x1b[9;1H● Bash(mkdir shop)\r\n  ⎿  Waiting…");
+        assert!(waits_for_answer(&drawn(&asked)), "{}", drawn(&asked));
+        assert!(!waits_for_answer(&plain(&asked)), "this is why the drawn screen is read");
+        // the arrow keys redraw only the mark
+        let moved = format!("{asked}\x1b[26;1H  1. Yes\r\n ❯ 2. No");
+        assert!(waits_for_answer(&drawn(&moved)), "{}", drawn(&moved));
+        // answered: the menu is wiped and the message box is back
+        let answered = format!("{moved}\x1b[17;1H\x1b[J● Done.\x1b[26;1H{line}\x1b[27;1H❯ \x1b[28;1H{line}\x1b[30;1H  ⏸ manual mode on");
+        assert!(!waits_for_answer(&drawn(&answered)), "{}", drawn(&answered));
+        // the mark on a line that is no numbered answer
+        assert!(waits_for_answer("Select model\n    4.  Sonnet\n    5.  Haiku ✔\n  ❯     More models\n  enter to expand · esc to cancel"));
+    }
+
+    #[test]
+    fn a_numbered_list_in_the_message_box_is_no_question() {
+        let rule = "─".repeat(60);
+        assert!(!waits_for_answer(&format!("● Ready.\n{rule}\n❯ 1. buy milk\n  2. call home\n{rule}\n  ⏸ manual mode on")));
+        // a border that carries the session's name
+        let named = format!("{} my session ──", "─".repeat(60));
+        assert!(!waits_for_answer(&format!("● Ready.\n{named}\n❯ 1. buy milk\n  2. call home\n{rule}\n  ⏸ manual mode on")));
+        // Codex's box has no border; its questions end with their own footer
+        assert!(!waits_for_answer("• Ready.\n\n› 1. buy milk\n  2. call home\n\n  gpt-5.5 medium · 100% left"));
+        assert!(waits_for_answer("  Allow command?\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel"));
+        // another CLI's box: none, or one with sides
+        assert!(!waits_for_answer("1. Red\n2. Blue\n\n> 1. but darker\n  2. and bigger\n\n  ready"));
+        assert!(waits_for_answer("Which one?\n  1. Red\n> 2. Blue\n  3. Green"), "a menu under its question");
+        assert!(!waits_for_answer("Which one?\n1. Red\n2. Blue\n\n│ > 1. but darker │\n│   2. bigger │"));
+        // the companion's own list above an empty box, and one that speaks of a footer
+        assert!(!waits_for_answer(&format!("● 1. Press enter to go on\n  2. esc to cancel\n{rule}\n❯ \n{rule}\n  ⏸ manual mode on")));
+    }
+
+    /// The member's last message stays on the screen above, and a table or a welcome box may end just over it.
+    #[test]
+    fn a_question_under_a_table_and_the_members_own_words_is_seen() {
+        let rule = "─".repeat(60);
+        let ask = format!("❯ do it\n● Bash(mkdir shop)\n{rule}\n Bash command\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n tab to amend · esc to cancel");
+        for above in ["│ Welcome │\n╰────────────────────────╯", "│ a │ b │\n└──────────┴──────────┘", &rule] {
+            assert!(waits_for_answer(&format!("{above}\n{ask}")), "{above}");
+        }
+        // Antigravity's, as it drew it
+        assert!(waits_for_answer("Do you trust the contents of this project?\nAntigravity CLI requires permission to read, edit, and execute files here.\n\n> Yes, I trust this folder\n  No, exit\n\n  ↑/↓ Navigate · enter Confirm\n      auto · Gemini Helium · high"));
+        assert!(waits_for_answer("Which size?\n› 1. Small\n  2. Large\n  enter to submit answer | esc to interrupt"));
+    }
+
+    #[test]
+    fn a_waiting_enter_needs_two_clear_looks_after_a_question() {
+        use std::cell::Cell;
+        let run = |script: &[bool], sessions: &[Option<u64>], stop: usize| {
+            let at = Cell::new(0);
+            let done = when_free(|| *sessions.get(at.get()).unwrap_or(&Some(1)), || *script.get(at.get()).unwrap_or(&false), || at.set(at.get() + 1), || at.get() >= stop);
+            (done, at.get())
+        };
+        assert_eq!(run(&[false], &[], 99), (true, 0), "no question: at once");
+        assert_eq!(run(&[true, true, false, false], &[], 99), (true, 3));
+        assert_eq!(run(&[true, false, true, false, false], &[], 99), (true, 4), "gone for one look only: a redraw");
+        assert_eq!(run(&[true, true, true], &[Some(1), Some(1), Some(2)], 99).0, false, "another session took its place");
+        assert_eq!(run(&[true], &[Some(1), None], 99).0, false);
+        assert_eq!(run(&[true; 50], &[], 5), (false, 5), "no longer than allowed");
+    }
+
+    #[test]
+    fn after_a_wait_the_enter_is_only_for_the_same_words() {
+        let rule = "─".repeat(60);
+        let boxed = |words: &str| format!("● Done.\n{rule}\n❯ {words}\n{rule}\n  ⏸ manual mode on");
+        assert!(still_meant(true, Some(Cli::Claude), &boxed("save diary"), "save diary"));
+        assert!(!still_meant(true, Some(Cli::Claude), &boxed("dear Rin, I"), "save diary"), "the member writes there now");
+        assert!(!still_meant(true, Some(Cli::Claude), &boxed(""), "save diary"), "already gone");
+        assert!(still_meant(false, Some(Cli::Claude), "", "save diary"), "no question came: as always");
+        assert!(still_meant(true, Some(Cli::Codex), "", "save diary"), "its box is not read");
+    }
+
     #[test]
     fn a_question_is_seen_while_it_waits_and_not_after() {
         let ask = "● Bash(cargo test)\r\n╭──────╮\r\n│ Do you want to proceed?   │\r\n│ ❯ 1. Yes   │\r\n│   2. Yes, and don't ask again   │\r\n│   3. No, and tell Claude what to do   │\r\n╰──────╯\r\n";
@@ -992,6 +1183,12 @@ mod tests {
         // a list the companion wrote, and a member's line that begins with a number
         assert!(!waits_for_answer("1. one\n2. two\n3. three\n❯ \n"));
         assert!(!waits_for_answer("● Ready.\n❯ 1. do this first\n"));
+        // Claude Code's very first question (2.1.358): its answers have no numbers
+        let style = "Choose the text style that looks best with your terminal\nTo change this later, run /theme\n\n❯ ✔ Auto (match terminal)\n    Dark mode\n    Light mode\n\n╌╌╌╌╌╌╌╌\n 1  function greet() {\n 2 -  console.log(\"Hello, World!\");\n 3  }\n╌╌╌╌╌╌╌╌\n\nenter to continue · ctrl+t to disable\nhighlighting";
+        assert!(waits_for_answer(style));
+        // the companion's words about such a menu, with the message box under them, are none
+        assert!(!waits_for_answer(&format!("{style}\n──────────\n❯ \n──────────\n  ? for shortcuts")));
+        assert!(!waits_for_answer("● Ready.\n\nenter to continue"));
         assert!(!waits_for_answer(""));
     }
 

@@ -7,6 +7,7 @@
 //! The list's rules are pure and tested here; the commands at the bottom read and write the file and
 //! ask a node for its status.
 
+use crate::answer::{self, Within};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -21,7 +22,7 @@ pub const MAX_NAME: usize = 40;
 const MIN_KEY: usize = 16;
 const MAX_KEY: usize = 512;
 /// A node that does not answer in this long is shown as not answering.
-const ASK_TIMEOUT: Duration = Duration::from_secs(6);
+pub const ASK_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// Only one change to the file at a time.
 static WRITING: Mutex<()> = Mutex::new(());
@@ -269,7 +270,7 @@ pub fn request(node: &Node, method: reqwest::Method, path: &str, body: Option<se
         return Ok(answer);
     }
     // The node's own refusal words are short plain text (its contract); anything else gets ours.
-    let said = answer.text().unwrap_or_default();
+    let said = answer.text_within(answer::JSON, ASK_TIMEOUT).unwrap_or_default();
     let said = said.trim();
     if status.as_u16() != 401 && !said.is_empty() && said.len() <= 200 && !said.starts_with('<') && !said.starts_with('{') {
         return Err(said.to_string());
@@ -279,7 +280,7 @@ pub fn request(node: &Node, method: reqwest::Method, path: &str, body: Option<se
 
 /// GET a path on a node with its key, as JSON.
 pub fn ask(node: &Node, path: &str) -> Result<serde_json::Value, String> {
-    request(node, reqwest::Method::GET, path, None)?.json().map_err(|_| "The node answered with something Castle could not read.".to_string())
+    request(node, reqwest::Method::GET, path, None)?.json_within(answer::LIST, ASK_TIMEOUT).map_err(|_| "The node answered with something Castle could not read.".to_string())
 }
 
 /// What a node says about itself: its status, conversations and projects; its machine's numbers and
@@ -346,9 +347,9 @@ pub fn pair(name: &str, url: &str, code: &str) -> Result<(NodeView, bool), Strin
         .map_err(|_| format!("The node did not answer at {url}."))?;
     let status = answer.status().as_u16();
     if status != 201 {
-        return Err(pair_refusal(status, &answer.text().unwrap_or_default(), &url));
+        return Err(pair_refusal(status, &answer.text_within(answer::JSON, ASK_TIMEOUT).unwrap_or_default(), &url));
     }
-    let paired: serde_json::Value = answer.json().map_err(|_| "The node answered with something Castle could not read.".to_string())?;
+    let paired: serde_json::Value = answer.json_within(answer::JSON, ASK_TIMEOUT).map_err(|_| "The node answered with something Castle could not read.".to_string())?;
     let key = paired.get("key").and_then(|k| k.as_str()).ok_or("The node gave no key.")?;
     let approver = paired.get("approver").and_then(|a| a.as_bool()).unwrap_or(false);
     Ok((add(&name, &url, key)?, approver))
@@ -421,7 +422,7 @@ pub async fn command_node_project_add(id: String, name: String, folder: Option<S
             body["cli"] = c.into();
         }
         request(&node, reqwest::Method::POST, "/projects", Some(body))?
-            .json()
+            .json_within(answer::JSON, ASK_TIMEOUT)
             .map_err(|_| "The node answered with something Castle could not read.".to_string())
     })
     .await

@@ -7,6 +7,7 @@
 //! allow downloading only through its own app: this is for the member's own videos, ones they have the
 //! right to keep, and offline viewing.
 
+use crate::answer::{self, Within};
 use crate::downloads::{self, Item};
 use serde::Serialize;
 use serde_json::Value;
@@ -236,15 +237,18 @@ pub fn video_tool_state(app: AppHandle) -> ToolState {
     ToolState { installed: tool_path(&app).is_file(), ffmpeg: ffmpeg().is_some() }
 }
 
+/// How long each part of getting the tool may take.
+const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
+
 /// Get the video tool (the member's press): yt-dlp's own release, its SHA-256 checked before it is kept.
 #[tauri::command]
 pub async fn video_tool_get(app: AppHandle) -> Result<ToolState, String> {
     let path = tool_path(&app);
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let c = reqwest::blocking::Client::builder().timeout(Duration::from_secs(300)).build().map_err(|e| e.to_string())?;
-        let sums = c.get(format!("{RELEASE}/SHA2-256SUMS")).send().and_then(|r| r.error_for_status()).and_then(|r| r.text()).map_err(|_| "The tool's checksums could not be fetched.".to_string())?;
+        let c = reqwest::blocking::Client::builder().timeout(TOOL_TIMEOUT).build().map_err(|e| e.to_string())?;
+        let sums = c.get(format!("{RELEASE}/SHA2-256SUMS")).send().and_then(|r| r.error_for_status()).map_err(answer::Unread::from).and_then(|r| r.text_within(answer::JSON, TOOL_TIMEOUT)).map_err(|_| "The tool's checksums could not be fetched.".to_string())?;
         let want = sum_for(&sums, TOOL).ok_or("The release did not list the tool.")?;
-        let bytes = c.get(format!("{RELEASE}/{TOOL}")).send().and_then(|r| r.error_for_status()).and_then(|r| r.bytes()).map_err(|_| "The tool could not be fetched.".to_string())?;
+        let bytes = c.get(format!("{RELEASE}/{TOOL}")).send().and_then(|r| r.error_for_status()).map_err(answer::Unread::from).and_then(|r| r.bytes_within(answer::DOWNLOAD, TOOL_TIMEOUT)).map_err(|_| "The tool could not be fetched.".to_string())?;
         if !crate::fetch::matches(&bytes, &want) {
             return Err("The tool did not match its checksum, so it was not kept.".into());
         }
@@ -376,6 +380,20 @@ pub async fn video_from_page(app: AppHandle, id: u32) -> Result<u64, String> {
     downloads::add_from_page(&app, &src, &referer, "", private, id)
 }
 
+/// A video's file name, its title cut to 150 bytes (some disks take no more than 255 for the whole name).
+fn file_name(name: &str, ext: &str) -> String {
+    let title = name.strip_suffix(&format!(".{ext}")).unwrap_or(name);
+    let mut end = title.len().min(150);
+    while !title.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}.{ext}", title[..end].trim_end())
+}
+
+/// What the tool writes, in the video's own working folder. Never the title: the tool reads `%` and `$` in a name as
+/// something to fill in.
+const OUTPUT: &str = "video.%(ext)s";
+
 /// Runs one video download with yt-dlp; `stop` ends the process (resume runs it again and it continues).
 pub fn run(app: &AppHandle, item: &Item, stop: Arc<AtomicBool>) -> Result<bool, String> {
     let tool = tool_path(app);
@@ -386,8 +404,13 @@ pub fn run(app: &AppHandle, item: &Item, stop: Arc<AtomicBool>) -> Result<bool, 
     if ff.is_none() {
         return Err("ffmpeg was not found - it joins the picture and the sound.".into());
     }
-    let sample = if item.format == "Audio MP3" { "a.mp3" } else { "a.mp4" };
-    let folder = downloads::folder_of(app, sample);
+    let ext = if item.format == "Audio MP3" { "mp3" } else { "mp4" };
+    let folder = downloads::folder_of(app, &format!("a.{ext}"));
+    // a name of its own, and a folder beside it for the tool's pieces, both kept for a resume: two videos of one title
+    // would write into each other's files
+    let target = if item.path.is_empty() { downloads::claim(item.id, &folder, &file_name(&item.name, ext)) } else { PathBuf::from(&item.path) };
+    let work = downloads::part_of(&target);
+    std::fs::create_dir_all(&work).map_err(|_| "The folder for this video could not be made.".to_string())?;
     let started = SystemTime::now();
     // the member's own sign-in for this one site, the file deleted when this run ends
     let cookies = if item.private { None } else { cookies_for(app, &item.url) };
@@ -407,8 +430,9 @@ pub fn run(app: &AppHandle, item: &Item, stop: Arc<AtomicBool>) -> Result<bool, 
         .arg("--ffmpeg-location")
         .arg(ff.unwrap_or_default())
         .arg("-o")
-        .arg(folder.join("%(title).150B.%(ext)s"))
+        .arg(OUTPUT)
         .arg(&item.url)
+        .current_dir(&work)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .creation_flags_no_window();
@@ -459,7 +483,10 @@ pub fn run(app: &AppHandle, item: &Item, stop: Arc<AtomicBool>) -> Result<bool, 
         }
     }
     let reported = final_path.lock().unwrap().clone();
-    let path = finished_file(reported.as_deref(), &folder, started).ok_or("The video tool finished, but its file was not found in the folder.")?;
+    let reported = reported.map(|r| work.join(r.trim()).display().to_string());
+    let made = finished_file(reported.as_deref(), &work, started).ok_or("The video tool finished, but its file was not found in the folder.")?;
+    let path = downloads::land(&made, &target)?;
+    downloads::remove_half(&target);
     downloads::mark_from_internet(&path, &item.url, "", item.private);
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
@@ -513,6 +540,14 @@ mod tests {
         assert!(is_private(&tabs.list, 0, "https://example.org/next"), "a pasted address a private tab shows");
         tabs.list.retain(|t| t.id != private);
         assert!(is_private(&tabs.list, private, page), "the private tab closed");
+    }
+
+    #[test]
+    fn a_video_is_written_under_the_name_kept_for_it() {
+        assert_eq!(file_name("100% real.mp4", "mp4"), "100% real.mp4");
+        let long = format!("{}.mp4", "\u{6620}".repeat(100));
+        assert_eq!(file_name(&long, "mp4"), format!("{}.mp4", "\u{6620}".repeat(50)));
+        assert_eq!(file_name("How to edit $PATH.mp4", "mp4"), "How to edit $PATH.mp4", "the title is only ever Castle's own");
     }
 
     #[test]

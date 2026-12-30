@@ -76,6 +76,8 @@ pub struct Bundle {
     /// files left in place because they are private: `*.local.md`, `.env*`, or ignored by the
     /// memory folder's git. Never read, never in the database or the dump, never deleted.
     pub kept_out: Vec<String>,
+    /// what a link or a `..` in the memory folder leads to outside it: never read, never deleted
+    pub outside: Vec<String>,
     /// the files the memory folder's git ignores, asked once before anything is collected
     ignored: Vec<String>,
 }
@@ -97,6 +99,8 @@ pub struct Counts {
     pub skipped: Vec<String>,
     /// private files left where they are (`*.local.md`, `.env*`, ignored by the folder's git)
     pub kept_out: Vec<String>,
+    /// files and folders outside the memory folder that something in it leads to, left where they are
+    pub outside: Vec<String>,
 }
 
 impl Bundle {
@@ -111,6 +115,7 @@ impl Bundle {
             plans: self.plans.len(),
             skipped: self.skipped.clone(),
             kept_out: self.kept_out.clone(),
+            outside: self.outside.clone(),
         }
     }
 
@@ -119,7 +124,7 @@ impl Bundle {
     }
 
     /// Reads a file into the originals (once); false when it is missing, private (named in
-    /// `kept_out`, never read) or not UTF-8 text.
+    /// `kept_out`, never read), outside the memory folder (named in `outside`, never read) or not UTF-8 text.
     fn take(&mut self, folder: &Path, path: &Path) -> bool {
         let relative = relative(folder, path);
         if self.body_of(&relative).is_some() {
@@ -129,6 +134,10 @@ impl Bundle {
             if path.is_file() && !self.kept_out.contains(&relative) {
                 self.kept_out.push(relative);
             }
+            return false;
+        }
+        if path.exists() && !crate::files::lives_in(folder, path) {
+            self.leave(relative);
             return false;
         }
         match std::fs::read(path).map(String::from_utf8) {
@@ -141,6 +150,15 @@ impl Bundle {
                 false
             }
             Err(_) => false,
+        }
+    }
+}
+
+impl Bundle {
+    /// Names what lies outside the memory folder, once.
+    fn leave(&mut self, relative: String) {
+        if !self.outside.contains(&relative) {
+            self.outside.push(relative);
         }
     }
 }
@@ -171,8 +189,9 @@ fn sorted(dir: &Path) -> Vec<PathBuf> {
 /// Every markdown page under `dir`, each folder's entries in natural order. A dot folder and
 /// node_modules never hold a companion's pages, and a memory kept beside code projects has
 /// millions of files in them, so they are not opened: looking through them took minutes at every
-/// start. What an entry is comes from the folder's own listing; only a link is followed.
-fn md_under(dir: &Path, out: &mut Vec<PathBuf>) {
+/// start. What an entry is comes from the folder's own listing; only a link is followed, and only to a place inside
+/// the memory folder. A folder link that leads out is listed as it stands, so `Bundle::take` can name it.
+fn md_under(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let mut found: Vec<(PathBuf, bool)> = entries
         .flatten()
@@ -185,8 +204,13 @@ fn md_under(dir: &Path, out: &mut Vec<PathBuf>) {
     for (path, is_dir) in found {
         if is_dir {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if !name.starts_with('.') && name != "node_modules" {
-                md_under(&path, out);
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            if crate::files::leads_out(root, &path) {
+                out.push(path);
+            } else {
+                md_under(root, &path, out);
             }
         } else if is_md(&path) {
             out.push(path);
@@ -253,7 +277,7 @@ fn git_ignored(folder: &Path, rels: &[String]) -> Vec<String> {
 fn candidates(folder: &Path) -> Vec<String> {
     let mut files = vec![folder.join("master-memory.md"), folder.join(crate::traits::MARKDOWN_FILE), folder.join(crate::decrees::MARKDOWN_FILE), folder.join(crate::profile::EXPORT_FILE)];
     for dir in ["main", "daily-diary", "projects", "plans"] {
-        md_under(&folder.join(dir), &mut files);
+        md_under(folder, &folder.join(dir), &mut files);
     }
     files.into_iter().filter(|p| p.is_file()).map(|p| relative(folder, &p)).collect()
 }
@@ -467,7 +491,14 @@ fn collect_projects(folder: &Path, bundle: &mut Bundle) {
                 (Some(a), Some(b), Some(c)) if a < b && b < c => (cell[a + 1..b].to_string(), Some(format!("projects/{}", cell[b + 2..c].trim_start_matches("./")))),
                 _ => (cell.to_string(), None),
             };
-            let source_file = file.filter(|f| bundle.take(folder, &folder.join(f)));
+            // a link that climbs out of the memory folder is somebody's own file, not a page of it
+            let source_file = file.and_then(|written| match crate::files::inside(&written) {
+                Some(f) => Some(f).filter(|f| bundle.take(folder, &folder.join(f))),
+                None => {
+                    bundle.leave(written);
+                    None
+                }
+            });
             let cell_at = |i: usize| cells.get(i).map(|c| c.to_string()).filter(|c| !c.is_empty());
             // the list's cells can be a whole sentence; the database's columns hold 64 characters
             let status = cell_at(3).map(|c| fit(&c, PROJECT_TEXT_MAX));
@@ -476,7 +507,7 @@ fn collect_projects(folder: &Path, bundle: &mut Bundle) {
         }
     }
     let mut pages = Vec::new();
-    md_under(&projects, &mut pages);
+    md_under(folder, &projects, &mut pages);
     for path in pages {
         let source = relative(folder, &path);
         if source == "projects/project-list.md" || bundle.projects.iter().any(|p| p.source_file.as_deref() == Some(&source)) {
@@ -672,8 +703,8 @@ pub fn delete_originals(folder: &Path, bundle: &Bundle) -> Result<usize, String>
     let mut parents: Vec<PathBuf> = Vec::new();
     for original in &bundle.originals {
         let path = folder.join(&original.path);
-        // only a file that still is what was imported
-        if std::fs::read(&path).ok().as_deref() != Some(original.body.as_bytes()) {
+        // only a file that still is what was imported, and still where it was: in the memory folder
+        if !crate::files::lives_in(folder, &path) || std::fs::read(&path).ok().as_deref() != Some(original.body.as_bytes()) {
             continue;
         }
         std::fs::remove_file(&path).map_err(|_| format!("{} is in the database but could not be deleted.", original.path))?;
@@ -802,7 +833,7 @@ mod tests {
         page(&projects.join("app").join(".git"), "description.md");
         page(&projects.join(".cache").join("x"), "y.md");
         let mut found = Vec::new();
-        md_under(&projects, &mut found);
+        md_under(&root, &projects, &mut found);
         let names: Vec<String> = found.iter().map(|p| relative(&root, p)).collect();
         assert_eq!(names, vec!["projects/active/page-2.md", "projects/active/page-10.md", "projects/app/docs/a/b/c/d/e/deep.md", "projects/project-list.md"]);
         std::fs::remove_dir_all(&root).unwrap();
@@ -914,6 +945,48 @@ mod tests {
         assert_eq!((done.title.as_str(), done.due, done.open), ("Buy a new notebook", None, false));
         assert_eq!(reminder_line("Water plants", true).unwrap().title, "Water plants");
         assert!(reminder_line("  ", true).is_none());
+    }
+
+    #[test]
+    fn moving_in_leaves_what_lies_outside_the_memory_folder_alone() {
+        use crate::files::tests::{clear, link_folder, memory_and_outside};
+        let (base, memory, outside) = memory_and_outside("import");
+        for dir in ["projects/active", "daily-diary/archived", "main"] {
+            std::fs::create_dir_all(memory.join(dir)).unwrap();
+        }
+        for dir in ["app/docs", "month", "notes"] {
+            std::fs::create_dir_all(outside.join(dir)).unwrap();
+        }
+        for (file, text) in [("id_key", "a key"), ("app/PLAN.md", "# Plan"), ("app/docs/deep.md", "# Deep"), ("month/2026-10-03.md", "# Autumn"), ("notes/n.md", "# N")] {
+            std::fs::write(outside.join(file), text).unwrap();
+        }
+        std::fs::write(memory.join("projects/active/site.md"), "# Site").unwrap();
+        std::fs::write(memory.join("main/me.md"), "# Me").unwrap();
+        std::fs::write(
+            memory.join("projects/project-list.md"),
+            "## Active\n| 1 | [Site](active/site.md) | today | ok |\n| 2 | [Key](../../outside/id_key) | today | ok |\n| 3 | [App](./active/../../../outside/app/PLAN.md) | today | ok |\n| 4 | [Me](../main/me.md) | today | ok |\n",
+        )
+        .unwrap();
+        let links = [memory.join("projects/app"), memory.join("daily-diary/archived/2026-10"), memory.join("main/notes")];
+        for (link, to) in links.iter().zip(["app", "month", "notes"]) {
+            link_folder(link, &outside.join(to));
+        }
+        let bundle = collect(&memory);
+        let mut taken: Vec<&str> = bundle.originals.iter().map(|o| o.path.as_str()).collect();
+        taken.sort();
+        assert_eq!(taken, ["main/me.md", "projects/active/site.md", "projects/project-list.md"]);
+        assert_eq!(bundle.projects.iter().map(|p| (p.name.as_str(), p.source_file.as_deref())).collect::<Vec<_>>(), [("Site", Some("projects/active/site.md")), ("Key", None), ("App", None), ("Me", Some("main/me.md"))]);
+        let mut named = bundle.counts().outside;
+        named.sort();
+        assert_eq!(named, ["daily-diary/archived/2026-10/2026-10-03.md", "projects/../../outside/id_key", "projects/active/../../../outside/app/PLAN.md", "projects/app"], "the member is told, with nothing read");
+        assert_eq!(delete_originals(&memory, &bundle).unwrap(), 3);
+        // even a list that names one goes no further than the memory folder
+        let planted = Bundle { originals: vec![Original { path: "projects/app/PLAN.md".into(), body: "# Plan".into() }, Original { path: "../outside/id_key".into(), body: "a key".into() }], ..Bundle::default() };
+        assert_eq!(delete_originals(&memory, &planted).unwrap(), 0);
+        for file in ["id_key", "app/PLAN.md", "app/docs/deep.md", "month/2026-10-03.md", "notes/n.md"] {
+            assert!(outside.join(file).is_file(), "{file}");
+        }
+        clear(&base, &links);
     }
 
     #[test]

@@ -169,6 +169,91 @@ fn wav_for(name: &str, dir: Option<&std::path::Path>) -> Option<Vec<u8>> {
     std::fs::read(dir?.join(file)).ok().filter(|b| b.len() > 44)
 }
 
+/// The sounds Windows plays from memory: it reads a sound while it plays, after the call that started it
+/// has returned, so the bytes have to stay. Each sound is kept once and used again.
+#[cfg(any(windows, test))]
+mod kept {
+    use super::{is_wav_name, wav_for, BUILT_IN, FILE_PREFIX};
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant, SystemTime};
+
+    /// The most sounds of the member's own that are kept.
+    pub const MOST: usize = 16;
+    /// How long a sound stays after another has taken its place: far longer than Windows needs to stop it.
+    pub const REST: Duration = Duration::from_secs(60);
+
+    /// The bytes of a sound: Castle's own pack is always in memory, the member's are read from their file.
+    #[derive(Clone)]
+    pub enum Sound {
+        Pack(&'static [u8]),
+        Own(Arc<[u8]>),
+    }
+
+    impl std::ops::Deref for Sound {
+        type Target = [u8];
+        fn deref(&self) -> &[u8] {
+            match self {
+                Sound::Pack(wav) => wav,
+                Sound::Own(wav) => wav,
+            }
+        }
+    }
+
+    /// One of the member's sounds, with its file's length and time of change when it was read.
+    struct Own {
+        file: PathBuf,
+        size: u64,
+        changed: Option<SystemTime>,
+        wav: Arc<[u8]>,
+    }
+
+    pub struct Sounds {
+        /// the one used last at the end
+        own: Vec<Own>,
+        playing: Option<Sound>,
+        /// sounds another one has taken the place of, and when
+        resting: Vec<(Instant, Sound)>,
+    }
+
+    impl Sounds {
+        pub const fn new() -> Self {
+            Self { own: Vec::new(), playing: None, resting: Vec::new() }
+        }
+
+        /// The same choice as `wav_for`, but the same bytes each time. A file is read again only when it
+        /// has changed, and then takes the place of its older self.
+        pub fn get(&mut self, name: &str, dir: Option<&Path>) -> Option<Sound> {
+            if let Some((_, _, wav)) = BUILT_IN.iter().find(|(id, _, _)| *id == name) {
+                return Some(Sound::Pack(wav));
+            }
+            let file = dir?.join(name.strip_prefix(FILE_PREFIX).filter(|n| is_wav_name(n))?);
+            let now = std::fs::metadata(&file).ok()?;
+            let (size, changed) = (now.len(), now.modified().ok());
+            let before = self.own.iter().position(|k| k.file == file).map(|at| self.own.remove(at));
+            let sound = match before {
+                Some(k) if k.size == size && k.changed == changed => k,
+                _ => Own { wav: wav_for(name, dir)?.into(), file, size, changed },
+            };
+            let wav = sound.wav.clone();
+            self.own.push(sound);
+            if self.own.len() > MOST {
+                self.own.remove(0);
+            }
+            Some(Sound::Own(wav))
+        }
+
+        /// Windows took this sound, which stops the one before. That one is let go only after a rest, as
+        /// Windows may still be reading it for a moment.
+        pub fn started(&mut self, sound: Sound, now: Instant) {
+            self.resting.retain(|(since, _)| now.saturating_duration_since(*since) < REST);
+            if let Some(before) = self.playing.replace(sound) {
+                self.resting.push((now, before));
+            }
+        }
+    }
+}
+
 /// Plays the chosen alert sound at once, without waiting for it to end. Windows' own notification
 /// sound follows the member's sound scheme and volume; the others are played from memory. A choice
 /// that has gone missing falls back to the default rather than to silence. Nothing plays while the top
@@ -183,13 +268,17 @@ pub(crate) fn beep(app: &AppHandle, name: &str) -> bool {
         let alias: Vec<u16> = "SystemNotification\0".encode_utf16().collect();
         return unsafe { PlaySoundW(alias.as_ptr(), std::ptr::null_mut(), SND_ALIAS | SND_ASYNC | SND_NODEFAULT) != 0 };
     }
+    static SOUNDS: Mutex<kept::Sounds> = Mutex::new(kept::Sounds::new());
     let dir = user_dir(app);
-    let wav = wav_for(name, dir.as_deref()).or_else(|| wav_for(DEFAULT_SOUND, None));
-    let Some(wav) = wav else { return false };
-    // asynchronous playback reads the buffer after this call returns, so it is kept for the life of
-    // the program (a leak of a few hundred KB per distinct sound at most, since this is rare)
-    let wav: &'static [u8] = Box::leak(wav.into_boxed_slice());
-    unsafe { PlaySoundW(wav.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) != 0 }
+    let mut sounds = SOUNDS.lock().unwrap_or_else(|p| p.into_inner());
+    let sound = sounds.get(name, dir.as_deref()).or_else(|| sounds.get(DEFAULT_SOUND, None));
+    let Some(sound) = sound else { return false };
+    let played = unsafe { PlaySoundW(sound.as_ptr() as *const u16, std::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) != 0 };
+    // one that was not taken leaves the one before playing on
+    if played {
+        sounds.started(sound, std::time::Instant::now());
+    }
+    played
 }
 
 /// macOS: the system's own notification sound for "windows" (the default system choice), else the
@@ -611,6 +700,62 @@ mod tests {
         }
         assert!(wav_for("glass", None).is_some_and(|b| b.starts_with(b"RIFF")), "the pack is real WAV data");
         assert!(wav_for("windows", None).is_none(), "Windows' own sound is not a file");
+    }
+
+    #[test]
+    fn a_sound_is_kept_once_however_often_it_plays() {
+        let dir = std::env::temp_dir().join(format!("castle-kept-sounds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut sounds = kept::Sounds::new();
+        let pack = sounds.get("glass", None).unwrap();
+        assert!((0..1000).all(|_| sounds.get("glass", None).unwrap().as_ptr() == pack.as_ptr()));
+
+        std::fs::write(dir.join("Mine.wav"), vec![1u8; 100]).unwrap();
+        let own = sounds.get("file:Mine.wav", Some(&dir)).unwrap();
+        assert!((0..1000).all(|_| sounds.get("file:Mine.wav", Some(&dir)).unwrap().as_ptr() == own.as_ptr()));
+
+        // changed on the disk: the new sound is heard, and that one is kept from then on
+        std::fs::write(dir.join("Mine.wav"), vec![2u8; 120]).unwrap();
+        let changed = sounds.get("file:Mine.wav", Some(&dir)).unwrap();
+        assert_eq!(changed.to_vec(), vec![2u8; 120]);
+        assert_eq!(sounds.get("file:Mine.wav", Some(&dir)).unwrap().as_ptr(), changed.as_ptr());
+        // the same length, changed at another time
+        std::fs::write(dir.join("Mine.wav"), vec![3u8; 120]).unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+        std::fs::File::options().write(true).open(dir.join("Mine.wav")).unwrap().set_modified(later).unwrap();
+        assert_eq!(sounds.get("file:Mine.wav", Some(&dir)).unwrap().to_vec(), vec![3u8; 120]);
+
+        std::fs::remove_file(dir.join("Mine.wav")).unwrap();
+        assert!(sounds.get("file:Mine.wav", Some(&dir)).is_none(), "a sound that is gone falls back to the default");
+        assert!(sounds.get("file:../Mine.wav", Some(&dir)).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_kept_sound_is_let_go_only_when_it_has_long_stopped() {
+        use std::sync::{Arc, Weak};
+        let dir = std::env::temp_dir().join(format!("castle-let-go-sounds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut sounds = kept::Sounds::new();
+        let start = std::time::Instant::now();
+        let mut play = |n: usize, at: std::time::Duration| -> Weak<[u8]> {
+            std::fs::write(dir.join(format!("{n}.wav")), vec![n as u8; 100]).unwrap();
+            let sound = sounds.get(&format!("file:{n}.wav"), Some(&dir)).unwrap();
+            let kept::Sound::Own(wav) = &sound else { panic!("a file of the member's own") };
+            let seen = Arc::downgrade(wav);
+            sounds.started(sound, start + at);
+            seen
+        };
+        let first = play(0, std::time::Duration::ZERO);
+        // more sounds than are kept, all within the rest: the first is out of the list, but still there
+        let rest: Vec<_> = (1..=kept::MOST).map(|n| play(n, std::time::Duration::from_secs(1))).collect();
+        assert!(first.upgrade().is_some() && rest.iter().all(|w| w.upgrade().is_some()));
+        // long after another took its place it goes, so the memory stays bounded; the one playing never does
+        let last = play(kept::MOST + 1, std::time::Duration::from_secs(1) + kept::REST);
+        assert!(first.upgrade().is_none() && last.upgrade().is_some());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

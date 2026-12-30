@@ -149,7 +149,7 @@ The small speaker at the top right silences the whole Castle: voices, music, STO
 
 ### Update by itself
 
-**Settings > About > Update by itself** is off by default. Turned on, Castle installs a new signed version by itself, but only when you have been away for 10 minutes and nothing is running: no message waiting for your companion's answer, no DEV tab at work (a commit or push included), no picture being drawn, no brain answering or at work, no file or video coming down in BROWSER, no automation and no Sweep clean. First a countdown chip shows on the top bar for one minute; press **Not now**, or touch Castle at all, and it waits until you have been away again. Castle then restarts on the new version. Your memory, settings and keys stay as they are. A copy you built yourself never updates by itself, and an update that failed once is not tried again by itself.
+**Settings > About > Update by itself** is off by default. Turned on, Castle installs a new signed version by itself, but only when you have been away for 10 minutes and nothing is running: no message waiting for your companion's answer, no DEV tab at work (a commit or push included), no picture being drawn, no brain answering or at work, no file or video coming down in BROWSER, no automation and no Sweep clean, and no unsaved work: a picture in PHOTO, a painting in STUDIO's PAINT, a song's words, marks or mix in MUSIC STUDIO, a document in SCRIPTORIUM. A room in a window of its own counts too. **Update now** asks once more when something is unsaved, and names the room. First a countdown chip shows on the top bar for one minute; press **Not now**, or touch Castle at all, and it waits until you have been away again. Castle then restarts on the new version. Your memory, settings and keys stay as they are. A copy you built yourself never updates by itself, and an update that failed once is not tried again by itself.
 
 ### Problem reports
 
@@ -192,7 +192,7 @@ If Castle cannot start the session, the panel says why in one sentence and offer
 | Your MemoryCore folder was not found | Press **Settings** and choose the folder again (it may have moved) |
 | Claude Code (or Codex) was not found | Install it, sign in, then press **Wake** again |
 
-**Settings > About** shows your version, **What's new** and **All releases**, and the **Credits** as a wall: the founder Kiyoraka first, with a small crown, then everyone whose pull requests made it into Castle, each with a badge for how many were merged. Press a picture to read what that person built. Help that is not code sits under **Special thanks**. The counts and pictures come packed with each release, so this page never asks GitHub for them.
+**Settings > About** shows your version, **What's new** and **All releases**, and the **Credits** as a wall: the founder Kiyoraka first, with a small crown, then everyone whose pull requests made it into Castle, each with a badge for how many were merged. A security problem told to us in private counts the same, shown as *reports*. Press a picture to read what that person built. A **Special thanks** for help that is not code stands on that person's own card. The counts and pictures come packed with each release, so this page never asks GitHub for them.
 
 ---
 
@@ -456,11 +456,13 @@ Once your memory is in the database (Settings > Database > **Move in**), your wo
 - **MUSIC STUDIO**: albums and songs, with the parts you approved;
 - **PAINT** and **PHOTO** documents;
 - the words behind each picture, video, song and voice line (its prompt or lyrics), with the file's size and fingerprint;
-- your companion's **subagents** (Claude Code's agents), when you keep them there: `castle-memory agent import --dir <folder>` and `agent list | show | save | remove`. Their older words are kept. With `castle-memory agent on`, Castle writes each one to `~/.claude/agents` at start and after every change, so a session in any folder can call them; a file there that Castle did not write is never touched. The sessions Castle starts itself, HOME and every DEV tab, get them too, handed over as a small plugin in Castle's own settings folder, where they show as `castle:<name>` (for example `castle:tanuki`). Off to begin with (`agent off` stops it).
+- your companion's **subagents** (Claude Code's agents), when you keep them there: `castle-memory agent import --dir <folder>` and `agent list | show | save | remove`. Your companion asks you before it keeps a new one or changes one (`--confirmed` is its word that you said yes). Their older words are kept. With `castle-memory agent on`, Castle writes each one to `~/.claude/agents` at start and after every change, so a session in any folder can call them; a file there that Castle did not write is never touched. The sessions Castle starts itself, HOME and every DEV tab, get them too, handed over as a small plugin in Castle's own settings folder, where they show as `castle:<name>` (for example `castle:tanuki`). Off to begin with (`agent off` stops it).
 
 What stays a file: the pictures, audio and video themselves, your `.env`, Castle's block in CLAUDE.md and AGENTS.md, each skill's short note, and WORLD's worlds (a world's folder is what its 3D helper and My tech read).
 
-**Private files stay out.** Moving in never takes a private file: a name ending `.local.md` (where many people keep keys and passwords), an `.env` file, or anything your memory folder's `.gitignore` leaves out. They stay where they are, are never copied into the database or its backup, and the move-in preview names them (*kept out (private)*). Diary pages named with their date and more (`2026-11-27-journal.md`) are read with that date, and a reminder written as a checkbox comes in open (`- [ ]`) or done (`- [x]`) by its box.
+**Private files stay out.** Moving in never takes a private file: a name ending `.local.md` (where many people keep keys and passwords), an `.env` file, or anything your memory folder's `.gitignore` leaves out. They stay where they are, are never copied into the database or its backup, and the move-in preview names them (*kept out (private)*). What lies **outside** your memory folder stays there too, even when a folder link in it or your project list leads to it: Castle never reads or deletes it, and the preview says so (*outside your memory folder*). Diary pages named with their date and more (`2026-11-27-journal.md`) are read with that date, and a reminder written as a checkbox comes in open (`- [ ]`) or done (`- [x]`) by its box.
+
+**Bringing it back from your backup.** When your backup holds a memory and this computer's database has none, **Settings > Data > Database** offers **Restore from my backup**. A backup made by an older Castle comes back too, and is brought up to today by itself. What the database held before is kept first, in your memory folder as `backup/before-restore-<date and time>.sql`, on this computer only; Castle shows its place when it is done. If a restore is cut off half way, press **Restore from my backup** again. A backup file that is itself cut short is refused, and nothing is changed.
 
 Already moved in on an older Castle? The first launch after the update moves the rest in by itself: each file is kept whole in the database and read back before it is removed. Files your companion's helpers write later are taken in too: a new chapter or scene the next time its room reads it, a picture's prompt at Castle's next start. A chapter is added to, never overwritten. **Export** and **Move back to files** (Settings > Database) write every one of them back where it was.
 
@@ -699,7 +701,7 @@ Your own songs on HOME: the ones you made in MUSIC STUDIO and STUDIO. The song g
 
 Sweep only ever deletes inside these known folders. It never touches your documents, downloads, desktop, pictures, your memory or project folders, cookies or saved passwords, and it never follows a shortcut-like link out of a folder. A file in use is skipped and counted. Nothing is cleaned on a timer: only when you press the button. Every sweep is written to `sweep-log.jsonl` in Castle's settings folder.
 
-**Developer** (below the groups, folded to one line) is separate, with its own **Scan**: it looks only in the DEV room's projects and their git worktrees, and frees what can be rebuilt. Ticked at the start: Rust's `target/debug` and `target/release` (its `bundle` folder, every installer, always stays) and the npm, pnpm and cargo package caches, cleaned through their own tools. Picked by hand: a project's `node_modules`, `.next` and `bin`/`obj`, and each worktree's **Build output** or the **Whole worktree** (only when it is merged, has no changes and nothing runs in it; it goes through `git worktree remove`, and its branch stays). Developer looks only inside the DEV projects you added, never in the folder or repository around them. A whole worktree is not offered when it holds a link or junction, or files git ignores that are not build output (a `.env`, a local database, your own notes): git would delete those without asking, so the sheet names the first few and offers only its build output. Developer never touches your code, anything git tracks, your installers (`release/bundle`), databases and their backups, Docker data, the folder around a DEV project, a repository's main copy, a worktree with changes or one that is neither merged nor pushed, anything behind a link, or anything a running program uses (shown greyed with the reason, such as cargo or node working in that project, or npm running). A worktree that is pushed but not merged offers its build output only. Never: Docker data, databases and their backups, anything git tracks, or anything a running program uses (shown greyed with the reason). Every check runs again when you confirm, and each item writes its own line to the same log. In DEV, **Free disk space…** opens Sweep right here, and HOME's Sweep card warns when the disk is 90% full.
+**Developer** (below the groups, folded to one line) is separate, with its own **Scan**: it looks only in the DEV room's projects and their git worktrees, and frees what can be rebuilt. Ticked at the start: Rust's `target/debug` and `target/release` (the `bundle` folder in each, every installer, always stays) and the npm, pnpm and cargo package caches, cleaned through their own tools. Picked by hand: a project's `node_modules`, `.next` and `bin`/`obj`, and each worktree's **Build output** or the **Whole worktree** (only when it is merged, has no changes and nothing runs in it; it goes through `git worktree remove`, and its branch stays). Developer looks only inside the DEV projects you added, never in the folder or repository around them. A whole worktree is not offered when it holds a link or junction, an installer or a database in its build folders, or files git ignores that are not build output (a `.env`, a local database, your own notes): git would delete those without asking, so the sheet names the first few and offers only its build output. Developer never touches your code, anything git tracks, your installers (a `bundle` folder in `target`, and any `.msi`, `.dmg` and the like), databases and their backups, Docker data, the folder around a DEV project, a repository's main copy, a worktree with changes or one that is neither merged nor pushed, anything behind a link, or anything a running program uses (shown greyed with the reason, such as cargo or node working in that project, or npm running). A worktree that is pushed but not merged offers its build output only. Never: Docker data, databases and their backups, anything git tracks, or anything a running program uses (shown greyed with the reason). Every check runs again when you confirm, and each item writes its own line to the same log. In DEV, **Free disk space…** opens Sweep right here, and HOME's Sweep card warns when the disk is 90% full.
 
 The gear on the card (hover it) chooses its look: **Ring**, **Bar** or **Broom**. A theme may bring its own look; the one you pick always wins. The same gear can start the sheet with the Recycle Bin ticked.
 
@@ -751,9 +753,9 @@ Some rooms only show in the top bar once your MemoryCore has that feature: **DIA
 
 ### A room in a window of its own
 
-**CHAT**, **DEV**, **STORY** and **STUDIO** can each move out of Castle into a window of their own, for a second screen: open the room and press the window button at the right of the top bar. While it is out, the main window shows a small card in its place with **Bring *the room* back** (for example **Bring Chat back**) and **Show its window**; closing the room's window brings it back too. The other rooms stay in Castle.
+**CHAT**, **DEV**, **STORY** and **STUDIO** can each move out of Castle into a window of their own, for a second screen: open the room and press the window button at the right of the top bar. While it is out, the main window shows a small card in its place with **Bring *the room* back** (for example **Bring Chat back**) and **Show its window**; closing the room's window brings it back too. A painting that is not saved lives only where you draw it: STUDIO's window asks before it closes over one, and STUDIO moves out once the painting is saved (open it again there from **Open**). The other rooms stay in Castle.
 
-Each room's window opens where you last left it, at the size it had (in the middle of the screen when that monitor is no longer connected). A room still in its own window when you quit Castle opens there again at the next start. Removing the room in **Settings > Rooms** closes its window.
+Each room's window opens where you last left it, at the size it had (in the middle of the screen when that monitor is no longer connected). A room still in its own window when you quit Castle opens there again at the next start. Removing the room in **Settings > Rooms** closes its window; with an unsaved painting it asks first, and to save it you add STUDIO back.
 
 ### This computer's environment variables
 
@@ -1161,7 +1163,7 @@ With **Paint** chosen, STUDIO becomes a painting room: tools and a colour wheel 
 - **Ask your companion to draw**: write a line in the chat (*"draw a moon over the hills"*) and pick a style chip if you like (**Anime**, **Watercolour**, **Pixel**, **Crayon**). It looks at your canvas and draws with vector strokes that animate onto the canvas, each thing on its own named layer (*"Alice - moon"*). Ask again (*"make the moon bigger"*) and only that layer changes; it never touches your layers.
 - **A reference picture**: paste, drop or pick one to send with your line. **Trace** shows it faintly under your drawing (it cannot be painted on and is never saved).
 - **What to expect**: the companion's drawings are playful, editable vector strokes, not photo-real renders. With Claude Code it draws through your plan; otherwise it uses your OpenAI key, and with neither it says so. Everything it draws is cleaned before it reaches the canvas: only shapes and colours are kept, never scripts, links or outside pictures.
-- **Saving**: **New**, **Open** (a strip of your paintings), **Save** and **Export** (a PNG wherever you choose). A painting is a folder in your memory folder, `media-generation/paint/<name>/`, and its finished picture also shows in the gallery.
+- **Saving**: **New**, **Open** (a strip of your paintings), **Save** and **Export** (a PNG wherever you choose). A painting is a folder in your memory folder, `media-generation/paint/<name>/`, and its finished picture also shows in the gallery. A new painting with a name you used before gets a number, so the old one stays.
 
 Your painting stays as you left it while you visit other rooms or other powers.
 
@@ -1958,18 +1960,24 @@ tab, **Mailbox**, helps you tidy your email.
 
 When you ask for something that takes a while, your companion may start it in the background and answer "I've started it" first. Castle keeps listening for half an hour after each reply, and the real answer comes to the same chat when the work is done.
 
+While your companion is asking you something in Castle (a permission, a choice), nothing you text is typed
+in, for it would answer that question for you. You are told so on the phone: answer it in Castle first, in
+Chat or Log, then send your message again.
+
 ### Telegram
 
 1. In Telegram, message **@BotFather** and send `/newbot`; it hands you a token.
 2. In MESSAGING's Telegram card, turn it **On** and paste that token in, then press **Save**.
-3. Message your new bot once from Telegram. The card shows who just messaged it; press
-   **Approve this chat** - this is what stops a stranger who finds your bot from reaching your
-   companion.
+3. Message your new bot once from Telegram. The card shows who just messaged it, with their
+   @username; if that is you, press **Approve this chat** - this is what stops a stranger who
+   finds your bot from reaching your companion. **Not this one** lets someone else go; then
+   message the bot again.
 4. From then on, anything you text it goes to your companion's real session (waking it first if
    it was asleep) and the answer comes back on Telegram. It never posts into the shared chat room.
 
 Only one chat can be approved at a time; **Forget this chat** on the card lets a different one
-pair instead.
+pair instead. It must be your own private chat with the bot: a message in a group is never read,
+for everyone in the group would be speaking to your companion.
 
 ### Discord
 
@@ -1977,7 +1985,8 @@ pair instead.
    Content Intent** - without it, Discord sends every message with its text stripped out.
 2. In MESSAGING's Discord card, turn it **On** and paste the bot's token in, then press **Save**.
 3. Invite the bot to a server you're in, or DM it directly once it's online, and send it a
-   message. The card shows who just messaged it; press **Approve this chat**.
+   message. The card shows who just messaged it; if that is you, press **Approve this chat**, and
+   if not, **Not this one**.
 4. From then on, DMing that bot reaches your companion's real session, same as Telegram.
 
 ### WhatsApp
@@ -2251,7 +2260,8 @@ ring while something is running) opens its panel beside the pages:
   DRM-protected video is never taken.
 - A private tab's downloads are never written to the list. Windows still warns that the file came from
   the internet, but the mark does not say from where. A video chosen in a private tab stays private when
-  its page moves on or the tab closes.
+  its page moves on or the tab closes. How far a private download got is kept in memory only, so it can be
+  paused and resumed until Castle closes.
 - When Castle quits, downloads stop, and the sign-in file the video tool was given is deleted. Press
   **Resume** next time.
 
@@ -2259,7 +2269,8 @@ ring while something is running) opens its panel beside the pages:
 on TORRENTS and press **Add**, or press **File…** for a `.torrent` from this computer. A magnet link
 you click on a page, or a `.torrent` a page downloads, goes there by itself and the panel opens on it.
 Each torrent downloads into its own folder, `Castle Torrents/Quarantine` inside your downloads folder,
-and nothing it brings leaves that folder before the Sentinel has looked: when it finishes, it stops
+and nothing it brings leaves that folder before the Sentinel has looked. A torrent with a file name that
+could lead to another place on your computer is refused before anything is written. When it finishes, it stops
 at once (Castle never seeds: parts go to others only while it downloads), the Sentinel reads its file list (a program
 hidden in a film, an album, a font pack or a book, a name that hides its real ending, an empty film),
 opens no archive but notices a password-locked one, and Windows Defender scans the folder. With no
@@ -2721,8 +2732,11 @@ file's own rules for keeping a heading with its next paragraph and lines togethe
 - **Pasting** a table copied from a web page or another app splits it into cells and reads each one as
   if typed. A copy inside Ledger keeps its formats, and its formulas move with it. Cutting and pasting
   moves cells, and formulas that point at them follow.
-- **CSV**: a .csv or .txt file opens as a sheet (the separator is found by itself, and leading zeros
-  and long codes stay as text) and saves back as CSV.
+- **CSV**: a .csv or .txt file opens as a sheet (the separator is found by itself) and saves back as
+  CSV. What you did not change is written as it was: dates, `1.50`, long numbers, phone numbers with
+  their plus, and the file's own separator and line ends. A field that would come back different as a
+  number or a date, such as `007` or `+60`, stays text. Quotes are written only where a field needs
+  them.
 
 ### Stage: slides
 
@@ -2893,12 +2907,12 @@ All of that is free and happens on your computer. Only one thing costs money: **
 
 ### Saving and exporting
 
-- **Save** (Ctrl+S) keeps the project, with every layer and setting, in your memory folder under `media-generation/photo/<name>/`; **Open recent** brings one back. Opening another picture over unsaved work asks for a second press.
-- **Export As** and the quick exports save the finished picture as PNG, JPG or WebP wherever you choose.
+- **Save** (Ctrl+S) keeps the project, with every layer and setting, in your memory folder under `media-generation/photo/<name>/`; **Open recent** brings one back. The name can be in any language. A new picture with a name you used before is kept beside the old one with a number (`Untitled 2`), and the line under the bar says so. Opening another picture over unsaved work asks for a second press.
+- **Export As** and the quick exports save the finished picture as PNG, JPG or WebP wherever you choose. **Export As** never replaces a file in the folder: a name that is taken gets a number.
 
 ### From DEV
 
-In a DEV tab's **FILES**, a PNG, JPG or WebP inside your project has a **→photo** button: it opens the picture in PHOTO, and a **Save back to <file>** button writes your changes into the project's file. The first save back keeps the old file beside it as a .bak copy (`logo.bak.png` for `logo.png`). A project's terminal can hand a picture to PHOTO too (Castle's `--photo-edit` door word), and your companion edits it with the free tools only and saves it back.
+In a DEV tab's **FILES**, a PNG, JPG or WebP inside your project has a **→photo** button: it opens the picture in PHOTO, and a **Save back to <file>** button writes your changes into the project's file. The first save back keeps the old file beside it as a .bak copy (`logo.bak.png` for `logo.png`). The button always belongs to the picture you see: when another one could not be opened, or you open one while a change is still being made, nothing is written over the wrong file. A project's terminal can hand a picture to PHOTO too (Castle's `--photo-edit` door word), and your companion edits it with the free tools only and saves it back.
 
 PHOTO does not open RAW or CMYK files yet. Your photos stay on your computer; the only places a photo goes are your own AI when you ask your companion, and your image provider when you ask for something new to be drawn.
 
@@ -3079,13 +3093,14 @@ Each job is three choices: when it starts, what it does, and who is told.
 | What it does | |
 |---|---|
 | **Companion briefing** | Asks your companion one thing, apart from your own talk and with no tools. It may read your reminders, projects and work log |
-| **Approved program** | Starts a program you allowed in **Settings › Connect › Automations** |
+| **Approved program** | Starts a program you allowed in **Settings › Connect › Automations**. Its **Environment** box takes plain values; a name that makes programs load other code, such as `PATH`, is refused |
 | **Castle action** | Backs up your memory to a folder, saves it as Markdown, adds a reminder or a task, checks the database, wakes your companion, asks for a diary save, or tells you something on HOME |
 | **HTTP request** | Calls one fixed web address |
 
 - **Who is told:** HOME, and your Telegram, Discord or WhatsApp once they are set up in MESSAGING. A failure always shows on HOME.
 - **While Castle was closed:** a missed time is skipped, unless you chose **Run once on opening**.
 - **One after another:** a job can start another when it succeeds or fails.
+- **When a job is busy:** a file, a message, something in Castle or a follow-up job waits its turn, and so does a scheduled time when two other jobs are running. Files also wait when a job has reached its limit for the hour. A calendar event waits five minutes at most. Closing Castle, pausing, or the computer sleeping lets go of what still waits. A web request does not wait: the program that sent it is told `429`, and can send it again.
 - **It stays small on purpose:** two jobs at once at most, a time limit on each, and what arrives in a message, a file or a web request is only ever read as words, never as an order.
 - Your companion may suggest a job too. It waits in the list until you approve it.
 
@@ -3193,6 +3208,10 @@ When something breaks in Castle's own code, it can tell us without your help. Th
 - **Ask me first** shows a small card each time: **Send**, **Not now** or **Always send**.
 - **By itself** shows what it is about to send for twelve seconds, with **Do not send**. Then it goes. At most five a day.
 - **Never** sends nothing and asks nothing.
+
+### A security problem
+
+What you send with the bug is public, for everyone to read. If you found a way to reach somebody's memory, keys or files, tell us in private instead: open Castle's page on GitHub, then **Security**, then **Report a vulnerability**. Only we and you can read it. When it is mended you are named for it, if you like.
 
 ### GitHub in a few words
 

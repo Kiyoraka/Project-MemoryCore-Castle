@@ -90,7 +90,7 @@ pub(crate) fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+            if let Some(Ok(v)) = s.get(i + 1..i + 3).map(|hex| u8::from_str_radix(hex, 16)) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -102,17 +102,26 @@ pub(crate) fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// A path in the folder that does not overwrite anything: `name (1).ext`, `name (2).ext` and so on.
-pub fn unique_path(folder: &Path, name: &str) -> PathBuf {
+/// A path in the folder that does not overwrite anything: `name (1).ext`, `name (2).ext` and so on. A name another
+/// download has `taken` is passed over too: its file may not be on the disk yet.
+fn free_path(folder: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+    let free = |p: &Path| !p.exists() && !part_of(p).exists() && !taken(p);
     let first = folder.join(name);
-    if !first.exists() && !part_of(&first).exists() {
+    if free(&first) {
         return first;
     }
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),
     };
-    (1..10_000).map(|n| folder.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists() && !part_of(p).exists()).unwrap_or(first)
+    (1..10_000).map(|n| folder.join(format!("{stem} ({n}){ext}"))).find(|p| free(p)).unwrap_or(first)
+}
+
+/// Whether a download on the list still holds this name. A finished one does not: its file speaks for itself. Letters are compared without case, as Windows and macOS keep names.
+fn name_taken(items: &[Item], path: &Path) -> bool {
+    let key = |p: &str| p.replace('\\', "/").to_lowercase();
+    let want = key(&path.display().to_string());
+    items.iter().any(|i| !i.path.is_empty() && i.state != "done" && key(&i.path) == want)
 }
 
 pub fn part_of(path: &Path) -> PathBuf {
@@ -203,6 +212,46 @@ struct Saved {
     parts: Vec<Part>,
 }
 
+/// How far each private download got, by its path: it holds the address, so it is kept in memory and never on the disk.
+static PRIVATE: Mutex<Vec<(PathBuf, Saved)>> = Mutex::new(Vec::new());
+
+fn read_state(path: &Path, private: bool) -> Option<Saved> {
+    if private {
+        return PRIVATE.lock().unwrap().iter().find(|(p, _)| p == path).map(|(_, s)| s.clone());
+    }
+    std::fs::read_to_string(state_of(path)).ok().and_then(|t| serde_json::from_str(&t).ok())
+}
+
+fn write_state(path: &Path, private: bool, state: Saved) {
+    // a cancelled one whose line has gone quiet may take long to stop: it writes nothing meanwhile
+    // (the list stays locked while it writes, so a cancel's clean-up always comes after)
+    let name = path.display().to_string();
+    let b = book().lock().unwrap();
+    if b.items.iter().any(|i| i.state == "removed" && i.path == name) {
+        return;
+    }
+    if private {
+        let mut kept = PRIVATE.lock().unwrap();
+        kept.retain(|(p, _)| p != path);
+        kept.push((path.to_path_buf(), state));
+    } else if let Ok(t) = serde_json::to_string(&state) {
+        let _ = std::fs::write(state_of(path), t);
+    }
+}
+
+fn drop_state(path: &Path) {
+    PRIVATE.lock().unwrap().retain(|(p, _)| p != path);
+    let _ = std::fs::remove_file(state_of(path));
+}
+
+/// A cancelled download leaves nothing: its half file and its state go.
+fn forget_half(path: &str) {
+    if !path.is_empty() {
+        remove_half(Path::new(path));
+        drop_state(Path::new(path));
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Item {
@@ -233,9 +282,18 @@ pub struct Item {
     pub cookies: String,
 }
 
-/// The items worth keeping on disk: never a private tab's.
+/// A page's own download that failed gives its name back. Resume then makes it one of Castle's own, with a name taken
+/// afresh, and Cancel has no file to touch.
+fn give_back(i: &mut Item) {
+    if i.state == "failed" && !i.pausable {
+        i.path.clear();
+        i.pausable = true;
+    }
+}
+
+/// The items worth keeping on disk: never a private tab's, nor one that was cancelled and is still stopping.
 pub fn persisted(items: &[Item]) -> Vec<Item> {
-    items.iter().filter(|i| !i.private).cloned().map(|mut i| {
+    items.iter().filter(|i| !i.private && i.state != "removed").cloned().map(|mut i| {
         match i.state.as_str() {
             // nothing starts by itself after a restart
             "running" | "queued" => {
@@ -249,6 +307,7 @@ pub fn persisted(items: &[Item]) -> Vec<Item> {
             }
             _ => {}
         }
+        give_back(&mut i);
         i.cookies.clear();
         i
     }).collect()
@@ -348,14 +407,14 @@ fn fetch_part(c: &reqwest::blocking::Client, url: &str, referer: &str, cookies: 
 
 /// Fetches a whole file into `path.part` (resuming from its state file), then moves it into place and
 /// marks it as from the internet. `progress` hears (bytes done, bytes per second) about twice a second.
-pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool, stop: Arc<AtomicBool>, progress: &dyn Fn(u64, u64, u32, &str)) -> Result<bool, String> {
+/// The answer is where the file landed (a name taken meanwhile gives the next free one), or None when it was stopped.
+pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool, stop: Arc<AtomicBool>, progress: &dyn Fn(u64, u64, u32, &str)) -> Result<Option<PathBuf>, String> {
     let probe = probe(url, referer, cookies)?;
     if probe.page {
         return Err("The server sent a web page, not a file.".into());
     }
     let part_path = part_of(path);
-    let state_path = state_of(path);
-    let saved: Option<Saved> = std::fs::read_to_string(&state_path).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let saved = read_state(path, private);
     let mut note = "";
     let mut plan = match saved {
         Some(s) if s.url == url && part_path.exists() && !must_restart(&s.etag, &probe.etag, probe.ranges) && s.size == probe.size => s,
@@ -412,10 +471,7 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
         }).sum()
     };
     let save = |parts: &[Arc<Mutex<Part>>]| {
-        let s = Saved { parts: parts.iter().map(|p| *p.lock().unwrap()).collect(), ..plan.clone() };
-        if let Ok(t) = serde_json::to_string(&s) {
-            let _ = std::fs::write(&state_path, t);
-        }
+        write_state(path, private, Saved { parts: parts.iter().map(|p| *p.lock().unwrap()).collect(), ..plan.clone() });
     };
     let mut last = Instant::now();
     let mut last_moved = 0u64;
@@ -438,7 +494,7 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
         return Err(e);
     }
     if stop.load(Ordering::Relaxed) {
-        return Ok(false); // paused or cancelled: the state file stays for resume
+        return Ok(None); // paused or cancelled: the state file stays for resume
     }
     let complete = match (ranged, plan.size) {
         (true, Some(_)) => parts.iter().all(|p| {
@@ -450,11 +506,13 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
     if !complete {
         return Err("The download stopped short.".into());
     }
-    std::fs::rename(&part_path, path).map_err(|_| "The finished file could not be moved into place.".to_string())?;
-    let _ = std::fs::remove_file(&state_path);
-    mark_from_internet(path, url, referer, private);
+    // something else may have been saved under this name while it came down
+    let landed = if path.exists() { claim_landing(path) } else { path.to_path_buf() };
+    std::fs::rename(&part_path, &landed).map_err(|_| "The finished file could not be moved into place.".to_string())?;
+    drop_state(path);
+    mark_from_internet(&landed, url, referer, private);
     progress(done_of(&parts), 0, parts.len() as u32, note);
-    Ok(true)
+    Ok(Some(landed))
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -482,7 +540,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 fn tell() {
     let (items, folder) = {
         let b = book().lock().unwrap();
-        (b.items.clone(), b.folder.clone())
+        (shown(&b.items), b.folder.clone())
     };
     // the browser's own window, and Castle's main window for the room inside it
     if let Some(app) = app() {
@@ -492,6 +550,11 @@ fn tell() {
     if let Ok(text) = serde_json::to_string(&persisted(&items)) {
         let _ = std::fs::write(folder.join(LIST_FILE), text);
     }
+}
+
+/// What the panel shows: a cancelled download is gone from it at once, though it may still be stopping.
+fn shown(items: &[Item]) -> Vec<Item> {
+    items.iter().filter(|i| i.state != "removed").cloned().collect()
 }
 
 fn update(id: u64, f: impl FnOnce(&mut Item)) {
@@ -518,6 +581,49 @@ fn folder_for(app: &AppHandle, name: &str) -> PathBuf {
     let folder = if s.downloads_sort { base.join(category_of(name)) } else { base };
     let _ = std::fs::create_dir_all(&folder);
     folder
+}
+
+/// Moves a finished video out of its working folder: to the name kept for it, with the ending it really has.
+pub(crate) fn land(made: &Path, target: &Path) -> Result<PathBuf, String> {
+    let named = made.extension().map(|e| target.with_extension(e)).unwrap_or_else(|| target.to_path_buf());
+    let to = if named != target || named.exists() { claim_landing(&named) } else { named };
+    std::fs::rename(made, &to).map_err(|_| "The finished file could not be moved into place.".to_string())?;
+    Ok(to)
+}
+
+/// Removes a download's half file, or a video's working folder.
+pub(crate) fn remove_half(path: &Path) {
+    let half = part_of(path);
+    match std::fs::symlink_metadata(&half) {
+        Ok(m) if m.is_dir() => {
+            let _ = std::fs::remove_dir_all(&half);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(&half);
+        }
+        Err(_) => {}
+    }
+}
+
+/// The next free name for a finished file whose own was taken meanwhile.
+fn claim_landing(path: &Path) -> PathBuf {
+    let b = book().lock().unwrap();
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // its own `.part` is still beside it, so the name itself is passed over by the file that took it
+    free_path(path.parent().unwrap_or(Path::new(".")), &name, |p| name_taken(&b.items, p))
+}
+
+/// Gives a download its own name in the folder and keeps it on the list at once, so two that start together never
+/// share one file.
+pub(crate) fn claim(id: u64, folder: &Path, name: &str) -> PathBuf {
+    let mut b = book().lock().unwrap();
+    let path = free_path(folder, name, |p| name_taken(&b.items, p));
+    if let Some(i) = b.items.iter_mut().find(|i| i.id == id) {
+        i.name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_string());
+        i.category = category_of(&i.name).into();
+        i.path = path.display().to_string();
+    }
+    path
 }
 
 /// The folder a file of this name lands in (for the video runner).
@@ -578,17 +684,44 @@ fn pump(app: &AppHandle) {
         if LEAVING.load(Ordering::SeqCst) {
             return;
         }
-        let next = {
-            let b = book().lock().unwrap();
-            if b.items.iter().filter(|i| i.state == "running").count() >= RUNNING {
-                return;
-            }
-            b.items.iter().rev().find(|i| i.state == "queued").cloned()
-        };
-        let Some(item) = next else { return };
-        update(item.id, |i| i.state = "running".into());
+        let next = next_up(&mut book().lock().unwrap());
+        let Some((item, stop)) = next else { return };
         let app = app.clone();
-        std::thread::spawn(move || run(&app, item));
+        std::thread::spawn(move || run(&app, item, stop));
+    }
+}
+
+/// The next queued download, marked running with its stop in place at once: a cancel always finds something to stop.
+fn next_up(b: &mut Book) -> Option<(Item, Arc<AtomicBool>)> {
+    if b.items.iter().filter(|i| i.state == "running").count() >= RUNNING {
+        return None;
+    }
+    let next = b.items.iter_mut().rev().find(|i| i.state == "queued")?;
+    next.state = "running".into();
+    let item = next.clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    b.stops.push((item.id, stop.clone()));
+    Some((item, stop))
+}
+
+/// What a run's end makes of its card. One cancelled meanwhile stays cancelled, whatever the run says, unless its file
+/// is already whole.
+fn settle(i: &mut Item, result: &Result<bool, String>, now: u64) {
+    i.speed = 0;
+    match result {
+        Ok(true) => {
+            i.state = "done".into();
+            i.finished_at = now;
+            if let Some(s) = i.size {
+                i.done = s;
+            }
+        }
+        _ if i.state == "removed" => {}
+        Ok(false) => i.state = "paused".into(),
+        Err(e) => {
+            i.state = "failed".into();
+            i.line = e.clone();
+        }
     }
 }
 
@@ -609,10 +742,34 @@ fn is_dangerous(url: &str) -> bool {
     false
 }
 
+/// A run is over: its card says how it went. True when it was cancelled: then its card goes, and only its own, and so
+/// does what the run wrote after the cancel had cleared its files.
+fn end(id: u64, result: &Result<bool, String>, now: u64) -> bool {
+    let path = {
+        let mut b = book().lock().unwrap();
+        b.stops.retain(|(i, _)| *i != id);
+        let Some(i) = b.items.iter_mut().find(|i| i.id == id) else { return true };
+        settle(i, result, now);
+        if i.state != "removed" {
+            return false;
+        }
+        i.path.clone()
+    };
+    // a video tool that was just ended may hold its files a moment longer
+    for _ in 0..10 {
+        forget_half(&path);
+        if path.is_empty() || !part_of(Path::new(&path)).exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // the name is held until here, so nothing new could take it while its files went
+    book().lock().unwrap().items.retain(|i| i.id != id);
+    true
+}
+
 /// One download, from the guard to the finished file.
-fn run(app: &AppHandle, item: Item) {
-    let stop = Arc::new(AtomicBool::new(false));
-    book().lock().unwrap().stops.push((item.id, stop.clone()));
+fn run(app: &AppHandle, item: Item, stop: Arc<AtomicBool>) {
     let result = (|| -> Result<bool, String> {
         // the guards first: a dangerous address never downloads
         if is_dangerous(&item.url) {
@@ -624,19 +781,14 @@ fn run(app: &AppHandle, item: Item) {
         let path = if item.path.is_empty() {
             let p = probe(&item.url, &item.referer, &item.cookies)?;
             let name = if p.name.is_empty() { item.name.clone() } else { p.name };
-            let path = unique_path(&folder_for(app, &name), &name);
-            update(item.id, |i| {
-                i.name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name.clone());
-                i.category = category_of(&i.name).into();
-                i.path = path.display().to_string();
-                i.size = p.size;
-            });
+            let path = claim(item.id, &folder_for(app, &name), &name);
+            update(item.id, |i| i.size = p.size);
             path
         } else {
             PathBuf::from(&item.path)
         };
         let id = item.id;
-        fetch(&item.url, &item.referer, &item.cookies, &path, item.private, stop.clone(), &|done, speed, parts, note| {
+        let landed = fetch(&item.url, &item.referer, &item.cookies, &path, item.private, stop.clone(), &|done, speed, parts, note| {
             update(id, |i| {
                 i.done = done;
                 i.speed = speed;
@@ -646,38 +798,23 @@ fn run(app: &AppHandle, item: Item) {
                 }
             });
             tell();
-        })
+        })?;
+        if let Some(at) = landed.as_ref().filter(|at| **at != path) {
+            update(id, |i| {
+                i.name = at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                i.path = at.display().to_string();
+            });
+        }
+        Ok(landed.is_some())
     })();
-    book().lock().unwrap().stops.retain(|(i, _)| *i != item.id);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    update(item.id, |i| match &result {
-        Ok(true) => {
-            i.state = "done".into();
-            i.speed = 0;
-            i.finished_at = now;
-            if let Some(s) = i.size {
-                i.done = s;
-            }
-        }
-        Ok(false) => {
-            if i.state != "removed" {
-                i.state = "paused".into();
-            }
-            i.speed = 0;
-        }
-        Err(e) => {
-            i.state = "failed".into();
-            i.speed = 0;
-            i.line = e.clone();
-        }
-    });
+    let cancelled = end(item.id, &result, now);
     // refused with the page's cookies: the page itself takes it (its own card replaces this one)
     if let Err(e) = &result {
-        if item.kind == "file" && needs_native(e) && fallback(app, &item) {
-            update(item.id, |i| i.state = "removed".into());
+        if !cancelled && item.kind == "file" && needs_native(e) && fallback(app, &item) {
+            book().lock().unwrap().items.retain(|i| i.id != item.id);
         }
     }
-    book().lock().unwrap().items.retain(|i| i.state != "removed");
     tell();
     // a .torrent goes on to TORRENTS
     if matches!(result, Ok(true)) {
@@ -706,13 +843,11 @@ pub fn native_allowed(url: &str) -> bool {
 /// A download the webview does itself, into the member's folder: its card (no pause), and where the file goes.
 pub fn begin_native(app: &AppHandle, url: &str, suggested: &str, referer: &str, private: bool, tab: u32) -> PathBuf {
     let name = if suggested.trim().is_empty() { name_from(None, url) } else { safe_name(suggested) };
-    let path = unique_path(&folder_for(app, &name), &name);
-    let shown = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
-    add_item(app, Item {
+    let folder = folder_for(app, &name);
+    let id = add_item(app, Item {
         url: url.into(),
-        name: shown.clone(),
-        path: path.display().to_string(),
-        category: category_of(&shown).into(),
+        name: name.clone(),
+        category: category_of(&name).into(),
         state: "native".into(),
         private,
         referer: referer.into(),
@@ -723,6 +858,8 @@ pub fn begin_native(app: &AppHandle, url: &str, suggested: &str, referer: &str, 
         line: "Saved by the page itself".into(),
         ..Item::default()
     });
+    let path = claim(id, &folder, &name);
+    tell();
     path
 }
 
@@ -779,7 +916,8 @@ pub fn finish_native(url: &str, success: bool) -> Option<u64> {
         }
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let id = book().lock().unwrap().items.iter().find(|i| i.url == url && i.state == "native").map(|i| i.id);
+    // of two from one address, the one whose file is there
+    let id = book().lock().unwrap().items.iter().filter(|i| i.url == url && i.state == "native").max_by_key(|i| Path::new(&i.path).is_file()).map(|i| i.id);
     if let Some(id) = id {
         set(id, |i| {
             let landed = success && std::path::Path::new(&i.path).is_file();
@@ -790,6 +928,7 @@ pub fn finish_native(url: &str, success: bool) -> Option<u64> {
                 i.size = Some(i.done);
             } else {
                 i.line = "The page's own download did not finish.".into();
+                give_back(i);
             }
         });
     }
@@ -814,13 +953,9 @@ pub fn add_from_page(app: &AppHandle, url: &str, referer: &str, cookies: &str, p
     Ok(id)
 }
 
-fn stop_of(id: u64) -> Option<Arc<AtomicBool>> {
-    book().lock().unwrap().stops.iter().find(|(i, _)| *i == id).map(|(_, s)| s.clone())
-}
-
 #[tauri::command]
 pub fn downloads_list() -> Vec<Item> {
-    book().lock().unwrap().items.clone()
+    shown(&book().lock().unwrap().items)
 }
 
 /// A pasted link (never private: the paste field is not a tab).
@@ -832,14 +967,13 @@ pub async fn download_add(app: AppHandle, url: String) -> Result<u64, String> {
 
 #[tauri::command]
 pub fn download_pause(id: u64) -> Result<(), String> {
-    if let Some(s) = stop_of(id) {
-        s.store(true, Ordering::Relaxed);
-    }
-    update(id, |i| {
-        if i.state == "queued" {
-            i.state = "paused".into();
+    {
+        let mut b = book().lock().unwrap();
+        if let Some((_, s)) = b.stops.iter().find(|(i, _)| *i == id) {
+            s.store(true, Ordering::Relaxed);
         }
-    });
+        b.items.iter_mut().filter(|i| i.id == id && i.state == "queued").for_each(|i| i.state = "paused".into());
+    }
     tell();
     Ok(())
 }
@@ -860,21 +994,26 @@ pub fn download_resume(app: AppHandle, id: u64) -> Result<(), String> {
 /// Cancel: it stops, its `.part` and state file go, and it leaves the list.
 #[tauri::command]
 pub fn download_cancel(id: u64) -> Result<(), String> {
-    let path = book().lock().unwrap().items.iter().find(|i| i.id == id).map(|i| i.path.clone()).unwrap_or_default();
-    match stop_of(id) {
-        Some(s) => {
-            s.store(true, Ordering::Relaxed);
-            update(id, |i| i.state = "removed".into());
-        }
-        None => book().lock().unwrap().items.retain(|i| i.id != id),
-    }
-    if !path.is_empty() {
-        let p = PathBuf::from(&path);
-        let _ = std::fs::remove_file(part_of(&p));
-        let _ = std::fs::remove_file(state_of(&p));
-    }
+    cancel(id);
     tell();
     Ok(())
+}
+
+fn cancel(id: u64) {
+    let path = {
+        // under one lock, so the queue cannot start it in between
+        let mut b = book().lock().unwrap();
+        let path = b.items.iter().find(|i| i.id == id && i.state != "native").map(|i| i.path.clone()).unwrap_or_default();
+        match b.stops.iter().find(|(i, _)| *i == id).map(|(_, s)| s.clone()) {
+            Some(s) => {
+                s.store(true, Ordering::Relaxed);
+                b.items.iter_mut().filter(|i| i.id == id).for_each(|i| i.state = "removed".into());
+            }
+            None => b.items.retain(|i| i.id != id),
+        }
+        path
+    };
+    forget_half(&path);
 }
 
 /// Removed from the list only (the file stays).
@@ -1134,7 +1273,7 @@ mod tests {
         let url = serve(data.clone(), "\"v1\"", true);
         let dir = temp("parts");
         let path = dir.join("test.bin");
-        let done = fetch(&url, "https://example.com/page", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap();
+        let done = fetch(&url, "https://example.com/page", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some();
         assert!(done);
         assert_eq!(std::fs::read(&path).unwrap(), data);
         assert!(!part_of(&path).exists() && !state_of(&path).exists());
@@ -1165,7 +1304,7 @@ mod tests {
         drop(f);
         let saved = Saved { url: url.clone(), size: Some(data.len() as u64), etag: "\"v1\"".into(), ranges: true, parts };
         std::fs::write(state_of(&path), serde_json::to_string(&saved).unwrap()).unwrap();
-        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some());
         assert_eq!(std::fs::read(&path).unwrap(), data);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1180,7 +1319,7 @@ mod tests {
         let old = Saved { url: url.clone(), size: Some(5), etag: "\"v1\"".into(), ranges: true, parts: vec![Part { start: 0, end: 4, pos: 3 }] };
         std::fs::write(state_of(&path), serde_json::to_string(&old).unwrap()).unwrap();
         std::fs::write(part_of(&path), b"abc").unwrap();
-        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some());
         assert_eq!(std::fs::read(&path).unwrap(), data);
         assert!(must_restart("\"v1\"", "\"v2\"", true));
         assert!(must_restart("", "", false));
@@ -1205,9 +1344,162 @@ mod tests {
         assert_eq!(name_from(None, "https://x.com/files/My%20File.pdf?sig=abc"), "My File.pdf");
         let dir = temp("unique");
         std::fs::write(dir.join("a.pdf"), b"x").unwrap();
-        assert_eq!(unique_path(&dir, "a.pdf"), dir.join("a (1).pdf"));
-        assert_eq!(unique_path(&dir, "b.pdf"), dir.join("b.pdf"));
+        assert_eq!(free_path(&dir, "a.pdf", |_| false), dir.join("a (1).pdf"));
+        assert_eq!(free_path(&dir, "b.pdf", |_| false), dir.join("b.pdf"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The list is one for the whole program: each test uses ids and folders of its own.
+    fn listed(id: u64, state: &str, path: &str) -> Item {
+        Item { id, state: state.into(), path: path.into(), kind: "file".into(), pausable: true, ..Item::default() }
+    }
+
+    #[test]
+    fn two_downloads_of_one_name_started_together_get_a_file_each() {
+        let dir = temp("together");
+        book().lock().unwrap().items.extend([listed(9101, "running", ""), listed(9102, "running", ""), listed(9103, "running", "")]);
+        // nothing is on the disk yet: only the list knows the name is taken
+        let first = claim(9101, &dir, "report.pdf");
+        let second = claim(9102, &dir, "Report.pdf");
+        let third = claim(9103, &dir, "report.pdf");
+        assert_eq!((first, second, third), (dir.join("report.pdf"), dir.join("Report (1).pdf"), dir.join("report (2).pdf")));
+        let mut b = book().lock().unwrap();
+        let shown = b.items.iter().find(|i| i.id == 9102).cloned().unwrap();
+        assert_eq!((shown.name.as_str(), shown.category.as_str()), ("Report (1).pdf", "Documents"));
+        b.items.retain(|i| !(9101..=9103).contains(&i.id));
+        drop(b);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_video_lands_beside_what_is_there_and_its_working_folder_goes() {
+        let dir = temp("land");
+        let target = dir.join("Intro.mp4");
+        let work = part_of(&target);
+        std::fs::create_dir(&work).unwrap();
+        // while it is at work, or left over, its name is not free
+        assert_eq!(free_path(&dir, "Intro.mp4", |_| false), dir.join("Intro (1).mp4"));
+        std::fs::write(dir.join("Intro.webm"), b"mine").unwrap();
+        std::fs::write(work.join("video.webm"), b"new").unwrap();
+        std::fs::write(work.join("video.f137.mp4.part"), b"piece").unwrap();
+        assert_eq!(land(&work.join("video.webm"), &target).unwrap(), dir.join("Intro (1).webm"));
+        assert_eq!(std::fs::read(dir.join("Intro.webm")).unwrap(), b"mine");
+        std::fs::write(work.join("video.mp4"), b"new").unwrap();
+        assert_eq!(land(&work.join("video.mp4"), &target).unwrap(), target);
+        remove_half(&target);
+        assert!(!work.exists() && target.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_name_is_held_until_the_download_is_done_or_cannot_go_on() {
+        let path = Path::new("C:/dl/a.zip");
+        for state in ["queued", "running", "paused", "failed", "removed"] {
+            assert!(name_taken(&[listed(1, state, "C:\\DL\\A.zip")], path), "{state}");
+        }
+        assert!(!name_taken(&[listed(1, "done", "C:/dl/a.zip")], path), "its file speaks for itself");
+        assert!(name_taken(&[Item { pausable: false, ..listed(1, "native", "C:/dl/a.zip") }], path));
+        // one that failed in the page gives its name back, now or read from an older list, and can be resumed
+        let mut gone = Item { pausable: false, ..listed(1, "failed", "C:/dl/a.zip") };
+        let read = persisted(&[gone.clone(), Item { pausable: false, ..listed(2, "native", "C:/dl/b.zip") }]);
+        assert!(read.iter().all(|i| i.state == "failed" && i.path.is_empty() && i.pausable));
+        give_back(&mut gone);
+        assert!(!name_taken(&[gone], path));
+        let mut own = listed(1, "failed", "C:/dl/a.zip");
+        give_back(&mut own);
+        assert_eq!(own.path, "C:/dl/a.zip", "Castle's own keeps its half file for a resume");
+    }
+
+    #[test]
+    fn a_file_saved_under_the_name_meanwhile_is_never_replaced() {
+        let data = body(5000);
+        let url = serve(data.clone(), "\"v1\"", true);
+        let dir = temp("meanwhile");
+        let path = dir.join("test.bin");
+        std::fs::write(&path, b"mine").unwrap();
+        let landed = fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().unwrap();
+        assert_eq!(landed, dir.join("test (1).bin"));
+        assert_eq!((std::fs::read(&path).unwrap(), std::fs::read(&landed).unwrap()), (b"mine".to_vec(), data));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_private_download_keeps_its_address_off_the_disk_and_still_resumes() {
+        let data = body(2 * PART_MIN as usize + 77);
+        let url = serve(data.clone(), "\"v1\"", true);
+        let dir = temp("private");
+        let path = dir.join("test.bin");
+        // stopped at once: the state is kept, but in memory
+        assert!(fetch(&url, "", "", &path, true, Arc::new(AtomicBool::new(true)), &|_, _, _, _| {}).unwrap().is_none());
+        assert!(!state_of(&path).exists() && part_of(&path).exists());
+        // half of the first part is there: a resume goes on from it, and does not fetch it again
+        let mut kept = read_state(&path, true).unwrap();
+        let half = kept.parts[0].end / 2;
+        kept.parts[0].pos = half;
+        write_state(&path, true, kept);
+        let mut f = std::fs::OpenOptions::new().write(true).open(part_of(&path)).unwrap();
+        f.write_all(&vec![1u8; half as usize]).unwrap();
+        drop(f);
+        assert!(fetch(&url, "", "", &path, true, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some());
+        let got = std::fs::read(&path).unwrap();
+        assert!(got[..half as usize].iter().all(|b| *b == 1) && got[half as usize..] == data[half as usize..]);
+        assert!(read_state(&path, true).is_none() && !state_of(&path).exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_cancelled_download_leaves_nothing_and_does_not_come_back() {
+        let url = serve(body(PART_MIN as usize), "\"v1\"", true);
+        let dir = temp("cancel");
+        let path = dir.join("test.bin");
+        let name = path.display().to_string();
+        let mine = |id: u64| book().lock().unwrap().items.iter().any(|i| i.id == id);
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut b = book().lock().unwrap();
+            b.items.extend([listed(9201, "running", &name), listed(9202, "running", "")]);
+            b.stops.push((9201, stop.clone()));
+        }
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(true)), &|_, _, _, _| {}).unwrap().is_none());
+        assert!(state_of(&path).exists(), "a stop alone keeps it for a resume");
+        // cancelled while its run is still at work: the run makes its half file again, but writes no address
+        cancel(9201);
+        assert!(stop.load(Ordering::Relaxed) && std::fs::read_dir(&dir).unwrap().count() == 0);
+        assert!(fetch(&url, "", "", &path, false, stop, &|_, _, _, _| {}).unwrap().is_none());
+        assert!(part_of(&path).exists() && !state_of(&path).exists());
+        // another download ends first: it takes only its own card
+        assert!(!end(9202, &Ok(false), 5));
+        let all = book().lock().unwrap().items.clone();
+        assert!(mine(9201) && !shown(&all).iter().any(|i| i.id == 9201) && !persisted(&all).iter().any(|i| i.id == 9201));
+        assert!(end(9201, &Err("The server refused the download (403).".into()), 5), "and it is not tried again by the page");
+        assert!(!mine(9201) && std::fs::read_dir(&dir).unwrap().count() == 0);
+        // not running: it goes at once, with a video's working folder
+        std::fs::create_dir(part_of(&path)).unwrap();
+        std::fs::write(part_of(&path).join("video.f137.mp4.part"), b"piece").unwrap();
+        update(9202, |i| i.path = name.clone());
+        cancel(9202);
+        assert!(!mine(9202) && std::fs::read_dir(&dir).unwrap().count() == 0);
+        let after = |state: &str, result: Result<bool, String>| {
+            let mut i = listed(1, state, "");
+            settle(&mut i, &result, 5);
+            i.state
+        };
+        assert_eq!(after("removed", Ok(false)), "removed");
+        assert_eq!(after("removed", Err("The line dropped.".into())), "removed", "it never comes back as failed");
+        assert_eq!(after("removed", Ok(true)), "done", "the file was whole already");
+        assert_eq!(after("running", Ok(false)), "paused");
+        assert_eq!(after("running", Err("x".into())), "failed");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_download_can_be_stopped_from_the_moment_it_runs() {
+        let mut b = Book { items: vec![listed(3, "queued", ""), listed(2, "queued", ""), listed(1, "paused", "")], ..Book::default() };
+        let (item, stop) = next_up(&mut b).unwrap();
+        assert_eq!((item.id, b.items[1].state.as_str()), (2, "running"), "the oldest first");
+        assert!(Arc::ptr_eq(&b.stops[0].1, &stop) && b.stops[0].0 == 2);
+        next_up(&mut b).unwrap();
+        assert!(next_up(&mut b).is_none(), "nothing left in the queue");
     }
 
     #[test]

@@ -410,7 +410,7 @@ fn csv_open_and_save() {
     assert_eq!(val(&doc, 0, "B3"), CellValue::Number(42.0));
     let out = doc.save_csv(0, true);
     assert!(out.starts_with(&[0xEF, 0xBB, 0xBF]));
-    assert_eq!(String::from_utf8(out[3..].to_vec()).unwrap(), "name,code,n\r\nann,007,\"1,5\"\r\nb;o,42,2\r\n");
+    assert_eq!(String::from_utf8(out[3..].to_vec()).unwrap(), "name;code;n\r\nann;007;1,5\r\n\"b;o\";42;2\r\n", "as the file had it");
     assert!(!doc.save_csv(0, false).starts_with(&[0xEF]));
     // The workbook itself saves and reopens.
     let re = open(&doc.save());
@@ -418,6 +418,64 @@ fn csv_open_and_save() {
     // The AI can read a sheet as CSV.
     let r = doc.read(&Json::obj().with("csv", true)).unwrap();
     assert!(r.get("csv").unwrap().as_str().unwrap().starts_with("name,code,n\r\n"));
+}
+
+#[test]
+fn a_csv_saved_without_an_edit_is_the_file_it_was() {
+    let files = [
+        "id,phone,date,price\r\n007,+60123456789,2026-12-30,1.50\r\n1234567890123456789,0123,30/12/2026,\"1,234.5\"\r\n",
+        "naam;bedrag;op\nJan;1,50;30-12-2026\nPiet;1.234,00;1-2-2026\n",
+        "a\tb\tc\n1\t\t\n\t\t\n",
+        "x,y,\n1,2,\n",
+        "title\n\nh1,h2,h3\n1,2\n\n\n",
+        "h1,h2\n1,2\n\n3,4",
+        "f,=1+1\n2,\"=SUM(A2:A2)\"\n",
+        "b,ok\ntrue,TRUE\nFalse,#N/A\n",
+        "0.30000000000000004,1.5e-07,123456789012,'1\n",
+        "one",
+        "a, b\n1, 2\n x ,y \n",
+    ];
+    for f in files {
+        let doc = LedgerDoc::open_csv(f.as_bytes(), "data", FontCache::empty()).unwrap();
+        // quotes are written only where a field needs them
+        let want = csv::parse_delimited(f, csv::sniff(f));
+        let out = String::from_utf8(doc.save_csv(0, false)).unwrap();
+        assert_eq!(csv::parse_delimited(&out, csv::sniff(f)), want, "{f}");
+        if !f.contains('"') {
+            assert_eq!(out, f);
+        }
+    }
+    // a line end inside a quoted field is not the file's own
+    let f = "\"Full\nname\",b\r\n1,2\r\n";
+    let doc = LedgerDoc::open_csv(f.as_bytes(), "data", FontCache::empty()).unwrap();
+    assert_eq!(String::from_utf8(doc.save_csv(0, false)).unwrap(), f);
+}
+
+#[test]
+fn a_csv_keeps_its_other_cells_through_an_edit_a_new_row_and_undo() {
+    let doc = LedgerDoc::open_csv(b"n;d;t\n1.50;2026-12-30;+60\n2.25;2026-01-05;007\n", "data", FontCache::empty()).unwrap();
+    let mut bus = Bus::new(doc);
+    let saved = |bus: &Bus<LedgerDoc>| String::from_utf8(bus.doc().save_csv(0, false)).unwrap();
+    bus.do_one(Command::new("ledger.insert", Json::obj().with("range", "2:2")), Origin::User).unwrap();
+    assert_eq!(saved(&bus), "n;d;t\n;;\n1.50;2026-12-30;+60\n2.25;2026-01-05;007\n");
+    // a longer number typed over a short one is written whole
+    bus.do_one(Command::new("ledger.set_cell", Json::obj().with("cell", "A3").with("input", "3.14159")), Origin::User).unwrap();
+    assert_eq!(saved(&bus), "n;d;t\n;;\n3.14159;2026-12-30;+60\n2.25;2026-01-05;007\n");
+    bus.undo().unwrap();
+    bus.undo().unwrap();
+    assert_eq!(saved(&bus), "n;d;t\n1.50;2026-12-30;+60\n2.25;2026-01-05;007\n");
+    // a date typed over a number read from the file is a date, and over a date keeps the file's form
+    let mut bus = Bus::new(LedgerDoc::open_csv(b"n,d\n1.50,2026-01-05\n", "data", FontCache::empty()).unwrap());
+    for cell in ["A2", "B2"] {
+        bus.do_one(Command::new("ledger.set_cell", Json::obj().with("cell", cell).with("input", "2026-12-30")), Origin::User).unwrap();
+    }
+    assert_eq!(String::from_utf8(bus.doc().save_csv(0, false)).unwrap(), "n,d\n12/30/2026,2026-12-30\n");
+    // an empty column at the right takes what is typed into it, and stays while it is empty
+    let mut bus = Bus::new(LedgerDoc::open_csv(b"x,y,,\n1,2,,\n", "data", FontCache::empty()).unwrap());
+    for (cell, want) in [("C1", "x,y,z,\n1,2,,\n"), ("E1", "x,y,z,,z\n1,2,,,\n")] {
+        bus.do_one(Command::new("ledger.set_cell", Json::obj().with("cell", cell).with("input", "z")), Origin::User).unwrap();
+        assert_eq!(String::from_utf8(bus.doc().save_csv(0, false)).unwrap(), want);
+    }
 }
 
 #[test]

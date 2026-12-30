@@ -5,6 +5,7 @@
 //! `nodes/<node>/<its key>`, a session section as a section named "<heading> (from <node>)". So the
 //! member reads what came back and decides what to keep where.
 
+use crate::answer::{self, Within};
 use crate::nodes::{self, Node};
 use mysql::prelude::Queryable;
 use serde::Serialize;
@@ -156,7 +157,7 @@ fn sync_blocking(folder: Option<String>, id: &str) -> Result<Synced, String> {
     let source = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "Castle".into());
     let doc = document(&source, &files, &traits, &decrees, &sections);
     let answer: Value = nodes::request(&node, reqwest::Method::PUT, "/memory/import?replaceAll=true", Some(doc))?
-        .json()
+        .json_within(answer::LIST, nodes::ASK_TIMEOUT)
         .map_err(|_| "The node answered with something Castle could not read.".to_string())?;
     let kept = answer.get("keptLocal").and_then(Value::as_array).map(Vec::len).unwrap_or(0);
     Ok(Synced { sent_files: files.len() + usize::from(!traits.trim().is_empty()) + usize::from(!decrees.is_empty()), sent_sections: sections.len(), brought_home, not_kept, kept_on_node: kept })

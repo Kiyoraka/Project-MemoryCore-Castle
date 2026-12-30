@@ -24,9 +24,12 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 /** The newest change to what the practice Castle is built from, in milliseconds. */
 function newestSource() {
-  const listed = spawnSync('git', ['ls-files', '-co', '--exclude-standard', 'src', 'src-tauri/src', 'src-tauri/resources', 'index.html', 'package-lock.json', 'src-tauri/Cargo.lock'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const listed = spawnSync('git', ['ls-files', '-co', '--exclude-standard', 'src', 'src-tauri/src', 'src-tauri/resources', 'scriptorium/src', 'index.html', 'package-lock.json', 'src-tauri/Cargo.lock'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   return Math.max(...listed.stdout.split('\n').filter((f) => f && !/\.test\.js$/.test(f)).map((f) => statSync(join(repo, f), { throwIfNoEntry: false })?.mtimeMs ?? 0))
 }
+
+/** Whether Castle changed since the practice one was built, or it never was. */
+export const old = () => !existsSync(EXE) || newestSource() > statSync(EXE).mtimeMs
 
 export const defaultRoot = () => join(process.env.LOCALAPPDATA ?? '', 'CastlePractice')
 
@@ -120,7 +123,8 @@ const freePort = () =>
     })
   })
 
-/** One page's debugging line: `send(method, params)` answers with its result. */
+/** One page's debugging line: `send(method, params)` answers with its result; `on(hear)` hears what it says by itself.
+ *  A frame inside the page has a line of its own on it, named by its session. */
 async function connect(url) {
   const socket = new WebSocket(url)
   await new Promise((done, fail) => {
@@ -129,8 +133,10 @@ async function connect(url) {
   })
   let last = 0
   const waiting = new Map()
+  const hearers = new Set()
   socket.onmessage = ({ data }) => {
     const said = JSON.parse(data)
+    if (said.method) for (const hear of hearers) hear(said)
     const asked = waiting.get(said.id)
     if (!asked) return
     waiting.delete(said.id)
@@ -141,17 +147,18 @@ async function connect(url) {
     for (const { fail } of waiting.values()) fail(new Error('The practice Castle closed.'))
     waiting.clear()
   }
-  const send = (method, params = {}) =>
+  const send = (method, params = {}, sessionId = undefined) =>
     new Promise((done, fail) => {
       waiting.set(++last, { done, fail })
-      socket.send(JSON.stringify({ id: last, method, params }))
+      socket.send(JSON.stringify({ id: last, method, params, sessionId }))
     })
-  const evaluate = async (expression) => {
-    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+  const on = (hear) => (hearers.add(hear), () => hearers.delete(hear))
+  const evaluate = async (expression, sessionId = undefined) => {
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.exception?.value ?? r.exceptionDetails.text)
     return r.result.value
   }
-  return { send, evaluate, close: () => socket.close() }
+  return { send, on, evaluate, close: () => socket.close() }
 }
 
 /** Where this computer keeps Git. */
@@ -166,7 +173,7 @@ export async function open({ root = defaultRoot(), fresh = false, first = false,
   if (process.platform !== 'win32') throw new Error('The practice Castle runs on Windows only.')
   if (!existsSync(EXE)) throw new Error('Build it first: node scripts/manual/stage.mjs --build')
   // an old build would give pictures of a Castle that is no more
-  if (newestSource() > statSync(EXE).mtimeMs) throw new Error('Castle changed since the practice one was built. Build it again: node scripts/manual/stage.mjs --build')
+  if (old()) throw new Error('Castle changed since the practice one was built. Build it again: node scripts/manual/stage.mjs --build')
   const at = prepare(root, fresh, first, posed)
   const port = await freePort()
   const child = spawn(EXE, [], { cwd: at.home, env: practiceEnv(process.env, at, port, git ? gitFolder() : ''), stdio: 'ignore' })

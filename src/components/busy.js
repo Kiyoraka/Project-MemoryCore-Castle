@@ -14,6 +14,8 @@
 //   brains               a brain of BRAIN at work: a reply, Reality's task, a story's next beat (brain_busy)
 //   downloads            a file or video coming down in BROWSER, or waiting its turn
 //   sweep                a Sweep clean, Deep clean or Developer clean
+//   unsaved:<room>       work that is only in the page: PHOTO, PAINT, MUSIC, SCRIPTORIUM (useUnsaved.js)
+//   window:<room>:<key>  any of these in a room that has a window of its own (rooms/windowbusy.js)
 // and `lastInput` is the time of the member's last key, click or wheel anywhere in Castle's window.
 // The pure parts are exported for the tests; the reactive store is what UpdateChip reads.
 import { reactive } from 'vue'
@@ -81,6 +83,12 @@ export function combineBusy(flags = {}) {
   return { busy: reasons.length > 0, reasons }
 }
 
+/** The rooms with work that is not saved, as the member knows them: ['PAINT', 'PHOTO']. */
+export const unsavedRooms = (reasons = []) => [...new Set(reasons.map((key) => key.match(/(?:^|:)unsaved:(.+)$/)?.[1]?.toUpperCase()).filter(Boolean))].sort()
+
+/** Whether anything runs, leaving out work that only waits to be saved: an update would lose it, a dream does not touch it. */
+export const anyRuns = (reasons = []) => reasons.some((key) => !/(?:^|:)unsaved:/.test(key))
+
 /**
  * Since when Castle has been quiet: now while anything is busy, else the later of the last input
  * and the moment the last busy source ended. Input and busy both start the quiet over.
@@ -109,8 +117,9 @@ export const chatBusyKey = (room) => `chat:${room ?? 'main'}:${++chats}`
 /** One source says it is busy or not. */
 export function reportBusy(key, on, at = Date.now()) {
   if (on) {
+    // said again while it is on (a room's own window does), it begins nothing new
+    if (!busyFlags[key]) busyTimes.lastBusy = at
     busyFlags[key] = true
-    busyTimes.lastBusy = at
   } else if (busyFlags[key]) {
     delete busyFlags[key]
     busyTimes.lastBusy = at

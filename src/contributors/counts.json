@@ -1,17 +1,17 @@
 {
-  "at": "2026-12-27T14:26:55.427Z",
-  "merged": 203,
+  "at": "2026-12-30T15:19:32.435Z",
+  "merged": 210,
   "people": [
     {
       "login": "SherlockianAsh",
-      "merged": 100,
+      "merged": 104,
       "built": [
+        "Choose the Seedance version from what your key can see",
+        "A room's own window remembers its place and comes back at the next start",
+        "Choose your ElevenLabs voice from a list, for all of Castle",
+        "Accept an ElevenLabs key that cannot read the plan",
         "HOME, BROWSER and DEV save their settings the same way, and it is the only way",
-        "The bridges, automations and companion keep each other's settings",
-        "Two settings saves at once keep both changes",
-        "A Pet card for HOME, with seven pets or your own",
-        "Choose which files of a torrent to download",
-        "A Solat card for HOME, with the prayer times of any JAKIM zone"
+        "The bridges, automations and companion keep each other's settings"
       ]
     },
     {
@@ -59,6 +59,15 @@
         "Add The Cockpit, a HUD theme with its own animated scene",
         "Mark WORLDSMITH's LOCALAPPDATA read as Windows-only",
         "Stop leaving companion room keys on the Portfolio"
+      ]
+    },
+    {
+      "login": "Ruebe56",
+      "merged": 3,
+      "built": [
+        "Give the Log back its terminal font and colours",
+        "Add an arrow back to the newest line in Chat and the Log",
+        "Scroll the top bar's tabs with the mouse wheel"
       ]
     },
     {

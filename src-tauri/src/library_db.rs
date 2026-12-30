@@ -209,13 +209,16 @@ pub fn to_files(conn: &mut impl Queryable) -> Result<Vec<(String, String)>, Stri
 
 // ---------- taking the old files in, once ----------
 
-fn md_under(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+fn md_under(memory: &Path, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     paths.sort();
     for p in paths {
+        if crate::files::leads_out(memory, &p) {
+            continue;
+        }
         if p.is_dir() && depth < 4 {
-            md_under(&p, depth + 1, out);
+            md_under(memory, &p, depth + 1, out);
         } else if p.extension().and_then(|x| x.to_str()) == Some("md") {
             out.push(p);
         }
@@ -227,7 +230,7 @@ fn md_under(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 pub fn collect_files(memory: &Path) -> Vec<(String, String, String, String, String)> {
     let Some(root) = crate::memory::library_folder(memory) else { return Vec::new() };
     let mut files = Vec::new();
-    md_under(&root, 0, &mut files);
+    md_under(memory, &root, 0, &mut files);
     let mut found = Vec::new();
     for path in files {
         let Ok(body) = std::fs::read_to_string(&path) else { continue };
@@ -324,6 +327,31 @@ pub async fn library_delete(id: u64, store: tauri::State<'_, crate::settings::Se
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_books_inside_the_memory_folder_are_the_library() {
+        use crate::files::tests::{clear, link_folder, memory_and_outside};
+        let (base, memory, outside) = memory_and_outside("library");
+        std::fs::write(outside.join("diary-of-mine.md"), "# Mine").unwrap();
+        // named by dots in master-memory.md
+        std::fs::write(memory.join("master-memory.md"), "The library is in `../outside`.").unwrap();
+        assert!(crate::memory::library_folder(&memory).is_none() && collect_files(&memory).is_empty());
+        // the library folder itself a link
+        std::fs::remove_file(memory.join("master-memory.md")).unwrap();
+        let whole = memory.join("library");
+        link_folder(&whole, &outside);
+        assert!(crate::memory::library_folder(&memory).is_none() && collect_files(&memory).is_empty());
+        clear(&base, &[whole]);
+        // a shelf that is a link, beside one that is not
+        let (base, memory, outside) = memory_and_outside("shelf");
+        std::fs::write(outside.join("theirs.md"), "# Theirs").unwrap();
+        std::fs::create_dir_all(memory.join("library/pattern")).unwrap();
+        std::fs::write(memory.join("library/pattern/keys.md"), "# Keys").unwrap();
+        let shelf = memory.join("library/linked");
+        link_folder(&shelf, &outside);
+        assert_eq!(collect_files(&memory).iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["library/pattern/keys.md"]);
+        clear(&base, &[shelf]);
+    }
 
     #[test]
     fn a_book_is_named_by_its_heading_and_carded_by_its_first_words() {

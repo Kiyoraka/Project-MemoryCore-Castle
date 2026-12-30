@@ -5,6 +5,7 @@
 //! trades code + secret for the member's sign-in token. The token lives in Credential Manager
 //! ("member") and never reaches the page.
 
+use crate::answer::{self, Within};
 use crate::key;
 use base64::Engine;
 use serde::Serialize;
@@ -161,7 +162,7 @@ pub fn exchange(base: &str, code: &str, verifier: &str) -> Result<String, String
         .send()
         .map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
     let status = answer.status().as_u16();
-    let body = answer.text().unwrap_or_default();
+    let body = answer.text_within(answer::JSON, Duration::from_secs(20)).unwrap_or_default();
     match status {
         200..=299 => serde_json::from_str::<Value>(&body)
             .ok()
@@ -341,6 +342,15 @@ pub fn status_from_me(status: u16, body: &str) -> MemberStatus {
     s
 }
 
+/// The door's steps from an answer as it was read. A good status whose words could not be read says nothing about
+/// the card, so the rooms already kept hold.
+fn me_from(status: u16, body: Result<String, answer::Unread>) -> MemberStatus {
+    match body {
+        Err(_) if (200..300).contains(&status) => status_from_me(0, ""),
+        body => status_from_me(status, &body.unwrap_or_default()),
+    }
+}
+
 /// The member's status now, and the rooms it opens kept for the gate (entitlement.rs), signed in or not.
 pub fn member_status_now() -> MemberStatus {
     let s = status_read();
@@ -355,7 +365,7 @@ fn status_read() -> MemberStatus {
     let mut s = match http.get(format!("{base}/api/member/me")).bearer_auth(&token).send() {
         Ok(answer) => {
             let status = answer.status().as_u16();
-            status_from_me(status, &answer.text().unwrap_or_default())
+            me_from(status, answer.text_within(answer::JSON, Duration::from_secs(15)))
         }
         Err(_) => MemberStatus { signed_in: true, card: "unknown".into(), foundation: "NONE".into(), problem: Some("The Portfolio could not be reached. Check the internet connection.".into()), ..MemberStatus::default() },
     };
@@ -433,7 +443,7 @@ fn github_link_url_on(base: &str, token: &str, web: &str) -> Result<String, Stri
         .send()
         .map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
     let status = answer.status().as_u16();
-    let body = answer.text().unwrap_or_default();
+    let body = answer.text_within(answer::JSON, Duration::from_secs(20)).unwrap_or_default();
     if !(200..=299).contains(&status) {
         return Err(github_problem(status, &body));
     }
@@ -452,11 +462,11 @@ pub fn github_unlink(base: &str, token: &str) -> Result<MemberStatus, String> {
         .send()
         .map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
     let status = answer.status().as_u16();
-    let body = answer.text().unwrap_or_default();
+    let body = answer.text_within(answer::JSON, Duration::from_secs(20));
     if !(200..=299).contains(&status) {
-        return Err(github_problem(status, &body));
+        return Err(github_problem(status, &body.unwrap_or_default()));
     }
-    Ok(status_from_me(status, &body))
+    Ok(me_from(status, body))
 }
 
 /// Link GitHub: GitHub's sign-in opens in the browser; the Library reads the card again when
@@ -565,11 +575,11 @@ pub fn earnings_from(base: &str, token: &str) -> Result<Earnings, String> {
         .send()
         .map_err(|_| "The Portfolio could not be reached. Check the internet connection.".to_string())?;
     let status = answer.status().as_u16();
-    let body = answer.text().unwrap_or_default();
+    let body = answer.text_within(answer::JSON, Duration::from_secs(20));
     match status {
-        200..=299 => Ok(earnings_of(&serde_json::from_str::<Value>(&body).unwrap_or(Value::Null))),
+        200..=299 => Ok(earnings_of(&serde_json::from_str::<Value>(&body.map_err(|_| "Your earnings could not be read just now.".to_string())?).unwrap_or(Value::Null))),
         401 => Err("Your sign-in has run out - sign in again.".into()),
-        _ => Err(said(&body).unwrap_or_else(|| format!("Your earnings could not be read just now ({status})."))),
+        _ => Err(said(&body.unwrap_or_default()).unwrap_or_else(|| format!("Your earnings could not be read just now ({status})."))),
     }
 }
 

@@ -55,7 +55,7 @@ pub fn decode_image(file: &PdfFile, s: &Stream, resources: Option<&Dict>, fill: 
     let get = |k: &str, abbr: &str| -> Obj { file.resolve(d.get(k).or_else(|| d.get(abbr)).unwrap_or(&Obj::Null)) };
     let w = get("Width", "W").as_i64().unwrap_or(0);
     let h = get("Height", "H").as_i64().unwrap_or(0);
-    if w <= 0 || h <= 0 || (w as u64) * (h as u64) > MAX_PIXELS {
+    if w <= 0 || h <= 0 || (w as u64).saturating_mul(h as u64) > MAX_PIXELS {
         return Err(ImageError::Bad(format!("bad size {}x{}", w, h)));
     }
     let (w, h) = (w as u32, h as u32);

@@ -8,10 +8,11 @@
 // been left alone: nothing busy (busy.js) and no key, click or wheel for ten minutes. A countdown
 // chip comes first, with Not now; any input or busy source stops it (autoupdate.js).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { automationList, brainBusy, downloadsList, imageJobs, installCopies, providerSwitchStatus, updateCheck, updateInstall } from '../api/castle.js'
+import { automationList, brainBusy, downloadsList, imageJobs, installCopies, onRoomBusy, onRoomWindow, providerSwitchStatus, updateCheck, updateDownload, updateInstall } from '../api/castle.js'
 import { copiesChip, copiesLine } from './copies.js'
 import { armed, createCountdown } from './autoupdate.js'
-import { busyNow, busyTimes, quietSince, reportBusy, watchBackground } from './busy.js'
+import { busyNow, busyTimes, quietSince, reportBusy, unsavedRooms, watchBackground } from './busy.js'
+import { hearBusy, windowGone } from '../rooms/windowbusy.js'
 import { useSweep } from '../composables/useSweep.js'
 import { useSweepDev } from '../composables/useSweepDev.js'
 import MarkdownText from './MarkdownText.vue'
@@ -57,14 +58,36 @@ async function check() {
   }
 }
 
-async function updateNow() {
+// by hand: the first press says what would be lost, the second goes on
+const unsaved = computed(() => unsavedRooms(busyNow().reasons).join(', '))
+const sure = ref(false)
+watch(unsaved, () => (sure.value = false), { flush: 'sync' })
+async function pressUpdate() {
+  if (unsaved.value && !sure.value) {
+    sure.value = true
+    return
+  }
+  const agreed = unsaved.value
+  if (!(await updateNow(() => unsaved.value === agreed || !unsaved.value))) sure.value = !!unsaved.value && !step.value
+}
+
+// `may`: asked once the update is down, just before the restart. Work begun meanwhile puts it off, and
+// the update stays down for the next try.
+async function updateNow(may) {
   const version = status.value?.available
   try {
     step.value = 'Downloading the update…'
+    await updateDownload()
+    if (!may()) {
+      step.value = ''
+      return false
+    }
     await updateInstall()
+    return true
   } catch (reason) {
     markFailed(version)
     step.value = String(reason)
+    return false
   }
 }
 
@@ -98,8 +121,8 @@ async function autoInstall() {
   await background?.refresh()
   const { busy } = busyNow()
   if (busy || !isArmed.value || step.value) return false
-  await updateNow()
-  return true
+  const from = busyTimes.lastInput
+  return updateNow(() => !busyNow().busy && busyTimes.lastInput === from)
 }
 const countdown = createCountdown({ install: autoInstall })
 const counting = ref(false)
@@ -141,7 +164,9 @@ watch(
   () => isArmed.value && tick(),
 )
 
+const stops = []
 onMounted(() => {
+  for (const listening of [onRoomBusy(hearBusy), onRoomWindow((moved) => moved?.out === false && windowGone(moved.room))]) Promise.resolve(listening).then((stop) => stops.push(stop)).catch(() => {})
   installCopies().then((c) => (copies.value = c)).catch(() => {})
   check()
   timer = setInterval(check, 6 * 60 * 60 * 1000)
@@ -150,6 +175,7 @@ onBeforeUnmount(() => {
   clearInterval(timer)
   clearInterval(clock)
   background?.stop()
+  for (const stop of stops) stop?.()
 })
 </script>
 
@@ -164,7 +190,9 @@ onBeforeUnmount(() => {
       <span>Update ready: {{ status.available }}</span>
       <button v-if="status.notes" class="quiet" @click="notesOpen = !notesOpen">What's new</button>
       <span v-if="copiesLine(copies)" class="warn" :title="copiesLine(copies)">{{ copiesChip(copies) }}</span>
-      <button @click="updateNow">Update now</button>
+      <span v-if="sure" class="warn" role="alert">Unsaved work in {{ unsaved }} will be lost.</span>
+      <button v-if="sure" class="quiet" @click="sure = false">Not now</button>
+      <button @click="pressUpdate">{{ sure ? 'Update anyway' : 'Update now' }}</button>
       <HelpTip block text="Castle restarts on the new version. Your memory, settings and keys stay as they are." />
     </template>
     <template v-else>
@@ -190,7 +218,7 @@ onBeforeUnmount(() => {
   padding: 4px 10px;
   border: 1px solid var(--good);
   border-radius: 999px;
-  background: var(--panel-background);
+  background: linear-gradient(var(--panel-background), var(--panel-background)), var(--background);
   font-size: 12px;
 }
 .update.own {

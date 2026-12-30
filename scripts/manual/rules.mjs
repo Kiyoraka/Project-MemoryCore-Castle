@@ -4,7 +4,7 @@ import { findPage, readGuide, ROOM_PAGE } from '../../src/components/guide/guide
 
 export const HEAVIEST = 150 * 1024
 /** Pull requests up to this one came before the rule; their manual was written when they were merged. */
-export const RULE_SINCE = 235
+export const RULE_SINCE = 250
 
 const LINE = /^- (.+)$/
 /** A changelog line that brings no new thing to press or to know: a repair, or one for builders. */

@@ -2,6 +2,12 @@
 // history with labels, mask geometry and the free-transform math. No DOM, so it can be tested.
 import { ADJUST_KEYS, BLENDS, emptyAdjust, newId, normaliseDoc } from './engine.js'
 
+/** The document on the canvas now, for slow work begun on `began`. Throws when another picture was opened meanwhile. */
+export function stillOpen(now, began) {
+  if (!now || now.opened !== began?.opened) throw new Error('Another picture was opened meanwhile, so that change was left out.')
+  return now
+}
+
 export const HSL_RANGES = ['all', 'reds', 'yellows', 'greens', 'cyans', 'blues', 'magentas']
 export const CURVE_CHANNELS = ['rgb', 'r', 'g', 'b']
 
@@ -345,7 +351,7 @@ export function duplicateLayer2(doc, id) {
 }
 
 // What the core keeps in doc.json: image pixels go in their own files, masks stay in the doc.
-export function stripForSave(doc) {
+export function stripForSave({ opened, ...doc }) {
   return { ...doc, selection: null, layers: doc.layers.map(({ png, ...rest }) => rest) }
 }
 
@@ -1325,7 +1331,7 @@ export function exportName(name, suffix, format) {
   const ext = format === 'jpeg' ? 'jpg' : format === 'webp' ? 'webp' : 'png'
   const base =
     String(name || 'image')
-      .replace(/[^A-Za-z0-9 _.-]+/g, '')
+      .replace(/[^\p{L}\p{M}\p{N} _.-]+/gu, '')
       .trim()
       .replace(/\s+/g, '-')
       .replace(/^[.-]+/, '')

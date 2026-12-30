@@ -91,9 +91,130 @@ pub fn approved(program: &str, allow: &[String]) -> Result<PathBuf, String> {
     Ok(actual)
 }
 pub fn spec(action: &Value) -> Result<Spec, String> {
-    serde_json::from_value(action.clone()).map_err(|_| {
-        "Check the program, arguments, working folder, environment and input fields.".into()
-    })
+    let spec: Spec = serde_json::from_value(action.clone()).map_err(|_| {
+        "Check the program, arguments, working folder, environment and input fields.".to_string()
+    })?;
+    // here too, so a proposal that only has its fields read is refused as well
+    safe_environment(&spec.env)?;
+    Ok(spec)
+}
+/// Names that make a program load or run something else than what the member approved. A job may not
+/// set them, whatever the case of the letters (Windows does not tell `Path` from `PATH`).
+const LOADS_CODE: &[&str] = &[
+    // where the system finds programs and libraries. A job gets Castle's own values of these from
+    // `run`; its script names a full path, or adds a folder to PATH itself.
+    "PATH",
+    "PATHEXT",
+    "COMSPEC",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "GCONV_PATH",
+    // the folders whose start-up files shells, Python and git read by themselves; also given by `run`
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "XDG_CONFIG_HOME",
+    "XDG_CONFIG_DIRS",
+    "XDG_DATA_HOME",
+    "XDG_DATA_DIRS",
+    // shells
+    "BASH_ENV",
+    "ENV",
+    "SHELLOPTS",
+    "BASHOPTS",
+    "PROMPT_COMMAND",
+    "PS4",
+    "ZDOTDIR",
+    "FPATH",
+    "SHELL",
+    "PSMODULEPATH",
+    // script languages
+    "NODE_OPTIONS",
+    "NODE_PATH",
+    "NODE_REPL_EXTERNAL_MODULE",
+    "ELECTRON_RUN_AS_NODE",
+    "PYTHONPATH",
+    "PYTHONSTARTUP",
+    "PYTHONHOME",
+    "PYTHONINSPECT",
+    "PYTHONUSERBASE",
+    "PYTHONPLATLIBDIR",
+    "PYTHONPYCACHEPREFIX",
+    "PYTHONBREAKPOINT",
+    "PYTHONEXECUTABLE",
+    "PERL5OPT",
+    "PERL5LIB",
+    "PERL5DB",
+    "PERL5SHELL",
+    "PERLLIB",
+    "RUBYOPT",
+    "RUBYLIB",
+    "RUBYSHELL",
+    "GEM_HOME",
+    "GEM_PATH",
+    "BUNDLE_GEMFILE",
+    "PHPRC",
+    "PHP_INI_SCAN_DIR",
+    // Java and .NET
+    "JAVA_TOOL_OPTIONS",
+    "_JAVA_OPTIONS",
+    "JDK_JAVA_OPTIONS",
+    "CLASSPATH",
+    "DOTNET_STARTUP_HOOKS",
+    "DOTNET_ADDITIONAL_DEPS",
+    "DOTNET_SHARED_STORE",
+    "DEVPATH",
+    // git, and the programs others start by name
+    "GIT_SSH",
+    "GIT_SSH_COMMAND",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_EXEC_PATH",
+    "GIT_TEMPLATE_DIR",
+    "GIT_PROXY_COMMAND",
+    "GIT_ASKPASS",
+    "GIT_EDITOR",
+    "GIT_SEQUENCE_EDITOR",
+    "GIT_PAGER",
+    "SSH_ASKPASS",
+    "EDITOR",
+    "VISUAL",
+    "PAGER",
+    "BROWSER",
+    "LESSOPEN",
+    "LESSCLOSE",
+    // OpenSSL's own plug-ins
+    "OPENSSL_CONF",
+    "OPENSSL_ENGINES",
+    "OPENSSL_MODULES",
+];
+/// The same, for whole families of names.
+const LOADS_CODE_FAMILIES: &[&str] = &[
+    "LD_",
+    "DYLD_",
+    "BASH_FUNC_",
+    "GIT_CONFIG",
+    "NPM_CONFIG_",
+    "LUA_INIT",
+    "LUA_PATH",
+    "LUA_CPATH",
+    "DOTNET_ROOT",
+    "COR_",
+    "CORECLR_",
+    "APPDOMAIN_MANAGER_",
+];
+fn safe_environment(env: &BTreeMap<String, String>) -> Result<(), String> {
+    let loads_code = |name: &&String| {
+        let name = name.to_ascii_uppercase();
+        LOADS_CODE.contains(&name.as_str()) || LOADS_CODE_FAMILIES.iter().any(|f| name.starts_with(f))
+    };
+    match env.keys().find(loads_code) {
+        Some(name) => Err(format!(
+            "Remove {name} from the job's environment, because it can make the program run other code."
+        )),
+        None => Ok(()),
+    }
 }
 pub fn validate(s: &Spec, allow: &[String]) -> Result<PathBuf, String> {
     if s.kind != "command" {
@@ -129,6 +250,8 @@ pub fn validate(s: &Spec, allow: &[String]) -> Result<PathBuf, String> {
             "Use valid environment names; Castle and payload variables are reserved.".into(),
         );
     }
+    // asked again at every run: an older Castle may have saved such a job
+    safe_environment(&s.env)?;
     if s.env.iter().map(|(k, v)| k.len() + v.len()).sum::<usize>() > 24000 {
         return Err("Keep environment values under 24,000 bytes.".into());
     }
@@ -502,6 +625,59 @@ mod tests {
             s.env.clear();
             s.env.insert(key.into(), "x".into());
             assert!(validate(&s, &allow(&s)).is_err(), "{key}");
+        }
+    }
+    #[test]
+    fn a_saved_job_that_loads_other_code_is_stopped_when_it_runs() {
+        let f = Fixture::new();
+        let mut s = f.shell("Set-Content -Path ran.txt -Value ran");
+        s.env.insert("Cor_Profiler_Path".into(), "other.dll".into());
+        for refused in [
+            validate(&s, &allow(&s)).map(|_| ()),
+            run(&s, &allow(&s), &serde_json::json!({}), Duration::from_secs(120)).map(|_| ()),
+        ] {
+            assert!(refused.unwrap_err().contains("Cor_Profiler_Path"));
+        }
+        assert!(!f.folder.join("ran.txt").exists());
+    }
+    #[test]
+    fn a_job_still_finds_programs_through_castles_own_path() {
+        let f = Fixture::new();
+        let mut s = f.shell("[Console]::Write($env:PATH + '|' + $env:REPORT_MODE)");
+        s.env.insert("REPORT_MODE".into(), "daily".into());
+        let r = run(&s, &allow(&s), &serde_json::json!({}), Duration::from_secs(120)).unwrap();
+        assert!(r.stdout.ends_with("|daily") && r.stdout.len() > "|daily".len(), "{}", r.stdout);
+    }
+}
+
+#[cfg(test)]
+mod environment_tests {
+    use super::*;
+    fn job(name: &str) -> Value {
+        serde_json::json!({"kind":"command","program":"any","cwd":"any","env":{name:"x"}})
+    }
+    #[test]
+    fn names_that_load_other_code_are_refused_by_name() {
+        for name in [
+            "LD_PRELOAD", "LD_LIBRARY_PATH", "ld_audit", "DYLD_INSERT_LIBRARIES", "BASH_ENV", "Bash_Env", "ENV",
+            "BASH_FUNC_ls", "PROMPT_COMMAND", "PS4", "ZDOTDIR", "NODE_OPTIONS", "node_options", "NODE_PATH",
+            "PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONINSPECT", "PERL5OPT", "PERL5LIB", "PERLLIB",
+            "RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "DOTNET_STARTUP_HOOKS",
+            "GIT_SSH", "GIT_SSH_COMMAND", "GIT_EXTERNAL_DIFF", "GIT_CONFIG_COUNT", "GIT_CONFIG_GLOBAL",
+            "GIT_EXEC_PATH", "PATH", "Path", "PATHEXT", "ComSpec", "SystemRoot", "PSModulePath", "COR_PROFILER",
+            "CORECLR_PROFILER_PATH", "HOME",
+        ] {
+            let why = spec(&job(name)).err().unwrap_or_else(|| panic!("{name} was taken"));
+            assert!(why.contains(&format!("Remove {name} ")), "{why}");
+        }
+    }
+    #[test]
+    fn ordinary_names_are_still_taken() {
+        for name in [
+            "REPORT_MODE", "PYTHONUNBUFFERED", "PYTHONIOENCODING", "PYTHONUTF8", "NODE_ENV", "LANG", "TZ", "TEMP",
+            "GIT_AUTHOR_NAME", "DOTNET_CLI_TELEMETRY_OPTOUT", "OUTPUT_PATH", "ENVIRONMENT", "COLOR_MODE",
+        ] {
+            assert!(spec(&job(name)).is_ok(), "{name}");
         }
     }
 }

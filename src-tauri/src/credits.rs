@@ -7,6 +7,7 @@
 //! figure on with the spend its own helpers log (one line per real render, written by
 //! `castle-common.mjs`). A key never appears in an answer or an error.
 
+use crate::answer::{self, Within};
 use crate::settings::SettingsStore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -203,10 +204,12 @@ pub fn eleven_refusal(status: u16, body: &str) -> String {
     }
 }
 
+const ASK_TIMEOUT: Duration = Duration::from_secs(15);
+
 fn client() -> Option<reqwest::blocking::Client> {
     reqwest::blocking::Client::builder()
         .user_agent(concat!("MemoryCoreCastle/", env!("CARGO_PKG_VERSION")))
-        .timeout(Duration::from_secs(15))
+        .timeout(ASK_TIMEOUT)
         .build()
         .ok()
 }
@@ -223,7 +226,7 @@ struct Asked {
 fn ask_suno(key: &str) -> Result<f64, String> {
     let client = client().ok_or("Castle could not ask Suno.")?;
     match client.get(SUNO_CREDIT).bearer_auth(key).send() {
-        Ok(r) if r.status().is_success() => r.json::<Value>().ok().as_ref().and_then(parse_suno).ok_or_else(|| "Suno answered in a shape Castle does not know.".to_string()),
+        Ok(r) if r.status().is_success() => r.json_within::<Value>(answer::JSON, ASK_TIMEOUT).ok().as_ref().and_then(parse_suno).ok_or_else(|| "Suno answered in a shape Castle does not know.".to_string()),
         Ok(r) if r.status().as_u16() == 401 => Err("Suno refused this key. Check it in Settings > Keys.".into()),
         Ok(r) => Err(format!("Suno answered {}.", r.status().as_u16())),
         Err(_) => Err("Suno could not be reached.".into()),
@@ -233,10 +236,10 @@ fn ask_suno(key: &str) -> Result<f64, String> {
 fn ask_eleven(key: &str) -> Result<(Option<f64>, Option<f64>, Option<i64>), String> {
     let client = client().ok_or("Castle could not ask ElevenLabs.")?;
     match client.get(ELEVEN_SUBSCRIPTION).header("xi-api-key", key).send() {
-        Ok(r) if r.status().is_success() => r.json::<Value>().map(|v| parse_eleven(&v)).map_err(|_| "ElevenLabs' answer could not be read.".to_string()),
+        Ok(r) if r.status().is_success() => r.json_within::<Value>(answer::JSON, ASK_TIMEOUT).map(|v| parse_eleven(&v)).map_err(|_| "ElevenLabs' answer could not be read.".to_string()),
         Ok(r) => {
             let status = r.status().as_u16();
-            Err(eleven_refusal(status, &r.text().unwrap_or_default()))
+            Err(eleven_refusal(status, &r.text_within(answer::JSON, ASK_TIMEOUT).unwrap_or_default()))
         }
         Err(_) => Err("ElevenLabs could not be reached.".into()),
     }

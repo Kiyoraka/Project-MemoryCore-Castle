@@ -2,6 +2,7 @@
 //! A key never touches a file and never reaches the page except masked, or when the member
 //! asks to see it with Show.
 
+use crate::answer::{self, Within};
 use keyring::Entry;
 use serde::Serialize;
 
@@ -376,7 +377,7 @@ pub fn test(account: &str) -> KeyTest {
     let request = if header == "bearer" { request.bearer_auth(&key) } else { request.header(header, &key) };
     match request.send() {
         Ok(response) if response.status().is_success() => said(true, "The key works."),
-        Ok(response) if response.status().as_u16() == 401 || response.status().as_u16() == 403 => refused(account, &response.text().unwrap_or_default()),
+        Ok(response) if response.status().as_u16() == 401 || response.status().as_u16() == 403 => refused(account, &response.text_within(answer::JSON, std::time::Duration::from_secs(15)).unwrap_or_default()),
         Ok(response) => said(false, &format!("The service answered {}. Try again later.", response.status().as_u16())),
         Err(_) => said(false, "The service could not be reached. Check the internet connection."),
     }

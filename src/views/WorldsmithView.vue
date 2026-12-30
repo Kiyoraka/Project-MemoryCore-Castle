@@ -216,8 +216,7 @@ async function loadGames() {
 
 // the Attach game picker (his pick attach-game-1): one button opens it; the member presses Attach there
 const picking = ref(false)
-const terminal = ref(null)
-const askCompanion = (word) => terminal.value?.writeToSession(word) ?? Promise.resolve()
+const askCompanion = (words) => sendMessage(words, 'worldsmith')
 function attachPicked(game, args) {
   picking.value = false
   attach(game, args)
@@ -483,7 +482,7 @@ watch(attached, (game) => game || stopAuto())
       </section>
 
       <section class="chat" aria-label="WORLDSMITH's chat" style="--panel-left: 0px; --panel-top: 0px; --panel-bottom: 0px; --panel-width: 100%">
-        <TerminalPanel v-if="ready" ref="terminal" room="worldsmith" :settings-stamp="stamp" :companion="companion" :cli="cli" @setup="prepare" @settings="prepare" />
+        <TerminalPanel v-if="ready" room="worldsmith" :settings-stamp="stamp" :companion="companion" :cli="cli" @setup="prepare" @settings="prepare" />
       </section>
     </div>
 

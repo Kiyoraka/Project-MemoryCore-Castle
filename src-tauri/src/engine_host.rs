@@ -6,6 +6,7 @@
 //! no web page and no other program can use it. What it has read is kept in one file for each brain
 //! (`<settings>/brain/state/`), so the next line after a restart reads only what is new; Clear deletes it.
 
+use crate::answer::{self, Within};
 use crate::brain::EngineChoice;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader};
@@ -251,8 +252,8 @@ pub fn stop() {
 }
 
 fn post(door: &Door, path: &str, body: &Value, limit: Duration) -> Result<Value, String> {
-    let said = |_: reqwest::Error| "The engine did not answer.".to_string();
-    let v: Value = reqwest::blocking::Client::builder().timeout(limit).build().map_err(said)?.post(format!("{}{path}", door.base)).bearer_auth(&door.key).json(body).send().map_err(said)?.json().map_err(said)?;
+    let said = || "The engine did not answer.".to_string();
+    let v: Value = reqwest::blocking::Client::builder().timeout(limit).build().map_err(|_| said())?.post(format!("{}{path}", door.base)).bearer_auth(&door.key).json(body).send().map_err(|_| said())?.json_within(answer::JSON, limit).map_err(|_| said())?;
     match v.get("error").and_then(Value::as_str) {
         Some(why) => Err(format!("The engine said: {why}")),
         None => Ok(v),

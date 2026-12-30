@@ -22,6 +22,7 @@ pub mod calc;
 pub mod cellref;
 mod commit;
 pub mod csv;
+mod csvcell;
 mod edit;
 pub mod editing;
 pub mod entry;
@@ -35,6 +36,8 @@ pub mod refs;
 mod structure;
 pub mod styles;
 mod stylesedit;
+#[cfg(test)]
+mod hostile;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -97,6 +100,8 @@ pub struct LedgerDoc {
     /// Plain shared strings -> index, built on the first write of a string.
     sst_plain: Option<HashMap<String, usize>>,
     full_calc_marked: bool,
+    /// How the CSV file it was opened from was written.
+    csv: Option<csvcell::Shape>,
 }
 
 /// What reading a package gives.
@@ -138,6 +143,7 @@ fn load(pkg: &Package) -> Result<Loaded, String> {
         None => Vec::new(),
     };
     let mut sheets = Vec::new();
+    let repeated = std::cell::Cell::new(0);
     for (name, id, rid, state) in &info.sheets {
         let mut sheet = Sheet::new(name);
         sheet.sheet_id = *id;
@@ -149,7 +155,7 @@ fn load(pkg: &Package) -> Result<Loaded, String> {
             if opc::rel_type_matches(&rel.rel_type, opc::REL_WORKSHEET) {
                 sheet.kind = SheetKind::Worksheet;
                 if let Ok(bytes) = pkg.part_bytes(&part) {
-                    let ctx = ReadCtx { sst: &sst, date1904: info.date1904 };
+                    let ctx = ReadCtx { sst: &sst, date1904: info.date1904, repeated: &repeated };
                     parse_worksheet(&bytes, &ctx, &mut sheet, true)?;
                     sheet.part = Some(part);
                 }
@@ -199,6 +205,7 @@ impl LedgerDoc {
             resources: Resources::new(),
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             cut: None,
+            csv: None,
             painter: None,
             sst_part: l.sst_part,
             styles_part: l.styles_part,
@@ -450,7 +457,7 @@ impl LedgerDoc {
         frag.push_str("><sheetData>");
         frag.push_str(&xml);
         frag.push_str("</sheetData></wrap>");
-        let ctx = ReadCtx { sst: &self.sst, date1904: self.date1904 };
+        let ctx = ReadCtx { sst: &self.sst, date1904: self.date1904, repeated: &std::cell::Cell::new(0) };
         parse_worksheet(frag.as_bytes(), &ctx, sheet, false)
     }
 
@@ -520,7 +527,7 @@ impl LedgerDoc {
     fn read_csv(&self, what: &Json) -> Result<Json, BusError> {
         let si = self.sheet_index("read", what.get("sheet"))?;
         let rows = self.sheet_rows(si);
-        let text = String::from_utf8(csv::write(&rows, ',', false)).unwrap_or_default();
+        let text = String::from_utf8(csv::write(&rows, ',', "\r\n", true, false)).unwrap_or_default();
         Ok(Json::obj().with("sheet", self.sheets[si].name.as_str()).with("csv", text))
     }
 }

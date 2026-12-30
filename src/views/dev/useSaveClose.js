@@ -7,7 +7,7 @@ import { devGitDirty } from '../../api/castle.js'
 // closes at once. A member whose MemoryCore has no projects has no `save project` to call, so the
 // tab asks instead (Close anyway / Keep it open).
 //
-// slot(): the tab's slot; say(text): types into her session; busy / running: her state;
+// slot(): the tab's slot; say(text): types into her session, false when it could not; busy / running: her state;
 // canSave(): the member's MemoryCore keeps projects; close(): actually close.
 export function useSaveClose({ slot, say, busy, running, canSave, close }) {
   // null, or { note, stuck, ask } while saving before the close (ask: the question sheet instead)
@@ -64,7 +64,18 @@ export function useSaveClose({ slot, say, busy, running, canSave, close }) {
       saving.value = { note: 'This project has changes that are not committed yet.', stuck: false, ask: true }
       return
     }
-    say('save project')
+    asking = true
+    let said
+    try {
+      said = await say('save project')
+    } finally {
+      asking = false
+    }
+    // not sent (she is asking something): the member may still close without saving
+    if (said === false) {
+      saving.value = { note: 'This project has changes that are not committed yet, and your companion could not be asked to save them.', stuck: false, ask: true }
+      return
+    }
     saving.value = { note: 'Saving the project before closing...', stuck: false, ask: false }
     quiet = 0
     until = Date.now() + 10 * 60 * 1000

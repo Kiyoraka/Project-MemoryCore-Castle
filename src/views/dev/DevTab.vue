@@ -2,17 +2,16 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import TerminalPanel from '../../components/TerminalPanel.vue'
 import ContextMeter from '../../components/ContextMeter.vue'
-import { typeLine } from '../../components/typeline.js'
 import PlanPanel from './PlanPanel.vue'
 import SourcePanel from './SourcePanel.vue'
 import ProjectDatabase from './ProjectDatabase.vue'
 import PhonePanel from './PhonePanel.vue'
 import RunPanel from './RunPanel.vue'
 import { useSaveClose } from './useSaveClose.js'
-import { devCloseTab, memoryFeatures, mobileCheck } from '../../api/castle.js'
+import { devCloseTab, memoryFeatures, mobileCheck, sendMessage } from '../../api/castle.js'
 import { devOpenLink } from '../../api/devgit.js'
 import { linkOf, programOf } from './devprojects.js'
-import { tabLabel } from './devtabs.js'
+import { devRoom, tabLabel } from './devtabs.js'
 
 // One project's session in the DEV room: its chat in the middle, the Log behind a button, the
 // plan beside it on request. It stays mounted while other tabs show, so the session keeps going.
@@ -91,19 +90,36 @@ function onRunning(on) {
   }
 }
 
-// Types a line into her session (text, then Enter after a pause, as the quick actions do).
-function say(text) {
-  return typeLine((data) => panel.value?.writeToSession(data), text)
+// Sends a line into her session, as if sent in its Chat.
+// False when it was not sent (she is asking something), with the reason shown.
+async function say(text) {
+  try {
+    await sendMessage(text, devRoom(props.tab.slot))
+    problem.value = ''
+    return true
+  } catch (reason) {
+    problem.value = String(reason?.message ?? reason)
+    return false
+  }
 }
 
-// A new project's companion hears its setup once: after it has woken and its first reply ended.
+// A new project's companion hears its setup once: after it has woken and its first reply ended. Not
+// taken (she asks something): the words are kept and told after her next reply.
+let telling = false
+async function sayFirst(words) {
+  if (telling) return
+  telling = true
+  try {
+    if (await say(words)) emit('first-said')
+  } finally {
+    telling = false
+  }
+}
 let sawWork = false
 watch(busy, (now, before) => {
   if (now) sawWork = true
   if (props.firstWords && running.value && sawWork && before && !now) {
-    const words = props.firstWords
-    emit('first-said')
-    say(words)
+    sayFirst(props.firstWords)
   }
 })
 

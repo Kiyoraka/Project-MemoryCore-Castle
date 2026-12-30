@@ -44,14 +44,22 @@ fn rel_of(memory: &Path, p: &Path) -> String {
     p.strip_prefix(memory).map(|r| r.display().to_string().replace('\\', "/")).unwrap_or_default()
 }
 
-fn dirs(p: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(p).map(|e| e.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
+/// What a folder of the memory holds; nothing of a link that leads out of the memory folder.
+fn listed(memory: &Path, p: &Path) -> Vec<PathBuf> {
+    if crate::files::leads_out(memory, p) {
+        return Vec::new();
+    }
+    std::fs::read_dir(p).map(|e| e.flatten().map(|e| e.path()).filter(|p| !crate::files::leads_out(memory, p)).collect()).unwrap_or_default()
+}
+
+fn dirs(memory: &Path, p: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = listed(memory, p).into_iter().filter(|p| p.is_dir()).collect();
     out.sort();
     out
 }
 
-fn files(p: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(p).map(|e| e.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect()).unwrap_or_default();
+fn files(memory: &Path, p: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = listed(memory, p).into_iter().filter(|p| p.is_file()).collect();
     out.sort();
     out
 }
@@ -68,9 +76,9 @@ pub fn trailing_number(stem: &str) -> Option<u32> {
 /// Every text file of the member's words, as rows to be.
 pub fn collect(memory: &Path) -> Vec<Found> {
     let mut out = Vec::new();
-    let read = |p: &Path| std::fs::read_to_string(p).ok().filter(|t| t.len() <= 4 * 1024 * 1024);
+    let read = |p: &Path| if crate::files::leads_out(memory, p) { None } else { std::fs::read_to_string(p).ok().filter(|t| t.len() <= 4 * 1024 * 1024) };
     // stories
-    for world_dir in dirs(&memory.join("adventures")) {
+    for world_dir in dirs(memory, &memory.join("adventures")) {
         let world = name_of(&world_dir);
         if let Some(body) = read(&world_dir.join("setting.md")) {
             let title = body.lines().find_map(|l| l.trim().strip_prefix("# ").map(|h| h.trim().to_string())).unwrap_or_else(|| world.replace('-', " "));
@@ -81,21 +89,21 @@ pub fn collect(memory: &Path) -> Vec<Found> {
         if let Some(body) = read(&world_dir.join("summary.md")) {
             out.push(Found { rel: rel_of(memory, &world_dir.join("summary.md")), body, row: Row::Summary { world: world.clone() } });
         }
-        for p in files(&world_dir.join("story")).into_iter().filter(|p| p.extension().and_then(|x| x.to_str()) == Some("md")) {
+        for p in files(memory, &world_dir.join("story")).into_iter().filter(|p| p.extension().and_then(|x| x.to_str()) == Some("md")) {
             if let (Some(part), Some(body)) = (trailing_number(&p.file_stem().unwrap_or_default().to_string_lossy()), read(&p)) {
                 out.push(Found { rel: rel_of(memory, &p), body, row: Row::Part { world: world.clone(), part } });
             }
         }
-        for p in files(&world_dir.join("stage")).into_iter().filter(|p| name_of(p).starts_with("beat-") && p.extension().and_then(|x| x.to_str()) == Some("json")) {
+        for p in files(memory, &world_dir.join("stage")).into_iter().filter(|p| name_of(p).starts_with("beat-") && p.extension().and_then(|x| x.to_str()) == Some("json")) {
             if let (Some(number), Some(body)) = (trailing_number(&p.file_stem().unwrap_or_default().to_string_lossy()), read(&p)) {
                 out.push(Found { rel: rel_of(memory, &p), body, row: Row::Beat { world: world.clone(), number } });
             }
         }
     }
     // albums and songs
-    for album_dir in dirs(&memory.join("music")) {
+    for album_dir in dirs(memory, &memory.join("music")) {
         let album = name_of(&album_dir);
-        for p in files(&album_dir) {
+        for p in files(memory, &album_dir) {
             let name = name_of(&p);
             let row = if name == "album.json" {
                 Row::Album { slug: album.clone() }
@@ -110,15 +118,19 @@ pub fn collect(memory: &Path) -> Vec<Found> {
         }
     }
     // paint and photo documents
+    let media = memory.join("media-generation");
     for (kind, folder, file) in [("paint", "paint", "painting.json"), ("photo", "photo", "doc.json")] {
-        for doc_dir in dirs(&memory.join("media-generation").join(folder)) {
+        if crate::files::leads_out(memory, &media) {
+            break;
+        }
+        for doc_dir in dirs(memory, &media.join(folder)) {
             if let Some(body) = read(&doc_dir.join(file)) {
                 out.push(Found { rel: rel_of(memory, &doc_dir.join(file)), body, row: Row::Doc { kind, name: name_of(&doc_dir) } });
             }
         }
     }
     // the words beside each picture, video, song or voice
-    for root in [memory.join("media-generation"), memory.join("music")] {
+    for root in [media, memory.join("music")] {
         walk_prompts(memory, &root, &mut out);
     }
     out
@@ -126,10 +138,10 @@ pub fn collect(memory: &Path) -> Vec<Found> {
 
 /// The prompt files under a folder: what each describes and its kind.
 fn walk_prompts(memory: &Path, dir: &Path, out: &mut Vec<Found>) {
-    for d in dirs(dir) {
+    for d in dirs(memory, dir) {
         walk_prompts(memory, &d, out);
     }
-    for p in files(dir) {
+    for p in files(memory, dir) {
         let name = name_of(&p);
         let (stem, kind) = if let Some(s) = name.strip_suffix(".prompt.md") {
             (s.to_string(), media_kind(&p))
@@ -142,7 +154,7 @@ fn walk_prompts(memory: &Path, dir: &Path, out: &mut Vec<Found>) {
         };
         let Ok(body) = std::fs::read_to_string(&p) else { continue };
         // the file it describes: one beside it with the same stem and a media extension, else the stem
-        let target = files(dir)
+        let target = files(memory, dir)
             .into_iter()
             .find(|f| f.file_stem().map(|s| s.to_string_lossy() == stem).unwrap_or(false) && is_media(f))
             .unwrap_or_else(|| dir.join(&stem));
@@ -316,6 +328,9 @@ pub fn write_back(conn: &mut impl Queryable, memory: &Path) -> Result<usize, Str
     let mut n = 0;
     let mut put = |rel: String, body: &str| -> Result<(), String> {
         let path = memory.join(&rel);
+        if !crate::files::would_live_in(memory, &path) {
+            return Err(format!("{rel} could not be written: a link there leads out of your memory folder. Remove that link, then try again."));
+        }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|_| format!("{rel} could not be written."))?;
         }
@@ -388,7 +403,10 @@ pub fn doc_save(memory: &Path, kind: &str, name: &str, doc: &str) -> Option<()> 
     crate::memdb::migrate(&mut conn).ok()?;
     conn.exec_drop("INSERT INTO studio_docs (kind, name, doc) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE doc = VALUES(doc)", (kind, name, doc)).ok()?;
     let file = if kind == "paint" { "painting.json" } else { "doc.json" };
-    let _ = std::fs::remove_file(memory.join("media-generation").join(kind).join(name).join(file));
+    let old = memory.join("media-generation").join(kind).join(name).join(file);
+    if crate::files::lives_in(memory, &old) {
+        let _ = std::fs::remove_file(old);
+    }
     Some(())
 }
 
@@ -398,6 +416,22 @@ pub fn doc_load(memory: &Path, kind: &str, name: &str) -> Option<String> {
     crate::memdb::migrate(&mut conn).ok()?;
     let _ = take_in_under(&mut conn, memory, &format!("media-generation/{kind}/{name}/"));
     conn.exec_first("SELECT doc FROM studio_docs WHERE kind = ? AND name = ?", (kind, name)).ok()?
+}
+
+/// Whether a saved picture or painting already has this name: a folder with anything in it, or a row
+/// (the database reads some names as one that are two folders: "Cafe" and "Café").
+pub fn doc_taken(memory: &Path, kind: &str, name: &str) -> bool {
+    let folder = memory.join("media-generation").join(kind).join(name);
+    std::fs::read_dir(folder).is_ok_and(|mut inside| inside.next().is_some()) || doc_load(memory, kind, name).is_some()
+}
+
+/// The name a picture or painting is saved under: `name` while it is the one it already has (`was`, in
+/// small or capital letters), else the first free one, so it never replaces another.
+pub fn doc_name(memory: &Path, kind: &str, name: &str, was: Option<String>) -> String {
+    match was {
+        Some(was) if was.to_lowercase() == name.to_lowercase() => was,
+        _ => crate::files::free_name(name, 60, |n| doc_taken(memory, kind, n)),
+    }
 }
 
 /// The names of a studio's documents kept as rows (after taking in any files).
@@ -537,6 +571,30 @@ pub fn song_door(conn: &mut mysql::Conn, ask: &crate::door::Ask, words: &[&str])
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stories_songs_and_pictures_behind_a_link_out_are_not_the_memorys() {
+        use crate::files::tests::{clear, link_folder, memory_and_outside};
+        let (base, memory, outside) = memory_and_outside("rows");
+        for dir in ["world/story", "album", "pictures"] {
+            std::fs::create_dir_all(outside.join(dir)).unwrap();
+        }
+        std::fs::write(outside.join("world/setting.md"), "# Theirs").unwrap();
+        std::fs::write(outside.join("album/album.json"), "{}").unwrap();
+        std::fs::write(outside.join("pictures/a.prompt.md"), "a cat").unwrap();
+        for dir in ["adventures/mine", "music", "media-generation/image-generation"] {
+            std::fs::create_dir_all(memory.join(dir)).unwrap();
+        }
+        std::fs::write(memory.join("adventures/mine/setting.md"), "# Mine").unwrap();
+        std::fs::write(memory.join("media-generation/image-generation/b.prompt.md"), "a dog").unwrap();
+        let links = [memory.join("adventures/world"), memory.join("music/album"), memory.join("media-generation/theirs"), memory.join("media-generation/round")];
+        for (link, to) in links.iter().zip([outside.join("world"), outside.join("album"), outside.join("pictures"), memory.clone()]) {
+            link_folder(link, &to);
+        }
+        let found: Vec<String> = collect(&memory).into_iter().map(|f| f.rel).collect();
+        assert_eq!(found, ["adventures/mine/setting.md", "media-generation/image-generation/b.prompt.md"], "and a link that goes round ends");
+        clear(&base, &links);
+    }
 
     fn folder(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("castle-rows-{name}-{}", std::process::id()));

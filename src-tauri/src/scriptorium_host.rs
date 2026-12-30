@@ -863,7 +863,10 @@ pub fn stop(app: &AppHandle) {
     if let Some(stop) = state.inbox.lock().unwrap().take() {
         stop.store(true, Ordering::SeqCst);
     }
-    state.docs.lock().unwrap().close_all();
+    let _ = deep(|| {
+        state.docs.lock().unwrap().close_all();
+        Ok(())
+    });
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -954,9 +957,24 @@ fn note_recent(store: &SettingsStore, path: &str, editor: &str) {
 
 type RoomState<'a> = (State<'a, SettingsStore>, State<'a, ScriptoriumState>);
 
-fn docs<'a>(room: &'a RoomState<'_>) -> Result<std::sync::MutexGuard<'a, Docs>, String> {
+/// The stack a document is worked on with. The page's commands come in on the window's own thread, which on Windows
+/// has 1 MiB, half of it often used by the window already: too little for a formula or a table as deep as the
+/// engine allows (its limits are measured on 2 MiB), and a stack that runs out ends Castle whole.
+const WORK_STACK: usize = 16 * 1024 * 1024;
+
+/// Runs `work` on a thread with [`WORK_STACK`] and waits for it.
+fn deep<T: Send>(work: impl FnOnce() -> Result<T, String> + Send) -> Result<T, String> {
+    std::thread::scope(|s| {
+        let thread = std::thread::Builder::new().name("scriptorium-work".into()).stack_size(WORK_STACK).spawn_scoped(s, work);
+        let thread = thread.map_err(|_| "This computer is too busy to work on the document now. Try again in a moment.".to_string())?;
+        thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+/// The open documents, for one command of the page.
+fn with_docs<T: Send>(room: RoomState<'_>, work: impl FnOnce(&mut Docs) -> Result<T, String> + Send) -> Result<T, String> {
     crate::rooms::need(&room.0, ROOM)?;
-    Ok(room.1.docs.lock().unwrap())
+    deep(|| work(&mut room.1.docs.lock().unwrap()))
 }
 
 /// A new blank document of `kind` (scroll, ledger, stage or folio); its id. Made off the window's
@@ -971,70 +989,69 @@ pub async fn scriptorium_new(kind: String, store: State<'_, SettingsStore>, stat
 /// The page let a document go (a new or opened one took its place in its editor).
 #[tauri::command]
 pub fn scriptorium_close_doc(doc: u64, state: State<ScriptoriumState>) {
-    state.docs.lock().unwrap().close(doc);
+    let _ = deep(|| {
+        state.docs.lock().unwrap().close(doc);
+        Ok(())
+    });
 }
 
 /// One page's display list as JSON (`DisplayList::to_json`); the page shows this document now.
 #[tauri::command]
 pub fn scriptorium_display(doc: u64, page: usize, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    let room = (store, state);
-    let mut docs = docs(&room)?;
-    let open = docs.show(doc)?;
-    let count = open.bus.doc().page_count();
-    if page >= count {
-        return Err(format!("The document has {count} page{}.", if count == 1 { "" } else { "s" }));
-    }
-    Ok(open.bus.doc().display(page).to_json())
+    with_docs((store, state), |docs| {
+        let open = docs.show(doc)?;
+        let count = open.bus.doc().page_count();
+        if page >= count {
+            return Err(format!("The document has {count} page{}.", if count == 1 { "" } else { "s" }));
+        }
+        Ok(open.bus.doc().display(page).to_json())
+    })
 }
 
 /// Glyph outlines for the painter (`Resources::glyphs_json`).
 #[tauri::command]
 pub fn scriptorium_glyphs(doc: u64, font: u32, gids: Vec<u16>, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    let room = (store, state);
-    let mut docs = docs(&room)?;
-    let open = docs.get(doc)?;
-    open.bus.doc().resources().and_then(|r| r.glyphs_json(font, &gids)).ok_or_else(|| "That font is not in this document.".to_string())
+    with_docs((store, state), |docs| {
+        let open = docs.get(doc)?;
+        open.bus.doc().resources().and_then(|r| r.glyphs_json(font, &gids)).ok_or_else(|| "That font is not in this document.".to_string())
+    })
 }
 
 /// An image's pixels for the painter (`Resources::image_json`).
 #[tauri::command]
 pub fn scriptorium_image(doc: u64, id: u32, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    let room = (store, state);
-    let mut docs = docs(&room)?;
-    let open = docs.get(doc)?;
-    open.bus.doc().resources().and_then(|r| r.image_json(id)).ok_or_else(|| "That picture is not in this document.".to_string())
+    with_docs((store, state), |docs| {
+        let open = docs.get(doc)?;
+        open.bus.doc().resources().and_then(|r| r.image_json(id)).ok_or_else(|| "That picture is not in this document.".to_string())
+    })
 }
 
 /// The member's command: `{"ok":true,"step","pages"}`.
 #[tauri::command]
 pub fn scriptorium_command(doc: u64, name: String, args_json: Option<String>, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    docs(&(store, state))?.command(doc, &name, args_json.as_deref().unwrap_or(""))
+    with_docs((store, state), |docs| docs.command(doc, &name, args_json.as_deref().unwrap_or("")))
 }
 
 #[tauri::command]
 pub fn scriptorium_undo(doc: u64, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    let room = (store, state);
-    let mut docs = docs(&room)?;
-    docs.get(doc)?.bus.undo().map(|d| done_json(&d)).map_err(|e| e.to_string())
+    with_docs((store, state), |docs| docs.get(doc)?.bus.undo().map(|d| done_json(&d)).map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
 pub fn scriptorium_redo(doc: u64, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    let room = (store, state);
-    let mut docs = docs(&room)?;
-    docs.get(doc)?.bus.redo().map(|d| done_json(&d)).map_err(|e| e.to_string())
+    with_docs((store, state), |docs| docs.get(doc)?.bus.redo().map(|d| done_json(&d)).map_err(|e| e.to_string()))
 }
 
 /// The undo history: `[{"id","origin":"user"|"ai","label","commands","undone"}, ..]`.
 #[tauri::command]
 pub fn scriptorium_history(doc: u64, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    docs(&(store, state))?.history(doc)
+    with_docs((store, state), |docs| docs.history(doc))
 }
 
 /// The door from the page itself (the same four verbs the companion has); answers its JSON.
 #[tauri::command]
 pub fn scriptorium_door(doc: u64, verb: String, args_json: Option<String>, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
-    Ok(docs(&(store, state))?.door(Some(doc), &verb, args_json.as_deref().unwrap_or("")).0)
+    with_docs((store, state), |docs| Ok(docs.door(Some(doc), &verb, args_json.as_deref().unwrap_or("")).0))
 }
 
 /// JSON text of a page's argument (a pos or a selection); an empty one is null.
@@ -1049,35 +1066,35 @@ fn arg_json(text: &str, what: &str) -> Result<Json, String> {
 #[tauri::command]
 pub fn scriptorium_hit(doc: u64, page: usize, x: f64, y: f64, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
     let args = Json::obj().with("page", page).with("x", x).with("y", y);
-    docs(&(store, state))?.edit(doc, "hit", &args)
+    with_docs((store, state), |docs| docs.edit(doc, "hit", &args))
 }
 
 /// The caret's box at a pos: `{"page","x","y","height"}` or `null`.
 #[tauri::command]
 pub fn scriptorium_caret(doc: u64, pos_json: String, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
     let args = Json::obj().with("pos", arg_json(&pos_json, "place")?);
-    docs(&(store, state))?.edit(doc, "caret", &args)
+    with_docs((store, state), |docs| docs.edit(doc, "caret", &args))
 }
 
 /// The boxes that paint a selection: `[{"page","x","y","w","h"}, ..]`.
 #[tauri::command]
 pub fn scriptorium_selection(doc: u64, sel_json: String, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
     let args = Json::obj().with("sel", arg_json(&sel_json, "selection")?);
-    docs(&(store, state))?.edit(doc, "selection", &args)
+    with_docs((store, state), |docs| docs.edit(doc, "selection", &args))
 }
 
 /// The formatting under a selection, for the ribbon's pressed buttons (the editor's own keys).
 #[tauri::command]
 pub fn scriptorium_state(doc: u64, sel_json: String, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
     let args = Json::obj().with("sel", arg_json(&sel_json, "selection")?);
-    docs(&(store, state))?.edit(doc, "state", &args)
+    with_docs((store, state), |docs| docs.edit(doc, "state", &args))
 }
 
 /// What a copy of a selection takes: `{"text","rich"}`.
 #[tauri::command]
 pub fn scriptorium_copy(doc: u64, sel_json: String, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
     let args = Json::obj().with("sel", arg_json(&sel_json, "selection")?);
-    docs(&(store, state))?.edit(doc, "copy", &args)
+    with_docs((store, state), |docs| docs.edit(doc, "copy", &args))
 }
 
 /// The place one caret motion away (left, right, up, down, word_left, word_right, line_start,
@@ -1085,7 +1102,7 @@ pub fn scriptorium_copy(doc: u64, sel_json: String, store: State<SettingsStore>,
 #[tauri::command]
 pub fn scriptorium_move(doc: u64, pos_json: String, motion: String, store: State<SettingsStore>, state: State<ScriptoriumState>) -> Result<String, String> {
     let args = Json::obj().with("pos", arg_json(&pos_json, "place")?).with("motion", motion.as_str());
-    docs(&(store, state))?.edit(doc, "move", &args)
+    with_docs((store, state), |docs| docs.edit(doc, "move", &args))
 }
 
 /// The PDF name offered for a document's export: its own name with .pdf.
@@ -1339,6 +1356,26 @@ pub fn scriptorium_close(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_beside_a_deep_formula_is_worked_out_on_a_deep_thread() {
+        // the window's thread, as small as Windows makes it: an edit from here must not end the program
+        std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(|| {
+                let deep_formula = format!("a,\"={}1{}\"\n1,2\n", "(".repeat(250), ")".repeat(250));
+                let (doc, _) = open_csv_bytes(deep_formula.as_bytes(), "deep", Fonts::Empty).unwrap();
+                let docs = Mutex::new(Docs::default());
+                let id = docs.lock().unwrap().add(OpenDoc::new("ledger", doc, None));
+                let set = |cell: &str, input: &str| deep(|| docs.lock().unwrap().command(id, "ledger.set_cell", &Json::obj().with("cell", cell).with("input", input).to_string()));
+                assert!(set("A2", "=B1+1").unwrap().contains("\"ok\":true"));
+                assert!(set("C1", "=SUMPRODUCT(D1:XFC1048575)").unwrap().contains("\"ok\":true"));
+                assert!(deep(|| -> Result<(), String> { Err("a reason".into()) }).unwrap_err() == "a reason");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 
     #[test]
     fn the_editing_edge_answers_for_every_document() {
@@ -1691,7 +1728,7 @@ mod tests {
         open.csv_bom = loaded.csv_bom;
         assert_eq!(open.ext, "csv");
         let csv = open.bytes_for(&file).unwrap();
-        assert!(csv.starts_with(b"\xEF\xBB\xBFName,Age"), "{:?}", String::from_utf8_lossy(&csv));
+        assert_eq!(csv, b"\xEF\xBB\xBFName,Age\nRin,7\n", "unedited, it is the file it was");
         assert!(open.bytes_for(&dir.join("People.xlsx")).unwrap().starts_with(b"PK"));
         assert!(open.bytes_for(&dir.join("People.docx")).unwrap_err().contains(".xlsx"));
         open.saved_to(&dir.join("People.xlsx"));
@@ -1705,7 +1742,7 @@ mod tests {
         let mut open = OpenDoc::new(loaded.editor, loaded.doc, Some(plain.clone()));
         open.csv_bom = loaded.csv_bom;
         let text = open.bytes_for(&plain).unwrap();
-        assert!(!text.starts_with(b"\xEF\xBB\xBF"), "no mark before, none after");
+        assert_eq!(text, b"a\tb\n1\t2\n", "no mark before, none after, and still tabs");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -11,7 +11,7 @@ use super::styles::Styles;
 use crate::ground::display::{Color, ImageRes};
 use crate::ground::draw::{emu_to_pt, ColorMap, Theme};
 use crate::ground::opc::{self, Package};
-use crate::ground::picture::{jpeg, png};
+use crate::ground::picture::{jpeg, png, DOCUMENT_BUDGET};
 use crate::ground::text::Align;
 use crate::ground::xml::{parse_dom, Element};
 use std::collections::HashMap;
@@ -233,7 +233,8 @@ impl ImageStore {
         if let Some(v) = self.by_part.get(&key) {
             return *v;
         }
-        let decoded = pkg.part_bytes(part).ok().and_then(|bytes| {
+        let room = self.images.iter().map(|i| i.rgba.len()).sum::<usize>() < DOCUMENT_BUDGET;
+        let decoded = pkg.part_bytes(part).ok().filter(|_| room).and_then(|bytes| {
             if bytes.starts_with(b"\x89PNG") {
                 png::decode(&bytes).ok()
             } else if bytes.starts_with(&[0xFF, 0xD8]) {
@@ -279,6 +280,26 @@ pub struct Model {
 // Loading
 // ---------------------------------------------------------------------------------------------------
 
+/// How deep tables may stand in each other's cells: as deep as Word itself goes. Reading them, laying
+/// them out and finding a paragraph in them all go one call deeper per table.
+pub const MAX_TABLES: usize = 63;
+
+/// How deep content controls, insertions, smart tags, links and the like may wrap each other (tables
+/// not counted). Office writes a handful.
+const MAX_WRAPS: usize = 100;
+
+/// The most table columns one cell may span, and one table may have (Word stops at 63).
+pub const MAX_SPAN: usize = 1000;
+pub const MAX_TABLE_COLS: usize = 4096;
+
+/// The most bytes the open fields noted at each paragraph's start may take together. Every paragraph
+/// notes all of them, so fields that never end cost their number times the paragraphs'.
+const MAX_FIELD_NOTES: usize = 64 << 20;
+
+const TABLES_TOO_DEEP: &str = "This document's tables are nested too deeply to open.";
+const TOO_DEEP: &str = "This document's content is nested too deeply to open.";
+const FIELDS_TOO_DEEP: &str = "This document's fields are nested too deeply to open.";
+
 impl Model {
     /// Read the model out of a package whose main part is `main`.
     pub fn load(pkg: &Package, main: &str, images: &mut ImageStore) -> Result<Model, String> {
@@ -320,7 +341,7 @@ impl Model {
             .map(|b| Numbering::parse(&b, &ctx))
             .unwrap_or_default();
         let bytes = pkg.part_bytes(main).map_err(|e| e.to_string())?;
-        let root = parse_dom(&bytes).map_err(|e| format!("{main}: {e}"))?;
+        let root = parse_dom(&bytes).map_err(|e| if e.too_deep() { TOO_DEEP.to_string() } else { format!("{main}: {e}") })?;
         let (body_index, body_el) = root
             .elements()
             .enumerate()
@@ -329,9 +350,13 @@ impl Model {
 
         let mut flat = Vec::new();
         let mut counts = Counts::default();
-        let mut p = PartReader { pkg, part: main.to_string(), ctx: &ctx, images, flat: Some(&mut flat), fields: Vec::new(), counts: &mut counts, styles: &styles, light: false, body: true };
+        let mut p = PartReader { pkg, part: main.to_string(), ctx: &ctx, images, flat: Some(&mut flat), fields: Vec::new(), counts: &mut counts, styles: &styles, light: false, body: true, tables: 0, wraps: 0, noted: 0, refused: None };
         let mut final_sect = SectPr::default();
         let body = p.blocks(body_el, &[body_index], Some(&mut final_sect));
+        // Part of the document left out would be lost at the next save: refuse it whole.
+        if let Some(why) = p.refused {
+            return Err(why.to_string());
+        }
 
         let mut headers = HashMap::new();
         let mut hflat = HashMap::new();
@@ -357,8 +382,16 @@ impl Model {
                             styles: &styles,
                             light: false,
                             body: false,
+                            tables: 0,
+                            wraps: 0,
+                            noted: 0,
+                            refused: None,
                         };
-                        hp.blocks(&hroot, &[], None)
+                        let blocks = hp.blocks(&hroot, &[], None);
+                        if let Some(why) = hp.refused {
+                            return Err(why.to_string());
+                        }
+                        blocks
                     }
                     None => Vec::new(),
                 };
@@ -441,6 +474,13 @@ struct PartReader<'a, 'b> {
     light: bool,
     /// Reading the body (paragraphs get `flat`), else a header or footer (`hidx`).
     body: bool,
+    /// Tables, and other wrappers, open around the place being read.
+    tables: usize,
+    wraps: usize,
+    /// Bytes of open fields noted so far.
+    noted: usize,
+    /// Why the document cannot be opened, once something in it nests past a limit.
+    refused: Option<&'static str>,
 }
 
 /// A paragraph element's runs read again from (possibly edited) XML, with the fields open at its
@@ -461,6 +501,10 @@ pub fn read_runs(pkg: &Package, part: &str, model: &Model, p: &Element, fields_i
         styles: &model.styles,
         light: true,
         body: false,
+        tables: 0,
+        wraps: 0,
+        noted: 0,
+        refused: None,
     };
     let mut runs = Vec::new();
     r.inline_children(p, None, &[], &mut runs);
@@ -478,22 +522,57 @@ pub fn parse_ppr(model: &Model, el: &Element) -> ParaProps {
 }
 
 impl<'a, 'b> PartReader<'a, 'b> {
+    /// Goes into a wrapper; `false` (and the document refused) when too many are open already. Every
+    /// `true` is followed by `wraps -= 1`.
+    fn wrap(&mut self) -> bool {
+        if self.wraps >= MAX_WRAPS {
+            self.refused.get_or_insert(TOO_DEEP);
+            return false;
+        }
+        self.wraps += 1;
+        true
+    }
+
+    /// [`PartReader::blocks`] of a wrapper inside another block container.
+    fn wrapped_blocks(&mut self, el: &Element, path: &[usize], out: &mut Vec<Block>) {
+        if self.wrap() {
+            out.extend(self.blocks(el, path, None));
+            self.wraps -= 1;
+        }
+    }
+
+    /// [`PartReader::inline_children`] of a wrapper inside a paragraph.
+    fn wrapped_inline(&mut self, el: &Element, link: Option<&str>, path: &[usize], runs: &mut Vec<Run>) {
+        if self.wrap() {
+            self.inline_children(el, link, path, runs);
+            self.wraps -= 1;
+        }
+    }
+
     /// The block-level children of a body, cell, header, footer or content control.
     fn blocks(&mut self, parent: &Element, path: &[usize], mut final_sect: Option<&mut SectPr>) -> Vec<Block> {
         let mut out = Vec::new();
         for (i, el) in parent.elements().enumerate() {
+            if self.refused.is_some() {
+                break;
+            }
             let mut here = path.to_vec();
             here.push(i);
             match el.local() {
                 "p" => out.push(Block::Para(self.para(el, &here))),
-                "tbl" => out.push(Block::Table(self.table(el, &here))),
+                "tbl" if self.tables >= MAX_TABLES => self.refused = Some(TABLES_TOO_DEEP),
+                "tbl" => {
+                    self.tables += 1;
+                    out.push(Block::Table(self.table(el, &here)));
+                    self.tables -= 1;
+                }
                 "sdt" => {
                     if let Some((ci, content)) = el.elements().enumerate().find(|(_, e)| e.local() == "sdtContent") {
                         here.push(ci);
-                        out.extend(self.blocks(content, &here, None));
+                        self.wrapped_blocks(content, &here, &mut out);
                     }
                 }
-                "customXml" | "ins" | "moveTo" => out.extend(self.blocks(el, &here, None)),
+                "customXml" | "ins" | "moveTo" => self.wrapped_blocks(el, &here, &mut out),
                 "sectPr" => {
                     if let Some(fs) = final_sect.as_deref_mut() {
                         *fs = self.sect(el);
@@ -506,6 +585,10 @@ impl<'a, 'b> PartReader<'a, 'b> {
     }
 
     fn para(&mut self, el: &Element, path: &[usize]) -> Para {
+        self.noted += self.fields.iter().map(|f| std::mem::size_of::<FieldState>() + f.instr.len()).sum::<usize>();
+        if self.noted > MAX_FIELD_NOTES {
+            self.refused.get_or_insert(FIELDS_TOO_DEEP);
+        }
         let mut para = Para {
             ppr: ParaProps::default(),
             mark: RunProps::default(),
@@ -553,7 +636,7 @@ impl<'a, 'b> PartReader<'a, 'b> {
                         .and_then(|id| self.pkg.rel_by_id(&self.part, id))
                         .map(|r| r.target.clone())
                         .or_else(|| attr(c, "anchor").map(|a| format!("#{a}")));
-                    self.inline_children(c, target.as_deref().or(link), &here, runs);
+                    self.wrapped_inline(c, target.as_deref().or(link), &here, runs);
                 }
                 "fldSimple" => {
                     let instr = attr(c, "instr").unwrap_or("");
@@ -576,14 +659,14 @@ impl<'a, 'b> PartReader<'a, 'b> {
                                 item_src: vec![0],
                             });
                         }
-                        None => self.inline_children(c, link, &here, runs),
+                        None => self.wrapped_inline(c, link, &here, runs),
                     }
                 }
-                "ins" | "smartTag" | "customXml" | "dir" | "bdo" | "moveTo" => self.inline_children(c, link, &here, runs),
+                "ins" | "smartTag" | "customXml" | "dir" | "bdo" | "moveTo" => self.wrapped_inline(c, link, &here, runs),
                 "sdt" => {
                     if let Some((si, content)) = c.elements().enumerate().find(|(_, e)| e.local() == "sdtContent") {
                         here.push(si);
-                        self.inline_children(content, link, &here, runs);
+                        self.wrapped_inline(content, link, &here, runs);
                     }
                 }
                 "oMathPara" | "oMath" => {
@@ -773,6 +856,13 @@ impl<'a, 'b> PartReader<'a, 'b> {
         t
     }
 
+    fn wrapped_cells(&mut self, el: &Element, path: &[usize], out: &mut Vec<Cell>) {
+        if self.wrap() {
+            self.cells(el, path, out);
+            self.wraps -= 1;
+        }
+    }
+
     fn cells(&mut self, row: &Element, path: &[usize], out: &mut Vec<Cell>) {
         for (ci, tc) in row.elements().enumerate() {
             let mut here = path.to_vec();
@@ -782,9 +872,9 @@ impl<'a, 'b> PartReader<'a, 'b> {
                 "sdt" | "customXml" => {
                     if let Some((si, content)) = tc.elements().enumerate().find(|(_, e)| e.local() == "sdtContent") {
                         here.push(si);
-                        self.cells(content, &here, out);
+                        self.wrapped_cells(content, &here, out);
                     } else if tc.local() == "customXml" {
-                        self.cells(tc, &here, out);
+                        self.wrapped_cells(tc, &here, out);
                     }
                     continue;
                 }
@@ -793,7 +883,7 @@ impl<'a, 'b> PartReader<'a, 'b> {
             let mut cell = Cell { span: 1, vmerge: VMerge::None, borders: Borders::default(), fill: None, mar: Margins::default(), valign: VAlign::Top, blocks: Vec::new() };
             if let Some(tcpr) = tc.child("tcPr") {
                 if let Some(s) = tcpr.child("gridSpan").and_then(|e| num_attr(e, "val")) {
-                    cell.span = (s as usize).max(1);
+                    cell.span = (s as usize).clamp(1, MAX_SPAN);
                 }
                 if let Some(v) = tcpr.child("vMerge") {
                     cell.vmerge = if val(v).is_some_and(|x| x == "restart") { VMerge::Restart } else { VMerge::Continue };

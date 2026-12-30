@@ -26,8 +26,6 @@ fn chars(s: &str) -> Vec<char> {
     s.chars().collect()
 }
 
-const MAX_TEXT: usize = 32_767;
-
 fn text_ok(s: String) -> R {
     if s.chars().count() > MAX_TEXT {
         Err(ErrKind::Value)
@@ -97,6 +95,8 @@ fn substitute(s: &str, old: &str, new: &str, instance: Option<usize>) -> String 
         return s.to_string();
     }
     match instance {
+        // Too long however the characters fall: stop at a length `text_ok` refuses.
+        None if new.len() > 4 && s.matches(old).count() * new.len() > 4 * MAX_TEXT => " ".repeat(MAX_TEXT + 1),
         None => s.replace(old, new),
         Some(k) => {
             let mut out = String::new();
@@ -122,7 +122,7 @@ fn substitute(s: &str, old: &str, new: &str, instance: Option<usize>) -> String 
 /// Every string of a value (a range read densely, so empty cells give "").
 fn strings_of(cx: &Ctx, v: &Value) -> Result<Vec<String>, ErrKind> {
     let arr = match v {
-        Value::Ref(_) | Value::Array(_) => cx.array(v),
+        Value::Ref(_) | Value::Array(_) => cx.array(v)?,
         other => Rc::new(Array::scalar(other.clone())),
     };
     arr.data.iter().map(to_text).collect()
@@ -131,7 +131,7 @@ fn strings_of(cx: &Ctx, v: &Value) -> Result<Vec<String>, ErrKind> {
 /// A delimiter argument: one text or an array of texts.
 fn delims(cx: &Ctx, v: &Value) -> Result<Vec<String>, ErrKind> {
     match v {
-        Value::Ref(_) | Value::Array(_) => cx.array(v).data.iter().map(to_text).collect(),
+        Value::Ref(_) | Value::Array(_) => cx.array(v)?.data.iter().map(to_text).collect(),
         other => Ok(vec![to_text(other)?]),
     }
 }
@@ -249,6 +249,7 @@ fn textsplit(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     let rows: Vec<String> = if row_d.is_empty() { vec![s] } else { split_by(&s, &row_d, ci, ignore) };
     let grid: Vec<Vec<String>> = rows.iter().map(|r| if col_d.is_empty() { vec![r.clone()] } else { split_by(r, &col_d, ci, ignore) }).collect();
     let width = grid.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
+    room(grid.len().saturating_mul(width), (grid.len() * width).saturating_mul(pad.text_len()))?;
     let mut data = Vec::new();
     for r in &grid {
         for i in 0..width {
@@ -349,6 +350,9 @@ pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
             for e in a {
                 for s in strings_of(cx, &cx.ev(e, f))? {
                     out.push_str(&s);
+                    if out.len() > 4 * MAX_TEXT {
+                        return Err(ErrKind::Value);
+                    }
                 }
             }
             text_ok(out)
@@ -378,6 +382,9 @@ pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
                     out.push_str(&ds[(i - 1) % ds.len()]);
                 }
                 out.push_str(p);
+                if out.len() > 4 * MAX_TEXT {
+                    return Err(ErrKind::Value);
+                }
             }
             text_ok(out)
         })(),

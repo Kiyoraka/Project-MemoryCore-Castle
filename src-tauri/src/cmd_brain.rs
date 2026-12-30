@@ -358,18 +358,6 @@ pub async fn brain_use(kind: String, app: AppHandle, store: State<'_, SettingsSt
     .await
 }
 
-/// Waits until the session shows no question; false when it ends or another takes its place meanwhile.
-fn when_answered(session: impl Fn() -> Option<u64>, asks: impl Fn() -> bool, wait: impl Fn()) -> bool {
-    let first = session();
-    while first.is_some() && session() == first {
-        if !asks() {
-            return true;
-        }
-        wait();
-    }
-    false
-}
-
 /// The days from `ms` to `day`, oldest first: a week at most, and that day alone when the time is not known.
 fn days_since(ms: i64, day: &str) -> Vec<String> {
     let first = if ms > 0 { stamp(ms)[..10].to_string() } else { day.to_string() };
@@ -394,7 +382,7 @@ fn tell_main(app: &AppHandle, settings: &Settings, choice: &Choice, houses: &Hou
         std::thread::spawn(move || {
             let host = &app.state::<crate::session::MainHost>().0;
             // a question open there would take the note's Enter for its answer
-            if when_answered(|| host.started().map(|(id, _)| id), || crate::unstick::asks_now(host), || std::thread::sleep(ASK_AGAIN)) {
+            if crate::unstick::when_free(|| host.started().map(|(id, _)| id), || crate::unstick::asks_now(host), || std::thread::sleep(ASK_AGAIN), || false) {
                 let _ = crate::messages::send_message(note, None, app.clone());
             }
         });
@@ -845,12 +833,13 @@ mod tests {
     fn the_note_waits_for_the_question_and_goes_only_to_the_same_session() {
         use std::cell::Cell;
         let (waits, at) = (Cell::new(0), Cell::new(Some(7)));
-        assert!(when_answered(|| at.get(), || waits.get() < 3, || waits.set(waits.get() + 1)));
-        assert_eq!(waits.get(), 3);
-        assert!(when_answered(|| at.get(), || false, || panic!("nothing to wait for")));
-        assert!(!when_answered(|| at.get(), || true, || at.set(Some(8))), "another session took its place");
+        use crate::unstick::when_free;
+        assert!(when_free(|| at.get(), || waits.get() < 3, || waits.set(waits.get() + 1), || false));
+        assert_eq!(waits.get(), 4, "gone on two looks");
+        assert!(when_free(|| at.get(), || false, || panic!("nothing to wait for"), || false));
+        assert!(!when_free(|| at.get(), || true, || at.set(Some(8)), || false), "another session took its place");
         at.set(None);
-        assert!(!when_answered(|| at.get(), || false, || {}), "nobody is awake");
+        assert!(!when_free(|| at.get(), || false, || {}, || false), "nobody is awake");
     }
 
     #[test]

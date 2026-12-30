@@ -6,6 +6,7 @@
 //! A drawing runs on its own thread, one at a time, and a failure posts nothing: it goes to the
 //! room log.
 
+use crate::answer::{self, Within};
 use crate::chatroom::Room;
 use crate::settings::{Settings, SettingsStore};
 use serde::{Deserialize, Serialize};
@@ -116,7 +117,7 @@ fn openai_draw(key: &str, brief: &str, quality: &str) -> Result<Vec<u8>, String>
         .send()
         .map_err(|_| "OpenAI could not be reached.".to_string())?;
     let status = answer.status().as_u16();
-    let body: Value = answer.json().map_err(|_| "OpenAI sent something unreadable.".to_string())?;
+    let body: Value = answer.json_within(answer::MEDIA, Duration::from_secs(300)).map_err(|_| "OpenAI sent something unreadable.".to_string())?;
     if !(200..300).contains(&status) {
         // the provider's own words (a refusal by its safety check, a spent balance), never the key
         let said = body.pointer("/error/message").and_then(Value::as_str).unwrap_or("the request was refused");

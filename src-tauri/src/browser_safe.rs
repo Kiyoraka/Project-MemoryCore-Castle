@@ -7,6 +7,7 @@
 //! the member's own (Settings > Keys, "Google Safe Browsing"); without one this is quietly off and
 //! the other guards still run.
 
+use crate::answer::{self, Within};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use serde_json::{json, Value};
@@ -443,10 +444,14 @@ pub fn find_body(prefixes: &[Vec<u8>], states: &[String], platforms: &[String]) 
     })
 }
 
+const ASK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+/// The first update brings every list whole: millions of 4-byte prefixes as base64, tens of MB.
+const LISTS_MAX: u64 = 128 * 1024 * 1024;
+
 fn client() -> Option<reqwest::blocking::Client> {
     reqwest::blocking::Client::builder()
         .user_agent(concat!("MemoryCoreCastle/", env!("CARGO_PKG_VERSION")))
-        .timeout(std::time::Duration::from_secs(20))
+        .timeout(ASK_TIMEOUT)
         .build()
         .ok()
 }
@@ -474,7 +479,7 @@ pub fn confirm(url: &str, key: Option<&str>) -> Option<Threat> {
         platforms.dedup();
         (ask, safe.lists.iter().map(|l| l.state.clone()).collect::<Vec<_>>(), platforms)
     };
-    let answer: Value = client()?.post(format!("{BASE}/fullHashes:find?key={key}")).json(&find_body(&ask, &states, &platforms)).send().ok()?.json().ok()?;
+    let answer: Value = client()?.post(format!("{BASE}/fullHashes:find?key={key}")).json(&find_body(&ask, &states, &platforms)).send().ok()?.json_within(answer::JSON, ASK_TIMEOUT).ok()?;
     let (found, clean_for) = read_matches(&answer);
     let mut safe = safe().write().unwrap();
     safe.next_find = t + seconds(answer.get("minimumWaitDuration")) as i64;
@@ -577,7 +582,7 @@ fn save(folder: &Path) {
 fn update_once(key: &str, folder: &Path) -> Result<f64, String> {
     let client = client().ok_or("no client")?;
     if safe().read().unwrap().lists.is_empty() {
-        let available: Value = client.get(format!("{BASE}/threatLists?key={key}")).send().map_err(|_| "unreachable")?.json().map_err(|_| "bad answer")?;
+        let available: Value = client.get(format!("{BASE}/threatLists?key={key}")).send().map_err(|_| "unreachable")?.json_within(answer::JSON, ASK_TIMEOUT).map_err(|_| "bad answer")?;
         let picked = pick_lists(&available);
         if picked.is_empty() {
             return Err("no lists".into());
@@ -604,7 +609,7 @@ fn update_once(key: &str, folder: &Path) -> Result<f64, String> {
     if !response.status().is_success() {
         return Err(format!("answered {}", response.status().as_u16()));
     }
-    let answer: Value = response.json().map_err(|_| "bad answer")?;
+    let answer: Value = response.json_within(LISTS_MAX, ASK_TIMEOUT).map_err(|_| "bad answer")?;
     {
         let mut safe = safe().write().unwrap();
         for update in answer["listUpdateResponses"].as_array().into_iter().flatten() {

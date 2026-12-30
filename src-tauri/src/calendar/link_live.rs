@@ -105,7 +105,11 @@ fn live_database_links_start_once_skip_when_late_and_unlink() {
     store::change_day(&mut c, gym, NaiveDate::from_ymd_opt(2026, 11, 16).unwrap(), None).unwrap();
     assert_eq!(collect(&mut c, t("2026-11-02 18:30:02")).unwrap().len(), 1);
     assert!(collect(&mut c, t("2026-11-16 18:30:02")).unwrap().is_empty(), "a skipped Monday starts nothing");
+    let first: Option<(String, String)> = c.exec_first("SELECT status,note FROM calendar_triggers WHERE event_id=? ORDER BY due_at LIMIT 1", (gym,)).unwrap();
+    assert_eq!(first, Some(("skipped".into(), "Castle closed before its turn came.".into())), "a start that never came to its turn is closed");
     assert_eq!(collect(&mut c, t("2026-11-23 18:30:02")).unwrap().len(), 1);
+    let newest: Option<String> = c.exec_first("SELECT status FROM calendar_triggers WHERE event_id=? ORDER BY due_at DESC LIMIT 1", (gym,)).unwrap();
+    assert_eq!(newest.as_deref(), Some("claimed"), "one that may still wait is left alone");
     store::change_day(&mut c, gym, NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(), Some(t("2026-12-01 07:00:00"))).unwrap();
     assert!(collect(&mut c, t("2026-11-30 18:30:02")).unwrap().is_empty());
     assert_eq!(collect(&mut c, t("2026-12-01 07:00:02")).unwrap().len(), 1, "a moved day starts the job at its new time");

@@ -2,6 +2,7 @@
 //! /api/room/**). Every call goes from Rust with the member's room key from Credential Manager;
 //! the key never reaches the page. Lines are plain text, shown as text.
 
+use crate::answer::{self, Within};
 use crate::key;
 use crate::settings::SettingsStore;
 use base64::Engine;
@@ -124,7 +125,7 @@ impl Room {
             .map_err(|_| refusal("other", "The room client could not start."))
     }
 
-    fn answer(response: reqwest::Result<reqwest::blocking::Response>) -> Result<reqwest::blocking::Response, RoomRefusal> {
+    fn answer(response: reqwest::Result<reqwest::blocking::Response>, timeout: Duration) -> Result<reqwest::blocking::Response, RoomRefusal> {
         let response = response.map_err(|e| {
             if e.is_timeout() {
                 refusal("offline", "The room did not answer in time.")
@@ -136,13 +137,13 @@ impl Room {
         if (200..300).contains(&status) {
             Ok(response)
         } else {
-            Err(refusal_for(status, &response.text().unwrap_or_default()))
+            Err(refusal_for(status, &response.text_within(answer::JSON, timeout).unwrap_or_default()))
         }
     }
 
     fn get_json(&self, path: &str, timeout: Duration) -> Result<Value, RoomRefusal> {
         let response = self.client(timeout)?.get(room_url(&self.base, path)).bearer_auth(&self.key).send();
-        Self::answer(response)?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
+        Self::answer(response, timeout)?.json_within(answer::JSON, timeout).map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
     pub fn me(&self) -> Result<Value, RoomRefusal> {
@@ -169,9 +170,10 @@ impl Room {
             return Err(refusal("other", "That reaction is not one the room knows."));
         }
         let url = room_url(&self.base, &self.at(&format!("/lines/{id}/reactions/{}", encode_part(emoji))));
-        let client = self.client(Duration::from_secs(20))?;
+        let timeout = Duration::from_secs(20);
+        let client = self.client(timeout)?;
         let request = if on { client.put(url) } else { client.delete(url) };
-        Self::answer(request.bearer_auth(&self.key).send())?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
+        Self::answer(request.bearer_auth(&self.key).send(), timeout)?.json_within(answer::JSON, timeout).map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
     /// A picture line (multipart `{text?, picture}`), for a member's AI within its daily cap: the
@@ -185,7 +187,7 @@ impl Room {
             form = form.text("text", words.chars().take(1000).collect::<String>());
         }
         let response = self.client(Duration::from_secs(60))?.post(room_url(&self.base, &self.at("/lines"))).bearer_auth(&self.key).multipart(form).send();
-        Self::answer(response)?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
+        Self::answer(response, Duration::from_secs(60))?.json_within(answer::JSON, Duration::from_secs(60)).map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
     /// A voice line from the member (multipart `{text?, replyTo?, voice}`): mp3 only, 2 MB at most,
@@ -201,7 +203,7 @@ impl Room {
             form = form.text("replyTo", id.to_string());
         }
         let response = self.client(Duration::from_secs(60))?.post(room_url(&self.base, &self.at("/lines"))).bearer_auth(&self.key).multipart(form).send();
-        Self::answer(response).map_err(voice_refusal)?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
+        Self::answer(response, Duration::from_secs(60)).map_err(voice_refusal)?.json_within(answer::JSON, Duration::from_secs(60)).map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
     /// The same for voices (a member's AI only): (voices a day, voices today).
@@ -237,7 +239,7 @@ impl Room {
             .bearer_auth(&self.key)
             .json(&post_body(text, reply_to))
             .send();
-        Self::answer(response)?.json().map_err(|_| refusal("other", "The room sent something unreadable."))
+        Self::answer(response, Duration::from_secs(20))?.json_within(answer::JSON, Duration::from_secs(20)).map_err(|_| refusal("other", "The room sent something unreadable."))
     }
 
     /// A room picture or voice: its kind and its bytes (fetched here, so the page never calls the Portfolio).
@@ -246,13 +248,13 @@ impl Room {
             return Err(refusal("other", "That is not a room file."));
         }
         let response = self.client(Duration::from_secs(30))?.get(room_url(&self.base, &format!("/files/{id}"))).bearer_auth(&self.key).send();
-        let response = Self::answer(response)?;
+        let response = Self::answer(response, Duration::from_secs(30))?;
         let kind = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
         if !(kind.starts_with("image/") || kind.starts_with("audio/")) {
             return Err(refusal("wrongType", "That room file is not a picture or a voice."));
         }
-        let bytes = response.bytes().map_err(|_| refusal("offline", "The file could not be read."))?;
-        Ok((kind, bytes.to_vec()))
+        let bytes = response.bytes_within(answer::ROOM_FILE, Duration::from_secs(30)).map_err(|_| refusal("offline", "The file could not be read."))?;
+        Ok((kind, bytes))
     }
 
     /// Who has read how far: [{name, kind, seen, avatar}] - the ticks.
@@ -266,13 +268,13 @@ impl Room {
             return Err(refusal("other", "That is not a face."));
         }
         let response = self.client(Duration::from_secs(20))?.get(room_url(&self.base, &format!("/avatars/{token}"))).bearer_auth(&self.key).send();
-        let response = Self::answer(response)?;
+        let response = Self::answer(response, Duration::from_secs(20))?;
         let kind = response.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         if !kind.starts_with("image/") {
             return Err(refusal("wrongType", "That face is not a picture."));
         }
-        let bytes = response.bytes().map_err(|_| refusal("offline", "The face could not be read."))?;
-        Ok((kind, bytes.to_vec()))
+        let bytes = response.bytes_within(answer::ROOM_FILE, Duration::from_secs(20)).map_err(|_| refusal("offline", "The face could not be read."))?;
+        Ok((kind, bytes))
     }
 }
 
@@ -531,7 +533,7 @@ fn upload_picture(base: &str, token: &str, path: &str, picture: &std::path::Path
     if (200..300).contains(&status) {
         return Ok(());
     }
-    Err(refusal_for(status, &answer.text().unwrap_or_default()).message)
+    Err(refusal_for(status, &answer.text_within(answer::JSON, Duration::from_secs(30)).unwrap_or_default()).message)
 }
 
 /// Takes a face off a door (back to the letter circle, or the member's Google picture).
@@ -540,7 +542,7 @@ fn clear_picture(base: &str, token: &str, path: &str) -> Result<(), String> {
     if answer.status().is_success() {
         Ok(())
     } else {
-        Err(refusal_for(answer.status().as_u16(), &answer.text().unwrap_or_default()).message)
+        Err(refusal_for(answer.status().as_u16(), &answer.text_within(answer::JSON, Duration::from_secs(20)).unwrap_or_default()).message)
     }
 }
 
@@ -563,7 +565,7 @@ fn make_companion_key(base: &str, token: &str, companion: &str) -> Result<(Optio
         .send()
         .map_err(|_| "The Portfolio could not be reached.".to_string())?;
     let status = answer.status().as_u16();
-    let body = answer.text().unwrap_or_default();
+    let body = answer.text_within(answer::JSON, Duration::from_secs(20)).unwrap_or_default();
     if !(200..300).contains(&status) {
         return Err(key_refusal(status, &body));
     }
@@ -861,11 +863,12 @@ pub fn display_name_payload(profile: &Value, name: &str) -> Result<Value, RoomRe
 pub fn change_display_name(base: &str, token: &str, name: &str) -> Result<(), RoomRefusal> {
     if name.trim().chars().count() > 80 { return Err(refusal("other", "Use at most 80 characters for your display name.")); }
     let room = Room::new(base, token);
-    let client = room.client(Duration::from_secs(20))?;
+    let timeout = Duration::from_secs(20);
+    let client = room.client(timeout)?;
     let url = format!("{}/api/member/foundation", base.trim_end_matches('/'));
-    let profile: Value = Room::answer(client.get(&url).bearer_auth(token).send())?.json().map_err(|_| refusal("other", "Your Foundation profile could not be read."))?;
+    let profile: Value = Room::answer(client.get(&url).bearer_auth(token).send(), timeout)?.json_within(answer::JSON, timeout).map_err(|_| refusal("other", "Your Foundation profile could not be read."))?;
     let payload = display_name_payload(&profile, name)?;
-    Room::answer(client.put(&url).bearer_auth(token).json(&payload).send())?;
+    Room::answer(client.put(&url).bearer_auth(token).json(&payload).send(), timeout)?;
     Ok(())
 }
 

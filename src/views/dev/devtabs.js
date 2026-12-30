@@ -118,9 +118,11 @@ export function devSlotOf(room) {
   return slot < MAX_TABS ? slot : null
 }
 
-// A message typed into a DEV session: one bracketed paste, so a new line never sends it early.
+// A message typed into a DEV session: one bracketed paste, so a new line never sends it early. Control signs in it are
+// left out, for one of them could end the paste (the same rule as the core's paste, messages.rs).
 export function pasted(text) {
-  return `\u001b[200~${text}\u001b[201~`
+  const words = String(text).replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '')
+  return `\u001b[200~${words}\u001b[201~`
 }
 
 // ---------- Plans ----------

@@ -26,6 +26,8 @@ mod fns;
 mod parse;
 mod value;
 #[cfg(test)]
+mod hostile;
+#[cfg(test)]
 mod tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -38,6 +40,7 @@ use super::model::{CellValue, DefinedName, Sheet};
 pub use eval::Key as CellKey;
 pub use fns::{now_serial, set_clock, set_seed, FUNCTIONS, VOLATILE};
 pub use parse::{parse_formula, BinOp, Expr};
+use parse::parse_sized;
 pub use value::{num_to_text, parse_datetime_text, parse_number_text, ErrKind};
 
 /// What the engine needs from the workbook beyond its sheets.
@@ -88,52 +91,63 @@ struct Graph {
     edges: Vec<Vec<usize>>,
 }
 
-/// Collects the references of a formula (names followed into their own references).
-fn collect(e: &Expr, cur: usize, sheet_ix: &HashMap<String, usize>, names: &[DefinedName], deps: &mut Vec<(usize, CellRange)>, volatile: &mut bool, depth: u32) {
+/// The most formula tokens one calculation keeps as trees (about 2 GiB of them at the very worst;
+/// a million formulas of 32 tokens). Formulas past it are left as they are, like text we cannot read.
+const MAX_TOKENS: usize = 32 << 20;
+
+/// The most (formula, formula it reads) pairs the graph lists. A formula whose ranges would pass it
+/// is worked out every time instead, and finds what it reads as it goes.
+const MAX_EDGES: usize = 64 << 20;
+
+/// The most names one formula is followed through (names using names); past it the formula is worked
+/// out every time.
+const MAX_NAMES: usize = 1024;
+
+/// Collects the references of a formula (names followed into their own references, each name once).
+/// The nodes still to visit wait in a list, so neither a long nor a nested formula costs stack.
+fn collect(e: &Expr, cur: usize, sheet_ix: &HashMap<String, usize>, names: &[DefinedName], deps: &mut Vec<(usize, CellRange)>, volatile: &mut bool) {
+    let mut seen: Vec<usize> = Vec::new();
+    let mut bodies: Vec<Expr> = Vec::new();
+    collect_one(e, cur, sheet_ix, names, deps, volatile, &mut seen, &mut bodies);
+    while let Some(x) = bodies.pop() {
+        collect_one(&x, cur, sheet_ix, names, deps, volatile, &mut seen, &mut bodies);
+    }
+}
+
+/// [`collect`] for one tree; the formulas of the names it uses for the first time go on `bodies`.
+#[allow(clippy::too_many_arguments)]
+fn collect_one(e: &Expr, cur: usize, sheet_ix: &HashMap<String, usize>, names: &[DefinedName], deps: &mut Vec<(usize, CellRange)>, volatile: &mut bool, seen: &mut Vec<usize>, bodies: &mut Vec<Expr>) {
     let sheet_of = |s: &Option<String>| -> Option<usize> {
         match s {
             None => Some(cur),
             Some(n) => sheet_ix.get(&n.to_lowercase()).copied(),
         }
     };
-    match e {
-        Expr::Ref { sheet, range } => {
-            if let Some(s) = sheet_of(sheet) {
-                deps.push((s, *range));
-            }
-        }
-        Expr::Name { sheet, name } => {
-            if depth > 16 {
-                return;
-            }
-            let scope = match sheet {
-                Some(n) => sheet_ix.get(&n.to_lowercase()).copied(),
-                None => Some(cur),
-            };
-            let d = names.iter().filter(|d| d.name.eq_ignore_ascii_case(name)).find(|d| d.local_sheet == scope).or_else(|| names.iter().filter(|d| d.name.eq_ignore_ascii_case(name)).find(|d| d.local_sheet.is_none()));
-            if let Some(d) = d {
-                if let Ok(x) = parse_formula(&d.value) {
-                    collect(&x, cur, sheet_ix, names, deps, volatile, depth + 1);
+    let mut todo = vec![e];
+    while let Some(e) = todo.pop() {
+        match e {
+            Expr::Ref { sheet, range } => {
+                if let Some(s) = sheet_of(sheet) {
+                    deps.push((s, *range));
                 }
             }
-        }
-        Expr::Array(rows) => rows.iter().flatten().for_each(|x| collect(x, cur, sheet_ix, names, deps, volatile, depth)),
-        Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::At(x) => collect(x, cur, sheet_ix, names, deps, volatile, depth),
-        Expr::Bin(_, l, r) | Expr::Range(l, r) | Expr::Isect(l, r) => {
-            collect(l, cur, sheet_ix, names, deps, volatile, depth);
-            collect(r, cur, sheet_ix, names, deps, volatile, depth);
-        }
-        Expr::Call(name, args) => {
-            if VOLATILE.contains(&name.as_str()) {
-                *volatile = true;
+            Expr::Name { sheet, name } => {
+                let scope = sheet_of(sheet);
+                let named = || names.iter().enumerate().filter(|(_, d)| d.name.eq_ignore_ascii_case(name));
+                let d = named().find(|(_, d)| d.local_sheet == scope).or_else(|| named().find(|(_, d)| d.local_sheet.is_none()));
+                if let Some((i, d)) = d.filter(|(i, _)| !seen.contains(i)) {
+                    if seen.len() < MAX_NAMES {
+                        seen.push(i);
+                        bodies.extend(parse_formula(&d.value));
+                    } else {
+                        *volatile = true;
+                    }
+                }
             }
-            args.iter().for_each(|x| collect(x, cur, sheet_ix, names, deps, volatile, depth));
+            Expr::Call(name, _) if VOLATILE.contains(&name.as_str()) => *volatile = true,
+            _ => {}
         }
-        Expr::CallExpr(c, args) => {
-            collect(c, cur, sheet_ix, names, deps, volatile, depth);
-            args.iter().for_each(|x| collect(x, cur, sheet_ix, names, deps, volatile, depth));
-        }
-        _ => {}
+        e.parts(&mut todo);
     }
 }
 
@@ -141,15 +155,20 @@ fn build(sheets: &[Sheet], opts: &Options) -> Graph {
     let sheet_ix: HashMap<String, usize> = sheets.iter().enumerate().map(|(i, s)| (s.name.to_lowercase(), i)).collect();
     let mut nodes = Vec::new();
     let mut index = HashMap::new();
+    let mut tokens = 0;
     for (si, sh) in sheets.iter().enumerate() {
         for (&r, row) in &sh.rows {
             for (&c, cell) in &row.cells {
                 let Some(text) = &cell.formula else { continue };
-                let expr = parse_formula(text).ok().map(Rc::new);
+                let expr = if tokens < MAX_TOKENS { parse_sized(text).ok() } else { None };
+                let expr = expr.map(|(e, n)| {
+                    tokens += n;
+                    Rc::new(e)
+                });
                 let mut deps = Vec::new();
                 let mut volatile = false;
                 if let Some(e) = &expr {
-                    collect(e, si, &sheet_ix, opts.names, &mut deps, &mut volatile, 0);
+                    collect(e, si, &sheet_ix, opts.names, &mut deps, &mut volatile);
                 }
                 deps.sort_by_key(|(s, g)| (*s, g.r1, g.c1, g.r2, g.c2));
                 deps.dedup();
@@ -165,9 +184,14 @@ fn build(sheets: &[Sheet], opts: &Options) -> Graph {
     }
     let mut cache: HashMap<(usize, CellRange), Vec<usize>> = HashMap::new();
     let mut edges = Vec::with_capacity(nodes.len());
-    for n in &nodes {
+    let mut listed = 0;
+    for n in &mut nodes {
         let mut out = Vec::new();
         for dep in &n.deps {
+            if listed > MAX_EDGES {
+                n.volatile = true;
+                break;
+            }
             let hits = cache.entry(*dep).or_insert_with(|| {
                 let (s, g) = *dep;
                 let mut v = Vec::new();
@@ -178,6 +202,7 @@ fn build(sheets: &[Sheet], opts: &Options) -> Graph {
                 }
                 v
             });
+            listed += hits.len();
             out.extend_from_slice(hits);
         }
         out.sort_unstable();
@@ -428,7 +453,7 @@ pub fn precedents(sheets: &[Sheet], opts: &Options, key: CellKey) -> Vec<(usize,
     let sheet_ix: HashMap<String, usize> = sheets.iter().enumerate().map(|(i, s)| (s.name.to_lowercase(), i)).collect();
     let mut deps = Vec::new();
     let mut vol = false;
-    collect(&e, key.0, &sheet_ix, opts.names, &mut deps, &mut vol, 0);
+    collect(&e, key.0, &sheet_ix, opts.names, &mut deps, &mut vol);
     deps.sort_by_key(|(s, g)| (*s, g.r1, g.c1, g.r2, g.c2));
     deps.dedup();
     deps
@@ -461,7 +486,7 @@ pub fn is_volatile(formula: &str) -> bool {
     let Ok(e) = parse_formula(formula) else { return false };
     let mut deps = Vec::new();
     let mut vol = false;
-    collect(&e, 0, &HashMap::new(), &[], &mut deps, &mut vol, 0);
+    collect(&e, 0, &HashMap::new(), &[], &mut deps, &mut vol);
     vol
 }
 

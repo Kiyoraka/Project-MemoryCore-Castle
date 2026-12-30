@@ -705,6 +705,12 @@ pub(crate) fn wake(app: &AppHandle, store: &SettingsStore, host: &PtyHost, room:
     wake_with_prompt(app, store, host, room, cols, rows, None)
 }
 
+/// The first words as an argument the CLI cannot take for one of its switches: a message that begins with a dash gets a
+/// space before it. Pure.
+fn as_words(prompt: &str) -> String {
+    if prompt.starts_with('-') { format!(" {prompt}") } else { prompt.to_string() }
+}
+
 pub(crate) fn wake_with_prompt(app: &AppHandle, store: &SettingsStore, host: &PtyHost, room: Room, cols: u16, rows: u16, prompt: Option<&str>) -> Result<(), String> {
     wake_as(app, store, host, room, cols, rows, prompt, false)
 }
@@ -812,7 +818,7 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
             args.push("--".to_string());
         }
         args.extend(first_words(settings.cli).map(str::to_string));
-        args.push(prompt.clone());
+        args.push(as_words(prompt));
     }
     let started = host.start(
         pty::launch_command(&program, &folder, &vars, &args),
@@ -1004,6 +1010,12 @@ pub fn worldsmith_close(smith: State<WorldsmithHost>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_that_begins_with_a_dash_is_words_and_no_switch() {
+        assert_eq!(as_words("--dangerously-skip-permissions"), " --dangerously-skip-permissions");
+        assert_eq!(as_words("good morning - tea?"), "good morning - tea?");
+    }
     use std::path::Path;
 
     fn folder(name: &str) -> PathBuf {

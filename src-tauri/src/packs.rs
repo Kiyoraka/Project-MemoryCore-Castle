@@ -12,6 +12,7 @@
 //!   permissions name - never the internet, a terminal or CLI, keys, Settings, other rooms' data,
 //!   or files outside itself.
 
+use crate::answer::{self, Within};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -757,9 +758,10 @@ pub fn serve(packs: &BTreeMap<String, VerifiedPack>, url_path: &str) -> Result<(
 }
 
 /// The `castlepack` address (on Windows `http://castlepack.localhost/<id>/<file>`).
-pub fn protocol<R: tauri::Runtime>(_ctx: tauri::UriSchemeContext<'_, R>, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+pub fn protocol<R: tauri::Runtime>(ctx: tauri::UriSchemeContext<'_, R>, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     let path = request.uri().path().to_string();
-    let answer = serve(&verified(), &path);
+    // a website in BROWSER is told nothing of the packs that are open
+    let answer = if crate::asset_door::is_own_window(ctx.webview_label()) { serve(&verified(), &path) } else { Err(404) };
     // a sealed frame has no origin of its own ("null"), and its module scripts load in CORS mode:
     // the pack's own files may be read by it (they are not secret; the pack still reaches no network)
     let builder = tauri::http::Response::builder()
@@ -956,9 +958,11 @@ pub struct ShelfPack {
     pub installed: Option<String>,
 }
 
+const SHELF_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn shelf_client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
+        .timeout(SHELF_TIMEOUT)
         .user_agent("MemoryCoreCastle")
         .build()
         .map_err(|_| "The shelf could not be reached.".to_string())
@@ -981,7 +985,7 @@ pub fn shelf_words(status: u16, body: &str) -> String {
 pub fn shelf_list(base: &str, token: &str) -> Result<Vec<ShelfPack>, String> {
     let r = shelf_client()?.get(format!("{base}/api/member/tech/packs")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
     let status = r.status().as_u16();
-    let body = r.text().unwrap_or_default();
+    let body = r.text_within(answer::LIST, SHELF_TIMEOUT).unwrap_or_default();
     if status != 200 {
         return Err(shelf_words(status, &body));
     }
@@ -995,7 +999,7 @@ pub fn shelf_research(base: &str, token: &str, id: &str) -> Result<serde_json::V
     }
     let r = shelf_client()?.post(format!("{base}/api/member/tech/packs/{id}/research")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
     let status = r.status().as_u16();
-    let body = r.text().unwrap_or_default();
+    let body = r.text_within(answer::LIST, SHELF_TIMEOUT).unwrap_or_default();
     if status != 200 {
         return Err(shelf_words(status, &body));
     }
@@ -1010,7 +1014,7 @@ pub fn shelf_download(base: &str, token: &str, id: &str) -> Result<(Vec<u8>, Str
     let r = shelf_client()?.get(format!("{base}/api/member/tech/packs/{id}/download")).bearer_auth(token).send().map_err(|_| "The shelf could not be reached.".to_string())?;
     let status = r.status().as_u16();
     let said = r.headers().get("X-Pack-Fingerprint").and_then(|h| h.to_str().ok()).unwrap_or("").to_lowercase();
-    let bytes = r.bytes().map_err(|_| "The download stopped.".to_string())?.to_vec();
+    let bytes = r.bytes_within(answer::DOWNLOAD, SHELF_TIMEOUT).map_err(|_| "The download stopped.".to_string())?;
     if status != 200 {
         return Err(shelf_words(status, &String::from_utf8_lossy(&bytes)));
     }

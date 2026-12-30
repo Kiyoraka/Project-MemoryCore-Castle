@@ -6,7 +6,7 @@
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-use super::super::cellref::CellRange;
+use super::super::cellref::{CellRange, MAX_ROWS};
 use super::super::model::CellValue;
 use super::super::numfmt::{serial_to_ymd, ymd_to_serial};
 use super::eval::Lambda;
@@ -90,30 +90,80 @@ pub struct Area {
     pub range: CellRange,
 }
 
+/// The longest text a cell or a value may hold.
+pub const MAX_TEXT: usize = 32_767;
+
+/// The most cells one array may have: sixteen full columns, 512 MiB of values.
+pub const MAX_CELLS: usize = 16 * MAX_ROWS as usize;
+
+/// The most bytes (values and their text) all the arrays alive at one moment may take. A formula
+/// that needs more answers `#NUM!`, the error for a result too large to work out; the allocator's own
+/// answer would be to end the whole program.
+const MAX_HELD: usize = 1 << 30;
+
+thread_local! {
+    static HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Asked before an array of `cells` values with `text` bytes of text is built.
+pub fn room(cells: usize, text: usize) -> Result<(), ErrKind> {
+    let bytes = cells.saturating_mul(std::mem::size_of::<Value>()).saturating_add(text);
+    if cells > MAX_CELLS || HELD.with(|h| h.get()).saturating_add(bytes) > MAX_HELD {
+        return Err(ErrKind::Num);
+    }
+    Ok(())
+}
+
+/// The bytes one array counts for in [`MAX_HELD`], given back when it goes.
+#[derive(Debug)]
+struct Held(usize);
+
+impl Held {
+    fn of(data: &[Value]) -> Held {
+        let text: usize = data.iter().map(Value::text_len).sum();
+        let n = std::mem::size_of_val(data) + text;
+        HELD.with(|h| h.set(h.get() + n));
+        Held(n)
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        HELD.with(|h| h.set(h.get().saturating_sub(self.0)));
+    }
+}
+
 /// A rectangle of plain values (never a reference or an array inside), row by row.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Array {
     pub rows: usize,
     pub cols: usize,
     pub data: Vec<Value>,
+    held: Held,
 }
 
 impl Array {
     pub fn new(rows: usize, cols: usize, data: Vec<Value>) -> Array {
         debug_assert_eq!(rows * cols, data.len());
-        Array { rows, cols, data }
+        let held = Held::of(&data);
+        Array { rows, cols, data, held }
+    }
+
+    /// The bytes this array takes, its text included.
+    pub fn bytes(&self) -> usize {
+        self.held.0
     }
 
     pub fn scalar(v: Value) -> Array {
-        Array { rows: 1, cols: 1, data: vec![v] }
+        Array::new(1, 1, vec![v])
     }
 
     pub fn column(data: Vec<Value>) -> Array {
-        Array { rows: data.len(), cols: 1, data }
+        Array::new(data.len(), 1, data)
     }
 
     pub fn row(data: Vec<Value>) -> Array {
-        Array { rows: 1, cols: data.len(), data }
+        Array::new(1, data.len(), data)
     }
 
     pub fn get(&self, r: usize, c: usize) -> &Value {
@@ -139,7 +189,7 @@ impl Array {
                 data.push(self.get(r, c).clone());
             }
         }
-        Array { rows: self.cols, cols: self.rows, data }
+        Array::new(self.cols, self.rows, data)
     }
 }
 
@@ -157,6 +207,14 @@ pub enum Value {
 }
 
 impl Value {
+    /// The bytes of a text value, 0 for the others.
+    pub fn text_len(&self) -> usize {
+        match self {
+            Value::Text(s) => s.len(),
+            _ => 0,
+        }
+    }
+
     /// True for an array or a reference of more than one cell.
     pub fn is_multi(&self) -> bool {
         match self {

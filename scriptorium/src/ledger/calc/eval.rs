@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use super::super::cellref::{CellRange, MAX_COLS, MAX_ROWS};
 use super::super::model::{CellValue, DefinedName, Sheet};
-use super::parse::{parse_formula, BinOp, Expr};
+use super::parse::{parse_formula, BinOp, Expr, Step};
 use super::value::*;
 
 /// (sheet index, row, col), 0-based.
@@ -72,11 +72,40 @@ pub struct Ctx<'a> {
     pub pending: HashMap<Key, Rc<Expr>>,
     in_progress: RefCell<HashSet<Key>>,
     unsupported: Cell<bool>,
+    /// Names and LAMBDA calls open inside each other.
     depth: Cell<u32>,
+    /// How much of the stack's allowance ([`MAX_WEIGHT`]) the evaluation under way has used.
+    weight: Cell<u32>,
+    /// Evaluation steps the current cell has taken ([`MAX_STEPS`]).
+    steps: Cell<u32>,
+    /// The cells being worked out inside each other, innermost last.
+    open: RefCell<Vec<Key>>,
+    /// Set when a cell met on the way had no room left: it is worked out from a fresh start, and the
+    /// cells that wanted it start again after it.
+    deferred: Cell<Option<Key>>,
+    /// Bytes of text in `results`.
+    result_text: Cell<usize>,
     name_cache: RefCell<HashMap<String, Option<Rc<Expr>>>>,
 }
 
 const MAX_DEPTH: u32 = 96;
+
+/// The stack's allowance for one evaluation, counted instead of measured so that every build gives
+/// the same answer: a step into an operand weighs 1 (a name, a call on a value, a row of operators 2),
+/// a worksheet function [`CALL_WEIGHT`], a cell worked out on demand [`CELL_WEIGHT`]. Chosen so that
+/// the heaviest path fits a 2 MiB stack in a debug build with half a megabyte to spare, while 64
+/// functions inside each other (the spreadsheet's own limit) and a LAMBDA calling itself
+/// [`MAX_DEPTH`] times still fit.
+const MAX_WEIGHT: u32 = 1200;
+const CALL_WEIGHT: u32 = 5;
+const CELL_WEIGHT: u32 = 3;
+
+/// The most steps one cell's formula may take: names or LAMBDAs that use each other twice double the
+/// work at every level, and would never end.
+const MAX_STEPS: u32 = 5_000_000;
+
+/// The most bytes of text one pass keeps as results.
+const MAX_RESULT_TEXT: usize = 512 << 20;
 
 impl<'a> Ctx<'a> {
     pub fn new(sheets: &'a [Sheet], names: &'a [DefinedName], date1904: bool, pending: HashMap<Key, Rc<Expr>>) -> Ctx<'a> {
@@ -102,6 +131,11 @@ impl<'a> Ctx<'a> {
             in_progress: RefCell::new(HashSet::new()),
             unsupported: Cell::new(false),
             depth: Cell::new(0),
+            weight: Cell::new(0),
+            steps: Cell::new(0),
+            open: RefCell::new(Vec::new()),
+            deferred: Cell::new(None),
+            result_text: Cell::new(0),
             name_cache: RefCell::new(HashMap::new()),
         }
     }
@@ -128,8 +162,11 @@ impl<'a> Ctx<'a> {
             return cell_to_value(v);
         }
         if let Some(e) = self.pending.get(&k).cloned() {
+            if self.deferred.get().is_some() {
+                return Value::Blank;
+            }
             if !self.in_progress.borrow().contains(&k) {
-                self.compute(k, &e);
+                self.work_out(k, &e);
                 if let Some(v) = self.results.borrow().get(&k) {
                     return cell_to_value(v);
                 }
@@ -141,25 +178,102 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// Works out one formula cell into `results` (and `spills`).
+    /// Works out one formula cell into `results` (and `spills`). Cells it reads on demand (through
+    /// INDIRECT or OFFSET) are worked out inside it while there is room; a longer chain goes on from
+    /// the cell where the room ended, and comes back.
     pub fn compute(&self, k: Key, e: &Expr) {
+        if self.work_out(k, e) {
+            return;
+        }
+        let mut chain = vec![k];
+        while let Some(&k) = chain.last() {
+            match self.deferred.take() {
+                Some(d) => {
+                    self.in_progress.borrow_mut().insert(k);
+                    chain.push(d);
+                }
+                None => {
+                    chain.pop();
+                    continue;
+                }
+            }
+            while let Some(&k) = chain.last() {
+                let e = self.pending.get(&k).cloned();
+                if !e.map_or(true, |e| self.work_out(k, &e)) {
+                    break;
+                }
+                chain.pop();
+            }
+        }
+    }
+
+    /// One try at a cell: `false` when something it reads was deferred (nothing is kept then).
+    fn work_out(&self, k: Key, e: &Expr) -> bool {
         self.in_progress.borrow_mut().insert(k);
-        let saved = self.unsupported.replace(false);
+        self.open.borrow_mut().push(k);
+        let unsupported = self.unsupported.replace(false);
+        let depth = self.depth.replace(0);
+        let steps = self.steps.replace(0);
+        let weight = self.weight.get();
+        self.weight.set(weight + CELL_WEIGHT);
         let f = Frame::at(k.0, k.1, k.2);
         let v = self.eval_top(e, &f);
-        let unsup = self.unsupported.replace(saved);
-        let old = self.sheets.get(k.0).and_then(|s| s.cell(k.1, k.2)).map(|c| c.value.clone()).unwrap_or(CellValue::Empty);
-        let cv = if unsup && !old.is_empty() {
-            old
-        } else {
-            let (cv, spill) = self.finish(v, &f);
-            if let Some(a) = spill {
-                self.spills.borrow_mut().insert(k, a);
+        let unsup = self.unsupported.replace(unsupported);
+        if self.deferred.get().is_none() {
+            let old = if unsup { self.sheets.get(k.0).and_then(|s| s.cell(k.1, k.2)).map(|c| c.value.clone()).filter(|v| !v.is_empty()) } else { None };
+            let cv = old.unwrap_or_else(|| {
+                let (cv, spill) = self.finish(v, &f);
+                if let Some(a) = spill.filter(|_| self.deferred.get().is_none()) {
+                    self.spills.borrow_mut().insert(k, a);
+                }
+                cv
+            });
+            if self.deferred.get().is_none() {
+                self.keep(k, cv);
             }
-            cv
-        };
-        self.results.borrow_mut().insert(k, cv);
+        }
+        self.weight.set(weight);
+        self.steps.set(steps);
+        self.depth.set(depth);
+        self.open.borrow_mut().pop();
         self.in_progress.borrow_mut().remove(&k);
+        self.deferred.get().is_none()
+    }
+
+    fn keep(&self, k: Key, mut cv: CellValue) {
+        if let CellValue::Text(s) = &cv {
+            let total = self.result_text.get() + s.len();
+            if total > MAX_RESULT_TEXT {
+                cv = CellValue::Error(ErrKind::Num.text().into());
+            } else {
+                self.result_text.set(total);
+            }
+        }
+        self.results.borrow_mut().insert(k, cv);
+    }
+
+    /// Takes `w` of the stack's allowance for a step inside; `None` when it is used up. Then a cell
+    /// that was being read on demand is deferred, and only a formula that is too deep all by itself
+    /// answers `#NUM!`.
+    fn enter(&self, w: u32) -> Option<u32> {
+        if self.deferred.get().is_some() {
+            return None;
+        }
+        let steps = self.steps.get().saturating_add(1);
+        self.steps.set(steps);
+        let before = self.weight.get();
+        if steps > MAX_STEPS {
+            return None;
+        }
+        if before + w > MAX_WEIGHT {
+            let open = self.open.borrow();
+            if open.len() > 1 {
+                self.deferred.set(open.last().copied());
+            }
+            return None;
+        }
+        self.weight.set(before + w);
+        Some(before)
     }
 
     /// A formula's final value as a cell value (plus the whole array when it spills).
@@ -182,8 +296,19 @@ impl<'a> Ctx<'a> {
     /// Evaluates a formula's root; a final `+`/`-` whose result is a rounding crumb of its
     /// operands (`=0.3-0.2-0.1`) answers 0, as the spreadsheet does.
     pub fn eval_top(&self, e: &Expr, f: &Frame) -> Value {
-        if let Expr::Bin(op @ (BinOp::Add | BinOp::Sub), l, r) = e {
-            let a = self.eval(l, f);
+        let sum = match e {
+            Expr::Bin(op, l, r) => Some((op, l, &[][..], &**r)),
+            Expr::Row(first, steps) => match steps.split_last() {
+                Some((Step::Bin(op, r), before)) => Some((op, first, before, r)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((op @ (BinOp::Add | BinOp::Sub), first, before, r)) = sum {
+            let mut a = self.eval(first, f);
+            for s in before {
+                a = self.step(s, a, f);
+            }
             let b = self.eval(r, f);
             let (sa, sb) = (self.scalar(a.clone(), f), self.scalar(b.clone(), f));
             let v = self.binary(*op, a, b);
@@ -197,70 +322,125 @@ impl<'a> Ctx<'a> {
         self.eval(e, f)
     }
 
+    /// The frames of this and of what it calls lie on the stack once for every level of a formula, so
+    /// each kind of node has a function of its own.
     pub fn eval(&self, e: &Expr, f: &Frame) -> Value {
+        let w = match e {
+            Expr::Call(..) => CALL_WEIGHT,
+            Expr::CallExpr(..) | Expr::Name { .. } | Expr::Row(..) => 2,
+            Expr::Neg(_) | Expr::Plus(_) | Expr::Percent(_) | Expr::At(_) | Expr::Bin(..) | Expr::Range(..) | Expr::Isect(..) | Expr::Array(_) => 1,
+            _ => return self.leaf(e, f),
+        };
+        let Some(before) = self.enter(w) else { return Value::Err(ErrKind::Num) };
+        let v = match e {
+            Expr::Name { sheet, name } => self.eval_name(sheet.as_deref(), name, f),
+            Expr::Call(name, args) => self.call(name, args, f),
+            Expr::Bin(op, l, r) => self.operator(*op, l, r, f),
+            Expr::Row(first, steps) => self.row(first, steps, f),
+            Expr::Plus(x) => self.eval(x, f),
+            _ => self.other(e, f),
+        };
+        self.weight.set(before);
+        v
+    }
+
+    #[inline(never)]
+    fn leaf(&self, e: &Expr, f: &Frame) -> Value {
         match e {
             Expr::Num(n) => Value::Num(*n),
             Expr::Str(s) => Value::Text(s.clone()),
             Expr::Bool(b) => Value::Bool(*b),
             Expr::Err(k) => Value::Err(*k),
             Expr::Missing => Value::Blank,
-            Expr::Bad(_) => Value::Err(ErrKind::Ref),
             Expr::Ref { sheet, range } => match self.sheet_of(sheet, f) {
                 Some(s) => Value::Ref(Area { sheet: s, range: *range }),
                 None => Value::Err(ErrKind::Ref),
             },
-            Expr::Name { sheet, name } => self.eval_name(sheet.as_deref(), name, f),
-            Expr::Array(rows) => {
-                let r = rows.len();
-                let c = rows.first().map(|x| x.len()).unwrap_or(0);
-                let data = rows.iter().flatten().map(|x| self.eval(x, f)).collect();
-                Value::Array(Rc::new(Array::new(r, c, data)))
-            }
-            Expr::Neg(x) => {
-                let v = self.eval(x, f);
-                self.lift(vec![v], &|a| match to_num(&a[0]) {
-                    Ok(n) => Value::Num(-n),
-                    Err(e) => Value::Err(e),
-                })
-            }
-            Expr::Plus(x) => self.eval(x, f),
-            Expr::Percent(x) => {
-                let v = self.eval(x, f);
-                self.lift(vec![v], &|a| match to_num(&a[0]) {
-                    Ok(n) => Value::Num(n / 100.0),
-                    Err(e) => Value::Err(e),
-                })
-            }
-            Expr::Bin(op, l, r) => {
-                let a = self.eval(l, f);
+            _ => Value::Err(ErrKind::Ref),
+        }
+    }
+
+    #[inline(never)]
+    fn operator(&self, op: BinOp, l: &Expr, r: &Expr, f: &Frame) -> Value {
+        let a = self.eval(l, f);
+        let b = self.eval(r, f);
+        self.binary(op, a, b)
+    }
+
+    /// Operators one after the other, however many, in a loop.
+    #[inline(never)]
+    fn row(&self, first: &Expr, steps: &[Step], f: &Frame) -> Value {
+        let mut v = self.eval(first, f);
+        for s in steps {
+            v = self.step(s, v, f);
+        }
+        v
+    }
+
+    #[inline(never)]
+    fn other(&self, e: &Expr, f: &Frame) -> Value {
+        match e {
+            Expr::Array(rows) => self.constant(rows, f),
+            Expr::Neg(x) => self.negated(x, f),
+            Expr::At(x) => self.single(x, f),
+            Expr::Percent(x) => self.percent(self.eval(x, f)),
+            Expr::Range(l, r) => span(self.eval(l, f), self.eval(r, f)),
+            Expr::Isect(l, r) => overlap(self.eval(l, f), self.eval(r, f)),
+            Expr::CallExpr(callee, args) => self.call_on(self.eval(callee, f), args, f),
+            _ => Value::Err(ErrKind::Value),
+        }
+    }
+
+    /// One operator (or `%`, or a call on a value) whose left side is worked out.
+    fn step(&self, s: &Step, a: Value, f: &Frame) -> Value {
+        match s {
+            Step::Bin(op, r) => {
                 let b = self.eval(r, f);
                 self.binary(*op, a, b)
             }
-            Expr::Range(l, r) => match (self.eval(l, f), self.eval(r, f)) {
-                (Value::Ref(a), Value::Ref(b)) if a.sheet == b.sheet => Value::Ref(Area { sheet: a.sheet, range: a.range.union(&b.range) }),
-                (Value::Err(e), _) | (_, Value::Err(e)) => Value::Err(e),
-                _ => Value::Err(ErrKind::Value),
-            },
-            Expr::Isect(l, r) => match (self.eval(l, f), self.eval(r, f)) {
-                (Value::Ref(a), Value::Ref(b)) if a.sheet == b.sheet && a.range.intersects(&b.range) => {
-                    let (x, y) = (a.range, b.range);
-                    Value::Ref(Area { sheet: a.sheet, range: CellRange::new(x.r1.max(y.r1), x.c1.max(y.c1), x.r2.min(y.r2), x.c2.min(y.c2)) })
-                }
-                (Value::Err(e), _) | (_, Value::Err(e)) => Value::Err(e),
-                (Value::Ref(_), Value::Ref(_)) => Value::Err(ErrKind::Null),
-                _ => Value::Err(ErrKind::Value),
-            },
-            Expr::At(x) => match self.eval(x, f) {
-                Value::Ref(a) if !a.range.is_single() => self.implicit(&a, f),
-                Value::Array(arr) => arr.data.first().cloned().unwrap_or(Value::Err(ErrKind::Calc)),
-                v => v,
-            },
-            Expr::Call(name, args) => self.call(name, args, f),
-            Expr::CallExpr(callee, args) => {
-                let c = self.eval(callee, f);
-                let vals: Vec<Value> = args.iter().map(|a| self.eval(a, f)).collect();
-                self.call_value(&c, vals, f)
-            }
+            Step::Percent => self.percent(a),
+            Step::Range(r) => span(a, self.eval(r, f)),
+            Step::Isect(r) => overlap(a, self.eval(r, f)),
+            Step::Call(args) => self.call_on(a, args, f),
+        }
+    }
+
+    #[inline(never)]
+    fn percent(&self, a: Value) -> Value {
+        self.lift(vec![a], &|a| match to_num(&a[0]) {
+            Ok(n) => Value::Num(n / 100.0),
+            Err(e) => Value::Err(e),
+        })
+    }
+
+    #[inline(never)]
+    fn call_on(&self, callee: Value, args: &[Expr], f: &Frame) -> Value {
+        let vals: Vec<Value> = args.iter().map(|x| self.eval(x, f)).collect();
+        self.call_value(&callee, vals, f)
+    }
+
+    #[inline(never)]
+    fn constant(&self, rows: &[Vec<Expr>], f: &Frame) -> Value {
+        let c = rows.first().map(|x| x.len()).unwrap_or(0);
+        let data = rows.iter().flatten().map(|x| self.eval(x, f)).collect();
+        Value::Array(Rc::new(Array::new(rows.len(), c, data)))
+    }
+
+    #[inline(never)]
+    fn negated(&self, x: &Expr, f: &Frame) -> Value {
+        let v = self.eval(x, f);
+        self.lift(vec![v], &|a| match to_num(&a[0]) {
+            Ok(n) => Value::Num(-n),
+            Err(e) => Value::Err(e),
+        })
+    }
+
+    #[inline(never)]
+    fn single(&self, x: &Expr, f: &Frame) -> Value {
+        match self.eval(x, f) {
+            Value::Ref(a) if !a.range.is_single() => self.implicit(&a, f),
+            Value::Array(arr) => arr.data.first().cloned().unwrap_or(Value::Err(ErrKind::Calc)),
+            v => v,
         }
     }
 
@@ -314,6 +494,7 @@ impl<'a> Ctx<'a> {
 
     fn call(&self, name: &str, args: &[Expr], f: &Frame) -> Value {
         if let Some(v @ Value::Lambda(_)) = f.var(name) {
+            self.weight.set(self.weight.get() - CALL_WEIGHT + 2);
             let vals: Vec<Value> = args.iter().map(|a| self.eval(a, f)).collect();
             return self.call_value(&v, vals, f);
         }
@@ -323,6 +504,7 @@ impl<'a> Ctx<'a> {
         // A defined name holding a LAMBDA.
         if let Some(d) = self.find_name(None, name, f) {
             if let Some(e) = self.name_expr(d) {
+                self.weight.set(self.weight.get() - CALL_WEIGHT + 2);
                 let callee = self.eval(&e, &Frame { vars: None, ..f.clone() });
                 if matches!(callee, Value::Lambda(_)) {
                     let vals: Vec<Value> = args.iter().map(|a| self.eval(a, f)).collect();
@@ -386,45 +568,81 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// A reference's rectangle cut back to the sheet's used part when it spans whole columns or
-    /// rows (never below one row/column).
-    pub fn clip(&self, a: &Area) -> CellRange {
-        let mut r = a.range;
-        if let Some(Some((mr, mc))) = self.extent.get(a.sheet) {
-            if r.r2 == MAX_ROWS - 1 {
-                r.r2 = (*mr).max(r.r1);
-            }
-            if r.c2 == MAX_COLS - 1 {
-                r.c2 = (*mc).max(r.c1);
-            }
-        } else {
-            if r.r2 == MAX_ROWS - 1 {
-                r.r2 = r.r1;
-            }
-            if r.c2 == MAX_COLS - 1 {
-                r.c2 = r.c1;
-            }
+    /// How many rows and columns these values, used side by side, have to be read for. A range that
+    /// runs to the edge of the sheet, or has more cells than an array may hold, counts only as far as
+    /// its sheet is used (never below one row and column); all the others count whole.
+    pub fn reach<'v>(&self, vals: impl Iterator<Item = &'v Value>) -> Reach {
+        let mut out = Reach { rows: 1, cols: 1 };
+        for v in vals {
+            let (rows, cols) = match v {
+                Value::Array(a) => (a.rows as u64, a.cols as u64),
+                Value::Ref(a) => {
+                    let r = a.range;
+                    let (mr, mc) = self.extent.get(a.sheet).copied().flatten().unwrap_or((0, 0));
+                    let (cut_rows, cut_cols) = cuts(&r);
+                    (
+                        if cut_rows { (mr.min(r.r2).saturating_sub(r.r1)) as u64 + 1 } else { r.rows() },
+                        if cut_cols { (mc.min(r.c2).saturating_sub(r.c1)) as u64 + 1 } else { r.cols() },
+                    )
+                }
+                _ => (1, 1),
+            };
+            out.rows = out.rows.max(rows);
+            out.cols = out.cols.max(cols);
         }
-        r
+        out
     }
 
-    /// Any value as a rectangle of plain values.
-    pub fn array(&self, v: &Value) -> Rc<Array> {
-        match v {
+    /// [`Ctx::reach`] for values that must have one shape: references of different sizes are
+    /// `#VALUE!`, whatever part of them the sheet uses.
+    pub fn reach_same<'v>(&self, vals: impl Iterator<Item = &'v Value> + Clone) -> Result<Reach, ErrKind> {
+        let mut size = None;
+        for v in vals.clone() {
+            if let Value::Ref(a) = v {
+                let here = (a.range.rows(), a.range.cols());
+                if *size.get_or_insert(here) != here {
+                    return Err(ErrKind::Value);
+                }
+            }
+        }
+        Ok(self.reach(vals))
+    }
+
+    /// Any value as a rectangle of plain values (`#NUM!` when it is too large to hold).
+    pub fn array(&self, v: &Value) -> Result<Rc<Array>, ErrKind> {
+        self.array_in(v, self.reach(std::iter::once(v)))
+    }
+
+    /// [`Ctx::array`] read together with others (see [`Ctx::reach`]).
+    pub fn array_in(&self, v: &Value, reach: Reach) -> Result<Rc<Array>, ErrKind> {
+        Ok(match v {
             Value::Array(a) => a.clone(),
             Value::Ref(a) => {
-                let r = self.clip(a);
-                let mut data = Vec::with_capacity((r.rows() * r.cols()) as usize);
+                let mut r = a.range;
+                let (cut_rows, cut_cols) = cuts(&r);
+                if cut_rows {
+                    r.r2 = r.r2.min(r.r1.saturating_add((reach.rows - 1).min(MAX_ROWS as u64) as u32));
+                }
+                if cut_cols {
+                    r.c2 = r.c2.min(r.c1.saturating_add((reach.cols - 1).min(MAX_COLS as u64) as u32));
+                }
+                let cells = (r.rows() * r.cols()) as usize;
+                room(cells, 0)?;
+                let mut data = Vec::with_capacity(cells);
+                let mut text = 0;
                 for row in r.r1..=r.r2 {
                     for col in r.c1..=r.c2 {
-                        data.push(self.value_at((a.sheet, row, col)));
+                        let v = self.value_at((a.sheet, row, col));
+                        text += v.text_len();
+                        data.push(v);
                     }
+                    room(cells, text)?;
                 }
                 Rc::new(Array::new(r.rows() as usize, r.cols() as usize, data))
             }
             Value::Lambda(_) => Rc::new(Array::scalar(Value::Err(ErrKind::Calc))),
             other => Rc::new(Array::scalar(other.clone())),
-        }
+        })
     }
 
     /// Every plain value inside: a reference's stored cells (`false`: from a range), an array's
@@ -455,14 +673,28 @@ impl<'a> Ctx<'a> {
     /// than one cell the function runs element by element (broadcasting single rows/columns) and
     /// answers an array.
     pub fn lift(&self, vals: Vec<Value>, func: &dyn Fn(&[Value]) -> Value) -> Value {
-        let vals: Vec<Value> = vals
-            .into_iter()
-            .map(|v| match v {
-                Value::Ref(a) if a.range.is_single() => self.value_at((a.sheet, a.range.r1, a.range.c1)),
-                Value::Ref(a) => Value::Array(self.array(&Value::Ref(a))),
-                other => other,
-            })
-            .collect();
+        let mut vals = vals;
+        let mut ranges = false;
+        for v in &mut vals {
+            if let Value::Ref(a) = v {
+                if a.range.is_single() {
+                    *v = self.value_at((a.sheet, a.range.r1, a.range.c1));
+                } else {
+                    ranges = true;
+                }
+            }
+        }
+        if ranges {
+            let reach = self.reach(vals.iter());
+            for v in &mut vals {
+                if let Value::Ref(_) = v {
+                    *v = match self.array_in(v, reach) {
+                        Ok(a) => Value::Array(a),
+                        Err(e) => return Value::Err(e),
+                    };
+                }
+            }
+        }
         let (mut rows, mut cols, mut any) = (1usize, 1usize, false);
         for v in &vals {
             if let Value::Array(a) = v {
@@ -474,7 +706,12 @@ impl<'a> Ctx<'a> {
         if !any {
             return func(&vals);
         }
-        let mut data = Vec::with_capacity(rows * cols);
+        let cells = rows.saturating_mul(cols);
+        if let Err(e) = room(cells, 0) {
+            return Value::Err(e);
+        }
+        let mut data = Vec::with_capacity(cells);
+        let mut text = 0;
         let mut buf = vec![Value::Blank; vals.len()];
         for i in 0..rows {
             for j in 0..cols {
@@ -484,11 +721,19 @@ impl<'a> Ctx<'a> {
                         s => s.clone(),
                     };
                 }
-                data.push(match func(&buf) {
+                let v = match func(&buf) {
                     Value::Array(a) => a.data.first().cloned().unwrap_or(Value::Err(ErrKind::Calc)),
                     Value::Ref(a) => self.value_at((a.sheet, a.range.r1, a.range.c1)),
                     x => x,
-                });
+                };
+                let more = v.text_len();
+                data.push(v);
+                if more > 0 {
+                    text += more;
+                    if let Err(e) = room(cells, text) {
+                        return Value::Err(e);
+                    }
+                }
             }
         }
         Value::Array(Rc::new(Array::new(rows, cols, data)))
@@ -545,6 +790,41 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// How far ranges are read when they are used side by side (see [`Ctx::reach`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Reach {
+    rows: u64,
+    cols: u64,
+}
+
+/// Whether a range's rows and columns are read only as far as the sheet is used.
+fn cuts(r: &CellRange) -> (bool, bool) {
+    let huge = r.rows() * r.cols() > MAX_CELLS as u64;
+    (huge || r.r2 == MAX_ROWS - 1, huge || r.c2 == MAX_COLS - 1)
+}
+
+/// `a:b`: the smallest range holding both references.
+fn span(a: Value, b: Value) -> Value {
+    match (a, b) {
+        (Value::Ref(a), Value::Ref(b)) if a.sheet == b.sheet => Value::Ref(Area { sheet: a.sheet, range: a.range.union(&b.range) }),
+        (Value::Err(e), _) | (_, Value::Err(e)) => Value::Err(e),
+        _ => Value::Err(ErrKind::Value),
+    }
+}
+
+/// `a b`: the cells two references share.
+fn overlap(a: Value, b: Value) -> Value {
+    match (a, b) {
+        (Value::Ref(a), Value::Ref(b)) if a.sheet == b.sheet && a.range.intersects(&b.range) => {
+            let (x, y) = (a.range, b.range);
+            Value::Ref(Area { sheet: a.sheet, range: CellRange::new(x.r1.max(y.r1), x.c1.max(y.c1), x.r2.min(y.r2), x.c2.min(y.c2)) })
+        }
+        (Value::Err(e), _) | (_, Value::Err(e)) => Value::Err(e),
+        (Value::Ref(_), Value::Ref(_)) => Value::Err(ErrKind::Null),
+        _ => Value::Err(ErrKind::Value),
+    }
+}
+
 /// One binary operator on two plain values.
 pub fn scalar_bin(op: BinOp, a: &Value, b: &Value) -> Value {
     let arith = |f: &dyn Fn(f64, f64) -> Result<f64, ErrKind>| -> Value {
@@ -569,6 +849,8 @@ pub fn scalar_bin(op: BinOp, a: &Value, b: &Value) -> Value {
         BinOp::Div => arith(&|x, y| if y == 0.0 { Err(ErrKind::Div0) } else { Ok(x / y) }),
         BinOp::Pow => arith(&power),
         BinOp::Concat => match (to_text(a), to_text(b)) {
+            // Four bytes are the most one character takes.
+            (Ok(x), Ok(y)) if x.len() + y.len() > MAX_TEXT && (x.len() + y.len() > 4 * MAX_TEXT || x.chars().count() + y.chars().count() > MAX_TEXT) => Value::Err(ErrKind::Value),
             (Ok(x), Ok(y)) => Value::Text(x + &y),
             (Err(e), _) | (_, Err(e)) => Value::Err(e),
         },
