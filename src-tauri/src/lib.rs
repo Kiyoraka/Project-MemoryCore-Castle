@@ -60,6 +60,8 @@ mod door_trait;
 mod door_look;
 mod door_library;
 mod emotion;
+#[cfg(windows)]
+mod endtree;
 mod env;
 mod os;
 mod files;
@@ -185,6 +187,7 @@ mod startup;
 mod store;
 mod story;
 mod studio;
+mod voices;
 mod voicestudio;
 mod system;
 mod takeover;
@@ -207,6 +210,7 @@ mod transcript;
 mod tray;
 mod unstick;
 mod vault;
+mod video_models;
 mod update;
 mod world;
 mod worlds;
@@ -333,6 +337,9 @@ fn from_page(page: Settings, now: &Settings, running: bool) -> Settings {
     settings.downloads_video_pick = current.downloads_video_pick.clone();
     // a browser tab's own window keeps its last place by itself (browser_out.rs)
     settings.browser_out_place = current.browser_out_place;
+    // the rooms in a window of their own, and where each was left (room_window.rs)
+    settings.room_places = current.room_places.clone();
+    settings.rooms_out = current.rooms_out.clone();
     // where Castle's window was, and its layout (screen.rs)
     settings.window_layout = current.window_layout;
     settings.window_layout_before = current.window_layout_before;
@@ -565,6 +572,7 @@ macro_rules! castle_handlers {
                 browser_library::vault_import,
                 browser_library::vault_list,
                 browser_library::vault_forget,
+                video_models::video_models,
                 providers::provider_switch_status,
                 providers::provider_switch_cancel,
                 providers::provider_switch_now,
@@ -576,6 +584,8 @@ macro_rules! castle_handlers {
                 key_forget,
                 key_reveal,
                 key_test,
+                voices::voices_list,
+                voices::voice_sample,
                 session::terminal_state,
                 session::terminal_start,
                 session::terminal_write,
@@ -851,6 +861,7 @@ macro_rules! castle_handlers {
                 room_window::room_windows,
                 room_window::room_window_open,
                 room_window::room_window_close,
+                room_window::room_windows_restore,
                 world::world_screens,
                 world::world_apply,
                 browser::link_open,

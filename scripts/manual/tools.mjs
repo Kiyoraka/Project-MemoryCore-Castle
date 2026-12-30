@@ -14,8 +14,10 @@ export const WINDOW_BROWSER_ARGS = '--disable-features=msWebOOUI,msPdfOOUI,msSma
 // What Windows itself needs. Everything else stays behind, so no key kept in a variable reaches a picture.
 const PASSED_ON = ['SystemRoot', 'windir', 'SystemDrive', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'OS']
 
-/** The practice Castle's folders, all under one `root`; a first run (`first`) has settings of its own beside the usual ones. */
-export function places(root, first = false) {
+/** The practice Castle's folders, all under one `root`; a first run (`first`) has a home and folders of its own, for the usual
+ *  one's memory lives in its database by then. */
+export function places(base, first = false) {
+  const root = first ? win32.join(base, 'First') : base
   const home = win32.join(root, 'Rin')
   return {
     root,
@@ -23,14 +25,17 @@ export function places(root, first = false) {
     roaming: win32.join(home, 'AppData', 'Roaming'),
     local: win32.join(home, 'AppData', 'Local'),
     temp: win32.join(home, 'AppData', 'Local', 'Temp'),
-    settings: win32.join(root, first ? 'settings-first' : 'settings'),
+    settings: win32.join(root, 'settings'),
     database: win32.join(root, 'database'),
     memory: win32.join(home, 'Lyra'),
+    // where Install puts the companion's app; a first run does not find it yet, as on a new computer
+    programs: first ? null : win32.join(home, 'AppData', 'Roaming', 'npm'),
   }
 }
 
-/** The variables the practice Castle starts with: its own home and folders, Windows' own programs, a debugging port. */
-export function practiceEnv(own, at, port) {
+/** The variables the practice Castle starts with: its own home and folders, Windows' own programs, a debugging port, and
+ *  Git's folder when a picture needs a computer that has Git (its settings and sign-ins stay the practice home's: none). */
+export function practiceEnv(own, at, port, git = '') {
   const names = new Map(Object.keys(own).map((k) => [k.toLowerCase(), k]))
   const env = {}
   for (const name of PASSED_ON) {
@@ -40,7 +45,7 @@ export function practiceEnv(own, at, port) {
   const windows = env.SystemRoot ?? 'C:\\Windows'
   return {
     ...env,
-    PATH: [win32.join(windows, 'System32'), windows, win32.join(windows, 'System32', 'Wbem'), win32.join(windows, 'System32', 'WindowsPowerShell', 'v1.0')].join(';'),
+    PATH: [win32.join(windows, 'System32'), windows, win32.join(windows, 'System32', 'Wbem'), win32.join(windows, 'System32', 'WindowsPowerShell', 'v1.0'), at.programs, git].filter(Boolean).join(';'),
     USERNAME: 'Rin',
     USERPROFILE: at.home,
     HOME: at.home,
@@ -126,7 +131,7 @@ export function shotProblems({ shots } = {}) {
       const does = Object.keys(step)
       if (does.length !== 1 || !STEPS.includes(does[0])) problems.push(`${name}: a step is one of ${STEPS.join(', ')}.`)
     }
-    if (s?.castle && s.castle !== 'first') problems.push(`${name}: castle is "first", or left out.`)
+    if (s?.castle && !['first', 'git'].includes(s.castle)) problems.push(`${name}: castle is "first", "git", or left out.`)
     for (const m of s?.marks ?? []) if (!m.at || !m.n) problems.push(`${name}: a mark needs at and n.`)
   }
   return problems

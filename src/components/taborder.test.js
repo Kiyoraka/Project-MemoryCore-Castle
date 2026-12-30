@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { moveTab, neighbourOf, orderTabs } from './taborder.js'
+import { moveTab, neighbourOf, orderTabs, wheelShift } from './taborder.js'
 
 const TABS = ['home', 'theme', 'apps', 'chat', 'dev'].map((id) => ({ id, label: id.toUpperCase() }))
 const ids = (tabs) => tabs.map((t) => t.id)
@@ -36,5 +36,22 @@ describe('moving a tab', () => {
     expect(neighbourOf(['home', 'chat', 'dev'], 'chat', 1)).toBe('dev')
     expect(neighbourOf(['home', 'chat', 'dev'], 'dev', 1)).toBeNull()
     expect(neighbourOf(['home', 'chat', 'dev'], 'gone', 1)).toBeNull()
+  })
+})
+
+describe('the mouse wheel over the tabs', () => {
+  const wide = { scrollWidth: 1500, clientWidth: 900 }
+  const wheel = (deltaY, deltaX = 0, ctrlKey = false) => ({ deltaX, deltaY, ctrlKey })
+  it('moves tabs that do not all fit, both ways', () => {
+    expect(wheelShift(wheel(100), wide)).toBe(100)
+    expect(wheelShift(wheel(-100), wide)).toBe(-100)
+  })
+  it('leaves the wheel alone when every tab fits', () => {
+    expect(wheelShift(wheel(100), { scrollWidth: 900, clientWidth: 900 })).toBe(0)
+  })
+  it('leaves a sideways wheel or trackpad, and Ctrl with the wheel, to the window', () => {
+    expect(wheelShift(wheel(5, 80), wide)).toBe(0)
+    expect(wheelShift(wheel(0, 80), wide)).toBe(0)
+    expect(wheelShift(wheel(100, 0, true), wide)).toBe(0)
   })
 })

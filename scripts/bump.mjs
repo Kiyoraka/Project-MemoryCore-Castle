@@ -3,12 +3,13 @@
 //                                  changelog section (what waits under "## Unreleased" moves into it)
 // node scripts/bump.mjs 0.2.29 --patch   a patch on purpose when the release weighs as a minor one
 // The release is weighed first (new rooms, migrations and feature lines since the last tag), and a version
-// smaller than that weight is refused. Then commit, tag vX.Y.Z and push the tag: the release workflow
+// smaller than that weight is refused; so is one whose manual is behind (npm run manual:check -- --release). Then commit, tag vX.Y.Z and push the tag: the release workflow
 // builds, signs and publishes it.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkManual } from './manual/check.mjs'
 import {
   VERSION_FILES,
   bumpText,
@@ -81,6 +82,13 @@ if (measured && versionTooSmall(current, version, measured) && !(patchOnPurpose 
   process.exit(1)
 }
 if (weight) console.log(weight)
+
+// every update carries its manual: refused before anything is written
+const manual = checkManual({ release: true }).problems
+if (manual.length) {
+  console.error(`The manual is not ready for ${version}:\n${manual.map((p) => `- ${p}`).join('\n')}`)
+  process.exit(1)
+}
 
 // everything is worked out first, then written, so a refusal changes nothing
 const today = new Date()

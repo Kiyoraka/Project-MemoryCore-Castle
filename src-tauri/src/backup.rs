@@ -171,7 +171,7 @@ fn settle(s: &mut BackupStatus) {
     } else if !s.gh_installed {
         "Install the GitHub CLI (cli.github.com), then check again.".into()
     } else if !s.gh_signed_in {
-        "Sign in to GitHub - Castle opens the sign-in in the Log.".into()
+        "Sign in to GitHub: a small window opens, and your browser does the rest.".into()
     } else if s.remote_url.is_some() && !s.remote_owned {
         "This folder's remote belongs to another GitHub account, so Castle will not push to it. Create your own private backup.".into()
     } else if s.remote_url.is_none() {

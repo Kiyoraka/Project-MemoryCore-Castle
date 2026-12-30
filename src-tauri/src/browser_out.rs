@@ -184,9 +184,7 @@ fn save_place(app: &AppHandle, place: OutPlace) {
 /// Every move and resize bumps this; the place is written once the window has rested a moment.
 static PLACE_ROUND: AtomicU64 = AtomicU64::new(0);
 
-/// The window's place read and kept once it has rested after a move or resize: never while it is
-/// minimized, maximized, full screen or hidden (none is where it was left), and only while its corner
-/// is still on a connected monitor.
+/// The window's place read and kept once it has rested after a move or resize.
 fn remember_soon(app: &AppHandle, label: &str) {
     let round = PLACE_ROUND.fetch_add(1, Ordering::Relaxed) + 1;
     let (app, label) = (app.clone(), label.to_string());
@@ -195,16 +193,22 @@ fn remember_soon(app: &AppHandle, label: &str) {
         if PLACE_ROUND.load(Ordering::Relaxed) != round {
             return;
         }
-        let Some(w) = app.get_window(&label) else { return };
-        if w.is_minimized().unwrap_or(true) || w.is_maximized().unwrap_or(true) || w.is_fullscreen().unwrap_or(true) || !w.is_visible().unwrap_or(false) {
-            return;
-        }
-        let (Ok(pos), Ok(size), Ok(k)) = (w.outer_position(), w.inner_size(), w.scale_factor()) else { return };
-        let place = OutPlace { x: pos.x, y: pos.y, w: size.width as f64 / k, h: size.height as f64 / k };
-        if k > 0.0 && size.width > 0 && size.height > 0 && on_a_monitor(&app, &place) {
+        if let Some(place) = place_of(&app, &label) {
             save_place(&app, place);
         }
     });
+}
+
+/// Where a window stands now: None while it is minimized, maximized, full screen or hidden (none is
+/// where it was left), and when its corner is not on a connected monitor.
+pub(crate) fn place_of(app: &AppHandle, label: &str) -> Option<OutPlace> {
+    let w = app.get_window(label)?;
+    if w.is_minimized().unwrap_or(true) || w.is_maximized().unwrap_or(true) || w.is_fullscreen().unwrap_or(true) || !w.is_visible().unwrap_or(false) {
+        return None;
+    }
+    let (Ok(pos), Ok(size), Ok(k)) = (w.outer_position(), w.inner_size(), w.scale_factor()) else { return None };
+    let place = OutPlace { x: pos.x, y: pos.y, w: size.width as f64 / k, h: size.height as f64 / k };
+    (k > 0.0 && size.width > 0 && size.height > 0 && on_a_monitor(app, &place)).then_some(place)
 }
 
 /// Whether a remembered corner is on a connected monitor.
@@ -229,6 +233,11 @@ fn position(app: &AppHandle, window: &WebviewWindow, place: Option<OutPlace>, at
             }
         }
     }
+    put(app, window, place, size);
+}
+
+/// A window put where it was last left when that is still on a monitor, else centred.
+pub(crate) fn put(app: &AppHandle, window: &WebviewWindow, place: Option<OutPlace>, size: (f64, f64)) {
     match place.filter(|p| on_a_monitor(app, p)) {
         Some(p) => {
             let _ = window.set_position(PhysicalPosition::new(p.x, p.y));

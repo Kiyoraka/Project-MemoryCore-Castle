@@ -37,6 +37,7 @@ import CompanionPane from './settings/CompanionPane.vue'
 import ChatPane from './settings/ChatPane.vue'
 import RoomsPane from './settings/RoomsPane.vue'
 import KeysPane from './settings/KeysPane.vue'
+import VoicePane from './settings/VoicePane.vue'
 import EnvironmentPane from './settings/EnvironmentPane.vue'
 import ModelsPane from './settings/ModelsPane.vue'
 import { SETTINGS_PAGE } from './settings/settingsPage.js'
@@ -416,7 +417,10 @@ onMounted(async () => {
           <ComfySettings v-else-if="tab === 'comfy'" :settings="settings" @saved="comfyChanged" />
 
           <!-- ============ Keys ============ -->
-          <KeysPane v-else-if="tab === 'keys'" />
+          <template v-else-if="tab === 'keys'">
+            <KeysPane />
+            <VoicePane />
+          </template>
           <SettingGroup v-else-if="tab === 'models'" id="models" title="Models" free>
             <ModelsPane />
           </SettingGroup>

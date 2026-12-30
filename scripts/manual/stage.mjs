@@ -1,6 +1,7 @@
 // node scripts/manual/stage.mjs --build                     builds the practice Castle (a few minutes the first time)
 // node scripts/manual/stage.mjs [--picture <file.webp>]     opens it, takes one picture of HOME, closes it
 //   --keep-open   leaves it open until Ctrl+C    --fresh   begins again with a new practice memory
+//   --database    gives the practice memory its database, with Castle's own setup, on a port of its own (once)
 //   --install     installs Claude Code in the practice home, with Castle's own Install (once; the setup needs it)
 //
 // The manual's pictures are taken in a practice Castle, never in the member's own: a developer build with an
@@ -76,6 +77,14 @@ export function ownCastle() {
 /** The tests' own invented memory under the names of the manual. Its fake keys stay behind. */
 function seedMemory(folder) {
   cpSync(join(repo, 'src-tauri', 'tests', 'fixtures', 'memory-existing'), folder, { recursive: true, filter: (from) => !/[\\/]\.env$/.test(from) })
+  // a few more pages and today's reminders, so HOME looks lived in
+  const pages = join(repo, 'scripts', 'staging-diary')
+  for (const name of readdirSync(pages).sort().slice(0, 4)) {
+    const [date, title, ...page] = readFileSync(join(pages, name), 'utf8').replace(/\r/g, '').split('\n')
+    const day = new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+    writeFileSync(join(folder, 'daily-diary', 'current', `${date}.md`), `# Daily Diary - ${day}\n\n## Session 1 - ${title}\n${page.join('\n').trim()}\n`)
+  }
+  writeFileSync(join(folder, 'main', 'reminders.md'), '# Reminders\n## Open\n- **Water the tomatoes**: before breakfast\n- **Finish the portfolio homepage**: the contact form is left\n- **Call Mum**: Sunday evening\n## Completed\n- **Buy a new notebook**: done\n')
   for (const name of readdirSync(folder, { recursive: true }).map(String)) {
     const file = join(folder, name)
     if (!/\.(md|json)$/.test(name) || !statSync(file).isFile()) continue
@@ -83,15 +92,18 @@ function seedMemory(folder) {
   }
 }
 
-export function prepare(root, fresh = false, first = false) {
+export function prepare(root, fresh = false, first = false, posed = null) {
   if (!safeRoot(root)) throw new Error(`The practice Castle may not live in ${root}.`)
   const at = places(root, first)
-  if (first) rmSync(at.settings, { recursive: true, force: true })
+  // never opened before: no settings, a memory as it was made
+  if (first) for (const folder of [at.settings, at.memory]) rmSync(folder, { recursive: true, force: true })
   if (fresh) rmSync(at.root, { recursive: true, force: true })
   for (const folder of [at.home, at.roaming, at.local, at.temp, at.settings, at.database]) mkdirSync(folder, { recursive: true })
   if (!existsSync(at.memory)) seedMemory(at.memory)
   const file = join(at.settings, 'settings.json')
-  const kept = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  // `posed`: how the camera wants HOME, the same every time, whatever was tried by hand before
+  if (posed) rmSync(join(at.settings, 'pets.json'), { force: true })
+  const kept = { ...(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}), ...posed }
   writeFileSync(file, `${JSON.stringify(first ? firstSettings(at) : practiceSettings(at, kept), null, 2)}\n`)
   return at
 }
@@ -142,18 +154,29 @@ async function connect(url) {
   return { send, evaluate, close: () => socket.close() }
 }
 
-/** Opens the practice Castle (`first`: one never opened before, on its setup); answers with its page and `stop`, which ends only what was started here. */
-export async function open({ root = defaultRoot(), fresh = false, first = false } = {}) {
+/** Where this computer keeps Git. */
+function gitFolder() {
+  const found = spawnSync('where.exe', ['git'], { encoding: 'utf8' }).stdout?.split(/\r?\n/)[0]?.trim()
+  if (!found) throw new Error('This picture needs Git on this computer.')
+  return dirname(found)
+}
+
+/** Opens the practice Castle (`git`: on a computer that has Git; `first`: one never opened before, on its setup); answers with its page and `stop`, which ends only what was started here. */
+export async function open({ root = defaultRoot(), fresh = false, first = false, posed = null, git = false } = {}) {
   if (process.platform !== 'win32') throw new Error('The practice Castle runs on Windows only.')
   if (!existsSync(EXE)) throw new Error('Build it first: node scripts/manual/stage.mjs --build')
   // an old build would give pictures of a Castle that is no more
   if (newestSource() > statSync(EXE).mtimeMs) throw new Error('Castle changed since the practice one was built. Build it again: node scripts/manual/stage.mjs --build')
-  const at = prepare(root, fresh, first)
+  const at = prepare(root, fresh, first, posed)
   const port = await freePort()
-  const child = spawn(EXE, [], { cwd: at.home, env: practiceEnv(process.env, at, port), stdio: 'ignore' })
+  const child = spawn(EXE, [], { cwd: at.home, env: practiceEnv(process.env, at, port, git ? gitFolder() : ''), stdio: 'ignore' })
   let ended = null
+  let page = null
   child.once('exit', (code) => (ended = code ?? 0))
   const stop = async () => {
+    // its database first, tidily: ended with the rest it would be mended at the next start
+    if (ended === null && page) await Promise.race([page.evaluate("window.__TAURI_INTERNALS__.invoke('db_stop').then(() => 1, () => 0)").catch(() => 0), wait(15000)])
+    page?.close()
     if (ended === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'])
     for (let i = 0; i < 50 && ended === null; i++) await wait(100)
   }
@@ -162,7 +185,10 @@ export async function open({ root = defaultRoot(), fresh = false, first = false 
       if (ended !== null) throw new Error(`The practice Castle ended by itself (${ended}). Is another one open?`)
       const pages = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json(), () => [])
       const main = pages.find((p) => p.type === 'page' && /^https?:\/\/tauri\.localhost\/?/.test(p.url))
-      if (main) return { at, port, page: await connect(main.webSocketDebuggerUrl), stop }
+      if (main) {
+        page = await connect(main.webSocketDebuggerUrl)
+        return { at, port, page, stop }
+      }
       await wait(250)
     }
     throw new Error('The debugging port did not open in 30 seconds.')
@@ -199,6 +225,13 @@ async function main(args) {
   try {
     await ready(castle.page)
     await wait(2500)
+    if (args.includes('--database')) {
+      const call = (name) => castle.page.evaluate(`window.__TAURI_INTERNALS__.invoke('${name}')`)
+      await call('db_setup_all')
+      await call('db_move_in')
+      const { engine, keepRunning } = await call('db_status')
+      console.log(`The practice memory lives in its own database now: ${engine.state} on port ${engine.port}${keepRunning ? '' : ', stopped with the practice Castle'}.`)
+    }
     if (args.includes('--install')) {
       const said = await castle.page.evaluate("window.__TAURI_INTERNALS__.invoke('setup_install_cli', { cli: 'claude' }).then((c) => (c.installed ? 'Claude Code is installed in the practice home.' : 'Claude Code did not install.'), (why) => String(why))")
       console.log(said)
@@ -210,7 +243,6 @@ async function main(args) {
       await new Promise((done) => process.once('SIGINT', done))
     }
   } finally {
-    castle.page.close()
     await castle.stop()
   }
   const changed = touched(before, ownCastle())

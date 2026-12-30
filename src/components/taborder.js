@@ -32,3 +32,10 @@ export function neighbourOf(visibleIds, id, step) {
   if (i < 0) return null
   return visibleIds[i + step] ?? null
 }
+
+// How far a mouse wheel over the tabs moves them sideways. 0 leaves the wheel alone: every tab
+// already fits, the wheel or trackpad goes sideways by itself, or Ctrl is held (zoom).
+export function wheelShift({ deltaX, deltaY, ctrlKey }, { scrollWidth, clientWidth }) {
+  if (scrollWidth <= clientWidth || ctrlKey || Math.abs(deltaX) >= Math.abs(deltaY)) return 0
+  return deltaY
+}

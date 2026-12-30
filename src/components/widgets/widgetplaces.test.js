@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { closeButton, dragBegins, dropPlace, isOn, startsOnControl, memberPlace, originOf, placeFor, placePatch, resetPatch, adoptPatch, unplaced, scaleOf, sizeOf, sizePatch, switchPatch, WIDGETS, hasItsKey, roomIsOn, restsIn } from './widgetplaces.js'
 
@@ -149,5 +150,17 @@ describe('widgets a theme rests', () => {
     expect(restsIn({ standDials: { right: '3%' } }, 'disks')).toBe(true)
     expect(restsIn({}, 'gauges')).toBe(false)
     expect(restsIn(null, 'sweep')).toBe(false)
+  })
+})
+
+describe("a card's own settings panel", () => {
+  it('is as wide as the place worked out for it, padding and all, so it never runs off the window', () => {
+    for (const [file, name] of [['PetWidget', 'pet-panel'], ['SolatWidget', 'solat-panel']]) {
+      const text = readFileSync(`src/components/widgets/${file}.vue`, 'utf8')
+      const css = text.slice(text.indexOf(`.${name} {`))
+      const rule = css.slice(0, css.indexOf('}'))
+      expect(rule, name).toMatch(/box-sizing: border-box/)
+      expect(text, name).toContain(`window.innerWidth - ${Number(rule.match(/[^-]width: (\d+)px/)[1]) + 8}`)
+    }
   })
 })
