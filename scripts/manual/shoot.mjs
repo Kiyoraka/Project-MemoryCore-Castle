@@ -205,8 +205,9 @@ async function during(how, work) {
 /** The rooms' names as the top bar writes them (App.vue's own list). */
 const tabLabels = () => [...source('src/App.vue').split('const allTabs = [')[1].split('\n]')[0].matchAll(/label: '([^']+)'/g)].map((m) => m[1])
 
-// lists that are no feature: this computer's own programs and variables, and the people in the credits
-const NOT_NAMED = '.apps .grid, .env-list, .contributors'
+// what is no feature: this computer's own programs and variables, the people in the credits, and THEME's small sample
+// of PROFILE
+const NOT_NAMED = '.apps .grid, .env-list, .contributors, .profile-preview'
 
 const NAMES = (inside) => `(() => {
   const out = []

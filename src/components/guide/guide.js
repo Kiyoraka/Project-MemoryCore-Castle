@@ -163,11 +163,11 @@ export const ROOM_PAGE = {
   home: '6-home', launcher: 'apps', apps: 'desktop', theme: '7-themes', diary: 'diary-projects-and-library', projects: 'projects', library: 'library',
   studio: '9-studio', appearance: '10-appearance', story: '11-story', world: '12-world', chat: '13-chat-room', myprofile: '15-my-profile', dev: '16-dev',
   market: '17-market', messaging: '19-messaging', finance: '20-finance', browser: '21-the-browser', artifacts: '21-the-browser', worldsmith: '22-worldsmith',
-  scriptorium: '23-scriptorium', photo: '24-photo', music: '25-music-studio', command: '26-command',
+  scriptorium: '23-scriptorium', photo: '24-photo', music: '25-music-studio', command: '26-command', automations: '27-automations', calendar: '28-calendar',
 }
 
 // Each chapter's picture in the list: a room's own icon.
 export const CHAPTER_ICON = {
   1: 'launcher', 2: 'chat', 3: 'automations', 4: 'home', 5: 'projects', 6: 'home', 7: 'theme', 8: 'apps', 9: 'studio', 10: 'appearance', 11: 'story', 12: 'world', 13: 'chat', 14: 'artifacts',
-  15: 'myprofile', 16: 'dev', 17: 'market', 18: 'worldsmith', 19: 'messaging', 20: 'finance', 21: 'browser', 22: 'worldsmith', 23: 'scriptorium', 24: 'photo', 25: 'music', 26: 'command',
+  15: 'myprofile', 16: 'dev', 17: 'market', 18: 'worldsmith', 19: 'messaging', 20: 'finance', 21: 'browser', 22: 'worldsmith', 23: 'scriptorium', 24: 'photo', 25: 'music', 26: 'command', 27: 'automations', 28: 'calendar',
 }

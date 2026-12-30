@@ -32,6 +32,8 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 24. [Photo](#24-photo)
 25. [Music Studio](#25-music-studio)
 26. [Command](#26-command)
+27. [Automations](#27-automations)
+28. [Calendar](#28-calendar)
 
 ---
 
@@ -295,17 +297,25 @@ If Castle's page stops answering, right-click its icon in the tray and choose **
 
 ## 3. Quick actions
 
-You do not need to remember MemoryCore's commands. The row of buttons under **CHAT | LOG** types them for you.
+You do not need to remember MemoryCore's commands. The small buttons above your companion's talk type them for you, and you can make your own.
 
-| Button | When it shows | What it does |
-|--------|---------------|--------------|
-| **Save diary** | Always | Asks your companion to write today into your daily diary |
-| **Save project** | When your MemoryCore has projects | Saves the project you are working on |
-| **Save memory** | When the save-memory skill is installed | Saves what your companion learned this session |
+1. **Press one.**
+   - **What to press:** **Save diary**, above the talk on HOME. Your companion must be awake.
+   - **What appears:** The button says **Sent ✓** for a moment, and your companion answers in Chat as usual.
+   - **If it does not:** A grey button means your companion is resting. Press **Wake** first (see [Waking](#waking-your-companion)).
+2. **Make your own.**
+   - **What to press:** The gear at the top right, **You**, then **Quick actions**. Write a **Button name** and the **Words it types**, then press **Add**.
+   - **What appears:** Your button stands beside **Save diary**. Pressing it types your words to your companion, as if you had.
+   - **If it does not:** **Add** stays grey until both boxes hold something.
 
-- The buttons are greyed out until your companion's session is running.
-- After a click the button shows **Sent ✓** for a moment, and your companion answers in Chat as usual.
-- You can add your own buttons (a label and the words to type) in **Settings**.
+   ![The Quick actions page of Settings, with a new button named Plan my day](manual/quick-1.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Save diary** | Asks your companion to write today into your diary. Always there | Step 1 |
+| 2 | **Save project** | Saves the project you are working on. Shows when your MemoryCore has projects | Step 1 |
+| 3 | **Save memory** | Saves what your companion learned this time. Shows when that skill is installed | Step 1 |
+| 4 | Your own buttons | Type the words you gave them. **Remove** beside one takes it away | Step 2 |
 
 ---
 
@@ -691,22 +701,53 @@ Each room's window opens where you last left it, at the size it had (in the midd
 
 ## 7. Themes
 
-Open **THEME** (right after HOME) to change how Castle looks.
+A theme changes how all of Castle looks: the picture behind HOME, the colours and the shape of the cards. Changing it changes nothing else, so try as many as you like.
 
-- Every theme is a card with a preview. Press **Use** to switch; the theme in use says **In use**. You can also pick one straight from the **Choose a theme** list under the MAIN card - no need to walk the arrows.
+1. **Open THEME.**
+   - **What to press:** **APPS** in the top bar, then **Theme**.
+   - **What appears:** **MAIN THEME** in the middle, with the picture of a theme. **In use** marks the one you are wearing.
+   - **If it does not:** Another card may stand in the middle: press the round arrow at the left or right edge until **MAIN THEME** is back.
+
+   ![THEME, with the list of themes ringed under the picture](manual/theme-1.webp)
+2. **Look at another.**
+   - **What to press:** The small arrow beside the theme's name. Nothing changes yet: you are only looking.
+   - **What appears:** The next theme's picture, a line about it, and a **Use** button. Press **Use** to wear it.
+   - **If it does not:** No **Use** button means you are wearing that one already. In a hurry, pick a name from **Choose a theme**: it is worn at once.
+
+   ![THEME showing another theme, with Use ringed](manual/theme-2.webp)
+3. **Make your own.**
+   - **What to press:** **+ Create theme** at the bottom right. Give it a name, say its mood and colours in your own words, press **Upload a picture** if you have one, then **Create**.
+   - **What appears:** Your theme, ready to wear. Castle takes the colours from your picture and keeps the words easy to read. With no picture you get a soft gradient.
+   - **If it does not:** **Create** stays grey until the theme has a name.
+
+   ![The Create a theme form, with the name, the picture and Create numbered](manual/theme-3.webp)
+4. **Let your companion help.**
+   - **What to press:** On a theme of your own: **Polish** for its colours and layout, or **Paint** for a new picture. Then **Reload themes** when your companion is done.
+   - **What appears:** Your companion takes the wish in Chat. For a picture it tells you the cost first; with Codex it draws by itself.
+   - **If it does not:** These two, and **Delete**, show only on themes you made. A theme that is in use cannot be deleted: wear another first.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **MAIN THEME** | All of Castle | Step 1 |
+| 2 | **Earlier theme**, **Later theme** | The small arrows: look at the next one without wearing it | Step 2 |
+| 3 | **Choose a theme** | Every theme by name, from **The Constellation** to your own, marked *(yours)*. Picking one wears it | Step 2 |
+| 4 | **Create theme** | Makes one from your words and a picture | Step 3 |
+| 5 | **Polish**, **Paint**, **Delete** | On your own themes | Step 4 |
+| 6 | **Reload themes** | Reads the themes again after your companion, or you, changed one | Step 4 |
+| 7 | **Earlier cases**, **Later cases** | The round arrows at the edges: from MAIN THEME to the three below | The arrows, or the mouse wheel |
+| 8 | **DIARY THEME** | How DIARY is browsed and the paper it is written on. **Earlier diary theme** and **Later diary theme** change it at once | The small arrows |
+| 9 | **STORY THEME** | The stage of STORY. **Earlier story theme** and **Later story theme** change it at once | The small arrows |
+| 10 | **PROFILE THEME** | How your companion's PROFILE is drawn on HOME. **Earlier profile theme** and **Later profile theme** change it at once | The small arrows |
+
+**Good to know**
+
 - **Seventeen built-in themes**: The Constellation, Crystal and The Seed of Evolution, six quiet places with nobody in them - **The Sunset Shore** (a low sun and a gold path on the sea), **The Star Shore** (a night beach under the Milky Way), **The Emerald River** (a lantern boat drifting under the trees), **The Windmill Hill** (a summer hill under one great cloud, windmills on the ridge), **The Thousand Sails** (a white island town and its lighthouse over a sea of sails) and **The Lantern Falls** (a waterfall valley at sunset, a still pool, fireflies and a lit lantern) - three moods borrowed from those places with their own colours and card skins - **The Ember Tide** (the sunset beach in ember tones, carved-wood cards), **The Firefly River** (the emerald river in a deep green glow, bioluminescent cards) and **The Violet Surf** (the night beach in a violet haze, rippled glass cards) - **The Carbon Garage** (a red sport bike in a dark showroom), **The Cockpit**, which flies HOME through space, and three with a living scene behind your own arrangement of cards: **Apex Night** (a black muscle car on a wet neon street), **Frontline Unit** (a giant machine in an air battle above the clouds) and **Hangar Unit** (a giant machine in its dock at night). In these three the cards step back after 20 quiet seconds so the picture is seen, and come back at any move or key; the **–** on the chat panel folds it to a slim **CHAT** tab while its session goes on.
 - **Each theme dresses its own cards.** HOME's cards and the companion panel change with the theme: prismatic light lines on Crystal, carved wood on The Seed of Evolution, sunset glass on The Sunset Shore, glowing cyan edges on The Star Shore, rippled emerald glass on The Emerald River. On The Windmill Hill the clock rests in a cloud, the gauges are windmills that turn faster as your computer works harder, and the cards are round white stones along the path. On The Thousand Sails the clock is the lighthouse's glowing lantern, its golden beam sweeps across HOME, and the gauges float as red-and-white buoys. On The Lantern Falls the cards are panes of still water with ripples at their feet, and the clock shows its reflection. Their small movements rest when **Moving wallpapers** is off. The Constellation keeps its classic glass. A theme may also choose how HOME's meters look: Castle's round gauges, speedometer dials with a needle and a red line, rings that glow as they fill, or a digital dash. On The Carbon Garage a red sport bike stands in a dark carbon-walled showroom, and CPU, RAM and DISK stand down the right as three big dash dials, in blue, red and green. The Ember Tide, The Firefly River and The Violet Surf borrow the Sunset Shore, Emerald River and Star Shore pictures respectively, and add their own twinkling motes.
 - **The Cockpit** flies HOME through space: a fighter's HUD over a swirling nebula, far stars, dust streaming past and a sun's flare. The ship rolls, speeds up and now and then takes an asteroid hit. Its engine and impact sounds play only with **Wallpaper sounds** on. The Cockpit places HOME's widgets itself, on curved cards that turn their pages every few seconds, so your widget sizes and Arrange apply under the other themes. It moves only while **Moving wallpapers** is on, HOME is showing and Castle is the window in front; when your system asks for less motion it holds one still picture, with no hits, no shaking and nothing blinking.
-- **Choose a theme directly.** Beside the carousel, the chooser lists every theme, yours marked *(yours)*: pick one to wear it at once.
 - **Moving wallpapers** (on to begin with). Three themes play a short seamless loop made from their own picture: The Star Shore's glowing surf rolls in, The Sunset Shore's waves wash up the sand and back, and The Emerald River flows past the boat with its fireflies drifting. The Constellation's brightest stars twinkle. If HOME ever feels slow, turn it off in **Settings › Rooms › Look › Moving wallpapers**: the still picture shows, and nothing moves or loads. It rests whenever HOME or Castle is hidden, and stays still if your system is set to reduce motion.
 - **Wallpaper sounds** (on to begin with). The same three themes can be heard: The Star Shore's night surf, The Sunset Shore's evening waves with a light breeze and a distant gull, and The Emerald River's water with leaves and birds far off. Each is a seamless loop that plays quietly under any music, at the music slider's level, and only while HOME is showing. Turn it off in **Settings › Rooms › Look › Wallpaper sounds** for silence. It is a switch of its own: a still wallpaper can keep its sound, and a moving one can be silent.
 - **The picture fills with your week.** In the three built-in themes HOME's picture shows how much of your weekly limit on Claude Code or Codex is used. In **The Constellation** the Milky Way rises from the lake. **The Crystal** wakes from dim to glowing. In **The Seed of Evolution** the tree lights up from its roots. Every percent shows, and at the full limit the picture is complete. Castle checks the limit every five minutes, and the lit part breathes gently except when Windows asks for less motion.
-- **Create theme:** give it a name, describe the mood and colours in your own words, and upload a picture (or leave it out for a soft gradient). Press **Create** - Castle reads the colours from your picture and makes a working theme straight away, with text kept easy to read.
-- On your own themes:
-  - **Polish** asks your companion to fine-tune the colours and layout from your words.
-  - **Paint** asks your companion to paint a wallpaper for the theme (it tells you the cost first; with Codex it draws by itself).
-  - **Delete** removes the theme (choose another theme first if it is in use).
-- After your companion has worked on a theme, press **Reload themes**. If a theme cannot be read, it is listed at the bottom with the reason, and Castle keeps showing the theme you had.
+- A theme that cannot be read is listed at the bottom of THEME with the reason, and Castle keeps showing the one you had.
 
 A theme can also dress the **start-up screen** with its own picture, title, funny lines and colour (see `MAKE-IT-YOURS.md`). Castle remembers the theme in use, so the screen shows its design from the second start after you pick it.
 
@@ -2366,6 +2407,113 @@ Before every start, Castle sends your companion's memory to the node: the files 
 The conversation opens with **Chat** and **Log**. When the tool asks a numbered question, Chat shows it as buttons and holds your message until you answer. On a new computer the tool may first need you to sign in. Open the Log, choose how to sign in, and press the link it shows. The sign-in page opens where **Settings › Rooms › Browser** says. Sign in with your own account and paste the code it gives you into the Log. Files cannot be dropped into a conversation on another computer.
 
 **End** (press twice) ends the conversation there. An ended conversation stays on the card; open it and it wakes there again where it left off (Antigravity cannot pick one up again: start a new one).
+
+## 27. Automations
+
+AUTOMATIONS does small jobs for you at the right time: a briefing every morning, a backup every Sunday, a note when a file arrives. You make each job, it starts switched off, and it runs only while Castle is open. Hidden by the clock is fine too.
+
+1. **Open the room.**
+   - **What to press:** **APPS**, then **Automations**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**.
+   - **What appears:** **Runner active** in green, and under it your jobs, or two ideas to begin with.
+   - **If it does not:** *Database unavailable* means your memory database is not running. Start it in **Settings › Data › Database**.
+
+   ![AUTOMATIONS with no jobs yet, New job ringed](manual/automations-1.webp)
+2. **Make your first job.**
+   - **What to press:** **Morning briefing** or **New job**: both open a briefing that is almost ready. Give it a name. **Weekdays at 8** is ready; press another time if you like. Then **Save job** at the bottom.
+   - **What appears:** The job in the list, with its switch off. The briefing asks your companion what is open and due today, in five lines.
+   - **If it does not:** The reason stands in red at the top of the form. Every job needs a name of its own.
+
+   ![The form for a new job, with its name and its time numbered](manual/automations-2.webp)
+3. **Try it, then switch it on.**
+   - **What to press:** **Run now** on the job. When you like the answer, turn on the switch at its left.
+   - **What appears:** *Running*, then *OK*. The answer comes to HOME, on the **Automations** card, and **History** keeps the newest 200 runs.
+   - **If it does not:** *Failed* has its reason under **History**. A briefing needs the app your companion thinks with (Claude Code or Codex) to be signed in.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **New job** | The form, ready as a morning briefing. Change what you like. **Weekly project review** is the other idea: your projects, looked at once a week | Step 2 |
+| 2 | **Describe what you want** | Say it in your own words. Your companion drafts the job, you read every box, and nothing runs before you save it and switch it on | [Good to know](#what-a-job-can-do) |
+| 3 | **Approved programs** | The only programs a job may start. You add each one yourself | [What a job can do](#what-a-job-can-do) |
+| 4 | **Archived jobs** | Jobs you put away, with their history | The button switches between the two lists |
+| 5 | **Pause all automations** | The switch **Pause all**: nothing new starts until you turn it off | The switch at the top |
+| 6 | **Runner details** | When the runner last looked, and what is running now | Press the small triangle |
+| 7 | **Run now**, **Edit**, **Duplicate**, **History** | On every job | Step 3 |
+
+### What a job can do
+
+Each job is three choices: when it starts, what it does, and who is told.
+
+| When it starts | |
+|---|---|
+| **On a schedule** | Certain days and times, every so many minutes, or once |
+| **When a message arrives** | A message with your word in it, from the phone chat you approved in MESSAGING |
+| **When a file appears** | In a folder you choose, for example any `*.pdf` |
+| **When a web request arrives** | From another program on this computer, by a private link shown to you once |
+| **When something happens in Castle** | A diary page was saved, a backup finished or failed, a task was ticked, a reminder is due, a calendar event reaches its time |
+
+| What it does | |
+|---|---|
+| **Companion briefing** | Asks your companion one thing, apart from your own talk and with no tools. It may read your reminders, projects and work log |
+| **Approved program** | Starts a program you allowed in **Settings › Connect › Automations** |
+| **Castle action** | Backs up your memory to a folder, saves it as Markdown, adds a reminder or a task, checks the database, wakes your companion, asks for a diary save, or tells you something on HOME |
+| **HTTP request** | Calls one fixed web address |
+
+- **Who is told:** HOME, and your Telegram, Discord or WhatsApp once they are set up in MESSAGING. A failure always shows on HOME.
+- **While Castle was closed:** a missed time is skipped, unless you chose **Run once on opening**.
+- **One after another:** a job can start another when it succeeds or fails.
+- **It stays small on purpose:** two jobs at once at most, a time limit on each, and what arrives in a message, a file or a web request is only ever read as words, never as an order.
+- Your companion may suggest a job too. It waits in the list until you approve it.
+
+---
+
+## 28. Calendar
+
+CALENDAR shows everything in Castle that has a date on one page: your own events, reminders, project tasks, diary pages, holidays and what your automations did. You make events here; the rest is changed where it lives, and a click takes you there.
+
+1. **Open the room.**
+   - **What to press:** **APPS**, then **Calendar**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**.
+   - **What appears:** This month, with today ringed. The day you press shows whole on the right.
+   - **If it does not:** Events are kept in your memory database. If a red line says it is not running, start it in **Settings › Data › Database**.
+
+   ![CALENDAR on its month, with the filters, the day's box and the three views numbered](manual/calendar-1.webp)
+2. **Add something in one line.**
+   - **What to press:** The box on the right. Write what and when, like `Dentist fri 3pm` or `Gym every mon 18:30`, then press **Add**.
+   - **What appears:** While you type, a line says what Castle understood. After **Add** it stands on its day.
+   - **If it does not:** With no day in your words it goes on the day you are looking at. If the line reads wrong, press **More details** and put it right.
+
+   ![The quick box with Dentist fri 3pm in it, and the line that says what was understood](manual/calendar-2.webp)
+3. **Say more about it.**
+   - **What to press:** **New event**. Choose the day and time, turn on **Repeats** if it comes back, and pick when to be told at **Remind me**. Then **Save**.
+   - **What appears:** The event in its colour. The reminder comes on your computer and on HOME, while Castle is open.
+   - **If it does not:** It needs a title and a day. To change an event later, press it. To move it, drag it to another day.
+
+   ![The form for a new event, with Repeats, Remind me and Save numbered](manual/calendar-3.webp)
+4. **See the holidays.**
+   - **What to press:** **Holidays**, then **Add** beside a calendar. For Malaysia, choose your state.
+   - **What appears:** The holidays on their days. Castle fetches them once a day and keeps a copy.
+   - **If it does not:** The internet may be away. Castle tries again by itself, or press **Update now**.
+
+   ![The Holidays panel, with its first calendar ringed](manual/calendar-4.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Holidays**, **Events**, **Reminders**, **Tasks**, **Automations**, **Diary** | The round words: which kinds show. Press one to hide it | Step 1 |
+| 2 | **Quick add** and **Add** | An event from one line | Step 2 |
+| 3 | **More details** | The same line, opened in the whole form | Step 2 |
+| 4 | **New event** | The whole form: all day, repeats, reminder, colour, a note | Step 3 |
+| 5 | **Month**, **Week**, **Agenda** | A month, a week with its hours, or a list of the next 30 days | The keys **m**, **w**, **a** |
+| 6 | **Previous**, **Next**, **Today** | Turn the page, or come back | The arrow keys move a day, **t** is today, **n** a new event |
+| 7 | **Import .ics** | Brings events from another calendar's file. You see them first; ones you have already are skipped | Choose the file, then **Import** |
+| 8 | **Export .ics** | Saves your events as a file other calendars open | **Choose where to save** |
+
+**Good to know**
+
+- **One day of a repeat:** drag it to move only that day, or open it and press **Skip this day**. **Save** changes every day of it.
+- **Your companion may suggest an event.** It stands apart under *Suggested by your companion* and does nothing until you press **Approve**.
+- **An event can start a job:** choose it under **Start an automation** (see [Automations](#27-automations)).
+- Castle does not write to Google Calendar or any other. A calendar added by its web address is only shown.
+
+---
 
 ## Alerts
 

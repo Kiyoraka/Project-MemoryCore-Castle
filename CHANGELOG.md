@@ -4,7 +4,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
-- New: four more parts of the guide are written step by step, with a picture for each step: Getting started, HOME, Backing up your memory, and the prayer times and pet cards.
+- New: more of the guide is written step by step, with pictures: Getting started, Quick actions, HOME, the prayer times and pet cards, Backing up your memory, and Themes. AUTOMATIONS and CALENDAR have chapters for the first time.
 - New: an arrow back to the newest line in Chat and the Log, once you have scrolled up; a dot on it says something new came meanwhile (#230, thanks, Ruebe56).
 - New: with more rooms in the top bar than fit, the mouse wheel over them moves them sideways (#229, thanks, Ruebe56).
 - New: choose your ElevenLabs voice by name in Settings > Keys, and hear it first. It speaks in STUDIO, in your companion's sessions and in a brain's replies, and in CHAT unless you chose another there (#233, thanks, SherlockianAsh).
