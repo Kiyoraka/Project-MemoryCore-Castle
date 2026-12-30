@@ -123,13 +123,16 @@ pub fn quote_field(f: &str, sep: char) -> String {
     }
 }
 
-/// Rows written as CSV (CRLF line ends), with a UTF-8 byte order mark when asked.
-pub fn write(rows: &[Vec<String>], sep: char, bom: bool) -> Vec<u8> {
+/// Rows written as CSV with these line ends (after the last row too when `end`), with a UTF-8 byte
+/// order mark when asked.
+pub fn write(rows: &[Vec<String>], sep: char, eol: &str, end: bool, bom: bool) -> Vec<u8> {
     let mut out = String::new();
-    for row in rows {
+    for (i, row) in rows.iter().enumerate() {
         let line: Vec<String> = row.iter().map(|f| quote_field(f, sep)).collect();
         out.push_str(&line.join(&sep.to_string()));
-        out.push_str("\r\n");
+        if end || i + 1 < rows.len() {
+            out.push_str(eol);
+        }
     }
     let mut bytes = Vec::with_capacity(out.len() + 3);
     if bom {
@@ -148,12 +151,12 @@ mod tests {
         let text = "a,\"b,c\",\"say \"\"hi\"\"\"\r\n1,2,\"two\nlines\"\n";
         let rows = parse_delimited(text, ',');
         assert_eq!(rows, vec![vec!["a", "b,c", "say \"hi\""], vec!["1", "2", "two\nlines"]]);
-        let back = String::from_utf8(write(&rows, ',', false)).unwrap();
+        let back = String::from_utf8(write(&rows, ',', "\r\n", true, false)).unwrap();
         assert_eq!(back, "a,\"b,c\",\"say \"\"hi\"\"\"\r\n1,2,\"two\nlines\"\r\n");
         assert_eq!(parse_delimited(&back, ','), rows);
         assert_eq!(parse_delimited("x,,\n", ','), vec![vec!["x", "", ""]]);
         assert_eq!(parse_delimited("", ','), Vec::<Vec<String>>::new());
-        assert!(write(&rows, ',', true).starts_with(&[0xEF, 0xBB, 0xBF]));
+        assert!(write(&rows, ',', "\r\n", true, true).starts_with(&[0xEF, 0xBB, 0xBF]));
     }
 
     #[test]

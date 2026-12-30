@@ -214,6 +214,14 @@ impl LedgerDoc {
         self.styles.format_code(self.styles.xf(style).num_fmt).eq_ignore_ascii_case("general")
     }
 
+    /// A number format chosen while a CSV was read, not by the member, gives way to another kind of
+    /// value: a date typed over `1.50` is a date. One typed over a date keeps the file's own form.
+    fn gives_way(&self, style: u32, typed: &str) -> bool {
+        let now = self.styles.format_code(self.styles.xf(style).num_fmt);
+        let date = super::numfmt::is_date_format;
+        self.csv.as_ref().is_some_and(|shape| shape.codes.contains(now)) && !(date(now) && date(typed))
+    }
+
     // --- styles -----------------------------------------------------------------------------
 
     pub(super) fn styles_snapshot(&self) -> Vec<PartSnap> {
@@ -271,15 +279,24 @@ impl LedgerDoc {
 
     /// Writes typed entries (each may set a General cell's number format).
     pub(super) fn put_entries(&mut self, si: usize, list: Vec<(u32, u32, Entry)>) -> Result<Change, BusError> {
+        let list = list.into_iter().map(|(r, c, e)| {
+            let code = e.format.map(str::to_string);
+            (r, c, e, code)
+        });
+        self.put_formatted(si, list.collect())
+    }
+
+    /// [`LedgerDoc::put_entries`] with the number format each entry asks for given beside it.
+    pub(super) fn put_formatted(&mut self, si: usize, list: Vec<(u32, u32, Entry, Option<String>)>) -> Result<Change, BusError> {
         let snap = self.styles_snapshot();
         let mut reqs: Vec<(u32, FormatChange)> = Vec::new();
         let mut plan = Vec::with_capacity(list.len());
-        for (r, c, e) in list {
+        for (r, c, e, code) in list {
             let style = self.sheets[si].effective_style(r, c);
             let mut want = None;
-            if let Some(code) = e.format {
-                if self.is_general(style) {
-                    let ch = FormatChange { num_fmt: Some(code.to_string()), ..Default::default() };
+            if let Some(code) = code {
+                if self.is_general(style) || self.gives_way(style, &code) {
+                    let ch = FormatChange { num_fmt: Some(code), ..Default::default() };
                     let k = match reqs.iter().position(|q| q.0 == style && q.1 == ch) {
                         Some(k) => k,
                         None => {
