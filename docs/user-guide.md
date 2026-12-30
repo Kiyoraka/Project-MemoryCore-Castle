@@ -803,17 +803,39 @@ Press **Ctrl+K** (Cmd+K on a Mac) anywhere to open APPS, type to find a room, an
 
 ### DESKTOP
 
-This room was called APPS before; it is renamed so APPS can be the room launcher. Your Start-menu apps, with the ones you use most at the top. Type to search, then press **Enter** or click to open an app.
+Every program in your Start menu, one press away.
 
-### DIARY, PROJECTS and LIBRARY
+1. **Open a program.**
+   - **What to press:** **APPS**, then **Desktop**. Type a few letters in **Search apps** and press **Enter**, or click its picture.
+   - **What appears:** The program opens. The ones you use most stand at the top, under **MOST USED**.
+   - **If it does not:** Only programs in the Windows Start menu are listed. **Clear** empties the search.
 
-These rooms let you read your companion's memory without leaving Castle (they appear once your MemoryCore has the feature):
+### DIARY
 
-- **DIARY** - every page, newest first, grouped by month. Older diaries are read too.
-- **PROJECTS** - your projects on four shelves: **Active**, **Paused**, **Archived** and **Recently deleted**. See below.
-- **LIBRARY** - see below.
+Your companion writes a page when you ask it to save the diary. Here you read them, newest first, month by month. The room appears once your memory has a diary.
 
-Pick a page on the left to read it on the right; type in **Search** to find one. **Show file** opens the page's folder (for a memory still kept in files). Your companion writes the pages; clicking a project or the diary on HOME opens it here.
+1. **Read a page.**
+   - **What to press:** **APPS**, then **Diary**, then a day on the left.
+   - **What appears:** The page on the right, in the hand you chose in THEME.
+   - **If it does not:** No pages yet? Press **Save diary** on HOME after a talk.
+
+   ![DIARY with its days on the left and a page open on the right](manual/diary-1.webp)
+2. **Find a day in your own words.**
+   - **What to press:** **Find a memory**, then write what you remember, like `when we planted tomatoes`, and press **Enter**.
+   - **What appears:** The days that fit, best first, each with the piece of the page that found it. Click one to read it.
+   - **If it does not:** Use the words of that day rather than its date: for a date or a title, **Titles** is quicker.
+
+   ![Find a memory with a sentence in the box, and the day it found below](manual/diary-2.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Titles** and **Search** | Finds a page by its title or date | Type, and the list grows shorter |
+| 2 | **Find a memory** | Finds a day from your own words | Step 2 |
+| 3 | A day on the left | Opens its page | Step 1 |
+| 4 | **Decisions** | What was chosen and why | [Your companion's three books](#find-a-memory) |
+| 5 | **Lessons** | What went wrong, and what to do next time | [Your companion's three books](#find-a-memory) |
+| 6 | **Topics** | Know-how kept by subject | [Your companion's three books](#find-a-memory) |
+| 7 | **Show file** | Opens the page's folder, for a memory still kept in files | Above the page |
 
 ### Find a memory
 
@@ -842,11 +864,36 @@ If you never open this, nothing changes: your companion wakes with all of its me
 
 ### PROJECTS
 
-Each project sits on a shelf. Above an open project, its chip says where it is and the buttons move it: **Pause** (with an optional reason), **Resume**, **Archive**, **Back to active**, **Delete…** and **Restore**. Delete always asks first; a deleted project waits 30 days on **Recently deleted**, then it is gone for good.
+Everything you and your companion are working on, each with its own list of tasks. The room appears once your memory has projects.
+
+1. **Open a project.**
+   - **What to press:** **PROJECTS** in the top bar, then a name on the left. A click on the PROJECTS card of HOME brings you here too.
+   - **What appears:** Its tasks, and under them what your companion wrote about it.
+   - **If it does not:** Look further down the list: a project that rests is under **Paused** or **Archived**. **Search** finds it by name.
+
+   ![PROJECTS with a project open: the list, its shelf buttons and its tasks numbered](manual/projects-1.webp)
+2. **Add a task.**
+   - **What to press:** *Add a task and press Enter*. Write it, choose a day if it has one, and press **Add**.
+   - **What appears:** The task in the list. Tick it when it is done and the bar grows. With a day, it stands in CALENDAR too.
+   - **If it does not:** Tasks need your memory in its database (**Settings › Data › Database**).
+3. **Let it rest, or put it away.**
+   - **What to press:** **Pause** (you may say why), or **Archive** when it is finished.
+   - **What appears:** The project moves to that shelf. **Resume** or **Back to active** brings it back.
+   - **If it does not:** Pressed **Delete…** by mistake? It asks first, and then waits 30 days on **Recently deleted**, where **Restore** brings it back.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | The shelves | **Active**, **Paused**, **Archived** and **Recently deleted** | Step 1 |
+| 2 | **Pause**, **Archive**, **Delete…** | Move the open project to another shelf | Step 3 |
+| 3 | **New task**, **Due date (optional)**, **Add** | What is still to do, with a day if you like | Step 2 |
+| 4 | **Search** | Finds a project by name | Type in the box |
+| 5 | **Show file** | Opens the project's folder, for a memory still kept in files | Above the page |
+
+**Order the tasks:** drag one by **⋮⋮** (or press **Alt+↑ / Alt+↓** on its tick box). Point at a task and press **×** to remove it. Your companion keeps the same list from its side.
 
 **Sub-projects.** A project can hold sub-projects, one level deep (for example *Castle* with *Update chip* and *Codex usage* under it). In the list a parent shows **▸**: press it, or press the open parent again, to close or open its sub-projects. The small numbers after a name are its sub-projects and its tasks done (`2 · 3/8`). A sub-project keeps its own shelf, so one can rest while its parent runs; a parent shown in *italics* lives on another shelf and is there only to head its sub-projects. When you pause, archive, delete, resume or restore a parent whose sub-projects stand on the same shelf, Castle asks **All of them** or **Only the parent**. An open sub-project shows its parent above it; press the name to go up.
 
-**Tasks.** Every project has a task list under its title, with a progress bar (a parent counts its sub-projects' tasks too). Tick a task when it is done, type a new one and press **Enter** (a due date is optional), drag a task by **⋮⋮** to reorder it (or **Alt+↑ / Alt+↓** on its tick box), and hover a task and press **×** to remove it. Your companion keeps the same list from its side.
+**Tasks of a parent.** Its progress bar counts its sub-projects' tasks too.
 
 **Grouped names.** Projects named like *Castle · Update chip* only look grouped. When there are some, the list shows **Make sub-projects…**: tick the ones to move and press **Make N sub-projects**. Each goes under its parent (made for you when it does not exist yet) with the short name; nothing is renamed without your tick. **Not now** hides it until new grouped names appear.
 
@@ -856,7 +903,35 @@ The HOME **PROJECTS** card lists the active projects at the top of the tree, wit
 
 ### LIBRARY
 
-**LIBRARY** is off to begin with: turn it on in **Settings › Rooms › Library**. It has two sides, switched at the top:
+Books: the ones your companion saved for you, and Kiyo's own. Two more pages beside them, **Tech tree** and **Space tech**, show what members made for Castle.
+
+1. **Open the room.**
+   - **What to press:** **APPS**, then **Library**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**.
+   - **What appears:** **My books**, with shelves on the left and the book you choose on the right.
+   - **If it does not:** *Your library is empty* is true at first. Your books need your memory in its database (**Settings › Data › Database**).
+
+   ![LIBRARY on My books, with the four pages and Import from ChatGPT numbered](manual/library-1.webp)
+2. **Keep something.**
+   - **What to press:** In Chat, say `save library` and what it should keep.
+   - **What appears:** A new book in **My books**, on the shelf your companion chose.
+   - **If it does not:** Press **Refresh**.
+3. **Read one of Kiyo's books.**
+   - **What to press:** **Spiral Library**, then a book. Free ones read whole.
+   - **What appears:** The book on the right. **Add to My books** keeps a copy your companion can read too.
+   - **If it does not:** A priced book shows a preview until you **Sign in with your Library card** and own it.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **My books** | What your companion kept for you | Step 2 |
+| 2 | **Spiral Library** | Kiyo's published books | Step 3 |
+| 3 | **Tech tree** | What members made for each room, and your own things to offer | Good to know, below |
+| 4 | **Space tech** | The members as a sky of stars | Good to know, below |
+| 5 | **Search the library** | Finds a book, or a star in the sky | Type in the box |
+| 6 | **Import from ChatGPT** | Makes books of your ChatGPT chats, on this computer only | Good to know, below |
+| 7 | **All** and the shelves | Show one subject | Press a shelf |
+| 8 | **Refresh** | Reads the books again | Press it |
+
+**Good to know**
 
 - **My books** - the knowledge your companion saved for you ("save library"), shelf by shelf. They are kept in your memory database, not in files: if your memory still has a `library/` folder, its pages are taken in the first time the room opens (the files are kept safely in the database and then removed). **Export to markdown** writes them back as files. Hover a book and press **✕** to delete it (Castle asks **Yes / No** first). LIBRARY needs the memory database: if your memory is still kept in files, move it in first (Settings > Database).
 - **Spiral Library** - Kiyo's published books from the Portfolio, with their covers and prices. Free books read whole. A priced book shows a preview, or reads whole once you **Sign in with your Library card** and it is on your shelf (an approved MemoryCore Foundation member reads every priced book). Castle only reads the Spiral Library; buying stays on the Portfolio's website.

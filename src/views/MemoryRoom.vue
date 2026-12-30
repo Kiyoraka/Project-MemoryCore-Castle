@@ -469,14 +469,22 @@ h1 {
 }
 .find-switch button {
   flex: 1 1 auto;
-  padding: 4px 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
   font-size: 12px;
-  opacity: 0.7;
+  cursor: pointer;
+}
+.find-switch button:hover {
+  background: var(--hover);
 }
 .find-switch button.on {
-  opacity: 1;
-  font-weight: 600;
-  border-color: var(--accent, #b48cff);
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--hover);
 }
 .empty {
   font-size: 14px;

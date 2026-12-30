@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageOf, recallBy, recallDay } from './diaryrecall.js'
+import { pageOf, recallBy, recallDay, recallPiece } from './diaryrecall.js'
 
 describe('DIARY > Find a memory', () => {
   it('says the day, or Earlier for a page with no date', () => {
@@ -14,6 +14,11 @@ describe('DIARY > Find a memory', () => {
     expect(recallBy([])).toBe('')
   })
 
+  it('shows the piece of the page without its markdown marks', () => {
+    expect(recallPiece('# Daily Diary - November 8, 2026 ## Session 1 - The garden **We** planned `beds`.')).toBe('Daily Diary - November 8, 2026 Session 1 - The garden We planned beds.')
+    expect(recallPiece('issue #12 stays, C# too')).toBe('issue #12 stays, C# too')
+    expect(recallPiece(undefined)).toBe('')
+  })
   it('opens a found day as the reader opens any page', () => {
     expect(pageOf({ file: 'db/diary/7.md', title: 'The green tests', date: '2026-11-02', by: [] })).toEqual({ file: 'db/diary/7.md', title: 'The green tests', date: '2026-11-02' })
   })

@@ -1,7 +1,7 @@
 <script setup>
 // DIARY > Find a memory: the days a memory's words (and, when it is on, its meaning) found, best
 // first, each with the piece that found it. A click opens the day in the reader beside it.
-import { recallBy, recallDay } from './diaryrecall.js'
+import { recallBy, recallDay, recallPiece } from './diaryrecall.js'
 
 defineProps({
   found: { type: Array, default: () => [] }, // recall.rs Found
@@ -21,7 +21,7 @@ const emit = defineEmits(['open'])
       <button v-for="f in found" :key="f.file" :class="{ active: current === f.file }" @click="emit('open', f)">
         <span class="day">{{ recallDay(f.date) }}</span>
         <span class="title">{{ f.title }}</span>
-        <span class="snippet">{{ f.snippet }}</span>
+        <span class="snippet">{{ recallPiece(f.snippet) }}</span>
         <span class="by">{{ recallBy(f.by) }}</span>
       </button>
       <p v-if="how" class="how">Found {{ how }}.</p>
@@ -39,7 +39,22 @@ const emit = defineEmits(['open'])
 .diary-recall button {
   display: grid;
   gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
   text-align: left;
+  cursor: pointer;
+}
+.diary-recall button:hover {
+  background: var(--hover);
+}
+.diary-recall button.active {
+  border-color: var(--accent);
+  background: var(--hover);
 }
 .day {
   font-size: 11px;

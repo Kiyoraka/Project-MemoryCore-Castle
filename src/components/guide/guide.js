@@ -160,7 +160,7 @@ export function searchGuide(chapters, query, most = 40) {
 
 // The section each room opens on. A room with no words of its own yet is not here: the guide then opens at its start.
 export const ROOM_PAGE = {
-  home: '6-home', launcher: 'apps', apps: 'desktop', theme: '7-themes', diary: 'diary-projects-and-library', projects: 'projects', library: 'library',
+  home: '6-home', launcher: 'apps', apps: 'desktop', theme: '7-themes', diary: 'diary', projects: 'projects', library: 'library',
   studio: '9-studio', appearance: '10-appearance', story: '11-story', world: '12-world', chat: '13-chat-room', myprofile: '15-my-profile', dev: '16-dev',
   market: '17-market', messaging: '19-messaging', finance: '20-finance', browser: '21-the-browser', artifacts: '21-the-browser', worldsmith: '22-worldsmith',
   scriptorium: '23-scriptorium', photo: '24-photo', music: '25-music-studio', command: '26-command', automations: '27-automations', calendar: '28-calendar',

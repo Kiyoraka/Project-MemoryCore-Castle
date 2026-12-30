@@ -18,6 +18,11 @@ export function recallBy(by = []) {
   return words.length ? `by: ${words.join(', ')}` : ''
 }
 
+/** The piece of the page without its markdown: headings' #, bold, code. */
+export function recallPiece(snippet) {
+  return String(snippet ?? '').replace(/(^|\s)#{1,6}\s+/g, '$1').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()
+}
+
 /** The page the reader opens for a found day. */
 export function pageOf(found) {
   return { file: found.file, title: found.title, date: found.date ?? null }

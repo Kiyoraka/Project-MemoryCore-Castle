@@ -36,7 +36,6 @@
       "Find a memory",
       "Lessons",
       "Search",
-      "Show file",
       "Titles",
       "Topics"
     ],
@@ -48,8 +47,13 @@
       "Export month"
     ],
     "projects": [
-      "Search",
-      "Show file"
+      "Add",
+      "Archive",
+      "Delete…",
+      "Due date (optional)",
+      "New task",
+      "Pause",
+      "Search"
     ],
     "dev": [
       "FILES",
