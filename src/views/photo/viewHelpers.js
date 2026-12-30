@@ -1325,7 +1325,7 @@ export function exportName(name, suffix, format) {
   const ext = format === 'jpeg' ? 'jpg' : format === 'webp' ? 'webp' : 'png'
   const base =
     String(name || 'image')
-      .replace(/[^A-Za-z0-9 _.-]+/g, '')
+      .replace(/[^\p{L}\p{M}\p{N} _.-]+/gu, '')
       .trim()
       .replace(/\s+/g, '-')
       .replace(/^[.-]+/, '')

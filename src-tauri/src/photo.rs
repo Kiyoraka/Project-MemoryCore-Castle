@@ -811,7 +811,7 @@ pub fn redraw_label(_kind: &str) -> &'static str {
 /// A project's folder name: letters, digits, spaces, `-` and `_`, at most 60 characters, never a
 /// dot first or a name Windows keeps for itself. Pure.
 pub fn clean_name(name: &str) -> Option<String> {
-    let kept: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { ' ' }).collect();
+    let kept: String = name.chars().map(|c| if crate::files::name_letter(c) || c == '-' || c == '_' { c } else { ' ' }).collect();
     let name = kept.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(60).collect::<String>().trim().to_string();
     let reserved = ["con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "lpt1", "lpt2", "lpt3"];
     (!name.is_empty() && !reserved.contains(&name.to_lowercase().as_str())).then_some(name)
@@ -982,13 +982,17 @@ pub struct LayerPng {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Save {
     pub name: String,
+    /// the name this very picture is already kept under; empty for one never saved
+    #[serde(default)]
+    pub was: String,
     pub doc: Value,
     #[serde(default)]
     pub layers: Vec<LayerPng>,
 }
 
 /// A project written into `root/<name>/`: doc.json (masks inside, as data URLs), one PNG per picture
-/// layer (files of layers gone since the last save removed) and the first layer as the thumbnail.
+/// layer (files of layers gone since the last save removed) and the first layer as the thumbnail. A name
+/// another picture has gets a number. Returns the name kept.
 pub fn save_in(root: &Path, save: &Save) -> Result<String, String> {
     let name = clean_name(&save.name).ok_or("Give the picture a name with letters or digits.")?;
     check_doc(&save.doc)?;
@@ -1001,12 +1005,14 @@ pub fn save_in(root: &Path, save: &Save) -> Result<String, String> {
         let id = clean_id(&layer.id).ok_or("A layer has a name PHOTO cannot keep.")?;
         pngs.push((format!("layer-{id}.png"), png_bytes(&layer.png)?));
     }
+    let memory = root.parent().and_then(Path::parent);
+    let name = memory.map_or(name.clone(), |m| crate::memory_rows::doc_name(m, "photo", &name, clean_name(&save.was)));
     let folder = folder_in(root, &name)?;
     for (file, bytes) in &pngs {
         std::fs::write(folder.join(file), bytes).map_err(|_| "A layer could not be saved.".to_string())?;
     }
     // the picture's words are a row when the memory lives in the database; its layers stay files
-    let kept = root.parent().and_then(Path::parent).and_then(|m| crate::memory_rows::doc_save(m, "photo", &name, &String::from_utf8_lossy(&text)));
+    let kept = memory.and_then(|m| crate::memory_rows::doc_save(m, "photo", &name, &String::from_utf8_lossy(&text)));
     if kept.is_none() {
         std::fs::write(folder.join("doc.json"), text).map_err(|_| "The picture could not be saved.".to_string())?;
     }
@@ -1465,6 +1471,9 @@ mod tests {
         assert_eq!(clean_name("  Beach  day! ").as_deref(), Some("Beach day"));
         assert_eq!(clean_name("../../etc").as_deref(), Some("etc"));
         assert_eq!(clean_name("a/b\\c:d").as_deref(), Some("a b c d"));
+        for name in ["\u{635}\u{648}\u{631}\u{629}", "\u{e19}\u{e49}\u{e33}", "\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}", "\u{6d77}"] {
+            assert_eq!(clean_name(name).as_deref(), Some(name), "every script keeps its letters and marks");
+        }
         assert!(clean_name("...").is_none() && clean_name("CON").is_none() && clean_name("").is_none());
         assert_eq!(clean_name(&"x".repeat(100)).unwrap().len(), 60);
         assert_eq!(clean_id("layer-1_a"), Some("layer-1_a".into()));
@@ -1501,12 +1510,13 @@ mod tests {
 
     #[test]
     fn a_project_saves_lists_and_opens_again_and_stays_inside() {
-        let root = std::env::temp_dir().join(format!("castle-photo-projects-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let home = std::env::temp_dir().join(format!("castle-photo-projects-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let root = home.join("media-generation").join("photo");
         std::fs::create_dir_all(&root).unwrap();
         let root = root.canonicalize().unwrap();
         let png = b64().encode(PNG_HEAD);
-        let save = Save { name: "Bali trip".into(), doc: json!({ "width": 10, "height": 10, "layers": [{ "id": "a1", "name": "Photo", "kind": "image" }, { "id": "g1", "kind": "group" }] }), layers: vec![LayerPng { id: "a1".into(), png }] };
+        let save = Save { name: "Bali trip".into(), was: String::new(), doc: json!({ "width": 10, "height": 10, "layers": [{ "id": "a1", "name": "Photo", "kind": "image" }, { "id": "g1", "kind": "group" }] }), layers: vec![LayerPng { id: "a1".into(), png }] };
         assert_eq!(save_in(&root, &save).unwrap(), "Bali trip");
         let list = list_in(&root);
         assert_eq!(list.len(), 1);
@@ -1519,10 +1529,17 @@ mod tests {
         assert!(open_in(&root, "..\\..\\Windows").is_err());
         assert!(save_in(&root, &Save { layers: vec![LayerPng { id: "../x".into(), png: String::new() }], ..save.clone() }).is_err());
         // a layer gone since the last save leaves no file behind
-        let fewer = Save { doc: json!({ "width": 10, "height": 10, "layers": [{ "id": "g1", "kind": "group" }] }), layers: vec![], ..save };
+        let fewer = Save { was: "Bali trip".into(), doc: json!({ "width": 10, "height": 10, "layers": [{ "id": "g1", "kind": "group" }] }), layers: vec![], ..save.clone() };
         save_in(&root, &fewer).unwrap();
         assert!(!root.join("Bali trip").join("layer-a1.png").exists());
         assert!(folder_in(&root, "..").is_err() && folder_in(&root, "").is_err());
-        let _ = std::fs::remove_dir_all(&root);
+        // another new picture of the same name is kept beside it, layers and all
+        assert_eq!(save_in(&root, &save).unwrap(), "Bali trip 2");
+        assert!(open_in(&root, "Bali trip").unwrap()["layers"].as_array().unwrap().is_empty());
+        assert_eq!(open_in(&root, "Bali trip 2").unwrap()["layers"][0]["id"], "a1");
+        // saved again it stays itself, in small letters too; given the other's name it takes the next number
+        assert_eq!(save_in(&root, &Save { was: "Bali trip 2".into(), name: "bali TRIP 2".into(), ..save.clone() }).unwrap(), "Bali trip 2");
+        assert_eq!(save_in(&root, &Save { was: "Bali trip 2".into(), ..save }).unwrap(), "Bali trip 3");
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

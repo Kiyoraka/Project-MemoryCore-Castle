@@ -1405,7 +1405,7 @@ function findPreset(E3, want) {
   return presetsOf(E3).find((p) => [p.key, p.id, p.name].some((n) => typeof n === 'string' && n.toLowerCase() === w)) || null
 }
 
-const cleanFileName = (s) => String(s ?? '').replace(/[^A-Za-z0-9 _.()-]/g, '-').replace(/^[\s.-]+|[\s.]+$/g, '').slice(0, 60)
+const cleanFileName = (s) => String(s ?? '').replace(/[^\p{L}\p{M}\p{N} _.()-]/gu, '-').replace(/^[\s.-]+|[\s.]+$/g, '').slice(0, 60)
 
 function applyArtboard(doc, op, E3) {
   let w = op.w

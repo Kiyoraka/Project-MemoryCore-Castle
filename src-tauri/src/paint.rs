@@ -619,7 +619,7 @@ pub async fn paint_ask(request: AskRequest, store: State<'_, SettingsStore>) -> 
 /// A painting's folder name: letters, digits, spaces, `-` and `_`, at most 60, never only dots or
 /// spaces. Pure.
 pub fn clean_name(name: &str) -> Option<String> {
-    let kept: String = name.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')).take(60).collect();
+    let kept: String = name.chars().filter(|c| crate::files::name_letter(*c) || matches!(c, ' ' | '-' | '_')).take(60).collect();
     let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
     let upper = kept.to_ascii_uppercase();
     let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str()) || (upper.len() == 4 && (upper.starts_with("COM") || upper.starts_with("LPT")));
@@ -687,6 +687,8 @@ pub struct PageLayer {
 #[serde(default, rename_all = "camelCase")]
 pub struct PagePainting {
     pub name: String,
+    /// the name this very painting is already kept under; empty for one never saved (saving only)
+    pub was: String,
     pub width: u32,
     pub height: u32,
     pub layers: Vec<PageLayer>,
@@ -695,9 +697,9 @@ pub struct PagePainting {
 }
 
 /// Writes one painting into its folder (pure but for the disk): the member's layers as PNGs,
-/// the companion's SVGs cleaned again, flat.png and painting.json. Returns the folder's name.
+/// the companion's SVGs cleaned again, flat.png and painting.json. A name another painting has gets a
+/// number. Returns the folder's name.
 pub fn save_painting(memory: &Path, page: &PagePainting) -> Result<String, String> {
-    let dir = painting_dir(memory, &page.name, true)?;
     let (width, height) = clamp_size(page.width, page.height);
     let mut layers = Vec::new();
     let mut pngs = Vec::new();
@@ -724,6 +726,8 @@ pub fn save_painting(memory: &Path, page: &PagePainting) -> Result<String, Strin
     if kind != "png" {
         return Err("The painting could not be flattened.".into());
     }
+    let name = clean_name(&page.name).ok_or("Give the painting a plain name (letters, digits, spaces, - and _).")?;
+    let dir = painting_dir(memory, &crate::memory_rows::doc_name(memory, "paint", &name, clean_name(&page.was)), true)?;
     // the layers of an earlier save are replaced
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for path in entries.flatten().map(|e| e.path()) {
@@ -779,7 +783,8 @@ pub fn open_painting(memory: &Path, name: &str) -> Result<PagePainting, String> 
     if !layers.iter().any(|l| l.owner == "member") {
         return Err("The painting has none of your layers left.".into());
     }
-    Ok(PagePainting { name: file.name, width, height, layers, flat: String::new() })
+    // the name it is kept under, not the one written inside: a folder copied by hand is a painting of its own
+    Ok(PagePainting { name: name.trim().to_string(), was: String::new(), width, height, layers, flat: String::new() })
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1060,6 +1065,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let page = PagePainting {
             name: "Night sky".into(),
+            was: String::new(),
             width: 800,
             height: 600,
             layers: vec![
@@ -1088,13 +1094,26 @@ mod tests {
         // a second save with fewer layers leaves no stale layer behind
         let mut fewer = page.clone();
         fewer.layers.truncate(1);
+        fewer.was = "Night sky".into();
         save_painting(&root, &fewer).unwrap();
         assert!(!dir.join("layer-2.png").exists());
+        // another new painting of the same name is kept beside it
+        assert_eq!(save_painting(&root, &page).unwrap(), "Night sky 2");
+        assert_eq!(open_painting(&root, "Night sky").unwrap().layers.len(), 1);
+        assert_eq!(open_painting(&root, "Night sky 2").unwrap().layers.len(), 3);
+        // a folder copied by hand opens under its own name, so saving it leaves the first alone
+        let copy = root.join("media-generation/paint/My copy");
+        std::fs::create_dir_all(&copy).unwrap();
+        for f in std::fs::read_dir(&dir).unwrap().flatten() {
+            std::fs::copy(f.path(), copy.join(f.file_name())).unwrap();
+        }
+        assert_eq!(open_painting(&root, "My copy").unwrap().name, "My copy");
         // never outside the shelf
         assert!(painting_dir(&root, "..", true).is_err());
         assert!(open_painting(&root, "Missing").is_err());
-        let none = PagePainting { name: "Empty".into(), width: 10, height: 10, layers: vec![], flat: png_url() };
+        let none = PagePainting { name: "Empty".into(), was: String::new(), width: 10, height: 10, layers: vec![], flat: png_url() };
         assert!(save_painting(&root, &none).is_err());
+        assert!(!root.join("media-generation/paint/Empty").exists(), "a refused save leaves no empty folder");
         let _ = std::fs::remove_dir_all(root);
     }
 }

@@ -11,6 +11,7 @@ import { paintAsk, paintExport, paintList, paintOpen, paintSave, paintWay } from
 import { ensurePainting, flatten, loadPainting, memberLayer, paint, paintingForSave, refreshThumb, startPainting } from '../../composables/usePaint.js'
 import { applyOps, canDelete, companionOf, contextOf, defaultName, insertAbove, moveLayer, nextLayerName, renameLayer, replyLine } from './layers.js'
 import { cleanSvg } from './svgclean.js'
+import { savedLine } from '../savedname.js'
 import { floodFill, rgbaOf } from './flood.js'
 import { strokePlan } from './strokeanim.js'
 import { hexToHsv, wheelColour, wheelPoint } from './colour.js'
@@ -228,9 +229,16 @@ const toggleOpen = () =>
     opening.value = !opening.value
     if (opening.value) saved.value = await paintList()
   })
+// a painting on its way in: a Save now would give one painting the other's name
+const loading = ref(false)
 const openOne = (name) =>
   act(async () => {
-    await loadPainting(await paintOpen(name))
+    loading.value = true
+    try {
+      await loadPainting(await paintOpen(name))
+    } finally {
+      loading.value = false
+    }
     saveName.value = paint.name
     opening.value = false
     status.value = `Opened ${paint.name}.`
@@ -244,12 +252,23 @@ function goOn() {
 }
 const save = () =>
   act(async () => {
-    const name = saveName.value.trim() || defaultName()
-    const kept = await paintSave(await paintingForSave(name))
-    paint.name = kept
-    saveName.value = kept
-    paint.dirty = false
-    status.value = `Saved as ${kept}.`
+    if (paint.saving || loading.value) return
+    paint.saving = true
+    // unsaved until it is kept; a stroke made meanwhile says true again and stays unsaved
+    paint.dirty = 'saving'
+    try {
+      const name = saveName.value.trim() || defaultName()
+      const kept = await paintSave({ ...(await paintingForSave(name)), was: paint.name })
+      paint.name = kept
+      saveName.value = kept
+      status.value = savedLine(name, kept, 'painting')
+      if (paint.dirty === 'saving') paint.dirty = false
+    } catch (e) {
+      paint.dirty = true
+      throw e
+    } finally {
+      paint.saving = false
+    }
     if (opening.value) saved.value = await paintList()
   })
 const exportOne = () =>
@@ -438,9 +457,9 @@ watch(() => paint.name, (n) => (saveName.value = n))
     <section class="canvas-box widget">
       <div class="bar">
         <input v-model="saveName" class="name" maxlength="60" placeholder="Name this painting" aria-label="Painting name" />
-        <button @click="askNew">New</button>
+        <button :disabled="paint.saving" @click="askNew">New</button>
         <button :class="{ active: opening }" @click="toggleOpen">Open</button>
-        <button class="primary" @click="save">Save</button>
+        <button class="primary" :disabled="paint.saving || loading" @click="save">Save</button>
         <button @click="exportOne">Export</button>
         <span v-if="paint.dirty" class="dirty" title="Unsaved strokes">●</span>
         <span class="spacer"></span>
@@ -449,11 +468,11 @@ watch(() => paint.name, (n) => (saveName.value = n))
       </div>
       <div v-if="pending" class="confirm" role="group" aria-label="Unsaved strokes">
         <span>Unsaved strokes will be lost. Go on?</span>
-        <button class="danger" @click="goOn">Yes</button>
+        <button class="danger" :disabled="paint.saving" @click="goOn">Yes</button>
         <button @click="pending = null">No</button>
       </div>
       <div v-if="opening" class="open-strip">
-        <button v-for="s in saved" :key="s.name" class="open-thumb" :title="s.name" @click="askOpen(s.name)">
+        <button v-for="s in saved" :key="s.name" class="open-thumb" :title="s.name" :disabled="paint.saving" @click="askOpen(s.name)">
           <img v-if="s.flat" :src="convertFileSrc(s.flat)" :alt="s.name" loading="lazy" />
           <span>{{ s.name }}</span>
         </button>

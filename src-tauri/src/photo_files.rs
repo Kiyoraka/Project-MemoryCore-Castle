@@ -34,10 +34,17 @@ pub fn file_name(name: &str, format: &str) -> Option<String> {
         "webp" => "webp",
         _ => return None,
     };
-    let stem: String = name.rsplit(['\\', '/']).next().unwrap_or("").chars().filter(|c| c.is_alphanumeric() || " -_.".contains(*c)).collect();
+    let stem: String = name.rsplit(['\\', '/']).next().unwrap_or("").chars().filter(|c| crate::files::name_letter(*c) || " -_.".contains(*c)).collect();
     let stem = stem.trim().trim_end_matches(&format!(".{ext}")).trim_matches('.').trim();
     let stem: String = stem.chars().take(80).collect();
     (!stem.is_empty() && !stem.contains("..")).then(|| format!("{stem}.{ext}"))
+}
+
+/// `name` in the folder, or `stem 2.ext`, `stem 3.ext`... when a file there has it: nothing is replaced.
+fn free_path(folder: &Path, name: &str) -> PathBuf {
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    let stem = crate::files::free_name(stem, 84, |s| folder.join(format!("{s}.{ext}")).exists());
+    folder.join(format!("{stem}.{ext}"))
 }
 
 fn bytes_for(format: &str, image: &str) -> Result<Vec<u8>, String> {
@@ -63,7 +70,7 @@ pub struct OutMany {
     pub files: Vec<OutFile>,
 }
 
-/// Writes every file into the folder: plain names, never outside it.
+/// Writes every file into the folder: plain names, never outside it, never over a file that is there.
 pub fn write_many(folder: &Path, files: &[OutFile]) -> Result<usize, String> {
     if files.is_empty() || files.len() > FILE_CAP {
         return Err("There is nothing to export, or too much at once.".into());
@@ -76,7 +83,7 @@ pub fn write_many(folder: &Path, files: &[OutFile]) -> Result<usize, String> {
     }
     std::fs::create_dir_all(folder).map_err(|_| "The export folder could not be made.".to_string())?;
     for (name, bytes) in ready {
-        std::fs::write(folder.join(name), bytes).map_err(|_| "A file could not be written.".to_string())?;
+        std::fs::write(free_path(folder, &name), bytes).map_err(|_| "A file could not be written.".to_string())?;
     }
     Ok(files.len())
 }
@@ -148,7 +155,7 @@ pub struct BatchItem {
     pub format: String,
 }
 
-/// One batch result, written into `<folder>/PHOTO out/` (never over a picture it read).
+/// One batch result, written into `<folder>/PHOTO out/` (never over a picture it read or an earlier result).
 pub fn batch_write_in(item: &BatchItem) -> Result<PathBuf, String> {
     let folder = PathBuf::from(item.folder.trim());
     if !folder.is_dir() {
@@ -158,7 +165,7 @@ pub fn batch_write_in(item: &BatchItem) -> Result<PathBuf, String> {
     let bytes = bytes_for(&item.format, &item.image)?;
     let out = folder.join(BATCH_OUT);
     std::fs::create_dir_all(&out).map_err(|_| "The PHOTO out folder could not be made.".to_string())?;
-    let path = out.join(name);
+    let path = free_path(&out, &name);
     std::fs::write(&path, bytes).map_err(|_| "A batch picture could not be written.".to_string())?;
     Ok(path)
 }
@@ -265,6 +272,13 @@ mod tests {
         let out = batch_write_in(&BatchItem { folder: root.display().to_string(), name: "a".into(), image: png(), format: "png".into() }).unwrap();
         assert_eq!(out, root.join(BATCH_OUT).join("a.png"));
         assert_eq!(std::fs::read(root.join("a.png")).unwrap(), b"\x89PNGorig", "the original is untouched");
+        // a.jpg beside a.png gives a second result, and an export into the pictures' own folder a second file
+        let again = batch_write_in(&BatchItem { folder: root.display().to_string(), name: "a".into(), image: png(), format: "png".into() }).unwrap();
+        assert_eq!(again, root.join(BATCH_OUT).join("a 2.png"));
+        let same = || OutFile { name: "a".into(), image: png(), format: "png".into() };
+        assert_eq!(write_many(&root, &[same(), same()]).unwrap(), 2);
+        assert_eq!(std::fs::read(root.join("a.png")).unwrap(), b"\x89PNGorig", "an export never replaces a picture");
+        assert!(root.join("a 2.png").is_file() && root.join("a 3.png").is_file());
         let _ = std::fs::remove_dir_all(&root);
     }
 
