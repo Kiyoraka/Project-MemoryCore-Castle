@@ -798,17 +798,18 @@ export const paintOpen = (name) => invoke('paint_open', { name })
 export const paintExport = (png, name) => invoke('paint_export', { png, name })
 // MemoryCore in your pocket, Telegram: { on, connected, hasToken, paired, pending: { chatId, name } | null, problem }
 export const telegramBridgeStatus = () => invoke('telegram_bridge_status')
-export const telegramBridgeApprove = () => invoke('telegram_bridge_approve')
+// approving names the chat the card showed; the core refuses when another one waits by then
+export const telegramBridgeApprove = (chatId, yes = true) => invoke('telegram_bridge_approve', { chatId, yes })
 export const telegramBridgeForget = () => invoke('telegram_bridge_forget')
 // MemoryCore in your pocket, Discord: { on, connected, hasToken, paired, pending: { channelId, name } | null, problem }
 export const discordBridgeStatus = () => invoke('discord_bridge_status')
-export const discordBridgeApprove = () => invoke('discord_bridge_approve')
+export const discordBridgeApprove = (channelId, yes = true) => invoke('discord_bridge_approve', { channelId, yes })
 export const discordBridgeForget = () => invoke('discord_bridge_forget')
 // MemoryCore in your pocket, WhatsApp: { on, connected, paired, qr: string | null, problem,
 // pending / me: { chatId, name, number } | null, guests: [{ chatId, name, number }] } (number: '+601 2345 6789' or null)
 export const whatsappBridgeStatus = () => invoke('whatsapp_bridge_status')
 // the chat waiting: asWho 'me' (your own number), 'guest', or 'no' (not this one)
-export const whatsappBridgeApprove = (asWho = 'me') => invoke('whatsapp_bridge_approve', { asWho })
+export const whatsappBridgeApprove = (chatId, asWho) => invoke('whatsapp_bridge_approve', { chatId, asWho })
 export const whatsappBridgeMakeMe = (chatId) => invoke('whatsapp_bridge_make_me', { chatId })
 export const whatsappBridgeRemoveGuest = (chatId) => invoke('whatsapp_bridge_remove_guest', { chatId })
 // forgets your own number; the guests stay

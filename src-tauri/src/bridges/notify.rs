@@ -28,7 +28,8 @@ pub fn target(s: &Settings, platform: &str) -> Result<String, String> {
     let id = id
         .filter(|s| !s.is_empty() && s.len() <= 160 && !s.contains(['\r', '\n']))
         .ok_or("Approve a chat in MESSAGING before delivering to it.")?;
-    if platform == "telegram" && id.parse::<i64>().ok().is_none_or(|n| n == 0) {
+    // below zero is a group, approved before only private chats were: notices are the member's alone
+    if platform == "telegram" && id.parse::<i64>().ok().is_none_or(|n| n <= 0) {
         return Err("Approve a valid Telegram chat first.".into());
     }
     if platform == "discord" && id.parse::<u64>().ok().is_none_or(|n| n == 0) {
@@ -149,6 +150,9 @@ mod tests {
         assert!(target(&s, "telegram").is_err());
         s.telegram_bridge_chat_id = Some("123".into());
         assert_eq!(target(&s, "telegram").unwrap(), "123");
+        s.telegram_bridge_chat_id = Some("-100123".into());
+        assert!(target(&s, "telegram").is_err(), "a group");
+        s.telegram_bridge_chat_id = Some("123".into());
         assert!(target(&s, "other").is_err());
         s.telegram_bridge_on = false;
         assert!(target(&s, "telegram").is_err());

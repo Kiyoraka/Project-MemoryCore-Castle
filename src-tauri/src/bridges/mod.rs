@@ -10,6 +10,7 @@ pub mod reactions;
 pub mod telegram;
 pub mod whatsapp;
 mod notify;
+mod waiting;
 pub use notify::notify;
 pub use notify::target as notification_target;
 pub use notify::ready as notification_ready;

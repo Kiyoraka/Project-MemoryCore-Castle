@@ -45,13 +45,13 @@ Just the Telegram app on your phone or computer - nothing to install, nothing to
 4. BotFather replies with a long string of letters and numbers. This is your bot's **token** - think of it as its password. Copy the whole thing.
 5. Come back to this card, paste that token into the box, and press **Save**.
 6. Now find your new bot in Telegram (search for the username you picked) and send it any message, like "hi".
-7. Come back to this card again - it will show that someone just messaged it. Press **Approve this chat**.
+7. Come back to this card again - it will show who just messaged it, with their @username if they have one. If that is you, press **Approve this chat**; if not, press **Not this one** and message the bot again.
 
 That's it. From now on, anything you text that bot reaches your companion directly, and the reply comes back on Telegram.
 
 ## Good to know
 
-- Only the one chat you approve can talk to your companion this way. Anyone else who finds your bot just gets a polite "not approved yet" message.
+- Only the one chat you approve can talk to your companion this way, and it must be your own private chat with the bot, never a group.
 - Nothing you text here shows up in Castle's shared chat room.`,
   },
   discord: {
@@ -69,7 +69,7 @@ A free Discord account, and about five minutes on Discord's own website.
 5. Come back to this card, paste that token into the box, and press **Save**.
 6. To reach the bot, it needs to be somewhere you can message it: under "Installation", generate an invite link (OAuth2 > URL Generator, tick "bot"), open that link, and add it to a server you're in - your own private server is fine if you don't have one already.
 7. Click the bot's name and send it a direct message.
-8. Come back to this card - it will show who just messaged it. Press **Approve this chat**.
+8. Come back to this card - it will show who just messaged it. If that is you, press **Approve this chat**; if not, press **Not this one** and message the bot again.
 
 From now on, DMing that bot reaches your companion directly, and the answer comes back in Discord.
 
@@ -167,8 +167,8 @@ async function saveTelegramToken(token) {
     await loadTelegram()
   }
 }
-async function approveTelegram() {
-  await attempt('Approving…', telegramBridgeApprove)
+async function approveTelegram(chat, yes) {
+  await attempt(yes ? 'Approving…' : 'Leaving it…', () => telegramBridgeApprove(chat.chatId, yes))
   await loadTelegram()
 }
 async function forgetTelegram() {
@@ -193,8 +193,8 @@ async function saveDiscordToken(token) {
     await loadDiscord()
   }
 }
-async function approveDiscord() {
-  await attempt('Approving…', discordBridgeApprove)
+async function approveDiscord(chat, yes) {
+  await attempt(yes ? 'Approving…' : 'Leaving it…', () => discordBridgeApprove(chat.channelId, yes))
   await loadDiscord()
 }
 async function forgetDiscord() {
@@ -212,8 +212,8 @@ async function toggleWhatsapp(on) {
     setTimeout(loadWhatsapp, 2000)
   }
 }
-async function approveWhatsapp(asWho) {
-  await attempt(asWho === 'no' ? 'Leaving it…' : 'Approving…', () => whatsappBridgeApprove(asWho))
+async function approveWhatsapp(chat, asWho) {
+  await attempt(asWho === 'no' ? 'Leaving it…' : 'Approving…', () => whatsappBridgeApprove(chat.chatId, asWho))
   await loadWhatsapp()
 }
 async function forgetWhatsapp() {
@@ -353,9 +353,9 @@ onBeforeUnmount(() => {
                   just messaged this number.
                 </span>
                 <div class="actions">
-                  <button class="primary" :disabled="!!busy" @click="approveWhatsapp('me')">This is me</button>
-                  <button :disabled="!!busy || whatsapp.pending.chatId === whatsapp.me?.chatId" @click="approveWhatsapp('guest')">Approve as a guest</button>
-                  <button class="quiet" :disabled="!!busy" @click="approveWhatsapp('no')">Not this one</button>
+                  <button class="primary" :disabled="!!busy" @click="approveWhatsapp(whatsapp.pending, 'me')">This is me</button>
+                  <button :disabled="!!busy || whatsapp.pending.chatId === whatsapp.me?.chatId" @click="approveWhatsapp(whatsapp.pending, 'guest')">Approve as a guest</button>
+                  <button class="quiet" :disabled="!!busy" @click="approveWhatsapp(whatsapp.pending, 'no')">Not this one</button>
                 </div>
               </div>
               <p class="hint">{{ whatsapp.connected ? (whatsapp.me ? 'Paired and connected - text away.' : 'Paired and connected. Message this number from your own phone, then press This is me.') : (whatsapp.problem ?? 'Paired, but not connected yet.') }}</p>

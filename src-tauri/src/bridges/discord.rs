@@ -8,6 +8,7 @@
 //! MESSAGING card - same reasoning as Telegram: a leaked token would otherwise mean a stranger
 //! reaching the member's own machine, not just spending tokens.
 
+use super::waiting;
 use crate::settings::SettingsStore;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -135,7 +136,10 @@ fn handle(app: &AppHandle, token: &str, channel_id: String, text: String, name: 
             }
             Some(_) => {}
             None => {
-                *app.state::<DiscordState>().pending.lock().unwrap() = Some((channel_id.clone(), name));
+                // one waits at a time; a second stranger is not told anything until the first is settled
+                if !waiting::hold(&app.state::<DiscordState>().pending, (channel_id.clone(), name), channel_id_of) {
+                    return;
+                }
                 let _ = send_message(&client, &token, &channel_id, "Hi! Approve this chat on Castle's MESSAGING room before I can answer.");
             }
         }
@@ -221,6 +225,7 @@ pub fn start(app: &AppHandle) {
             let (true, Some(token)) = (settings.discord_bridge_on && settings.room_on("messaging"), token) else {
                 *state.connected.lock().unwrap() = false;
                 *state.problem.lock().unwrap() = None;
+                *state.pending.lock().unwrap() = None;
                 std::thread::sleep(Duration::from_secs(3));
                 continue;
             };
@@ -242,24 +247,35 @@ pub fn discord_bridge_status(store: State<SettingsStore>, state: State<DiscordSt
         connected: *state.connected.lock().unwrap(),
         has_token: crate::key::load(ACCOUNT).is_some(),
         paired: settings.discord_bridge_channel_id.is_some(),
-        pending: state.pending.lock().unwrap().clone().map(|(channel_id, name)| DiscordPending { channel_id, name }),
+        // a message read just before the approval may still have been held after it
+        pending: state.pending.lock().unwrap().clone().filter(|_| settings.discord_bridge_channel_id.is_none()).map(|(channel_id, name)| DiscordPending { channel_id, name }),
         problem: state.problem.lock().unwrap().clone(),
     }
 }
 
-/// Approves the DM channel currently held pending (if any) as the only one the bridge answers.
+fn channel_id_of(chat: &(String, String)) -> String {
+    chat.0.clone()
+}
+
+/// Settles the DM channel waiting, when it is the one the card showed (`channel_id`): `yes` makes it the
+/// only one the bridge answers, else it is let go unanswered.
 #[tauri::command]
-pub fn discord_bridge_approve(store: State<SettingsStore>, state: State<DiscordState>) -> Result<(), String> {
-    let Some((channel_id, _)) = state.pending.lock().unwrap().take() else {
-        return Err("There is no chat waiting to be approved.".into());
-    };
-    store.update(|s| s.discord_bridge_channel_id = Some(channel_id)).map_err(|_| "The choice could not be saved.".to_string())
+pub fn discord_bridge_approve(store: State<SettingsStore>, state: State<DiscordState>, channel_id: String, yes: bool) -> Result<(), String> {
+    waiting::settle(&state.pending, &channel_id, channel_id_of, |chat| {
+        if !yes {
+            return Ok(());
+        }
+        store.update(|s| s.discord_bridge_channel_id = Some(chat.0.clone())).map_err(|_| "The choice could not be saved.".to_string())
+    })
 }
 
 /// Forgets the approved channel, so a new one can pair.
 #[tauri::command]
-pub fn discord_bridge_forget(store: State<SettingsStore>) -> Result<(), String> {
-    store.update(|s| s.discord_bridge_channel_id = None).map_err(|_| "The choice could not be saved.".to_string())
+pub fn discord_bridge_forget(store: State<SettingsStore>, state: State<DiscordState>) -> Result<(), String> {
+    store.update(|s| s.discord_bridge_channel_id = None).map_err(|_| "The choice could not be saved.".to_string())?;
+    // someone held before the approval must not stand in the new one's way
+    *state.pending.lock().unwrap() = None;
+    Ok(())
 }
 
 #[cfg(test)]
