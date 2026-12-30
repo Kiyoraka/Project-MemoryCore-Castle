@@ -334,9 +334,13 @@ impl Follower {
     }
 }
 
-/// Answers older than a day go (the door read them long ago).
-pub fn clear_old_results(folder: &Path) {
-    let Ok(entries) = std::fs::read_dir(folder.join("results")) else { return };
+/// Answers older than a day go (the door read them long ago). A folder that is a link out of the memory is left alone.
+pub fn clear_old_results(memory: &Path, folder: &Path) {
+    let results = folder.join("results");
+    if !crate::files::lives_in(memory, &results) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(results) else { return };
     for entry in entries.flatten() {
         let old = entry.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > RESULTS_KEPT);
         if old {
@@ -360,7 +364,7 @@ pub fn start(app: &AppHandle) {
             };
             let folder = folder_of(&memory);
             if follower.as_ref().is_none_or(|f| f.folder() != folder) {
-                clear_old_results(&folder);
+                clear_old_results(&memory, &folder);
                 follower = Some(Follower::new(folder));
             }
             let Some(f) = follower.as_mut() else { continue };
@@ -707,6 +711,27 @@ pub fn music_approve(album: String, slug: String, take: u32, store: State<Settin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn music_old_answers_go_and_a_link_out_of_the_memory_is_left() {
+        use crate::files::tests::{clear, link_folder, memory_and_outside};
+        let (base, memory, outside) = memory_and_outside("results");
+        let folder = folder_of(&memory);
+        let old = |path: &Path| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "x").unwrap();
+            std::fs::File::options().write(true).open(path).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(3 * 24 * 3600)).unwrap();
+        };
+        old(&folder.join("results/a.json"));
+        clear_old_results(&memory, &folder);
+        assert!(!folder.join("results/a.json").exists());
+        std::fs::remove_dir(folder.join("results")).unwrap();
+        old(&outside.join("film.mkv"));
+        link_folder(&folder.join("results"), &outside);
+        clear_old_results(&memory, &folder);
+        assert!(outside.join("film.mkv").exists());
+        clear(&base, &[folder.join("results")]);
+    }
 
     fn temp(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("castle-music-studio-{name}-{}", std::process::id()));

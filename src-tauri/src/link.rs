@@ -304,8 +304,9 @@ pub fn tick(link: &Path, hosted: &[Hosted], room_in: bool, state: &mut LinkState
     }
     write_if_changed(&link.join("README.md"), README);
     let here = link.join("here");
+    let ours = in_memory(link, &here);
     // Castle's own rows: written while the session runs, removed when it does not
-    for name in HOSTED {
+    for name in HOSTED.into_iter().filter(|_| ours) {
         let row_path = here.join(format!("{name}.json"));
         let host = hosted.iter().find(|h| h.name == name);
         let present = match name {
@@ -336,7 +337,9 @@ pub fn tick(link: &Path, hosted: &[Hosted], room_in: bool, state: &mut LinkState
             let age = age_of(&path);
             let hosted_running = HOSTED.contains(&path.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
             if stale(age, hosted_running) {
-                let _ = fs::remove_file(&path);
+                if ours {
+                    let _ = fs::remove_file(&path);
+                }
                 continue;
             }
             let Some(row) = fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Row>(&t).ok()).filter(|r| terminal_ok(&r.terminal)) else { continue };
@@ -375,10 +378,16 @@ pub fn tick(link: &Path, hosted: &[Hosted], room_in: bool, state: &mut LinkState
     knocked_now
 }
 
+/// Whether a folder of the board really lies in the memory folder. A link that leads elsewhere is never cleaned:
+/// what is old there is somebody else's.
+fn in_memory(link: &Path, folder: &Path) -> bool {
+    link.parent().is_some_and(|memory| crate::files::lives_in(memory, folder))
+}
+
 /// Read notes older than a week go.
 pub fn prune_read(link: &Path) {
     let Ok(targets) = fs::read_dir(link.join("read")) else { return };
-    for target in targets.flatten().filter(|e| e.path().is_dir()) {
+    for target in targets.flatten().filter(|e| e.path().is_dir() && in_memory(link, &e.path())) {
         if let Ok(files) = fs::read_dir(target.path()) {
             for file in files.flatten() {
                 if age_of(&file.path()) > READ_KEPT {
@@ -493,6 +502,28 @@ pub fn start(app: &tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_board_folder_that_is_a_link_out_of_the_memory_is_never_cleaned() {
+        use crate::files::tests::{clear, link_folder, memory_and_outside};
+        let (base, memory, outside) = memory_and_outside("board");
+        let link = memory.join("link");
+        let old = |path: &Path| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, r#"{"terminal":"x"}"#).unwrap();
+            fs::File::options().write(true).open(path).unwrap().set_modified(SystemTime::now() - Duration::from_secs(30 * 24 * 3600)).unwrap();
+        };
+        for path in [outside.join("read/bills.json"), outside.join("here/config.json"), link.join("read/main/old.md")] {
+            old(&path);
+        }
+        let links = [link.join("read/theirs"), link.join("here")];
+        link_folder(&links[0], &outside.join("read"));
+        link_folder(&links[1], &outside.join("here"));
+        tick(&link, &[], false, &mut LinkState::default());
+        assert!(outside.join("read/bills.json").exists() && outside.join("here/config.json").exists());
+        assert!(!link.join("read/main/old.md").exists(), "the board's own old notes still go");
+        clear(&base, &links);
+    }
     use std::cell::RefCell;
 
     fn temp(name: &str) -> PathBuf {
