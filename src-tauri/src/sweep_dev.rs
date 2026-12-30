@@ -3,12 +3,12 @@
 //! groups never look at project folders; this section never looks anywhere else (but the package
 //! caches, cleaned through their own tools).
 //!
-//! On at the start: a project's Rust `target/debug`, its `target/release` but `release/bundle`
+//! On at the start: a project's Rust `target/debug` and `target/release` but the `bundle` in each
 //! (every installer stays), the npm cache (`npm cache clean --force`), the pnpm store's unused
 //! packages (`pnpm store prune`) and `~/.cargo/registry/cache`.
 //! Off at the start, picked per item: a project's node_modules, .next and bin/obj (beside a .csproj);
-//! a worktree's build output; a whole worktree, only when merged, clean, not in use, holding no link
-//! and no ignored file outside its build folders, through `git worktree remove` without --force (the
+//! a worktree's build output; a whole worktree, only when merged, clean, not in use, holding no link,
+//! no installer or database and no ignored file outside its build folders, through `git worktree remove` without --force (the
 //! branch stays).
 //! Only the DEV project folders themselves are scanned (a repo they sit in, or the main checkout of
 //! a worktree that is a DEV project, is not), and the worktrees of a DEV project that is a checkout.
@@ -31,8 +31,11 @@ pub const GROUP_PROJECTS: &str = "projects";
 
 /// Folders the finder never enters: other people's data, not build output.
 const NEVER_DIRS: &[&str] = &["docker", "volumes", "pgdata", "postgres", "mysql", "mongo", "redis", "backup", "backups", "snapshot", "snapshots", "dumps", "db"];
-/// Files the cleaner never deletes, wherever they sit: databases and their dumps.
-const NEVER_FILES: &[&str] = &["db", "sqlite", "sqlite3", "dump", "mdf", "ldf"];
+/// Files the cleaner never deletes, wherever they sit: databases and their dumps, and installers by their own kind (an
+/// installer that is an `.exe` is known by its `bundle` folder).
+const NEVER_FILES: &[&str] = &["db", "sqlite", "sqlite3", "dump", "mdf", "ldf", "msi", "msix", "msixbundle", "appx", "dmg", "pkg", "deb", "rpm", "appimage"];
+/// What a database keeps beside itself while it is open, or after a crash: words not yet in the file itself.
+const BESIDE_A_DATABASE: &[&str] = &["-wal", "-shm", "-journal"];
 /// How deep the finder looks inside a project for build folders (src-tauri/target is depth 2).
 const MAX_DEPTH: usize = 6;
 
@@ -214,7 +217,7 @@ pub struct GitFacts {
 /// anything (an unreadable status counts as dirty). Pushed: it has an upstream with nothing ahead.
 pub fn git_facts(dir: &Path) -> GitFacts {
     let mut facts = GitFacts { dirty: true, ..Default::default() };
-    if let Some(r) = git(dir, &["status", "--porcelain"]) {
+    if let Some(r) = git(dir, &["status", "--porcelain", "--untracked-files=normal"]) {
         if r.ok {
             facts.dirty = !r.out.trim().is_empty();
         }
@@ -268,7 +271,7 @@ fn named(list: &[String]) -> String {
 /// word (`.env`, a local database, secrets), outside the build folders this section knows. Read
 /// from `git status --porcelain --ignored -z`; Err when git cannot say.
 fn ignored_outside(worktree: &Path, dirs: &[BuildDir]) -> Result<Vec<String>, ()> {
-    let r = git(worktree, &["status", "--porcelain", "--ignored", "-z"]).filter(|r| r.ok).ok_or(())?;
+    let r = git(worktree, &["status", "--porcelain", "--untracked-files=normal", "--ignored", "-z"]).filter(|r| r.ok).ok_or(())?;
     Ok(r.out
         .split('\0')
         .filter_map(|entry| entry.strip_prefix("!! "))
@@ -297,13 +300,45 @@ fn first_link(dir: &Path) -> Result<Option<PathBuf>, PathBuf> {
     Ok(None)
 }
 
+/// What the cleaner itself would leave in the build folders (an installer, a database), as shown: git deletes a
+/// worktree with everything in it. `Err(folder)` for one that could not be read.
+fn kept_inside(worktree: &Path, dirs: &[BuildDir]) -> Result<Vec<String>, PathBuf> {
+    fn walk(dir: &Path, in_bundle: bool, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) -> Result<(), PathBuf> {
+        let unread = |_| dir.to_path_buf();
+        for entry in std::fs::read_dir(dir).map_err(unread)? {
+            let path = entry.map_err(unread)?.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else { return Err(path) };
+            if sweep::is_link(&meta) {
+                continue;
+            }
+            if meta.is_dir() {
+                walk(&path, in_bundle || keep(&path), keep, out)?;
+            } else if in_bundle || never_file(&path) {
+                out.push(path);
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    for dir in dirs {
+        walk(&dir.path, false, &keep_for(dir), &mut out)?;
+    }
+    Ok(out.iter().map(|p| rel_label(worktree, p)).collect())
+}
+
 /// Why a merged, clean worktree still may not go whole: git could delete through a link inside it,
-/// or delete ignored files that are not build output. None when `git worktree remove` is safe.
+/// or delete installers, databases or ignored files that are not build output. None when `git worktree remove`
+/// is safe.
 fn whole_refusal(worktree: &Path, dirs: &[BuildDir]) -> Option<String> {
     match first_link(worktree) {
         Ok(Some(link)) => return Some(format!("holds a link ({}) · build output only", rel_label(worktree, &link))),
         Err(folder) => return Some(format!("{} could not be read · build output only", rel_label(worktree, &folder))),
         Ok(None) => {}
+    }
+    match kept_inside(worktree, dirs) {
+        Ok(list) if list.is_empty() => {}
+        Ok(list) => return Some(format!("holds installers or databases: {} · build output only", named(&list))),
+        Err(folder) => return Some(format!("{} could not be read · build output only", rel_label(worktree, &folder))),
     }
     match ignored_outside(worktree, dirs) {
         Ok(list) if list.is_empty() => None,
@@ -549,7 +584,10 @@ fn find_in(root: &Path, dir: &Path, depth: usize, out: &mut Vec<BuildDir>) {
 // ---------- the walk that sizes and deletes ----------
 
 fn never_file(path: &Path) -> bool {
-    path.extension().map(|x| x.to_string_lossy().to_lowercase()).is_some_and(|x| NEVER_FILES.contains(&x.as_str()))
+    path.extension().map(|x| x.to_string_lossy().to_lowercase()).is_some_and(|x| {
+        let kind = BESIDE_A_DATABASE.iter().find_map(|end| x.strip_suffix(end)).unwrap_or(&x);
+        NEVER_FILES.contains(&kind)
+    })
 }
 
 /// Sizes (dry) or deletes what is under `root`, but what `keep` says stays (and what is under it),
@@ -606,11 +644,15 @@ fn size_of(path: &Path) -> u64 {
     wipe(path, &keep_nothing, true, &mut |_| {}).bytes
 }
 
-/// A build folder's keep rule: `target/release/bundle` (the installers) always stays.
+/// Whether `path` is a folder of installers in a Rust `target`: `bundle` in a profile's folder, with or without the
+/// system it was built for before it (`release/bundle`, `x86_64-pc-windows-msvc/release/bundle`, `debug/bundle`).
+fn is_bundle(target: &Path, path: &Path) -> bool {
+    path.file_name().is_some_and(|n| n == "bundle") && path.strip_prefix(target).is_ok_and(|rel| (2..=3).contains(&rel.components().count()))
+}
+
+/// A build folder's keep rule: the installers in a `target` always stay.
 fn keep_for(dir: &BuildDir) -> impl Fn(&Path) -> bool + '_ {
-    let bundle = dir.path.join("release").join("bundle");
-    let is_target = dir.kind == "target";
-    move |p: &Path| is_target && p == bundle
+    move |p: &Path| dir.kind == "target" && is_bundle(&dir.path, p)
 }
 
 // ---------- the scan ----------
@@ -693,9 +735,9 @@ fn project_items(project: &Path, repo: &Path, env: &Env, out: &mut Vec<DevItem>)
                 it.repo = repo.display().to_string();
                 it.on = true;
                 let bundle = path.join("bundle");
-                if kind == "target-release" && bundle.is_dir() && !is_link(&bundle) {
+                if bundle.is_dir() && !is_link(&bundle) {
                     let (bytes, files) = if env.sizes { let t = wipe(&bundle, &keep_nothing, true, &mut |_| {}); (t.bytes, t.files) } else { (0, 0) };
-                    it.detail = format!("Rust build output · keeps release/bundle ({files} files, {})", human(bytes));
+                    it.detail = format!("Rust build output · keeps {sub}/bundle ({files} files, {})", human(bytes));
                 } else {
                     it.detail = "Rust build output".into();
                 }
@@ -919,7 +961,7 @@ pub fn clean_with(projects: &[PathBuf], picks: &[Pick], env: &Env, log_folder: &
 fn clean_one(it: &DevItem, how: &str, result: &mut DevCleaned, progress: &mut dyn FnMut(u64)) {
     let path = PathBuf::from(&it.path);
     match (it.kind.as_str(), how) {
-        ("target-debug" | "build" | "cargo", _) => {
+        ("build" | "cargo", _) => {
             let t = wipe(&path, &keep_nothing, false, progress);
             result.how = "walk".into();
             result.freed = t.bytes;
@@ -928,12 +970,15 @@ fn clean_one(it: &DevItem, how: &str, result: &mut DevCleaned, progress: &mut dy
                 result.note = format!("{} files skipped (in use)", t.skipped);
             }
         }
-        ("target-release", _) => {
+        ("target-debug" | "target-release", _) => {
             let bundle = path.join("bundle");
             let t = wipe(&path, &|p: &Path| p == bundle, false, progress);
             result.how = "walk, kept bundle".into();
             result.freed = t.bytes;
             result.ok = true;
+            if t.skipped > 0 {
+                result.note = format!("{} files skipped (in use)", t.skipped);
+            }
         }
         ("npm" | "pnpm", _) => {
             let (tool, args, how): (&str, &[&str], &str) = if it.kind == "npm" { ("npm", &["cache", "clean", "--force"], "npm cache clean --force") } else { ("pnpm", &["store", "prune"], "pnpm store prune") };
@@ -962,6 +1007,16 @@ fn clean_one(it: &DevItem, how: &str, result: &mut DevCleaned, progress: &mut dy
         ("worktree", "whole") => {
             let before = size_of(&path);
             result.how = "git worktree remove".into();
+            // looked at once more: the picks before this one may have taken minutes
+            let dirs: Vec<BuildDir> = find_build_dirs(&path).into_iter().filter(|d| tracked(&path, &d.path).is_none()).collect();
+            if git_facts(&path).dirty {
+                result.note = "it has changes now".into();
+                return;
+            }
+            if let Some(why) = whole_refusal(&path, &dirs) {
+                result.note = why;
+                return;
+            }
             // never --force: git itself refuses a worktree with changes or a lock
             match git(Path::new(&it.repo), &["worktree", "remove", &it.path]) {
                 Some(r) if r.ok => {
@@ -1354,6 +1409,65 @@ mod tests {
         assert!(!done[0].ok && done[0].note == "no longer offered");
         assert!(wt.join(".env").exists() && wt.join("data/app.db").exists());
         // (ignored build output alone, target/, never stands in the way: see a_scan_sorts_worktrees)
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn an_installer_or_a_database_keeps_a_worktree_from_going_whole() {
+        for (n, inside) in ["target/release/bundle/nsis/App_setup.exe", "target/x86_64-pc-windows-msvc/release/bundle/msi/App.msi", "target/debug/bundle/dmg/App.dmg", "target/wix/App.msi", "target/debug/data/app.sqlite", "target/debug/data/app.sqlite-wal"].iter().enumerate() {
+            let (base, repo) = fixture(&format!("installer{n}"));
+            let wt = repo.join("worktrees/merged");
+            write(&wt.join(inside), 70);
+            let scan = scan_with(std::slice::from_ref(&repo), &env());
+            let merged = by_name(&scan, "· merged");
+            assert_eq!(merged.choices, ["build"], "{inside}");
+            assert_eq!(merged.detail, format!("holds installers or databases: {inside} · build output only"));
+            assert_eq!(merged.bytes, 10, "what a tick frees leaves it out");
+            let picks = |how: &str| [Pick { id: merged.id.clone(), how: how.into() }];
+            let done = clean_with(std::slice::from_ref(&repo), &picks("whole"), &env(), &base.join("log"), &mut |_, _| {});
+            assert!(!done[0].ok && done[0].note == "no longer offered");
+            let done = clean_with(std::slice::from_ref(&repo), &picks("build"), &env(), &base.join("log"), &mut |_, _| {});
+            assert!(done[0].ok && done[0].freed == 10);
+            assert!(wt.join(inside).exists() && !wt.join("target/debug/x").exists(), "{inside} stays, the rest goes");
+            let _ = std::fs::remove_dir_all(base);
+        }
+    }
+
+    #[test]
+    fn a_worktree_is_looked_at_again_right_before_it_goes() {
+        let (base, repo) = fixture("again");
+        let scan = scan_with(std::slice::from_ref(&repo), &env());
+        let merged = by_name(&scan, "· merged");
+        assert_eq!(merged.choices, ["build", "whole"]);
+        let try_it = || {
+            let mut result = DevCleaned { id: String::new(), name: String::new(), path: String::new(), how: String::new(), freed: 0, ok: false, note: String::new() };
+            clean_one(merged, "whole", &mut result, &mut |_| {});
+            result
+        };
+        // a build ends, or a file is saved, after the check
+        let wt = repo.join("worktrees/merged");
+        write(&wt.join("target/release/bundle/nsis/App_setup.exe"), 70);
+        assert!(!try_it().ok && try_it().note.starts_with("holds installers"));
+        std::fs::remove_dir_all(wt.join("target/release")).unwrap();
+        sh(&repo, &["config", "status.showUntrackedFiles", "no"]);
+        write(&wt.join("new.txt"), 1);
+        assert_eq!(try_it().note, "it has changes now", "also when git is told not to show new files");
+        std::fs::remove_file(wt.join("new.txt")).unwrap();
+        assert!(try_it().ok && !wt.exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_debug_installer_of_a_project_stays_and_an_empty_bundle_is_no_reason() {
+        let (base, repo) = fixture("debugbundle");
+        write(&repo.join("target/debug/bundle/dmg/a.dmg"), 500);
+        std::fs::create_dir_all(repo.join("worktrees/merged/target/release/bundle/nsis")).unwrap();
+        let scan = scan_with(std::slice::from_ref(&repo), &env());
+        assert_eq!(by_name(&scan, "· merged").choices, ["build", "whole"], "an empty folder holds no installer");
+        let debug = by_name(&scan, "app target/debug");
+        assert_eq!(debug.bytes, 40);
+        let done = clean_with(std::slice::from_ref(&repo), &[Pick { id: debug.id.clone(), how: "clean".into() }], &env(), &base.join("log"), &mut |_, _| {});
+        assert!(done[0].ok && done[0].freed == 40 && repo.join("target/debug/bundle/dmg/a.dmg").exists());
         let _ = std::fs::remove_dir_all(base);
     }
 

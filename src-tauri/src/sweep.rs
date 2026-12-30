@@ -329,7 +329,7 @@ fn projects() -> Vec<PathBuf> {
 }
 
 /// The DEV projects alone: their `target` folders belong to the sheet's Developer section (which
-/// keeps `release/bundle`, every installer), so this group leaves them alone and the two never
+/// keeps every installer), so this group leaves them alone and the two never
 /// clean the same folder.
 static OWNED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
