@@ -12,7 +12,7 @@ pub mod exchange;
 #[cfg(test)]
 mod exchange_live;
 mod ics;
-mod link;
+pub(crate) mod link;
 #[cfg(test)]
 mod link_live;
 pub use link::unlink_job;

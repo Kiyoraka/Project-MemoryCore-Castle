@@ -96,27 +96,41 @@ fn record(c: &mut Conn, run: u64, entry: Value) -> Result<(), String> {
     .map_err(|_| "Follow-up audit could not be stored; no new follow-up started.".into())
 }
 pub fn follow(app: &AppHandle, j: &Value, run: u64, status: &str, p: &Value) {
-    let result = (|| {
+    let mut target_id = 0;
+    let went = (|| {
         let mut c = connection(&app.state::<SettingsStore>())?;
         let Some((target, p)) = next(&mut c, j, status, p)? else {
             return Ok(None);
         };
-        let target_id = target["id"].as_u64().ok_or("Missing follow-up id.")?;
+        target_id = target["id"].as_u64().ok_or("Missing follow-up id.")?;
         record(
             &mut c,
             run,
             json!({"kind":"chain","status":"sending","jobId":target_id}),
         )?;
-        let child = runner::launch_payload(app, target_id, "chain", p, Some(&target))?;
-        Ok::<_, String>(Some(
-            json!({"kind":"chain","status":"ok","runId":child,"jobId":target_id}),
-        ))
+        drop(c);
+        waiting::launch(app, target_id, "chain", p, &target, waiting::Told::Parent(run, target_id), None).map(Some)
     })();
-    let entry = match result {
-        Ok(None) => return,
-        Ok(Some(e)) => e,
-        Err(error) => json!({"kind":"chain","status":"failed","error":error}),
+    match went {
+        // none to follow, or it waits its turn: `settled` hears of it then
+        Ok(None) | Ok(Some(runner::Launch::Later(_))) => {}
+        Ok(Some(went)) => settled(app, run, target_id, Ok(went)),
+        Err(e) => settled(app, run, target_id, Err(e)),
+    }
+}
+/// How a follow-up went, for the history of the run before it.
+fn entry(target_id: u64, went: Result<runner::Launch, String>) -> Value {
+    let error = match went {
+        Ok(runner::Launch::Started(child)) => {
+            return json!({"kind":"chain","status":"ok","runId":child,"jobId":target_id})
+        }
+        Ok(runner::Launch::Skipped(_, why) | runner::Launch::Later(why)) => format!("The follow-up did not run: {why}"),
+        Err(e) => e,
     };
+    json!({"kind":"chain","status":"failed","error":error})
+}
+pub(super) fn settled(app: &AppHandle, run: u64, target_id: u64, went: Result<runner::Launch, String>) {
+    let entry = entry(target_id, went);
     if let Ok(mut c) = connection(&app.state::<SettingsStore>()) {
         let _ = record(&mut c, run, entry.clone());
     }
@@ -133,6 +147,13 @@ pub fn follow(app: &AppHandle, j: &Value, run: u64, status: &str, p: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_follow_up_that_did_not_run_is_never_called_done() {
+        assert_eq!(entry(4, Ok(runner::Launch::Started(9))), json!({"kind":"chain","status":"ok","runId":9,"jobId":4}));
+        let e = entry(4, Ok(runner::Launch::Skipped(9, runner::HOURLY)));
+        assert!(e["status"] == "failed" && e["error"].as_str().unwrap().contains(runner::HOURLY));
+        assert_eq!(entry(4, Err("x".into()))["error"], "x");
+    }
     #[test]
     fn depth_cycles_and_untrusted_origin() {
         let j = json!({"triggerKind":"message"});

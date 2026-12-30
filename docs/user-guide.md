@@ -2461,6 +2461,7 @@ Each job is three choices: when it starts, what it does, and who is told.
 - **Who is told:** HOME, and your Telegram, Discord or WhatsApp once they are set up in MESSAGING. A failure always shows on HOME.
 - **While Castle was closed:** a missed time is skipped, unless you chose **Run once on opening**.
 - **One after another:** a job can start another when it succeeds or fails.
+- **When a job is busy:** a file, a message, something in Castle or a follow-up job waits its turn, and so does a scheduled time when two other jobs are running. Files also wait when a job has reached its limit for the hour. A calendar event waits five minutes at most. Closing Castle, pausing, or the computer sleeping lets go of what still waits. A web request does not wait: the program that sent it is told `429`, and can send it again.
 - **It stays small on purpose:** two jobs at once at most, a time limit on each, and what arrives in a message, a file or a web request is only ever read as words, never as an order.
 - Your companion may suggest a job too. It waits in the list until you approve it.
 

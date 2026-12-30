@@ -8,6 +8,7 @@
 //! is recorded as skipped and never replayed: a briefing for a meeting that has begun is no use.
 use super::notices::{self, line, Due};
 use super::store::{self, Event};
+use crate::automations::Launch;
 use chrono::NaiveDateTime;
 use mysql::{prelude::Queryable, Conn};
 use serde::Serialize;
@@ -45,8 +46,13 @@ fn claim(c: &mut Conn, job: u64, d: &Due, status: &str, note: &str) -> Result<Op
     Ok((c.affected_rows() == 1).then(|| c.last_insert_id()))
 }
 
+/// A start still claimed this long after its time never came to its turn: Castle closed first.
+const FORGOTTEN_SEC: i64 = 3 * RUN_GRACE_SEC;
+
 /// Find what is due, claim it, and return the starts to make now. Late ones are recorded and dropped.
 pub fn collect(c: &mut Conn, now: NaiveDateTime) -> Result<Vec<Claimed>, String> {
+    let forgotten = (now - chrono::Duration::seconds(FORGOTTEN_SEC)).format("%Y-%m-%d %H:%M:%S").to_string();
+    let _ = c.exec_drop("UPDATE calendar_triggers SET status='skipped',note='Castle closed before its turn came.' WHERE status='claimed' AND due_at < ?", (forgotten,));
     let events: Vec<Event> = store::with_automation(c)?;
     let jobs: std::collections::HashMap<u64, u64> = events.iter().filter_map(|e| e.automation_job_id.map(|j| (e.id, j))).collect();
     let due = notices::pick(&notices::candidates(c, &events, now, |e| e.automation_job_id.map(|_| e.automation_lead_min.unwrap_or(0)))?, now);
@@ -89,13 +95,24 @@ pub fn payload_text(d: &Due) -> String {
     line(&on_time)
 }
 
+/// How a start went, now or after it waited its turn.
+pub fn settled(c: &mut Conn, row: u64, went: &Result<Launch, String>) {
+    match went {
+        Ok(Launch::Started(run)) => record(c, row, "started", Some(*run), ""),
+        Ok(Launch::Skipped(run, why)) => record(c, row, "skipped", Some(*run), why),
+        Ok(Launch::Later(why)) => record(c, row, "skipped", None, why),
+        Err(e) => record(c, row, "refused", None, e),
+    }
+}
+
 /// One tick: start what is due. Never fails the caller; a refusal is recorded against the occurrence.
 pub fn run(app: &AppHandle, c: &mut Conn, now: NaiveDateTime) {
     let Ok(found) = collect(c, now) else { return };
     for f in found {
-        match crate::automations::events::fire_linked(app, f.job, &payload_text(&f.due)) {
-            Ok(run) => record(c, f.row, "started", Some(run), ""),
-            Err(e) => record(c, f.row, "refused", None, &e),
+        match crate::automations::events::fire_linked(app, f.job, &payload_text(&f.due), f.row, RUN_GRACE_SEC) {
+            // it waits its turn, and stays "claimed" until `settled` hears how it went
+            Ok(Launch::Later(_)) => {}
+            went => settled(c, f.row, &went),
         }
     }
 }

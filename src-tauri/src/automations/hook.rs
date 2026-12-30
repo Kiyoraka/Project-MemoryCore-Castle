@@ -221,7 +221,7 @@ impl Limits {
 
 pub struct Deps<'a> {
     pub secret: &'a dyn Fn(u64) -> Option<String>,
-    pub launch: &'a dyn Fn(u64, Value) -> Result<u64, String>,
+    pub launch: &'a dyn Fn(u64, Value) -> Result<runner::Launch, String>,
     pub on: &'a dyn Fn() -> bool,
 }
 
@@ -278,7 +278,10 @@ pub fn serve(mut stream: TcpStream, port: u16, deps: &Deps, limits: &Mutex<Limit
     let text = String::from_utf8_lossy(&request.body).into_owned();
     let payload = json!({"cause":"webhook","text":text,"bytes":request.body.len(),"time":schedule::stamp(chrono::Local::now())});
     match (deps.launch)(id, payload) {
-        Ok(run) => reply(&mut stream, 202, "Accepted", &json!({"ok":true,"run":run})),
+        Ok(runner::Launch::Started(run)) => reply(&mut stream, 202, "Accepted", &json!({"ok":true,"run":run})),
+        // it did not run: the program that asked is told, and may send it again
+        Ok(runner::Launch::Skipped(run, why)) => reply(&mut stream, 429, "Too Many Requests", &json!({"error":why,"run":run})),
+        Ok(runner::Launch::Later(why)) => reply(&mut stream, 429, "Too Many Requests", &json!({"error":why})),
         Err(error) => reply(&mut stream, 409, "Conflict", &json!({"error":error})),
     }
 }
@@ -344,7 +347,7 @@ pub fn start(app: &AppHandle) {
                             if job["triggerKind"] != "webhook" || job["enabled"] != 1 || job["state"] != "active" {
                                 return Err("This job is not switched on.".to_string());
                             }
-                            runner::launch_payload(&app, id, "webhook", payload, Some(&job))
+                            runner::try_launch(&app, id, "webhook", payload, Some(&job))
                         };
                         serve(stream, PORT, &Deps { secret: &secret, launch: &launch, on: &on }, &limits);
                         active.fetch_sub(1, Ordering::AcqRel);
@@ -391,8 +394,9 @@ mod tests {
                 let (stream, _) = listener.accept().unwrap();
                 let secret = |id: u64| (id == 7).then(|| SECRET.to_string());
                 let launch = |id: u64, payload: Value| {
+                    let busy = payload["text"] == "busy";
                     launched.lock().unwrap().push((id, payload));
-                    Ok(99)
+                    Ok(if busy { runner::Launch::Skipped(99, "A job is already running.") } else { runner::Launch::Started(99) })
                 };
                 let on = || on;
                 serve(stream, port, &Deps { secret: &secret, launch: &launch, on: &on }, &limits);
@@ -420,6 +424,13 @@ mod tests {
         assert_eq!(launched[0].0, 7);
         assert_eq!(launched[0].1["cause"], "webhook");
         assert_eq!(launched[0].1["text"], hostile);
+    }
+
+    #[test]
+    fn a_job_that_is_busy_says_so_instead_of_all_is_well() {
+        let (out, launched) = exchange(&post("/hook/7/{SECRET}", "", "busy"), true);
+        assert!(out.starts_with("HTTP/1.1 429"), "{out}");
+        assert!(out.contains("already running") && !out.contains("\"ok\"") && launched.len() == 1);
     }
 
     #[test]

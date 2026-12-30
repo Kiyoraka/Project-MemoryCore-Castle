@@ -5,6 +5,9 @@ use sha2::{Digest, Sha256};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 static PROBLEM: Mutex<Option<String>> = Mutex::new(None);
+pub(super) fn trouble(e: String) {
+    *PROBLEM.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+}
 pub fn problem() -> Option<String> {
     PROBLEM.lock().ok().and_then(|p| p.clone())
 }
@@ -183,7 +186,7 @@ fn process(
         let launched = j["id"]
             .as_u64()
             .ok_or_else(|| "Missing job id.".to_string())
-            .and_then(|id| runner::launch_payload(app, id, "message", payload.clone(), Some(&j)));
+            .and_then(|id| waiting::launch(app, id, "message", payload.clone(), &j, waiting::Told::Room, None));
         if launched.is_err() {
             failed = true;
         }
