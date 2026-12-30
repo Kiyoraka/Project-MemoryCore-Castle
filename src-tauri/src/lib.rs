@@ -60,6 +60,8 @@ mod door_trait;
 mod door_look;
 mod door_library;
 mod emotion;
+#[cfg(windows)]
+mod endtree;
 mod env;
 mod os;
 mod files;
