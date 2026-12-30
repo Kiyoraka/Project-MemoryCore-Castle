@@ -4,6 +4,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- New: four more parts of the guide are written step by step, with a picture for each step: Getting started, HOME, Backing up your memory, and the prayer times and pet cards.
 - Fixed: the settings of the Pet and Solat cards ran off the edge of the window when the card stood on the right.
 - Fixed: the backup page said GitHub's sign-in opens in the Log; it opens in a small window of its own, and the page now says so.
 
