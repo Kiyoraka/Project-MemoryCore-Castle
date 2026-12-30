@@ -26,7 +26,8 @@ const steps = computed(() => {
     { label: 'Git installed', ok: s.gitInstalled, fix: 'git' },
     { label: 'GitHub CLI installed', ok: s.ghInstalled, fix: 'gh' },
     { label: s.ghUser ? `Signed in to GitHub as ${s.ghUser}` : 'Signed in to GitHub', ok: s.ghSignedIn, fix: 'signin' },
-    { label: 'Your own private backup', ok: s.ready, fix: 'create' },
+    // their own repository that is public (or did not answer) is theirs to change, never replaced here
+    { label: 'Your own private backup', ok: s.ready, fix: s.remoteOwned && !s.remoteIsTemplate ? 'private' : 'create' },
   ]
 })
 const firstOpen = computed(() => steps.value.find((step) => !step.ok)?.fix ?? null)
@@ -115,6 +116,9 @@ onMounted(async () => {
     <div v-else-if="firstOpen === 'create'" class="row">
       <input v-model="repoName" aria-label="Backup repository name" />
       <button class="primary" :disabled="!!busy || !repoName.trim()" @click="create">Create my private backup</button>
+    </div>
+    <div v-else-if="firstOpen === 'private' && status.visibility === 'PUBLIC'" class="row">
+      <button class="primary" @click="openUrl('https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility')">How to make it private</button>
     </div>
     <template v-else-if="status?.ready">
       <p class="facts">

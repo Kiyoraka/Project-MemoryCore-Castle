@@ -103,6 +103,8 @@ pub struct BackupStatus {
     pub remote_is_template: bool,
     /// the remote belongs to the signed-in account
     pub remote_owned: bool,
+    /// git also sends this folder to an address other than the one it reads from
+    pub pushes_elsewhere: bool,
     /// "PRIVATE", "PUBLIC" or "INTERNAL", when GitHub said
     pub visibility: Option<String>,
     /// files changed since the last backup
@@ -132,6 +134,9 @@ pub fn status(folder: &Path) -> BackupStatus {
         if remote.ok && !remote.out.is_empty() {
             s.remote_url = Some(remote.out.clone());
             let slug = repo_slug(&remote.out);
+            // git may be told to push somewhere else than it reads from: every push address must be the same repository
+            let pushes = git(folder, &["remote", "get-url", "--push", "--all", "origin"]);
+            s.pushes_elsewhere = !pushes.ok || pushes.out.lines().any(|url| repo_slug(url) != slug);
             s.remote_is_template = slug.as_deref().is_some_and(is_template);
             s.remote_owned = match (&slug, &s.gh_user) {
                 (Some(slug), Some(user)) => slug.split('/').next() == Some(&user.to_lowercase()),
@@ -149,7 +154,15 @@ pub fn status(folder: &Path) -> BackupStatus {
         let last = git(folder, &["log", "-1", "--format=%cI"]);
         s.last_backup = (last.ok && !last.out.is_empty()).then(|| last.out.clone());
     }
-    s.ready = s.is_repo && s.remote_url.is_some() && !s.remote_is_template && s.remote_owned && s.gh_signed_in;
+    settle(&mut s);
+    s
+}
+
+/// Pure: whether a backup may run, and the one sentence on what to do next. The memory goes only to
+/// a repository GitHub itself says is not public; no answer counts as no.
+fn settle(s: &mut BackupStatus) {
+    let private = matches!(s.visibility.as_deref(), Some("PRIVATE" | "INTERNAL"));
+    s.ready = s.is_repo && s.remote_url.is_some() && !s.remote_is_template && s.remote_owned && s.gh_signed_in && private && !s.pushes_elsewhere;
     s.next_step = if !s.git_installed {
         "Install Git first (git-scm.com), then check again.".into()
     } else if s.remote_is_template {
@@ -164,11 +177,23 @@ pub fn status(folder: &Path) -> BackupStatus {
     } else if s.remote_url.is_none() {
         "Create your private backup on GitHub.".into()
     } else if s.visibility.as_deref() == Some("PUBLIC") {
-        "Warning: your backup repository is PUBLIC - anyone can read your memory. Make it private on GitHub.".into()
+        "Your backup repository is PUBLIC - anyone can read what is in it. Castle sends nothing more until you make it private on GitHub. Then check again.".into()
+    } else if !private {
+        "GitHub did not say whether your backup repository is private, so Castle sends nothing yet. Check again in a moment; if this stays, see that the repository still exists and that this account may open it.".into()
+    } else if s.pushes_elsewhere {
+        "Git also sends this folder to another address, and Castle cannot tell who reads it there, so Castle sends nothing. Remove that push address, then check again.".into()
     } else {
         "Ready. Back up whenever you like.".into()
     };
-    s
+}
+
+/// Before Castle deletes files the database now holds: true when a backup should carry them first,
+/// false when the member made none, or is signed out of GitHub. Their own backup that cannot take them stops the delete.
+pub fn wanted_before_delete(s: &BackupStatus) -> Result<bool, String> {
+    if s.remote_owned && !s.remote_is_template && !s.ready {
+        return Err(format!("{} Your files were not removed.", s.next_step));
+    }
+    Ok(s.ready)
 }
 
 /// Adds the safety lines a memory backup needs to .gitignore; the member's own lines stay.
@@ -539,6 +564,42 @@ mod tests {
     }
 
     #[test]
+    fn a_memory_goes_only_to_a_repository_known_to_be_private() {
+        let at = |visibility: Option<&str>| {
+            let mut s = BackupStatus {
+                git_installed: true,
+                gh_installed: true,
+                gh_signed_in: true,
+                is_repo: true,
+                remote_url: Some("https://github.com/rin/my-memory.git".into()),
+                remote_owned: true,
+                visibility: visibility.map(str::to_string),
+                ..BackupStatus::default()
+            };
+            settle(&mut s);
+            s
+        };
+        assert!(at(Some("PRIVATE")).ready && at(Some("INTERNAL")).ready);
+        let public = at(Some("PUBLIC"));
+        assert!(!public.ready && public.next_step.contains("PUBLIC"), "{}", public.next_step);
+        // moving in: a backup that may not run stops the delete; one never made does not
+        assert_eq!(wanted_before_delete(&at(Some("PRIVATE"))), Ok(true));
+        assert!(wanted_before_delete(&public).unwrap_err().ends_with("Your files were not removed."));
+        assert!(wanted_before_delete(&at(None)).is_err());
+        assert_eq!(wanted_before_delete(&BackupStatus::default()), Ok(false));
+        let mut mirrored = at(Some("PRIVATE"));
+        mirrored.pushes_elsewhere = true;
+        settle(&mut mirrored);
+        assert!(!mirrored.ready && mirrored.next_step.contains("another address"));
+        assert!(wanted_before_delete(&mirrored).is_err());
+        // GitHub gave no answer, or one Castle does not know: nothing is sent, and it says why
+        for unsure in [None, Some(""), Some("SOMETHING")] {
+            let s = at(unsure);
+            assert!(!s.ready && s.next_step.contains("did not say"), "{unsure:?}");
+        }
+    }
+
+    #[test]
     fn a_local_repo_without_a_remote_is_never_pushed() {
         if env::find_on_path("git").is_none() {
             return;
@@ -552,6 +613,12 @@ mod tests {
         assert!(s.is_repo && s.remote_url.is_none() && !s.ready);
         assert_eq!(s.changed, 1);
         assert!(back_up_now(&root, "x").is_err(), "no remote: nothing is pushed");
+        // a second address to push to is seen
+        assert!(git(&root, &["remote", "add", "origin", "https://github.com/rin/my-memory.git"]).ok);
+        assert!(!status(&root).pushes_elsewhere);
+        assert!(git(&root, &["remote", "set-url", "--add", "--push", "origin", "https://example.com/rin/mirror.git"]).ok);
+        assert!(status(&root).pushes_elsewhere);
+        assert!(git(&root, &["remote", "remove", "origin"]).ok);
         // a template remote is never a backup
         assert!(git(&root, &["remote", "add", "origin", "https://github.com/Kiyoraka/Poject-AI-Memory-Architecture.git"]).ok);
         let s = status(&root);

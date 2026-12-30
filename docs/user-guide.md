@@ -387,7 +387,7 @@ After that:
 - Turn on **Back up after every Save diary** and Castle backs up by itself a minute after each diary save.
 - Castle never backs up your `.env`, key files or videos.
 
-**Safety:** if your folder came from MemoryCore's public template, it still points at that public repository. Castle will **never** send your memory there. It tells you so and creates your own private backup instead, keeping the template as `upstream`. If your backup repository is ever public, Castle warns you.
+**Safety:** if your folder came from MemoryCore's public template, it still points at that public repository. Castle will **never** send your memory there. It tells you so and creates your own private backup instead, keeping the template as `upstream`. If your backup repository is ever public, Castle stops sending to it, says so, and goes on once you have made it private again. It does the same while GitHub does not say which it is.
 
 ---
 
