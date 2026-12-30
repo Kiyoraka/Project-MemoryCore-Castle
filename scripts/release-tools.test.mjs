@@ -110,8 +110,16 @@ describe('weighing a release', () => {
     expect(versionTooSmall('0.2.27', '0.3.0', m)).toBe(false)
   })
 
+  it('goes one step for every five new features, rounded up', () => {
+    const weighed = (n) => measureRelease({ unreleased: '- x\n'.repeat(n) })
+    expect([4, 5, 6, 10, 16].map((n) => nextVersion('0.18.0', weighed(n).kind, n))).toEqual(['0.18.1', '0.19.0', '0.20.0', '0.20.0', '0.22.0'])
+    expect(versionTooSmall('0.18.0', '0.19.0', weighed(16))).toBe(true)
+    expect(versionTooSmall('0.18.0', '0.22.0', weighed(16))).toBe(false)
+    expect(versionTooSmall('0.18.0', '0.25.0', weighed(16))).toBe(false)
+  })
+
   it('counts feature lines, never fixes, and ten of them make a minor release', () => {
-    const lines = Array.from({ length: 10 }, (_, i) => `- feature ${i}`).join('\n\n') + '\n- Fixed: a bug\n- fixed: another'
+    const lines = Array.from({ length: 10 }, (_, i) => `- feature ${i}`).join('\n\n') + '\n- Fixed: a bug\n- fixed: another\n- Security: a door closed\n- For builders: a tool'
     const m = measureRelease({ unreleased: lines })
     expect(m.counts.features).toBe(10)
     expect(m.kind).toBe('minor')
