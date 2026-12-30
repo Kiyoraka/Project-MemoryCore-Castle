@@ -32,6 +32,7 @@ import { savedLine } from '../components/savedname.js'
 import { doorDone, formatForPath, nativeOnly, readRequest, takeOnce } from './photo/photoDoor.js'
 import { applyAdjust, cleanName, emptyAdjust, hexToRgba, isAdjustEmpty, maskBounds, newDoc, renameLayer, restorePixels, setLayer } from './photo/engine.js'
 import { addNoise, colorRange, contentAwareFill, drawShape, gaussianBlur, grabCut, invertMask, median, refineMask, skyMask, unsharp, vignette } from './photo/engine2.js'
+import { useUnsaved } from '../composables/useUnsaved.js'
 import * as engine3 from './photo/engine3.js'
 import { psdToLayers, readPsd } from './photo/psd.js'
 import {
@@ -168,6 +169,7 @@ const savedAs = ref({ name: '' })
 const pills = ref([])
 const sayLines = ref([])
 const asking = ref(false)
+useUnsaved('photo', dirty)
 const problem = ref('')
 const portrait = ref(null)
 const recent = ref([])

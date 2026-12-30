@@ -4,9 +4,10 @@
 // reloads. Settings, Setup and the keys live in the main window, so asking for one brings the
 // room back there.
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
-import { getSettings, roomWindowClose } from '../api/castle.js'
+import { getSettings, roomBusySay, roomWindowClose } from '../api/castle.js'
 import { wearTheme } from '../browser/theme.js'
 import { canMoveOut } from './roomwindow.js'
+import { sayBusy } from './windowbusy.js'
 
 const props = defineProps({
   // { view: 'room', room }
@@ -33,6 +34,7 @@ const problem = ref('')
 let seen = ''
 let worn
 let timer
+let stopSaying
 
 async function read() {
   let answer
@@ -73,10 +75,14 @@ async function back() {
 }
 
 onMounted(async () => {
+  if (room) stopSaying = sayBusy(room, roomBusySay)
   await read()
   timer = setInterval(read, READ_EVERY_MS)
 })
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  stopSaying?.()
+})
 </script>
 
 <template>

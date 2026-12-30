@@ -14,6 +14,8 @@
 //   brains               a brain of BRAIN at work: a reply, Reality's task, a story's next beat (brain_busy)
 //   downloads            a file or video coming down in BROWSER, or waiting its turn
 //   sweep                a Sweep clean, Deep clean or Developer clean
+//   unsaved:<room>       work that is only in the page: PHOTO, PAINT, MUSIC, SCRIPTORIUM (useUnsaved.js)
+//   window:<room>:<key>  any of these in a room that has a window of its own (rooms/windowbusy.js)
 // and `lastInput` is the time of the member's last key, click or wheel anywhere in Castle's window.
 // The pure parts are exported for the tests; the reactive store is what UpdateChip reads.
 import { reactive } from 'vue'
@@ -80,6 +82,9 @@ export function combineBusy(flags = {}) {
     .sort()
   return { busy: reasons.length > 0, reasons }
 }
+
+/** The rooms with work that is not saved, as the member knows them: ['PAINT', 'PHOTO']. */
+export const unsavedRooms = (reasons = []) => [...new Set(reasons.map((key) => key.match(/(?:^|:)unsaved:(.+)$/)?.[1]?.toUpperCase()).filter(Boolean))].sort()
 
 /**
  * Since when Castle has been quiet: now while anything is busy, else the later of the last input

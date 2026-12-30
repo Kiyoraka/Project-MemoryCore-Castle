@@ -6,6 +6,7 @@
 // as theirs, and each step keeps its own undo. Paid steps are never run here: the page types their
 // word into the room's chat, where the companion says the cost and waits for the member's yes.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useUnsaved } from '../composables/useUnsaved.js'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import TerminalPanel from '../components/TerminalPanel.vue'
@@ -39,6 +40,7 @@ import {
   runAction,
   sectionsOf,
   seedKind,
+  songUnsaved,
   stateForHer,
   stemGain,
   undoLast,
@@ -73,6 +75,8 @@ const stamp = ref(0)
 const albums = ref([])
 const state = ref(newState())
 const history = ref([])
+// the state when the song was opened or begun: what differs from it is only on this page
+const rest = ref(newState())
 const touched = ref('')
 const notice = ref('')
 const bridgeProblem = ref('')
@@ -150,6 +154,7 @@ const album = computed(() => albums.value.find((a) => a.folder === state.value.s
 const track = computed(() => album.value?.tracks.find((t) => t.number === state.value.song.track) ?? null)
 const take = computed(() => state.value.takes.find((k) => k.take === state.value.chosenTake) ?? null)
 const sections = computed(() => sectionsOf(state.value))
+useUnsaved('music', () => songUnsaved(state.value, rest.value, track.value))
 
 function syncTakes() {
   const t = track.value
@@ -176,6 +181,7 @@ function perform(name, values, by) {
   const out = runAction(before, name, enrich(name, values))
   state.value = out.state
   history.value = name === 'song.open' || name === 'song.new' ? [] : record(history.value, { group: out.group, by, label: out.label, before })
+  if (name === 'song.open' || name === 'song.new') rest.value = out.state
   effect(name, out.values)
   if (by === 'companion') flash(out.touched)
   return out
