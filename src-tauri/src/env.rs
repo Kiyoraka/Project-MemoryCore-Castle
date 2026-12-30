@@ -213,6 +213,12 @@ pub fn drawing_way(comfy_on: bool, comfy_can_draw_it: bool, codex_chatgpt: impl 
     }
 }
 
+/// The Seedance version the member chose, for a session's video helper (castle-video.mjs); none leaves
+/// the helper its default.
+pub fn video_env(model: Option<&str>) -> Option<(String, String)> {
+    model.filter(|m| !m.is_empty()).map(|m| ("CASTLE_VIDEO_MODEL".into(), m.into()))
+}
+
 /// Every variable Castle adds to the session. `key` reads a kept key by its account name.
 /// OPENAI_API_KEY is never given to Codex: Codex would switch from the member's ChatGPT login
 /// to paid API billing. `place` says where Castle's own Node folder goes on PATH (only when
@@ -269,6 +275,12 @@ fn session_env_using(cli: Cli, key: &dyn Fn(&str) -> Option<String>, tools: &Pat
     vars
 }
 
+/// The member's preferred voice for a session's voice helper (castle-voice.mjs); none leaves the
+/// helper its default.
+pub fn voice_env(voice: Option<&str>) -> Option<(String, String)> {
+    voice.filter(|v| !v.is_empty()).map(|v| ("CASTLE_VOICE_ID".into(), v.into()))
+}
+
 /// Variables the session must not inherit from wherever Castle itself was started: a parent
 /// Claude Code session's markers, and any API keys the member did not choose in Castle.
 pub const NEVER_INHERITED: &[&str] = &[
@@ -276,10 +288,12 @@ pub const NEVER_INHERITED: &[&str] = &[
     "CLAUDE_CODE_ENTRYPOINT",
     "CLAUDE_CODE_CHILD_SESSION",
     "CLAUDE_CODE_SSE_PORT",
+    "CASTLE_VIDEO_MODEL",
     "OPENAI_API_KEY",
     "ARK_API_KEY",
     "SUNOAPI_ORG_KEY",
     "ELEVENLABS_API_KEY",
+    "CASTLE_VOICE_ID",
 ];
 
 #[cfg(test)]
@@ -294,6 +308,14 @@ mod tests {
 
     fn get<'a>(vars: &'a [(String, String)], name: &str) -> Option<&'a str> {
         vars.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    #[test]
+    fn the_chosen_video_model_goes_over_only_when_there_is_one() {
+        assert_eq!(video_env(Some("seedance-x")), Some(("CASTLE_VIDEO_MODEL".into(), "seedance-x".into())));
+        assert_eq!(video_env(Some("")), None);
+        assert_eq!(video_env(None), None);
+        assert!(NEVER_INHERITED.contains(&"CASTLE_VIDEO_MODEL"));
     }
 
     fn joined(parts: &[&str]) -> std::ffi::OsString {
@@ -394,6 +416,14 @@ mod tests {
         assert_eq!(get(&vars, "SUNOAPI_ORG_KEY"), Some("value-of-suno"));
         assert_eq!(get(&vars, "ELEVENLABS_API_KEY"), Some("value-of-elevenlabs"));
         assert_eq!(get(&vars, "CASTLE_CLI"), Some("codex"));
+    }
+
+    #[test]
+    fn the_preferred_voice_goes_over_only_when_one_is_chosen() {
+        assert_eq!(voice_env(Some("abc123")), Some(("CASTLE_VOICE_ID".into(), "abc123".into())));
+        assert_eq!(voice_env(Some("")), None);
+        assert_eq!(voice_env(None), None);
+        assert!(NEVER_INHERITED.contains(&"CASTLE_VOICE_ID"));
     }
 
     #[test]

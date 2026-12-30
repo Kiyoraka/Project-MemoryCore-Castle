@@ -7,6 +7,7 @@ import SettingRow from '../../components/settings/SettingRow.vue'
 import SettingConfirm from '../../components/settings/SettingConfirm.vue'
 import { keyForget, keyReveal, keySave, keyTest } from '../../api/castle.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
+import VideoPane from './VideoPane.vue'
 
 const { keys, locked, problem, done, attempt, rows, words } = inject(SETTINGS_PAGE)
 
@@ -92,6 +93,7 @@ async function remove(name) {
       </template>
     </SettingRow>
   </SettingGroup>
+  <VideoPane />
 </template>
 
 <style scoped src="./settings-page.css"></style>

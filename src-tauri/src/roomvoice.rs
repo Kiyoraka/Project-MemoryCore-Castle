@@ -26,9 +26,19 @@ fn has_eleven_key() -> bool {
     crate::key::load("elevenlabs").is_some()
 }
 
-/// The voice to speak in: the member's choice, or the default. Pure, tested.
+fn chosen(id: &Option<String>) -> Option<&str> {
+    id.as_deref().filter(|v| !v.is_empty())
+}
+
+/// The voice to speak in, in the room: the room's own, else the preferred one, else the default. Pure, tested.
 pub fn voice_for(settings: &Settings) -> &str {
-    settings.room_voice_id.as_deref().filter(|v| !v.is_empty()).unwrap_or(DEFAULT_VOICE)
+    chosen(&settings.room_voice_id).or(chosen(&settings.voice_id)).unwrap_or(DEFAULT_VOICE)
+}
+
+/// The voice of a brain's replies in HOME: the preferred one, else the room's (which spoke them before
+/// there was a preferred one), else the default. Pure, tested.
+pub fn home_voice_for(settings: &Settings) -> &str {
+    chosen(&settings.voice_id).or(chosen(&settings.room_voice_id)).unwrap_or(DEFAULT_VOICE)
 }
 
 /// The words a say is spoken with: trimmed, and only when short enough to speak. Pure, tested.
@@ -112,7 +122,7 @@ pub fn spoken(settings: &Settings, words: &str) -> Result<Vec<u8>, String> {
     if said.is_empty() {
         return Err("There is nothing to say aloud.".into());
     }
-    eleven_speak(&key, voice_for(settings), &said)
+    eleven_speak(&key, home_voice_for(settings), &said)
 }
 
 /// Speaks `words` and posts them as the companion's voice line in `room` (the room its turn heard),
@@ -232,5 +242,11 @@ mod tests {
         assert_eq!(voice_for(&settings), DEFAULT_VOICE);
         settings.room_voice_id = Some("pNInz6obpgDQGcFmaJgB".into());
         assert_eq!(voice_for(&settings), "pNInz6obpgDQGcFmaJgB");
+        assert_eq!(home_voice_for(&settings), "pNInz6obpgDQGcFmaJgB", "a voice chosen before there was a preferred one is kept");
+        settings.voice_id = Some("preferred1".into());
+        assert_eq!(voice_for(&settings), "pNInz6obpgDQGcFmaJgB", "the room keeps its own voice");
+        assert_eq!(home_voice_for(&settings), "preferred1");
+        settings.room_voice_id = None;
+        assert_eq!(voice_for(&settings), "preferred1", "a room without one speaks in the preferred voice");
     }
 }

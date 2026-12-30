@@ -63,6 +63,8 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+      # a tag made by hand without the bump is refused too when the manual is behind
+      - run: npm run manual:check -- --release
       - run: npm test
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 

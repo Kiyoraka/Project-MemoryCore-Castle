@@ -4,6 +4,18 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- New: more of the guide is written step by step, with pictures: Getting started, Quick actions, HOME, the prayer times and pet cards, Backing up your memory, and Themes. AUTOMATIONS and CALENDAR have chapters for the first time.
+- New: an arrow back to the newest line in Chat and the Log, once you have scrolled up; a dot on it says something new came meanwhile (#230, thanks, Ruebe56).
+- New: with more rooms in the top bar than fit, the mouse wheel over them moves them sideways (#229, thanks, Ruebe56).
+- New: choose your ElevenLabs voice by name in Settings > Keys, and hear it first. It speaks in STUDIO, in your companion's sessions and in a brain's replies, and in CHAT unless you chose another there (#233, thanks, SherlockianAsh).
+- New: a room in a window of its own opens where you last left it, and is out again the next time Castle starts (#234, thanks, SherlockianAsh).
+- New: choose which Seedance version makes your videos, from what your own key can see; the estimate follows it, and newer ones make clips of up to 30 seconds (#235, thanks, SherlockianAsh).
+- Fixed: in an installed Castle the Log had crooked columns and no colours. It is a real terminal again, and stays readable on a theme with light panels (#231, thanks, Ruebe56).
+- Fixed: Stop could take several seconds on Windows, and what it stopped went on meanwhile. ComfyUI, Codex, a video download, a project's run and a git past its time limit now end at once.
+- Fixed: the test of an ElevenLabs key made only for voices called it a wrong key (#232, thanks, SherlockianAsh).
+- Fixed: the settings of the Pet and Solat cards ran off the edge of the window when the card stood on the right.
+- Fixed: the backup page said GitHub's sign-in opens in the Log; it opens in a small window of its own, and the page now says so.
+
 ## 0.18.0 - 2026-12-27
 
 - New: the guide is inside Castle. Press ? in the top bar and it opens at the room you are in: steps with a picture of what to press, what appears and what to do when it does not, a table of everything in the room, and a search over every feature. APPS and the first run are written this way; the other chapters follow.

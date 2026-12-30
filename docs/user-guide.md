@@ -32,10 +32,55 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 24. [Photo](#24-photo)
 25. [Music Studio](#25-music-studio)
 26. [Command](#26-command)
+27. [Automations](#27-automations)
+28. [Calendar](#28-calendar)
 
 ---
 
 ## 1. Getting started
+
+From nothing to your companion saying hello. You never need to know what a terminal is.
+
+1. **Install Castle.**
+   - **What to press:** Open the [download page](https://github.com/Kiyoraka/Project-MemoryCore-Castle/releases/latest) and press the file that ends in **x64-setup.exe** (Windows) or **.dmg** (Mac). When it is down, open it.
+   - **What appears:** Castle installs and opens. The first time, it asks a few easy questions: [First run](#4-first-run) walks you through them.
+   - **If it does not:** Windows may say it does not know the program: press **More info**, then **Run anyway**. On a Mac, open **System Settings > Privacy & Security** and press **Open Anyway** once.
+2. **Wake your companion.**
+   - **What to press:** **Wake** with your companion's name, in the panel on the left. **Start fresh** beside it begins a new talk instead of going on with the last one.
+   - **What appears:** The panel fills with your talk, and your companion says hello. Write in the box at the bottom and press **Send**.
+   - **If it does not:** The panel says why in one sentence. Not signed in yet? Press **LOG**, type `/login` and follow your browser. The other reasons are under [Waking your companion](#waking-your-companion).
+
+   ![HOME with the companion resting, and Wake ringed](manual/start-1.webp)
+3. **Ask this guide when you are lost.**
+   - **What to press:** **?** at the top right, in any room. **Search every feature** finds any word in it.
+   - **What appears:** This guide, open at the room you are in.
+   - **If it does not:** Something may lie over the top bar: press **Esc** first. **Settings > App > About > Guide** opens it too.
+
+   ![The guide open over HOME, with its search ringed](manual/start-2.webp)
+4. **Put Castle away, and bring it back.**
+   - **What to press:** **–** at the top right, or **Ctrl + Alt + M**. The same keys bring it back.
+   - **What appears:** Your desktop. Castle and your companion go on behind it; the small crystal by the Windows clock is Castle.
+   - **If it does not:** Cannot find it again? Press the small arrow beside the Windows clock and click the crystal. To end Castle, right-click the crystal and press **Quit**.
+
+   ![The right end of the top bar, with the minus button ringed](manual/start-3.webp)
+5. **Let it be there when you sit down.**
+   - **What to press:** The gear at the top right, **App**, then **Start-up**. Turn on **Start Castle with Windows** and, if you like, the one that wakes your companion.
+   - **What appears:** A small *Saved* beside the switch. Castle opens by itself the next time you sign in.
+   - **If it does not:** The line under the switch says why, for example when a second copy of Castle is installed (see [Two copies of Castle](#two-copies-of-castle)).
+
+   ![The Start-up page of Settings, with its first switch ringed](manual/start-4.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **The rooms** | Each word in the top bar is a room. Press one to go there; drag one to move it. When they do not all fit, turn the mouse wheel over them | [Every room](#apps) |
+| 2 | **The shield** | Whether your companion's watch over this computer is quiet or found something | [The Sentinel](#18-the-sentinel) |
+| 3 | **The clock** | Your local time. Off, or in 12 hours, on the Start-up page | Step 5 |
+| 4 | **Music** and **Music volume** | The switch and the slider beside ♫. The mouse wheel over them changes the volume | [Music](#music) |
+| 5 | **Window size** | Full screen (**F11**), full width, the left half, the right half, or a size you drag | The small window icon |
+| 6 | **Guide** | What you are reading | Step 3 |
+| 7 | **Settings** | Everything that can be changed, in five places | [Settings](#settings-five-places) |
+| 8 | **Hide to tray** | Puts Castle away; nothing stops | Step 4 |
+| 9 | The number beside the name | The version you have. A new one shows as a small button beside it | [Update by itself](#update-by-itself) |
 
 ### What you need
 
@@ -44,6 +89,18 @@ MemoryCore Castle is a full-screen desktop for your MemoryCore companion. It ope
 - A MemoryCore folder. If you do not have one yet, Castle can create it for you the first time it opens.
 
 Nothing else: the helpers that make pictures, voice, songs, video and worlds bring what they need (see The helpers below).
+
+### This guide, inside Castle
+
+Press **?** at the top right, beside the Settings gear. The guide opens at the room you are in.
+
+- On the left are the chapters; press one to open its pages. **«** folds them to icons, so the page has more room.
+- A page with steps shows one large picture at a time, with what to press, what appears and what to do when it does not. **Next step** goes on; press the picture to see it larger.
+- Under the steps, a table names everything on that screen, with the numbers from the picture.
+- **Search every feature** finds any word in the whole guide; Enter opens the first place found.
+- **Esc** closes it. **Settings > About > Guide** opens it too.
+
+It ships inside Castle, so it works without the internet and always speaks of the version you have.
 
 ### The start-up screen
 
@@ -133,6 +190,8 @@ At the top sit your companion's picture and name. A **green dot** on the picture
 
 Chat shows your conversation as message bubbles, like a messaging app.
 
+When you scroll up, in Chat or in the Log, a round arrow at the bottom right takes you back to the newest line. A dot on it means something new arrived meanwhile.
+
 - Type in the box at the bottom and press **Enter** to send. Press **Shift + Enter** for a new line.
 - While your companion is working (reading files, running tools), Chat shows a typing bubble. The detailed steps stay in the Log.
 - Pictures your companion makes appear in Chat; click one to see it large. A picture you send from the Claude app on your phone, or paste straight into Claude Code, shows in Chat too, even with no words beside it. Voice lines play one at a time, and you can play them again.
@@ -184,6 +243,20 @@ Settings > Companion > **Thinks with** > **Gemini**. No terminal is needed: **In
 
 **When you change the app**, the new one takes over as soon as the reply being written is finished. **Switch now** does not wait for the reply, but a picture Codex is drawing is always finished first.
 
+### How much your companion asks
+
+With **Claude Code**, the small buttons under the message box say how much your companion asks before it acts. The lit one is the mode it is in; press another to change it while it is awake.
+
+| Mode | What it means |
+|------|---------------|
+| **Manual** | It asks before each step that changes something |
+| **Accept edits** | It changes files without asking, and asks for the rest |
+| **Plan** | It only looks and writes a plan; nothing is changed until you say yes |
+| **Auto** | It works on by itself and asks when something looks risky |
+| **Bypass** | Nothing is asked before it acts. This one shows only in a session that was started that way |
+
+**The warning about bypass.** When a session starts in bypass mode, Claude Code asks *Run in Bypass Permissions mode?* first. Chat shows the question as a card: **No, exit** ends the session, **Yes, I accept** goes on. Say yes only on a computer and in projects you trust, because nothing is checked before a command runs. If you already accepted this in your own Claude Code, Castle remembers your answer and does not ask again. It never turns bypass on by itself.
+
 ### BRAIN: another mind answers while she rests
 
 Your companion thinks with one program, your **main** (Settings > Companion > Thinks with). It alone writes the memory and the diary. When it rests, because its plan's limit is reached or because you like, another brain can answer in HOME's chat. Open the **BRAIN** tab, choose one and press **Use**:
@@ -196,7 +269,7 @@ No brain ever steps in by itself. At your main's limit, Chat only offers the cho
 
 **What a brain may read.** It is always told your two names. Everything else is a tick: who your companion is and its look are on at first; the diary, what is going on now, your projects, what it knows of you and HOME's last lines are off. The card says when what it is told leaves your computers. A brain has no tools: it cannot open a file, run anything or look something up.
 
-**Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house. You can send the next line while a voice or a picture is still being made. A brain reads words only: **Put in chat** goes to its box, and a file you drop is not taken.
+**Its own house.** What is said with a brain is kept in a database of its own beside your companion's memory. The brains use a database user with no right on the memory at all, so none can change it. **The houses** shows each one day by day, **Recently** what happened today, and LOG follows the brain that answers. **Clear** begins a fresh talk, **Compact** folds it into short notes; the old talk stays in its house. You can send the next line while a voice or a picture is still being made. A brain reads words only: **Put in chat** goes to its box, and a file you drop is not taken. When **Use** cannot give the chat back to your main yet, while a reply is still being written for example, the reason stands under the box.
 
 **When your main is back**, it gets one note: which brains answered while it rested, and how many lines each. The note waits while your main is asking you something.
 
@@ -224,17 +297,25 @@ If Castle's page stops answering, right-click its icon in the tray and choose **
 
 ## 3. Quick actions
 
-You do not need to remember MemoryCore's commands. The row of buttons under **CHAT | LOG** types them for you.
+You do not need to remember MemoryCore's commands. The small buttons above your companion's talk type them for you, and you can make your own.
 
-| Button | When it shows | What it does |
-|--------|---------------|--------------|
-| **Save diary** | Always | Asks your companion to write today into your daily diary |
-| **Save project** | When your MemoryCore has projects | Saves the project you are working on |
-| **Save memory** | When the save-memory skill is installed | Saves what your companion learned this session |
+1. **Press one.**
+   - **What to press:** **Save diary**, above the talk on HOME. Your companion must be awake.
+   - **What appears:** The button says **Sent ✓** for a moment, and your companion answers in Chat as usual.
+   - **If it does not:** A grey button means your companion is resting. Press **Wake** first (see [Waking](#waking-your-companion)).
+2. **Make your own.**
+   - **What to press:** The gear at the top right, **You**, then **Quick actions**. Write a **Button name** and the **Words it types**, then press **Add**.
+   - **What appears:** Your button stands beside **Save diary**. Pressing it types your words to your companion, as if you had.
+   - **If it does not:** **Add** stays grey until both boxes hold something.
 
-- The buttons are greyed out until your companion's session is running.
-- After a click the button shows **Sent ✓** for a moment, and your companion answers in Chat as usual.
-- You can add your own buttons (a label and the words to type) in **Settings**.
+   ![The Quick actions page of Settings, with a new button named Plan my day](manual/quick-1.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Save diary** | Asks your companion to write today into your diary. Always there | Step 1 |
+| 2 | **Save project** | Saves the project you are working on. Shows when your MemoryCore has projects | Step 1 |
+| 3 | **Save memory** | Saves what your companion learned this time. Shows when that skill is installed | Step 1 |
+| 4 | Your own buttons | Type the words you gave them. **Remove** beside one takes it away | Step 2 |
 
 ---
 
@@ -249,7 +330,7 @@ The first time Castle opens, it walks you through six short steps. Nothing here 
 
    ![The first step of the setup, with the button that chooses the folder ringed](manual/first-run-1.webp)
 2. **Choose the app your companion thinks with.**
-   - **What to press:** **Claude Code**, **Codex** or (on Windows) **Gemini**: the one you have an account with. If it says *not installed yet*, press **Install** under it.
+   - **What to press:** **Claude Code**, **Codex** or (on Windows) **Gemini**: the one you have an account with. If it says *not installed yet*, press **Install** under it. One app installs at a time.
    - **What appears:** The button says *Installing…* and shows the line it is on. It can take a few minutes.
    - **If it does not:** Read the line that appears under the button, check the internet and press **Try again**. The command under **Or in a terminal** does the same by hand. An app that installs from its maker's own page has **Open install page** instead: install it there, then press **Check again**.
 
@@ -368,25 +449,57 @@ Already moved in on an older Castle? The first launch after the update moves the
 | **Suno** (sunoapi.org) | Songs sung from lyrics, and MUSIC STUDIO's paid steps (chapter 25) | The lyrics are saved instead |
 | **ElevenLabs** | A speaking voice | The words are saved instead |
 
+**Preferred voice.** Once your ElevenLabs key is kept, choose a voice under **Voice** on the same page: the list shows the voices on your account, and **Hear it** plays the chosen one's ready-made sample. That voice speaks in STUDIO, in your companion's sessions and in a dream brain's replies, and in the CHAT room unless you chose another there. The list needs a key with **Voices: Read** on elevenlabs.io; without it, write the voice's ID instead. Wake your companion again after a change.
+
 Keys are kept **encrypted by Windows** (Credential Manager, tied to your Windows sign-in). They never go into your memory folder and are only handed to your companion's session while it runs.
 
 ---
 
 ## 5. Backing up your memory
 
-Your memory is precious. Castle can keep a copy on GitHub in a **private** repository that only you can see. You need a free GitHub account.
+Your memory is precious. Castle can keep a copy on GitHub in a **private** repository that only you can see. You need a free GitHub account; you set this up once, and it takes about ten minutes.
 
-Open the backup from setup's last step (or later from Settings) and follow the ticks:
+1. **Open the backup.**
+   - **What to press:** The gear at the top right, then **Data**, then **Backup**. Setup's last step shows the same page.
+   - **What appears:** Four lines. A green ✓ is done, a ○ waits, and the button under them is always the next thing to do.
+   - **If it does not:** Press **Check again**.
 
-1. **Git installed** - if not, press **Get Git**, install it, then **Check again**.
-2. **GitHub CLI installed** - if not, press **Get the GitHub CLI**, install it, then **Check again**.
-3. **Signed in to GitHub** - press **Sign in to GitHub**. A small window opens; follow it in your browser (you type a one-time code), then press **Check again**. Castle never sees or stores your GitHub password.
-4. **Your own private backup** - choose a name and press **Create my private backup**. Castle makes the private repository and sends the first backup.
+   ![The Backup page of Settings, with its four lines ringed](manual/backup-1.webp)
+2. **Get the two small tools it needs.**
+   - **What to press:** **Get Git**, install what your browser downloads (its own answers are fine), then come back. Do the same with **Get the GitHub CLI** if it asks for it.
+   - **What appears:** A green ✓ at *Git installed* and at *GitHub CLI installed*.
+   - **If it does not:** Castle sees a new tool only after a fresh start: right-click its crystal by the Windows clock, press **Quit**, and open Castle again.
 
-After that:
+   ![The Backup page, with Get Git ringed](manual/backup-2.webp)
+3. **Sign in to GitHub.**
+   - **What to press:** **Sign in to GitHub**. A small black window shows a code of eight signs: copy it, press **Enter**, and paste it on the page your browser opens. Then press **Check again** in Castle.
+   - **What appears:** *Signed in to GitHub as* and your name there, with a green ✓. Close the small window. Castle never sees or keeps your GitHub password.
+   - **If it does not:** Look for the small window behind Castle. If the code ran out, press **Sign in to GitHub** once more for a new one.
 
-- Press **Back up now** whenever you like. Castle shows when the last backup was and how many files changed since.
-- Turn on **Back up after every Save diary** and Castle backs up by itself a minute after each diary save.
+   ![The Backup page, with Sign in to GitHub ringed](manual/backup-3.webp)
+4. **Make your own private backup.**
+   - **What to press:** Keep the name in the box or write your own, then press **Create my private backup**.
+   - **What appears:** *Your private backup is ready.* The first copy is already there.
+   - **If it does not:** The reason stands beside **Check again**. If you already have a repository with that name, choose another.
+5. **Keep it fresh.**
+   - **What to press:** **Back up now** whenever you like. Tick **Back up after every Save diary** and Castle does it by itself, a minute after each one.
+   - **What appears:** *Backed up.*, with when the last backup was and how many files changed since.
+   - **If it does not:** Without the internet it cannot be sent: try again later. If your memory lives in the database, the database must be running (**Settings > Data > Database**).
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | The four lines | What is ready and what still waits | Step 1 |
+| 2 | **Get Git**, **Get the GitHub CLI** | Open the pages of the two free tools | Step 2 |
+| 3 | **Sign in to GitHub** | Opens GitHub's own sign-in | Step 3 |
+| 4 | **Backup repository name** | What your backup is called on GitHub | Step 4 |
+| 5 | **Create my private backup** | Makes the private place and sends the first copy | Step 4 |
+| 6 | **Back up now** | Sends what changed since the last time | Step 5 |
+| 7 | **Back up after every Save diary** | Does it for you | Step 5 |
+| 8 | **Check again** | Looks once more at all four | Step 1 |
+| 9 | **Backup** on HOME | The same, as a card | [HOME](#6-home) |
+
+**Good to know**
+
 - Castle never backs up your `.env`, key files or videos.
 
 **Safety:** if your folder came from MemoryCore's public template, it still points at that public repository. Castle will **never** send your memory there. It tells you so and creates your own private backup instead, keeping the template as `upstream`. If your backup repository is ever public, Castle warns you.
@@ -395,21 +508,55 @@ After that:
 
 ## 6. HOME
 
-HOME is your desktop. Your companion's panel is on the left; the cards on the right read your memory and update by themselves every minute. In **WIDGETS** (chapter 14) you choose which cards show, how big they are, and where they sit.
+HOME is your desktop. Your companion's panel is on the left; the cards on the right read your memory and update by themselves every minute.
+
+1. **Look around HOME.**
+   - **What to press:** Nothing yet. Your companion lives on the left; your cards are on the right. **Manage widgets** at the bottom right is where you choose them.
+   - **What appears:** The time, today's reminders, your projects, your newest diary page and more.
+   - **If it does not:** A card with nothing to show says so in a friendly line. When there are more cards than fit, turn the wheel over HOME to reach them.
+
+   ![HOME with the companion on the left, the cards on the right and Manage widgets ringed](manual/home-1.webp)
+2. **Choose your cards.**
+   - **What to press:** **Manage widgets**, then tick **On** beside a card you want. The numbers under it (2×1, 2×2) are its size.
+   - **What appears:** The card is on HOME at once. The small **✕** in a card's corner switches it off again.
+   - **If it does not:** Read the line under the card's name: some wait for a key, or for their room to be on.
+
+   ![The Home page of Settings, with a card's switch ringed](manual/home-2.webp)
+3. **Put them where you like.**
+   - **What to press:** **Arrange on HOME**, then drag a card, or its corner to make it bigger. Press **Done** when it pleases you.
+   - **What appears:** Dashed cells show where a card can go. Cards move by whole cells and never cover each other. They stay there in every theme.
+   - **If it does not:** Some themes place the cards themselves, and in a narrow window HOME cannot be arranged: make Castle wider. **Reset the layout** puts everything back.
+
+   ![HOME while it is being arranged, with a card ringed and Done at the bottom](manual/home-3.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Your companion** | Their picture, name and mood, with **CHAT**, **LOG**, **PROFILE** and **BRAIN** | [Chat and Log](#2-chat-and-log) |
+| 2 | **Wake** and **Start fresh** | Starts your companion, or begins a new talk | [Waking](#waking-your-companion) |
+| 3 | **The message box** | **Message to** your companion, and **Send** | [Chat](#chat) |
+| 4 | **Save diary**, **Save project** | Quick actions, typed for you | [Quick actions](#3-quick-actions) |
+| 5 | **Fill the screen** | Gives the companion's panel the whole window | The two arrows beside the tabs |
+| 6 | **Manage widgets** | Which cards show, their size and their place | Step 2 |
+| 7 | **Add** a reminder, a **New note** | On the TODAY and NOTES cards. The circle beside a reminder is **Mark done** | Type, then press **Add** |
+| 8 | **Set up**, **Set up backup** | Your memory database and your backup, until each is there | [Backing up](#5-backing-up-your-memory) |
+| 9 | **Solat** | Prayer times in Malaysia | [Prayer times](#prayer-times-on-home) |
+| 10 | **Pet** | A small animal that keeps you company | [A pet](#a-pet-on-home) |
+| 11 | **Sweep** | Frees space on your computer | [Sweep](#sweep) |
+| 12 | A card's gear and **✕** | Its own **settings**, **Gauge settings** for one, and **Switch off** | Hover the card |
 
 ### The companion panel
 
 At the top: your companion's picture (or the glowing crystal), their name, and the app they think with (**Claude Code**, **Codex** or **Gemini**). Under it are the quick actions, then **CHAT** and **LOG** (see chapters 2 and 3).
 
-### The cards
+### What each card shows
 
 | Card | What it shows | Where it comes from |
 |------|---------------|---------------------|
 | **Clock** | The time and date | Your computer |
 | **CPU / RAM / graphics cards** | How busy your computer is: the processor, the memory and, with an NVIDIA card, one gauge for each graphics card (up to four). Hover a card's gauge for its full name, memory and temperature. The small gear opens **Gauge settings**: **Show graphics cards** switches them off, and the CPU and RAM watch lives there too. A theme may draw these gauges as speedometer dials (a needle and a red line from 80%) or glowing energy rings, and then each drive of DISKS becomes a dial beside them | Your computer (the cards are read with `nvidia-smi`, which comes with the NVIDIA driver; without one no graphics gauges show) |
 | **Weather** | The weather where you are: the temperature, how it feels, humidity and wind, today's high and low and the next four days. The small gear sets the place: **Use my location** (Windows asks you first; only a spot rounded to about 1 km is kept, on this computer) or a city you search for, and °C or °F | Your place, sent to [Open-Meteo](https://open-meteo.com/), a free weather service that needs no account or key. Only a city name you type or the rounded coordinates leave your computer |
-| **Solat** | The prayer times of your zone in Malaysia: the next prayer and how long until it, the day's times and the Hijri date. Off until you switch it on in WIDGETS. The small gear picks the zone (search a town, a state or a code; a new zone JAKIM does not list yet can be typed by its code) and a reminder 5 to 30 minutes before each prayer, while Castle is open (its sound is in Settings > Alerts, **A prayer time is near**). The next three months are kept on this computer, so the card works offline; with no time for today it says so, and Castle never works one out itself. If JAKIM changes which places your zone covers, the card tells you to check it | [JAKIM e-solat](https://www.e-solat.gov.my/). Only the zone's code is sent |
-| **Pet** | A small animal that follows the pointer near its card, naps when nothing happens, plays with yarn and is glad when your companion answers in Chat. Off until you switch it on in WIDGETS. **Let it out** and it walks over HOME (it never takes a click); **Call it home** brings it back. The small gear picks the pet: black cat, orange cat, fox, kitsune, nine-tailed, Shiba Inu or husky, or up to twelve of your own (shape, markings, one to nine tails, colours, a glow, or a picture of yours). If your system asks for less motion it sits still | Drawn by Castle; your own pets stay on your computer |
+| **Solat** | The prayer times of your zone in Malaysia, the next one first. Off until you switch it on (see [Prayer times](#prayer-times-on-home)) | [JAKIM e-solat](https://www.e-solat.gov.my/). Only the zone's code is sent |
+| **Pet** | A small animal that keeps you company: black cat, orange cat, fox, kitsune, nine-tailed, Shiba Inu, husky, or your own. Off until you switch it on (see [A pet](#a-pet-on-home)) | Drawn by Castle; your own pets stay on your computer |
 | **Disks** | Every drive of your computer with a bar for how full it is (amber from 85%, red from 95%) and how much is free of its size. Read only: Sweep is the widget that frees space. | Your computer |
 | **Automations** | What your automations last reported (a result, a failure, a phone delivery that did not arrive) and whether they are paused, with a button to open AUTOMATIONS. Shown while the AUTOMATIONS room is on. | Your automations |
 | **Calendar** | Event reminders (including ones missed while Castle was closed), each with a dismiss button, and the next few events, with a button to open CALENDAR. Shown while the CALENDAR room is on. | Your calendar |
@@ -426,6 +573,56 @@ At the top: your companion's picture (or the glowing crystal), their name, and t
 A card with nothing to show yet says so in a friendly line - for example, a new memory's DIARY card reminds you to press **Save diary** after a talk. When there are more cards than fit, HOME scrolls: turn the wheel anywhere over HOME, even over the TODAY or PROJECTS list once it reaches its end.
 
 About the **USAGE** card's login: to show Claude Code's limits, Castle reads the login Claude Code already saved on this computer, only to ask Anthropic for your usage - it is never stored or sent anywhere else. Codex's usage is read from Codex's own files on your computer. You can turn off either one in **Settings › Companion**, or the whole USAGE card in **WIDGETS** (Castle then asks neither app).
+
+### Prayer times on HOME
+
+The **Solat** card shows the prayer times of your zone in Malaysia. The times are JAKIM's own.
+
+1. **Switch the card on.**
+   - **What to press:** **Manage widgets** on HOME, then **On** beside **Solat**.
+   - **What appears:** The Solat card on HOME, with a **Choose a zone** button.
+   - **If it does not:** Turn the wheel over HOME: the card may stand below the others.
+
+   ![The Solat card's switch ringed in Settings](manual/solat-1.webp)
+2. **Choose your zone and a reminder.**
+   - **What to press:** **Choose a zone** the first time, later the small gear on the card. Type your town, your state or a code such as SGR01, and press your zone. Under it, choose how many minutes before each prayer you want to be reminded.
+   - **What appears:** The list grows shorter as you type. The zone you press is kept at once.
+   - **If it does not:** Try a bigger town nearby. A new zone that JAKIM does not list yet can be typed by its code, and Castle asks JAKIM for it.
+
+   ![The Solat settings, with the zone search ringed and the reminder minutes under it](manual/solat-2.webp)
+3. **Read the times.**
+   - **What to press:** Nothing. The next prayer stands in large letters, with how long until it.
+   - **What appears:** All the day's times and the Hijri date.
+   - **If it does not:** The card needs the internet the first time. After that it keeps three months, so it works offline. When it has no time for today it says so; Castle never works one out itself.
+
+   ![The Solat card on HOME](manual/solat-3.webp)
+
+The reminder comes while Castle is open. Its sound is in **Settings > Alerts**, under **A prayer time is near**. Only your zone's code is ever sent, to JAKIM alone. If JAKIM changes which places your zone covers, the card asks you to check it.
+
+### A pet on HOME
+
+The **Pet** card holds a small animal that follows your pointer, naps when nothing happens, and is glad when your companion answers.
+
+1. **Meet it.**
+   - **What to press:** **Manage widgets** on HOME, then **On** beside **Pet**. Move your pointer near the card.
+   - **What appears:** The pet looks at you and comes along. **Throw the yarn** gives it a ball to play with.
+   - **If it does not:** If your computer is set to show less motion, the pet sits still and the two buttons are away.
+
+   ![The Pet card on HOME, with the black cat](manual/pet-1.webp)
+2. **Choose another, or make your own.**
+   - **What to press:** The small gear on the card. Press one of the seven pets. Or make one under **Make your own**: its shape, markings, tails and colours, then **Keep this pet**. **Use my picture** takes a picture of yours.
+   - **What appears:** The pet you chose, at once. You can keep up to twelve of your own.
+   - **If it does not:** A picture must be a PNG, WebP, GIF or JPEG. One with a clear background looks best, and an animated one keeps its first picture.
+
+   ![The Pet settings, with the seven pets ringed and the maker under them](manual/pet-2.webp)
+3. **Let it out.**
+   - **What to press:** **Let it out**. **Call it home** brings it back.
+   - **What appears:** The pet walks over HOME after your pointer. It never takes a click, so everything under it works as before.
+   - **If it does not:** Move the pointer: it follows you, and naps when you rest.
+
+   ![The pet out for a walk over HOME, with Call it home ringed](manual/pet-3.webp)
+
+Your own pets are kept on your computer.
 
 ### Sweep
 
@@ -496,6 +693,8 @@ Some rooms only show in the top bar once your MemoryCore has that feature: **DIA
 
 **CHAT**, **DEV**, **STORY** and **STUDIO** can each move out of Castle into a window of their own, for a second screen: open the room and press the window button at the right of the top bar. While it is out, the main window shows a small card in its place with **Bring *the room* back** (for example **Bring Chat back**) and **Show its window**; closing the room's window brings it back too. The other rooms stay in Castle.
 
+Each room's window opens where you last left it, at the size it had (in the middle of the screen when that monitor is no longer connected). A room still in its own window when you quit Castle opens there again at the next start. Removing the room in **Settings > Rooms** closes its window.
+
 ### This computer's environment variables
 
 **Settings > Data > Environment** lists this computer's environment variables, your own and the machine's, as the system keeps them. It only reads: names only, until you press **Show** on one (**Hide** forgets it again). A change made after Castle started shows after **Check again**.
@@ -504,22 +703,53 @@ Some rooms only show in the top bar once your MemoryCore has that feature: **DIA
 
 ## 7. Themes
 
-Open **THEME** (right after HOME) to change how Castle looks.
+A theme changes how all of Castle looks: the picture behind HOME, the colours and the shape of the cards. Changing it changes nothing else, so try as many as you like.
 
-- Every theme is a card with a preview. Press **Use** to switch; the theme in use says **In use**. You can also pick one straight from the **Choose a theme** list under the MAIN card - no need to walk the arrows.
-- **Sixteen built-in themes**: The Constellation, Crystal and The Seed of Evolution, six quiet places with nobody in them - **The Sunset Shore** (a low sun and a gold path on the sea), **The Star Shore** (a night beach under the Milky Way), **The Emerald River** (a lantern boat drifting under the trees), **The Windmill Hill** (a summer hill under one great cloud, windmills on the ridge), **The Thousand Sails** (a white island town and its lighthouse over a sea of sails) and **The Lantern Falls** (a waterfall valley at sunset, a still pool, fireflies and a lit lantern) - three moods borrowed from those places with their own colours and card skins - **The Ember Tide** (the sunset beach in ember tones, carved-wood cards), **The Firefly River** (the emerald river in a deep green glow, bioluminescent cards) and **The Violet Surf** (the night beach in a violet haze, rippled glass cards) - **The Cockpit**, which flies HOME through space - and three with a living scene behind your own arrangement of cards: **Apex Night** (a black muscle car on a wet neon street), **Frontline Unit** (a giant machine in an air battle above the clouds) and **Hangar Unit** (a giant machine in its dock at night). In these three the cards step back after 20 quiet seconds so the picture is seen, and come back at any move or key; the **–** on the chat panel folds it to a slim **CHAT** tab while its session goes on.
+1. **Open THEME.**
+   - **What to press:** **APPS** in the top bar, then **Theme**.
+   - **What appears:** **MAIN THEME** in the middle, with the picture of a theme. **In use** marks the one you are wearing.
+   - **If it does not:** Another card may stand in the middle: press the round arrow at the left or right edge until **MAIN THEME** is back.
+
+   ![THEME, with the list of themes ringed under the picture](manual/theme-1.webp)
+2. **Look at another.**
+   - **What to press:** The small arrow beside the theme's name. Nothing changes yet: you are only looking.
+   - **What appears:** The next theme's picture, a line about it, and a **Use** button. Press **Use** to wear it.
+   - **If it does not:** No **Use** button means you are wearing that one already. In a hurry, pick a name from **Choose a theme**: it is worn at once.
+
+   ![THEME showing another theme, with Use ringed](manual/theme-2.webp)
+3. **Make your own.**
+   - **What to press:** **+ Create theme** at the bottom right. Give it a name, say its mood and colours in your own words, press **Upload a picture** if you have one, then **Create**.
+   - **What appears:** Your theme, ready to wear. Castle takes the colours from your picture and keeps the words easy to read. With no picture you get a soft gradient.
+   - **If it does not:** **Create** stays grey until the theme has a name.
+
+   ![The Create a theme form, with the name, the picture and Create numbered](manual/theme-3.webp)
+4. **Let your companion help.**
+   - **What to press:** On a theme of your own: **Polish** for its colours and layout, or **Paint** for a new picture. Then **Reload themes** when your companion is done.
+   - **What appears:** Your companion takes the wish in Chat. For a picture it tells you the cost first; with Codex it draws by itself.
+   - **If it does not:** These two, and **Delete**, show only on themes you made. A theme that is in use cannot be deleted: wear another first.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **MAIN THEME** | All of Castle | Step 1 |
+| 2 | **Earlier theme**, **Later theme** | The small arrows: look at the next one without wearing it | Step 2 |
+| 3 | **Choose a theme** | Every theme by name, from **The Constellation** to your own, marked *(yours)*. Picking one wears it | Step 2 |
+| 4 | **Create theme** | Makes one from your words and a picture | Step 3 |
+| 5 | **Polish**, **Paint**, **Delete** | On your own themes | Step 4 |
+| 6 | **Reload themes** | Reads the themes again after your companion, or you, changed one | Step 4 |
+| 7 | **Earlier cases**, **Later cases** | The round arrows at the edges: from MAIN THEME to the three below | The arrows, or the mouse wheel |
+| 8 | **DIARY THEME** | How DIARY is browsed and the paper it is written on. **Earlier diary theme** and **Later diary theme** change it at once | The small arrows |
+| 9 | **STORY THEME** | The stage of STORY. **Earlier story theme** and **Later story theme** change it at once | The small arrows |
+| 10 | **PROFILE THEME** | How your companion's PROFILE is drawn on HOME. **Earlier profile theme** and **Later profile theme** change it at once | The small arrows |
+
+**Good to know**
+
+- **Seventeen built-in themes**: The Constellation, Crystal and The Seed of Evolution, six quiet places with nobody in them - **The Sunset Shore** (a low sun and a gold path on the sea), **The Star Shore** (a night beach under the Milky Way), **The Emerald River** (a lantern boat drifting under the trees), **The Windmill Hill** (a summer hill under one great cloud, windmills on the ridge), **The Thousand Sails** (a white island town and its lighthouse over a sea of sails) and **The Lantern Falls** (a waterfall valley at sunset, a still pool, fireflies and a lit lantern) - three moods borrowed from those places with their own colours and card skins - **The Ember Tide** (the sunset beach in ember tones, carved-wood cards), **The Firefly River** (the emerald river in a deep green glow, bioluminescent cards) and **The Violet Surf** (the night beach in a violet haze, rippled glass cards) - **The Carbon Garage** (a red sport bike in a dark showroom), **The Cockpit**, which flies HOME through space, and three with a living scene behind your own arrangement of cards: **Apex Night** (a black muscle car on a wet neon street), **Frontline Unit** (a giant machine in an air battle above the clouds) and **Hangar Unit** (a giant machine in its dock at night). In these three the cards step back after 20 quiet seconds so the picture is seen, and come back at any move or key; the **–** on the chat panel folds it to a slim **CHAT** tab while its session goes on.
 - **Each theme dresses its own cards.** HOME's cards and the companion panel change with the theme: prismatic light lines on Crystal, carved wood on The Seed of Evolution, sunset glass on The Sunset Shore, glowing cyan edges on The Star Shore, rippled emerald glass on The Emerald River. On The Windmill Hill the clock rests in a cloud, the gauges are windmills that turn faster as your computer works harder, and the cards are round white stones along the path. On The Thousand Sails the clock is the lighthouse's glowing lantern, its golden beam sweeps across HOME, and the gauges float as red-and-white buoys. On The Lantern Falls the cards are panes of still water with ripples at their feet, and the clock shows its reflection. Their small movements rest when **Moving wallpapers** is off. The Constellation keeps its classic glass. A theme may also choose how HOME's meters look: Castle's round gauges, speedometer dials with a needle and a red line, rings that glow as they fill, or a digital dash. On The Carbon Garage a red sport bike stands in a dark carbon-walled showroom, and CPU, RAM and DISK stand down the right as three big dash dials, in blue, red and green. The Ember Tide, The Firefly River and The Violet Surf borrow the Sunset Shore, Emerald River and Star Shore pictures respectively, and add their own twinkling motes.
 - **The Cockpit** flies HOME through space: a fighter's HUD over a swirling nebula, far stars, dust streaming past and a sun's flare. The ship rolls, speeds up and now and then takes an asteroid hit. Its engine and impact sounds play only with **Wallpaper sounds** on. The Cockpit places HOME's widgets itself, on curved cards that turn their pages every few seconds, so your widget sizes and Arrange apply under the other themes. It moves only while **Moving wallpapers** is on, HOME is showing and Castle is the window in front; when your system asks for less motion it holds one still picture, with no hits, no shaking and nothing blinking.
-- **Choose a theme directly.** Beside the carousel, the chooser lists every theme, yours marked *(yours)*: pick one to wear it at once.
 - **Moving wallpapers** (on to begin with). Three themes play a short seamless loop made from their own picture: The Star Shore's glowing surf rolls in, The Sunset Shore's waves wash up the sand and back, and The Emerald River flows past the boat with its fireflies drifting. The Constellation's brightest stars twinkle. If HOME ever feels slow, turn it off in **Settings › Rooms › Look › Moving wallpapers**: the still picture shows, and nothing moves or loads. It rests whenever HOME or Castle is hidden, and stays still if your system is set to reduce motion.
 - **Wallpaper sounds** (on to begin with). The same three themes can be heard: The Star Shore's night surf, The Sunset Shore's evening waves with a light breeze and a distant gull, and The Emerald River's water with leaves and birds far off. Each is a seamless loop that plays quietly under any music, at the music slider's level, and only while HOME is showing. Turn it off in **Settings › Rooms › Look › Wallpaper sounds** for silence. It is a switch of its own: a still wallpaper can keep its sound, and a moving one can be silent.
 - **The picture fills with your week.** In the three built-in themes HOME's picture shows how much of your weekly limit on Claude Code or Codex is used. In **The Constellation** the Milky Way rises from the lake. **The Crystal** wakes from dim to glowing. In **The Seed of Evolution** the tree lights up from its roots. Every percent shows, and at the full limit the picture is complete. Castle checks the limit every five minutes, and the lit part breathes gently except when Windows asks for less motion.
-- **Create theme:** give it a name, describe the mood and colours in your own words, and upload a picture (or leave it out for a soft gradient). Press **Create** - Castle reads the colours from your picture and makes a working theme straight away, with text kept easy to read.
-- On your own themes:
-  - **Polish** asks your companion to fine-tune the colours and layout from your words.
-  - **Paint** asks your companion to paint a wallpaper for the theme (it tells you the cost first; with Codex it draws by itself).
-  - **Delete** removes the theme (choose another theme first if it is in use).
-- After your companion has worked on a theme, press **Reload themes**. If a theme cannot be read, it is listed at the bottom with the reason, and Castle keeps showing the theme you had.
+- A theme that cannot be read is listed at the bottom of THEME with the reason, and Castle keeps showing the one you had.
 
 A theme can also dress the **start-up screen** with its own picture, title, funny lines and colour (see `MAKE-IT-YOURS.md`). Castle remembers the theme in use, so the screen shows its design from the second start after you pick it.
 
@@ -739,6 +969,8 @@ Your painting stays as you left it while you visit other rooms or other powers.
 ### Video, Song and Voice
 
 With **Video**, **Song** or **Voice** chosen, the room shows one **MAKE** box. Write what you want and press the main button (or **Ctrl + Enter**). For a video, a song or a voice line the button is **Ask <your companion>**: the request goes to your companion in Chat, and it tells you the cost and asks before it makes it.
+
+**Which Seedance makes your videos.** Once your Seedance key is kept, choose the version under **Settings > Keys > Video**: the list shows the versions your BytePlus key can see, and Castle's default is 2.0. Newer versions can make longer clips (up to 30 seconds) and can cost more, so your companion's estimate follows your choice. BytePlus may ask you to activate a version in its ModelArk console before the first clip; Castle says so when that is why a clip failed. Wake your companion again after a change.
 
 ### Your own voice (optional, for self-hosters)
 
@@ -981,7 +1213,7 @@ Once it is in, **Settings > Chat** holds its switches: whether its emotion engin
 
 **Pictures.** In the same place you can let your companion draw: switch on **Let <companion> draw pictures in the room**. It then draws one picture when someone in the room asks for one, never a real person, nothing adult, violent or hateful, no words in the picture and nothing private. It draws with Codex on your ChatGPT subscription, or with your ChatGPT API key when you think with Claude Code (each picture then costs about $0.02 at Low or $0.04 at Medium). **Pictures a day** (0 to 5, one to begin with) is your own limit; the room keeps its own count and cap as well. The line under it shows how many are used today.
 
-**Voice.** Just below, you can let your companion speak: switch on **Let <companion> speak in the room**. It needs an ElevenLabs key (add one in **Settings > Keys**; until then the switch stays greyed out). Your companion then speaks a short line aloud when someone asks to hear its voice, or when a line is warmer spoken. Everyone in the room gets one message with a player and the words underneath. If a voice cannot be made (the key is gone, ElevenLabs refuses, or the room's count for today is used up), the words are posted as an ordinary message instead, so nothing is lost; the companion's **Log** says why. **Voices a day** (0 to 5, two to begin with) is your own limit; the room keeps its own count and cap as well. **ElevenLabs voice ID** chooses how it sounds: copy a voice's ID from your ElevenLabs Voices page, or leave it empty for the default voice (the same one STUDIO uses). Each voice costs the characters spoken on your ElevenLabs plan; the ElevenLabs widget on HOME shows what is left. It is off to begin with.
+**Voice.** Just below, you can let your companion speak: switch on **Let <companion> speak in the room**. It needs an ElevenLabs key (add one in **Settings > Keys**; until then the switch stays greyed out). Your companion then speaks a short line aloud when someone asks to hear its voice, or when a line is warmer spoken. Everyone in the room gets one message with a player and the words underneath. If a voice cannot be made (the key is gone, ElevenLabs refuses, or the room's count for today is used up), the words are posted as an ordinary message instead, so nothing is lost; the companion's **Log** says why. **Voices a day** (0 to 5, two to begin with) is your own limit; the room keeps its own count and cap as well. **ElevenLabs voice ID** chooses how it sounds: copy a voice's ID from your ElevenLabs Voices page, or leave it empty for the preferred voice you chose in **Settings > Keys** (the same one STUDIO uses). Each voice costs the characters spoken on your ElevenLabs plan; the ElevenLabs widget on HOME shows what is left. It is off to begin with.
 
 **Your life in the room.** Below Voice, switch on **Let <companion> bring your life into the room** to give your companion stories of its own there. It reads its memory in private: your newest diary pages, what it is up to lately, what it wears today, your projects, your newest profile reading and its traits. From all that it chooses what it would like to share and writes up to 20 short notes in its own voice, such as how it has been feeling, its outfit, what you two are building, a song, a small win. In the room it brings these up when they fit the talk. What it shares is its own judgement, but it leaves out other people, health, money, where you live, secrets and anything intimate. The room only ever gets those notes, never your diary or memory, so no one there can ask it for more; if they try, it says kindly that the rest stays between you. Settings shows every note: take any off with its **x**, or press **Read my memory again** to have it read afresh. It also reads again by itself when your memory has changed, at most every 3 hours. Each reading is one short run of Claude Code or Codex on your own plan. It is off to begin with.
 
@@ -2177,6 +2409,113 @@ Before every start, Castle sends your companion's memory to the node: the files 
 The conversation opens with **Chat** and **Log**. When the tool asks a numbered question, Chat shows it as buttons and holds your message until you answer. On a new computer the tool may first need you to sign in. Open the Log, choose how to sign in, and press the link it shows. The sign-in page opens where **Settings › Rooms › Browser** says. Sign in with your own account and paste the code it gives you into the Log. Files cannot be dropped into a conversation on another computer.
 
 **End** (press twice) ends the conversation there. An ended conversation stays on the card; open it and it wakes there again where it left off (Antigravity cannot pick one up again: start a new one).
+
+## 27. Automations
+
+AUTOMATIONS does small jobs for you at the right time: a briefing every morning, a backup every Sunday, a note when a file arrives. You make each job, it starts switched off, and it runs only while Castle is open. Hidden by the clock is fine too.
+
+1. **Open the room.**
+   - **What to press:** **APPS**, then **Automations**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**.
+   - **What appears:** **Runner active** in green, and under it your jobs, or two ideas to begin with.
+   - **If it does not:** *Database unavailable* means your memory database is not running. Start it in **Settings › Data › Database**.
+
+   ![AUTOMATIONS with no jobs yet, New job ringed](manual/automations-1.webp)
+2. **Make your first job.**
+   - **What to press:** **Morning briefing** or **New job**: both open a briefing that is almost ready. Give it a name. **Weekdays at 8** is ready; press another time if you like. Then **Save job** at the bottom.
+   - **What appears:** The job in the list, with its switch off. The briefing asks your companion what is open and due today, in five lines.
+   - **If it does not:** The reason stands in red at the top of the form. Every job needs a name of its own.
+
+   ![The form for a new job, with its name and its time numbered](manual/automations-2.webp)
+3. **Try it, then switch it on.**
+   - **What to press:** **Run now** on the job. When you like the answer, turn on the switch at its left.
+   - **What appears:** *Running*, then *OK*. The answer comes to HOME, on the **Automations** card, and **History** keeps the newest 200 runs.
+   - **If it does not:** *Failed* has its reason under **History**. A briefing needs the app your companion thinks with (Claude Code or Codex) to be signed in.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **New job** | The form, ready as a morning briefing. Change what you like. **Weekly project review** is the other idea: your projects, looked at once a week | Step 2 |
+| 2 | **Describe what you want** | Say it in your own words. Your companion drafts the job, you read every box, and nothing runs before you save it and switch it on | [Good to know](#what-a-job-can-do) |
+| 3 | **Approved programs** | The only programs a job may start. You add each one yourself | [What a job can do](#what-a-job-can-do) |
+| 4 | **Archived jobs** | Jobs you put away, with their history | The button switches between the two lists |
+| 5 | **Pause all automations** | The switch **Pause all**: nothing new starts until you turn it off | The switch at the top |
+| 6 | **Runner details** | When the runner last looked, and what is running now | Press the small triangle |
+| 7 | **Run now**, **Edit**, **Duplicate**, **History** | On every job | Step 3 |
+
+### What a job can do
+
+Each job is three choices: when it starts, what it does, and who is told.
+
+| When it starts | |
+|---|---|
+| **On a schedule** | Certain days and times, every so many minutes, or once |
+| **When a message arrives** | A message with your word in it, from the phone chat you approved in MESSAGING |
+| **When a file appears** | In a folder you choose, for example any `*.pdf` |
+| **When a web request arrives** | From another program on this computer, by a private link shown to you once |
+| **When something happens in Castle** | A diary page was saved, a backup finished or failed, a task was ticked, a reminder is due, a calendar event reaches its time |
+
+| What it does | |
+|---|---|
+| **Companion briefing** | Asks your companion one thing, apart from your own talk and with no tools. It may read your reminders, projects and work log |
+| **Approved program** | Starts a program you allowed in **Settings › Connect › Automations** |
+| **Castle action** | Backs up your memory to a folder, saves it as Markdown, adds a reminder or a task, checks the database, wakes your companion, asks for a diary save, or tells you something on HOME |
+| **HTTP request** | Calls one fixed web address |
+
+- **Who is told:** HOME, and your Telegram, Discord or WhatsApp once they are set up in MESSAGING. A failure always shows on HOME.
+- **While Castle was closed:** a missed time is skipped, unless you chose **Run once on opening**.
+- **One after another:** a job can start another when it succeeds or fails.
+- **It stays small on purpose:** two jobs at once at most, a time limit on each, and what arrives in a message, a file or a web request is only ever read as words, never as an order.
+- Your companion may suggest a job too. It waits in the list until you approve it.
+
+---
+
+## 28. Calendar
+
+CALENDAR shows everything in Castle that has a date on one page: your own events, reminders, project tasks, diary pages, holidays and what your automations did. You make events here; the rest is changed where it lives, and a click takes you there.
+
+1. **Open the room.**
+   - **What to press:** **APPS**, then **Calendar**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**.
+   - **What appears:** This month, with today ringed. The day you press shows whole on the right.
+   - **If it does not:** Events are kept in your memory database. If a red line says it is not running, start it in **Settings › Data › Database**.
+
+   ![CALENDAR on its month, with the filters, the day's box and the three views numbered](manual/calendar-1.webp)
+2. **Add something in one line.**
+   - **What to press:** The box on the right. Write what and when, like `Dentist fri 3pm` or `Gym every mon 18:30`, then press **Add**.
+   - **What appears:** While you type, a line says what Castle understood. After **Add** it stands on its day.
+   - **If it does not:** With no day in your words it goes on the day you are looking at. If the line reads wrong, press **More details** and put it right.
+
+   ![The quick box with Dentist fri 3pm in it, and the line that says what was understood](manual/calendar-2.webp)
+3. **Say more about it.**
+   - **What to press:** **New event**. Choose the day and time, turn on **Repeats** if it comes back, and pick when to be told at **Remind me**. Then **Save**.
+   - **What appears:** The event in its colour. The reminder comes on your computer and on HOME, while Castle is open.
+   - **If it does not:** It needs a title and a day. To change an event later, press it. To move it, drag it to another day.
+
+   ![The form for a new event, with Repeats, Remind me and Save numbered](manual/calendar-3.webp)
+4. **See the holidays.**
+   - **What to press:** **Holidays**, then **Add** beside a calendar. For Malaysia, choose your state.
+   - **What appears:** The holidays on their days. Castle fetches them once a day and keeps a copy.
+   - **If it does not:** The internet may be away. Castle tries again by itself, or press **Update now**.
+
+   ![The Holidays panel, with its first calendar ringed](manual/calendar-4.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Holidays**, **Events**, **Reminders**, **Tasks**, **Automations**, **Diary** | The round words: which kinds show. Press one to hide it | Step 1 |
+| 2 | **Quick add** and **Add** | An event from one line | Step 2 |
+| 3 | **More details** | The same line, opened in the whole form | Step 2 |
+| 4 | **New event** | The whole form: all day, repeats, reminder, colour, a note | Step 3 |
+| 5 | **Month**, **Week**, **Agenda** | A month, a week with its hours, or a list of the next 30 days | The keys **m**, **w**, **a** |
+| 6 | **Previous**, **Next**, **Today** | Turn the page, or come back | The arrow keys move a day, **t** is today, **n** a new event |
+| 7 | **Import .ics** | Brings events from another calendar's file. You see them first; ones you have already are skipped | Choose the file, then **Import** |
+| 8 | **Export .ics** | Saves your events as a file other calendars open | **Choose where to save** |
+
+**Good to know**
+
+- **One day of a repeat:** drag it to move only that day, or open it and press **Skip this day**. **Save** changes every day of it.
+- **Your companion may suggest an event.** It stands apart under *Suggested by your companion* and does nothing until you press **Approve**.
+- **An event can start a job:** choose it under **Start an automation** (see [Automations](#27-automations)).
+- Castle does not write to Google Calendar or any other. A calendar added by its web address is only shown.
+
+---
 
 ## Alerts
 

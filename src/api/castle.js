@@ -71,6 +71,8 @@ export const onBackupDone = (handler) => listen('backup-done', (event) => handle
 export const keyStatus = () => invoke('key_status')
 export const keySave = (name, value) => invoke('key_save', { name, value })
 export const keyForget = (name) => invoke('key_forget', { name })
+// The Seedance versions the member's BytePlus key can see. -> [{ id, retiring }]
+export const videoModels = () => invoke('video_models')
 // The whole key, only when the member presses Show.
 export const keyReveal = (name) => invoke('key_reveal', { name })
 // Settings > Environment: the computer's variables, names only -> { supported, user, system, userSource, systemSource }
@@ -79,6 +81,10 @@ export const envLists = () => invoke('env_lists')
 export const envValue = (scope, name) => invoke('env_value', { scope, name })
 // Checks a key with the service's free account endpoint. -> { ok, message }
 export const keyTest = (name) => invoke('key_test', { name })
+// The voices on the member's ElevenLabs account. -> [{ id, name, about, sample }]
+export const voicesList = () => invoke('voices_list')
+// One listed voice's ready-made sample, as a data: address an <audio> plays.
+export const voiceSample = (id) => invoke('voice_sample', { id })
 
 // The companion's sessions. room: undefined for the main session, 'story' for the STORY room's.
 // -> { running, status: { ready, message, fix }, snapshot }
@@ -506,6 +512,8 @@ export const worldApply = (screens) => invoke('world_apply', { screens })
 export const roomWindows = () => invoke('room_windows')
 export const roomWindowOpen = (room) => invoke('room_window_open', { room })
 export const roomWindowClose = (room) => invoke('room_window_close', { room })
+// the rooms that were out when Castle quit, out again (once Castle has loaded)
+export const roomWindowsRestore = () => invoke('room_windows_restore')
 export const onRoomWindow = (handler) => listen('room-window', (event) => handler(event.payload))
 export const worldIdentify = (index) => invoke('world_identify', { index })
 export const castleMoveToScreen = (index) => invoke('castle_move_to_screen', { index })

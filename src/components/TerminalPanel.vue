@@ -13,10 +13,12 @@ import BrainView from './brain/BrainView.vue'
 import { dropGoes } from './brain/dropGoes.js'
 import { useBrain } from './brain/useBrain.js'
 import { lastRows } from './screenrows.js'
+import { logScroll } from './logscroll.js'
 import { isTerminalReply } from './terminalreply.js'
 import { openLink } from './links.js'
 import { isMac, modKey } from '../platform.js'
 import QuickActions from './QuickActions.vue'
+import ToLatestButton from './ToLatestButton.vue'
 import {
   clipboardCopy,
   clipboardPaste,
@@ -58,6 +60,7 @@ import {
 import { devRoom, sessionView, tabForSlot } from '../views/dev/devtabs.js'
 import { nodeRoom } from '../views/command/command.js'
 import { fullLineFor, noticeKey, noticeWords } from './modelnotice.js'
+import { logColours } from './logcolours.js'
 import { cardWords, nextCard, notNow, restingFresh, showsCard, tellsPhone } from './freshstart.js'
 
 const props = defineProps({
@@ -227,6 +230,18 @@ let observer
 let fitTimer
 const stopListening = []
 
+// Scrolled up in the Log, the member gets an arrow back to the newest line, with a dot when lines
+// arrived meanwhile.
+const logAt = ref({ away: false, unseen: false, base: 0 })
+function checkLogScroll() {
+  logAt.value = logScroll(logAt.value, term.buffer.active)
+}
+function logToLatest() {
+  term.scrollToBottom()
+  checkLogScroll()
+  term.focus()
+}
+
 function readWidth() {
   try {
     const saved = Number(localStorage.getItem(WIDTH_KEY))
@@ -237,9 +252,12 @@ function readWidth() {
   return null
 }
 
-function cssVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+// read from the panel, not the page: a theme may give its panels colours of their own
+function panelColours() {
+  const style = getComputedStyle(surface.value)
+  return logColours({ text: style.getPropertyValue('--text').trim(), accent: style.getPropertyValue('--accent').trim() })
 }
+let recolour // while the panel lives: another theme gives the Log its colours at once
 
 function show(state) {
   activeProvider.value = state.provider ?? null
@@ -365,18 +383,21 @@ onMounted(async () => {
     // a link the CLI prints as a terminal link (Claude Code's sign-in page on a new node, for one) opens where
     // Settings > Rooms > Browser says, like a chat's link; links.js and the core still refuse all but https and this computer
     linkHandler: { activate: (event, uri) => openLink(uri, { x: event.clientX, y: event.clientY }) },
-    theme: {
-      background: 'rgba(0, 0, 0, 0)',
-      foreground: cssVar('--text'),
-      cursor: cssVar('--accent'),
-      selectionBackground: 'rgba(143, 184, 255, 0.35)',
-    },
+    ...panelColours(),
   })
+  recolour = new MutationObserver(() => Object.assign(term.options, panelColours()))
+  recolour.observe(document.documentElement, { attributeFilter: ['style'] })
+  const home = surface.value.closest('.home')
+  if (home) recolour.observe(home, { attributeFilter: ['data-stage'] })
   fit = new FitAddon()
   term.loadAddon(fit)
   term.loadAddon(new Unicode11Addon())
   term.unicode.activeVersion = '11'
   term.open(surface.value)
+  term.onScroll(checkLogScroll)
+  term.onWriteParsed(checkLogScroll)
+  // the member's own wheel or scrollbar, which onScroll does not tell
+  surface.value.querySelector('.xterm-viewport')?.addEventListener('scroll', checkLogScroll, { passive: true })
   term.attachCustomKeyEventHandler(clipboardKeys)
   surface.value.addEventListener('contextmenu', onRightClick)
   term.onData((data) => {
@@ -458,6 +479,7 @@ watch([view, expanded], () => {
 
 onBeforeUnmount(() => {
   observer?.disconnect()
+  recolour?.disconnect()
   stopListening.forEach((stop) => stop())
   term?.dispose()
 })
@@ -608,6 +630,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
 
     <div class="body">
     <div v-show="view === 'log' && (!dreaming() || terminalLog)" ref="surface" class="surface"></div>
+    <ToLatestButton v-if="view === 'log' && (!dreaming() || terminalLog) && logAt.away" :unseen="logAt.unseen" @go="logToLatest" />
     <div v-if="view === 'log' && dreaming()" class="profile-area" :class="{ over: terminalLog }">
       <button class="link-button" @click="terminalLog = !terminalLog">{{ terminalLog ? `${dreaming().label}'s day` : `${companion}'s own terminal` }}</button>
       <BrainLog v-if="!terminalLog" :card="dreaming()" />
