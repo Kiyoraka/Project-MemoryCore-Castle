@@ -959,7 +959,7 @@ fn inline_image(lx: &mut Lexer) -> Option<Stream> {
                 _ => 1,
             }
         };
-        let len = (w.saturating_mul(n).saturating_mul(bpc) + 7) / 8 * h;
+        let len = (w.saturating_mul(n).saturating_mul(bpc).saturating_add(7) / 8).saturating_mul(h);
         let e = start.saturating_add(len);
         if e <= data.len() {
             let mut q = e;

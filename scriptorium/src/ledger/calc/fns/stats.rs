@@ -4,7 +4,7 @@
 use super::super::eval::{Ctx, Frame};
 use super::super::parse::Expr;
 use super::super::value::*;
-use super::math::if_values;
+use super::math::{if_values, target_hits};
 use super::{criteria_hits, need, nums, nums_of, R};
 
 pub(crate) fn average_of(ns: &[f64]) -> R {
@@ -118,9 +118,9 @@ fn ifs_values(cx: &Ctx, a: &[Expr], f: &Frame) -> Result<Vec<Value>, ErrKind> {
     if a.len() < 3 || a.len() % 2 == 0 {
         return Err(ErrKind::Value);
     }
-    let target = cx.array(&cx.ev(&a[0], f));
+    let target = cx.ev(&a[0], f);
     let pairs: Vec<(Value, Value)> = a[1..].chunks(2).map(|p| (cx.ev(&p[0], f), cx.ev_s(&p[1], f))).collect();
-    let (mask, _, _) = criteria_hits(cx, &pairs, Some((target.rows, target.cols)))?;
+    let (mask, target) = target_hits(cx, &pairs, &target)?;
     Ok(mask.iter().enumerate().filter(|(_, h)| **h).map(|(i, _)| target.data[i].clone()).collect())
 }
 
@@ -164,7 +164,7 @@ pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
             let range = cx.ev(&a[0], f);
             let crit = cx.ev(&a[1], f);
             Ok(cx.lift(vec![crit], &|c| match criteria_hits(cx, &[(range.clone(), c[0].clone())], None) {
-                Ok((mask, _, _)) => Value::Num(mask.iter().filter(|h| **h).count() as f64),
+                Ok(h) => Value::Num(h.mask.iter().filter(|h| **h).count() as f64 + h.beyond),
                 Err(e) => Value::Err(e),
             }))
         })(),
@@ -173,8 +173,8 @@ pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
                 return Err(ErrKind::Value);
             }
             let pairs: Vec<(Value, Value)> = a.chunks(2).map(|p| (cx.ev(&p[0], f), cx.ev_s(&p[1], f))).collect();
-            let (mask, _, _) = criteria_hits(cx, &pairs, None)?;
-            Ok(Value::Num(mask.iter().filter(|h| **h).count() as f64))
+            let h = criteria_hits(cx, &pairs, None)?;
+            Ok(Value::Num(h.mask.iter().filter(|h| **h).count() as f64 + h.beyond))
         })(),
         "AVERAGEIF" => (|| {
             need(a, 2, 3)?;

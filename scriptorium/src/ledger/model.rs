@@ -211,12 +211,18 @@ impl Sheet {
         self.cols.get(i).filter(|c| c.min <= col && col <= c.max)
     }
 
-    /// A row's height in points (0 when hidden).
+    /// A row's height in points (0 when hidden). A row that shows is at least one pixel high, so a view
+    /// never holds more rows than it has pixels.
     pub fn row_height(&self, row: u32) -> f64 {
-        match self.rows.get(&row) {
+        let h = match self.rows.get(&row) {
             Some(r) if r.hidden => 0.0,
             Some(r) => r.height.unwrap_or(self.default_row_height),
             None => self.default_row_height,
+        };
+        if h > 0.0 {
+            h.max(0.75)
+        } else {
+            h
         }
     }
 

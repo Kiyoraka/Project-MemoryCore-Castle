@@ -150,7 +150,23 @@ struct CellBuild {
 pub struct ReadCtx<'a> {
     pub sst: &'a [String],
     pub date1904: bool,
+    /// Bytes of text the file wrote once and the sheets hold many times, so far: shared strings and
+    /// shared formulas.
+    pub repeated: &'a std::cell::Cell<usize>,
 }
+
+/// The most of it one workbook may ask for (a million cells of 500 characters each). A small file can
+/// name one long string from every cell of a sheet.
+const MAX_REPEATED: usize = 512 << 20;
+
+impl ReadCtx<'_> {
+    fn repeat(&self, bytes: usize) -> bool {
+        self.repeated.set(self.repeated.get().saturating_add(bytes));
+        self.repeated.get() <= MAX_REPEATED
+    }
+}
+
+const TOO_MUCH: &str = "This workbook repeats more text than can be opened.";
 
 /// Reads a worksheet part (or a fragment of rows wrapped in any root) into `sheet`. Rows found
 /// replace the sheet's rows of the same number; sheet-level elements (views, columns, merges) are
@@ -361,8 +377,12 @@ pub fn parse_worksheet(bytes: &[u8], ctx: &ReadCtx<'_>, sheet: &mut Sheet, full:
             sheet.default_col_width = base_width_to_pt(b);
         }
     }
+    let wanted = pending.iter().filter_map(|p| sheet.shared.get(&p.2)).map(|m| m.text.len()).sum();
+    if !ctx.repeat(wanted) {
+        return Err(TOO_MUCH.into());
+    }
     for (row, col, si) in pending {
-        let Some(m) = sheet.shared.get(&si).cloned() else { continue };
+        let Some(m) = sheet.shared.get(&si) else { continue };
         let text = shift_formula(&m.text, row as i64 - m.row as i64, col as i64 - m.col as i64);
         if let Some(c) = sheet.rows.get_mut(&row).and_then(|r| r.cells.get_mut(&col)) {
             c.formula = Some(text);
@@ -375,7 +395,8 @@ fn finish_cell(b: CellBuild, ctx: &ReadCtx<'_>, sheet: &mut Sheet, pending: &mut
     let v = b.v.as_str();
     let value = match b.t.as_str() {
         "s" => match v.trim().parse::<usize>() {
-            Ok(i) => CellValue::Text(ctx.sst.get(i).cloned().unwrap_or_default()),
+            // Past the allowance the text is left out: the workbook is refused at the end.
+            Ok(i) => CellValue::Text(ctx.sst.get(i).filter(|s| ctx.repeat(s.len())).cloned().unwrap_or_default()),
             Err(_) => CellValue::Empty,
         },
         "str" => {

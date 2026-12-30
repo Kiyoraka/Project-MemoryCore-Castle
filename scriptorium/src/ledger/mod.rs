@@ -37,6 +37,8 @@ mod structure;
 pub mod styles;
 mod stylesedit;
 #[cfg(test)]
+mod hostile;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_edit;
@@ -141,6 +143,7 @@ fn load(pkg: &Package) -> Result<Loaded, String> {
         None => Vec::new(),
     };
     let mut sheets = Vec::new();
+    let repeated = std::cell::Cell::new(0);
     for (name, id, rid, state) in &info.sheets {
         let mut sheet = Sheet::new(name);
         sheet.sheet_id = *id;
@@ -152,7 +155,7 @@ fn load(pkg: &Package) -> Result<Loaded, String> {
             if opc::rel_type_matches(&rel.rel_type, opc::REL_WORKSHEET) {
                 sheet.kind = SheetKind::Worksheet;
                 if let Ok(bytes) = pkg.part_bytes(&part) {
-                    let ctx = ReadCtx { sst: &sst, date1904: info.date1904 };
+                    let ctx = ReadCtx { sst: &sst, date1904: info.date1904, repeated: &repeated };
                     parse_worksheet(&bytes, &ctx, &mut sheet, true)?;
                     sheet.part = Some(part);
                 }
@@ -454,7 +457,7 @@ impl LedgerDoc {
         frag.push_str("><sheetData>");
         frag.push_str(&xml);
         frag.push_str("</sheetData></wrap>");
-        let ctx = ReadCtx { sst: &self.sst, date1904: self.date1904 };
+        let ctx = ReadCtx { sst: &self.sst, date1904: self.date1904, repeated: &std::cell::Cell::new(0) };
         parse_worksheet(frag.as_bytes(), &ctx, sheet, false)
     }
 

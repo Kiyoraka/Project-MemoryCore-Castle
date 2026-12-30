@@ -26,6 +26,12 @@ pub enum BinOp {
     Ge,
 }
 
+/// How deep a formula may nest: parentheses, function calls and signs, each one level. The
+/// spreadsheet allows 64 functions inside each other; this leaves every one of them room for
+/// parentheses and signs of its own, and keeps the walks over the tree well inside a 2 MiB stack.
+/// (A long row of operators is not nesting: `1+1+1...` is one flat [`Expr::Row`].)
+pub const MAX_NEST: u32 = 256;
+
 /// A parsed formula.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
@@ -53,10 +59,84 @@ pub enum Expr {
     Call(String, Vec<Expr>),
     /// `LAMBDA(x, x+1)(2)`: a call on an expression's value.
     CallExpr(Box<Expr>, Vec<Expr>),
+    /// A value and two or more operators applied to it one after the other: `1+2+3`, `(1+2)*3%`.
+    Row(Box<Expr>, Vec<Step>),
     /// An argument left empty (`IF(A1,,2)`).
     Missing,
     /// Something we read but do not evaluate (structured, external, 3D references, unions).
     Bad(String),
+}
+
+/// What one operator does to the value on its left.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Step {
+    Bin(BinOp, Expr),
+    Percent,
+    Range(Expr),
+    Isect(Expr),
+    Call(Vec<Expr>),
+}
+
+impl Expr {
+    /// `self` with one more operator after it. The first operator makes its own node; more of them
+    /// make a [`Expr::Row`], so a formula gets longer, never deeper, by them.
+    fn then(self, step: Step) -> Expr {
+        let (first, mut steps) = match self {
+            Expr::Row(first, steps) => (first, steps),
+            Expr::Bin(op, l, r) => (l, vec![Step::Bin(op, *r)]),
+            Expr::Percent(l) => (l, vec![Step::Percent]),
+            Expr::Range(l, r) => (l, vec![Step::Range(*r)]),
+            Expr::Isect(l, r) => (l, vec![Step::Isect(*r)]),
+            Expr::CallExpr(l, args) => (l, vec![Step::Call(args)]),
+            other => {
+                let l = Box::new(other);
+                return match step {
+                    Step::Bin(op, r) => Expr::Bin(op, l, Box::new(r)),
+                    Step::Percent => Expr::Percent(l),
+                    Step::Range(r) => Expr::Range(l, Box::new(r)),
+                    Step::Isect(r) => Expr::Isect(l, Box::new(r)),
+                    Step::Call(args) => Expr::CallExpr(l, args),
+                };
+            }
+        };
+        steps.push(step);
+        Expr::Row(first, steps)
+    }
+
+    /// Everything right below this node goes on `out`.
+    pub fn parts<'a>(&'a self, out: &mut Vec<&'a Expr>) {
+        match self {
+            Expr::Array(rows) => out.extend(rows.iter().flatten()),
+            Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::At(x) => out.push(x),
+            Expr::Bin(_, l, r) | Expr::Range(l, r) | Expr::Isect(l, r) => out.extend([&**l, &**r]),
+            Expr::Call(_, args) => out.extend(args),
+            Expr::CallExpr(c, args) => {
+                out.push(c);
+                out.extend(args);
+            }
+            Expr::Row(first, steps) => {
+                out.push(first);
+                for s in steps {
+                    match s {
+                        Step::Bin(_, x) | Step::Range(x) | Step::Isect(x) => out.push(x),
+                        Step::Call(args) => out.extend(args),
+                        Step::Percent => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// True for a reference another reference can follow: `A1:B2`, a name, or a range or
+    /// intersection of those.
+    pub fn is_ref(&self) -> bool {
+        match self {
+            Expr::Ref { .. } | Expr::Name { .. } | Expr::Range(..) | Expr::Isect(..) => true,
+            Expr::Row(_, steps) => matches!(steps.last(), Some(Step::Range(_) | Step::Isect(_))),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -480,9 +560,14 @@ impl Lexer {
     }
 }
 
+/// Reads tokens by descent. What is read goes on `out` instead of being handed back, so a level of
+/// nesting costs the stack a few small frames and no expressions.
 struct Parser {
     toks: Vec<(Tok, bool)>,
     p: usize,
+    /// How many parentheses, calls and signs are open around the cursor.
+    nest: u32,
+    out: Vec<Expr>,
 }
 
 impl Parser {
@@ -507,139 +592,157 @@ impl Parser {
         }
     }
 
-    fn expr(&mut self) -> Result<Expr, String> {
-        let mut l = self.concat()?;
-        while let Some(o) = self.op() {
-            let op = match o {
-                "=" => BinOp::Eq,
-                "<>" => BinOp::Ne,
-                "<" => BinOp::Lt,
-                "<=" => BinOp::Le,
-                ">" => BinOp::Gt,
-                ">=" => BinOp::Ge,
-                _ => break,
-            };
-            self.p += 1;
-            let r = self.concat()?;
-            l = Expr::Bin(op, Box::new(l), Box::new(r));
-        }
-        Ok(l)
+    /// The expression read last, taken back.
+    fn take(&mut self) -> Expr {
+        self.out.pop().unwrap_or(Expr::Missing)
     }
 
-    fn concat(&mut self) -> Result<Expr, String> {
-        let mut l = self.additive()?;
-        while self.op() == Some("&") {
-            self.p += 1;
-            let r = self.additive()?;
-            l = Expr::Bin(BinOp::Concat, Box::new(l), Box::new(r));
-        }
-        Ok(l)
+    /// The two expressions read last become one: the second is the operand `step` puts after the first.
+    #[inline(never)]
+    fn join(&mut self, step: fn(Expr) -> Step) {
+        let r = self.take();
+        let l = self.take();
+        self.out.push(l.then(step(r)));
     }
 
-    fn additive(&mut self) -> Result<Expr, String> {
-        let mut l = self.mult()?;
-        while let Some(o @ ("+" | "-")) = self.op() {
-            self.p += 1;
-            let r = self.mult()?;
-            l = Expr::Bin(if o == "+" { BinOp::Add } else { BinOp::Sub }, Box::new(l), Box::new(r));
-        }
-        Ok(l)
+    #[inline(never)]
+    fn join_op(&mut self, op: BinOp) {
+        let r = self.take();
+        let l = self.take();
+        self.out.push(l.then(Step::Bin(op, r)));
     }
 
-    fn mult(&mut self) -> Result<Expr, String> {
-        let mut l = self.power()?;
-        while let Some(o @ ("*" | "/")) = self.op() {
-            self.p += 1;
-            let r = self.power()?;
-            l = Expr::Bin(if o == "*" { BinOp::Mul } else { BinOp::Div }, Box::new(l), Box::new(r));
-        }
-        Ok(l)
+    /// The expression read last, wrapped.
+    #[inline(never)]
+    fn wrap(&mut self, how: fn(Expr) -> Expr) {
+        let e = self.take();
+        self.out.push(how(e));
     }
 
-    fn power(&mut self) -> Result<Expr, String> {
-        let mut l = self.percent()?;
-        while self.op() == Some("^") {
-            self.p += 1;
-            let r = self.percent()?;
-            l = Expr::Bin(BinOp::Pow, Box::new(l), Box::new(r));
+    /// One level deeper; an error ends the whole parse, so only success steps back out.
+    fn deeper(&mut self) -> Result<(), String> {
+        self.nest += 1;
+        if self.nest > MAX_NEST {
+            return Err("the formula nests too deeply".into());
         }
-        Ok(l)
+        Ok(())
     }
 
-    fn percent(&mut self) -> Result<Expr, String> {
-        let mut e = self.unary()?;
+    /// The operator at the cursor and how tightly it binds (`^` most, the comparisons least).
+    fn binop(&self) -> Option<(BinOp, u8)> {
+        Some(match self.op()? {
+            "=" => (BinOp::Eq, 0),
+            "<>" => (BinOp::Ne, 0),
+            "<" => (BinOp::Lt, 0),
+            "<=" => (BinOp::Le, 0),
+            ">" => (BinOp::Gt, 0),
+            ">=" => (BinOp::Ge, 0),
+            "&" => (BinOp::Concat, 1),
+            "+" => (BinOp::Add, 2),
+            "-" => (BinOp::Sub, 2),
+            "*" => (BinOp::Mul, 3),
+            "/" => (BinOp::Div, 3),
+            "^" => (BinOp::Pow, 4),
+            _ => return None,
+        })
+    }
+
+    /// Operators binding at least as tightly as `min`, all of them left to right.
+    fn binary(&mut self, min: u8) -> Result<(), String> {
+        self.unary()?;
         while self.op() == Some("%") {
             self.p += 1;
-            e = Expr::Percent(Box::new(e));
+            self.wrap(|e| e.then(Step::Percent));
         }
-        Ok(e)
+        while let Some((op, k)) = self.binop() {
+            if k < min {
+                break;
+            }
+            self.p += 1;
+            self.binary(k + 1)?;
+            self.join_op(op);
+        }
+        Ok(())
     }
 
-    fn unary(&mut self) -> Result<Expr, String> {
+    fn unary(&mut self) -> Result<(), String> {
         match self.op() {
-            Some("-") => {
+            Some(sign @ ("-" | "+")) => {
                 self.p += 1;
-                Ok(Expr::Neg(Box::new(self.unary()?)))
-            }
-            Some("+") => {
-                self.p += 1;
-                Ok(Expr::Plus(Box::new(self.unary()?)))
+                self.deeper()?;
+                self.unary()?;
+                self.nest -= 1;
+                self.wrap(if sign == "-" { |e| Expr::Neg(Box::new(e)) } else { |e| Expr::Plus(Box::new(e)) });
+                Ok(())
             }
             Some("@") => {
                 self.p += 1;
-                Ok(Expr::At(Box::new(self.refexpr()?)))
+                self.refexpr()?;
+                self.wrap(|e| Expr::At(Box::new(e)));
+                Ok(())
             }
             _ => self.refexpr(),
         }
     }
 
-    fn refexpr(&mut self) -> Result<Expr, String> {
-        let mut e = self.postfix()?;
+    fn refexpr(&mut self) -> Result<(), String> {
+        self.postfix()?;
         loop {
             if self.op() == Some(":") {
                 self.p += 1;
-                let r = self.postfix()?;
-                e = Expr::Range(Box::new(e), Box::new(r));
-            } else if self.space() && matches!(self.peek(), Some(Tok::Ref(..)) | Some(Tok::Name(..))) && matches!(e, Expr::Ref { .. } | Expr::Name { .. } | Expr::Range(..) | Expr::Isect(..)) {
-                let r = self.postfix()?;
-                e = Expr::Isect(Box::new(e), Box::new(r));
+                self.postfix()?;
+                self.join(Step::Range);
+            } else if self.space() && matches!(self.peek(), Some(Tok::Ref(..)) | Some(Tok::Name(..))) && self.out.last().is_some_and(Expr::is_ref) {
+                self.postfix()?;
+                self.join(Step::Isect);
             } else {
-                break;
+                return Ok(());
             }
         }
-        Ok(e)
     }
 
-    fn postfix(&mut self) -> Result<Expr, String> {
-        let (mut e, mut callable) = self.atom()?;
+    fn postfix(&mut self) -> Result<(), String> {
+        let callable = self.atom()?;
         while callable && self.peek() == Some(&Tok::LParen) && !self.space() {
             self.p += 1;
-            let args = self.args()?;
-            e = Expr::CallExpr(Box::new(e), args);
-            callable = true;
+            let from = self.out.len();
+            self.args()?;
+            self.called(from);
         }
-        Ok(e)
+        Ok(())
     }
 
-    fn args(&mut self) -> Result<Vec<Expr>, String> {
-        let mut args = Vec::new();
+    #[inline(never)]
+    fn called(&mut self, from: usize) {
+        let args = self.out.split_off(from);
+        let callee = self.take();
+        self.out.push(callee.then(Step::Call(args)));
+    }
+
+    /// The arguments up to the `)`, left on `out`.
+    fn args(&mut self) -> Result<(), String> {
         if self.peek() == Some(&Tok::RParen) {
             self.p += 1;
-            return Ok(args);
+            return Ok(());
         }
         loop {
             if matches!(self.peek(), Some(Tok::Comma) | Some(Tok::RParen)) {
-                args.push(Expr::Missing);
+                self.out.push(Expr::Missing);
             } else {
-                args.push(self.expr()?);
+                self.deeper()?;
+                self.binary(0)?;
+                self.nest -= 1;
             }
-            match self.bump() {
-                Some(Tok::Comma) => continue,
-                Some(Tok::RParen) => break,
+            let more = match self.peek() {
+                Some(Tok::Comma) => true,
+                Some(Tok::RParen) => false,
                 _ => return Err("expected ',' or ')'".into()),
+            };
+            self.p += 1;
+            if !more {
+                return Ok(());
             }
         }
-        Ok(args)
     }
 
     fn constant(&mut self) -> Result<Expr, String> {
@@ -663,43 +766,76 @@ impl Parser {
         }
     }
 
-    fn atom(&mut self) -> Result<(Expr, bool), String> {
-        match self.bump() {
-            Some(Tok::Num(n)) => Ok((Expr::Num(n), false)),
-            Some(Tok::Str(s)) => Ok((Expr::Str(s), false)),
-            Some(Tok::Bool(b)) => Ok((Expr::Bool(b), false)),
-            Some(Tok::Err(e)) => Ok((Expr::Err(e), false)),
-            Some(Tok::Ref(sheet, range)) => Ok((Expr::Ref { sheet, range }, false)),
-            Some(Tok::Name(sheet, name)) => Ok((Expr::Name { sheet, name }, false)),
-            Some(Tok::Bad(s)) => Ok((Expr::Bad(s), false)),
-            Some(Tok::Func(name)) => {
-                let args = self.args()?;
-                Ok((Expr::Call(name, args), true))
+    /// One value; true when `(` right after it calls it.
+    fn atom(&mut self) -> Result<bool, String> {
+        match self.peek() {
+            Some(Tok::Func(_)) => {
+                let (at, from) = (self.p, self.out.len());
+                self.p += 1;
+                self.args()?;
+                self.function(at, from);
+                Ok(true)
             }
             Some(Tok::LParen) => {
-                let e = self.expr()?;
-                match self.bump() {
-                    Some(Tok::RParen) => Ok((e, true)),
-                    Some(Tok::Comma) => {
-                        // A union `(A1,B2)`: read and kept unevaluated.
-                        let mut depth = 1;
-                        while let Some(t) = self.bump() {
-                            match t {
-                                Tok::LParen | Tok::Func(_) => depth += 1,
-                                Tok::RParen => {
-                                    depth -= 1;
-                                    if depth == 0 {
-                                        break;
-                                    }
-                                }
-                                _ => {}
+                self.p += 1;
+                self.deeper()?;
+                self.binary(0)?;
+                self.nest -= 1;
+                self.closed()
+            }
+            _ => {
+                let e = self.plain()?;
+                self.out.push(e);
+                Ok(false)
+            }
+        }
+    }
+
+    #[inline(never)]
+    fn function(&mut self, at: usize, from: usize) {
+        let args = self.out.split_off(from);
+        if let Tok::Func(name) = &self.toks[at].0 {
+            self.out.push(Expr::Call(name.clone(), args));
+        }
+    }
+
+    /// What ends a parenthesis: `)`, or a `,` that makes it a union.
+    #[inline(never)]
+    fn closed(&mut self) -> Result<bool, String> {
+        match self.bump() {
+            Some(Tok::RParen) => Ok(true),
+            Some(Tok::Comma) => {
+                // A union `(A1,B2)`: read and kept unevaluated.
+                let mut depth = 1;
+                while let Some(t) = self.bump() {
+                    match t {
+                        Tok::LParen | Tok::Func(_) => depth += 1,
+                        Tok::RParen => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
                             }
                         }
-                        Ok((Expr::Bad("union".into()), false))
+                        _ => {}
                     }
-                    _ => Err("expected ')'".into()),
                 }
+                self.wrap(|_| Expr::Bad("union".into()));
+                Ok(false)
             }
+            _ => Err("expected ')'".into()),
+        }
+    }
+
+    #[inline(never)]
+    fn plain(&mut self) -> Result<Expr, String> {
+        Ok(match self.bump() {
+            Some(Tok::Num(n)) => Expr::Num(n),
+            Some(Tok::Str(s)) => Expr::Str(s),
+            Some(Tok::Bool(b)) => Expr::Bool(b),
+            Some(Tok::Err(e)) => Expr::Err(e),
+            Some(Tok::Ref(sheet, range)) => Expr::Ref { sheet, range },
+            Some(Tok::Name(sheet, name)) => Expr::Name { sheet, name },
+            Some(Tok::Bad(s)) => Expr::Bad(s),
             Some(Tok::LBrace) => {
                 let mut rows = vec![Vec::new()];
                 loop {
@@ -716,26 +852,31 @@ impl Parser {
                 if rows.iter().any(|r| r.len() != w) {
                     return Err("array constant rows differ in length".into());
                 }
-                Ok((Expr::Array(rows), false))
+                Expr::Array(rows)
             }
-            Some(t) => Err(format!("unexpected {t:?}")),
-            None => Err("the formula ends too early".into()),
-        }
+            Some(t) => return Err(format!("unexpected {t:?}")),
+            None => return Err("the formula ends too early".into()),
+        })
     }
 }
 
 /// Parses formula text (with or without the leading `=`).
 pub fn parse_formula(text: &str) -> Result<Expr, String> {
+    parse_sized(text).map(|(e, _)| e)
+}
+
+/// [`parse_formula`], and how many tokens the text had (the tree has no more nodes than that).
+pub fn parse_sized(text: &str) -> Result<(Expr, usize), String> {
     let t = text.trim_start();
     let t = t.strip_prefix('=').unwrap_or(t);
     let toks = Lexer { ch: t.chars().collect(), i: 0 }.tokens()?;
     if toks.is_empty() {
         return Err("empty formula".into());
     }
-    let mut p = Parser { toks, p: 0 };
-    let e = p.expr()?;
+    let mut p = Parser { toks, p: 0, nest: 0, out: Vec::new() };
+    p.binary(0)?;
     if p.p < p.toks.len() {
         return Err(format!("unexpected {:?}", p.toks[p.p].0));
     }
-    Ok(e)
+    Ok((p.take(), p.toks.len()))
 }

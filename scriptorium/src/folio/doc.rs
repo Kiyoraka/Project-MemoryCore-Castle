@@ -198,7 +198,7 @@ pub fn dest_page(file: &PdfFile, dest: &Obj, pages: &HashMap<u32, usize>, depth:
             let root = file.trailer().get("Root").map(|r| file.resolve(r))?;
             let names = file.dict_of(root.as_dict()?, "Names")?;
             let tree = file.dget(&names, "Dests");
-            let v = name_tree_lookup(file, &tree, &s, 0)?;
+            let v = name_tree_lookup(file, &tree, &s, 0, &mut HashSet::new())?;
             dest_from_value(file, &v, pages, depth)
         }
         Obj::Dict(d) => {
@@ -218,8 +218,9 @@ fn dest_from_value(file: &PdfFile, v: &Obj, pages: &HashMap<u32, usize>, depth: 
     }
 }
 
-fn name_tree_lookup(file: &PdfFile, node: &Obj, key: &[u8], depth: u32) -> Option<Obj> {
-    if depth > 32 {
+fn name_tree_lookup(file: &PdfFile, node: &Obj, key: &[u8], depth: u32, seen: &mut HashSet<u32>) -> Option<Obj> {
+    // Each node once: branches that meet again would double the work at every level.
+    if depth > 32 || node.as_ref().is_some_and(|(n, _)| !seen.insert(n)) {
         return None;
     }
     let n = file.resolve(node);
@@ -247,7 +248,7 @@ fn name_tree_lookup(file: &PdfFile, node: &Obj, key: &[u8], depth: u32) -> Optio
                     }
                 }
             }
-            if let Some(v) = name_tree_lookup(file, k, key, depth + 1) {
+            if let Some(v) = name_tree_lookup(file, k, key, depth + 1, seen) {
                 return Some(v);
             }
         }

@@ -4,6 +4,8 @@ use super::*;
 
 #[path = "tests_hand.rs"]
 mod hand;
+#[path = "tests_hostile.rs"]
+mod hostile;
 use crate::ground::bus::{Bus, Origin};
 use crate::ground::display::{Color, Paint};
 use crate::ground::picture::png;

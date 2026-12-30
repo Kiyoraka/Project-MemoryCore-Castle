@@ -17,7 +17,7 @@
 //! table-style conditional formatting (first row, banding), paragraph borders, auto-fit column
 //! widths (the grid is used as written), right-to-left text.
 
-use super::model::{Block, Cell, FieldKind, Model, Para, Pic, RunItem, SectKind, SectPr, Table, VAlign, VMerge};
+use super::model::{Block, Cell, FieldKind, Model, Para, Pic, RunItem, SectKind, SectPr, Table, VAlign, VMerge, MAX_TABLE_COLS};
 use super::numbering::{format_number, Counters, Suffix};
 use super::props::{Border, Borders, ParaProps, RunProps, VertAlign};
 use crate::ground::display::{Color, Item, Paint, PathOp, Rect, Stroke};
@@ -704,7 +704,7 @@ impl<'a> Engine<'a> {
     }
 
     fn table_rows(&mut self, t: &Table, x: f64, avail: f64, page: Pg, body: bool) -> Vec<RowOut> {
-        let ncols_needed = t.rows.iter().map(|r| r.cells.iter().map(|c| c.span).sum::<usize>()).max().unwrap_or(0).max(1);
+        let ncols_needed = t.rows.iter().map(|r| r.cells.iter().map(|c| c.span).sum::<usize>()).max().unwrap_or(0).clamp(1, MAX_TABLE_COLS);
         let mut grid = t.grid.clone();
         let sum: f64 = grid.iter().sum();
         if grid.is_empty() || sum <= 0.0 {

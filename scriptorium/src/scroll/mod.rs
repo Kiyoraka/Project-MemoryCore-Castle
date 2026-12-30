@@ -18,6 +18,8 @@
 //! cells included (headers and footers are not counted).
 
 mod caret;
+#[cfg(test)]
+mod hostile;
 pub mod dom;
 pub mod edit;
 pub mod layout;

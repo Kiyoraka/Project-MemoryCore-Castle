@@ -18,14 +18,32 @@ pub enum Func {
     Many(Vec<Func>),
 }
 
+/// The most numbers one function may hold, the functions inside it included. A function that names the
+/// same few others over and over would otherwise grow at every level.
+const MAX_NUMBERS: usize = 4 << 20;
+
+/// The most outputs one sampled function has (a colour has at most 32 parts).
+const MAX_OUTPUTS: usize = 32;
+
 impl Func {
     pub fn parse(file: &PdfFile, o: &Obj, depth: u32) -> Option<Func> {
+        Func::parse_in(file, o, depth, &mut { MAX_NUMBERS })
+    }
+
+    /// [`Func::parse`] with the numbers still allowed.
+    fn parse_in(file: &PdfFile, o: &Obj, depth: u32, room: &mut usize) -> Option<Func> {
         if depth > 8 {
             return None;
         }
+        let mut take = |n: usize| -> Option<()> {
+            *room = room.checked_sub(n)?;
+            Some(())
+        };
+        // What the function itself takes, so that very many small ones count too.
+        take(64)?;
         let o = file.resolve(o);
         if let Obj::Arr(a) = &o {
-            let fs: Vec<Func> = a.iter().filter_map(|f| Func::parse(file, f, depth + 1)).collect();
+            let fs: Vec<Func> = a.iter().map_while(|f| (*room > 0).then(|| Func::parse_in(file, f, depth + 1, room))).flatten().collect();
             return if fs.is_empty() { None } else { Some(Func::Many(fs)) };
         }
         let d = o.as_dict()?;
@@ -35,6 +53,7 @@ impl Func {
             2 => {
                 let c0 = file.dget(d, "C0");
                 let c1 = file.dget(d, "C1");
+                take([&c0, &c1].iter().filter_map(|c| c.as_arr()).map(|a| a.len()).sum())?;
                 Some(Func::Exp {
                     c0: if c0.is_null() { vec![0.0] } else { c0.nums() },
                     c1: if c1.is_null() { vec![1.0] } else { c1.nums() },
@@ -43,24 +62,27 @@ impl Func {
                 })
             }
             3 => {
+                let (bounds, encode) = (file.dget(d, "Bounds").nums(), file.dget(d, "Encode").nums());
+                take(bounds.len() + encode.len())?;
                 let funcs: Vec<Func> = match file.dget(d, "Functions") {
-                    Obj::Arr(a) => a.iter().filter_map(|f| Func::parse(file, f, depth + 1)).collect(),
+                    Obj::Arr(a) => a.iter().map_while(|f| (*room > 0).then(|| Func::parse_in(file, f, depth + 1, room))).flatten().collect(),
                     _ => Vec::new(),
                 };
                 if funcs.is_empty() {
                     return None;
                 }
-                Some(Func::Stitch { funcs, bounds: file.dget(d, "Bounds").nums(), encode: file.dget(d, "Encode").nums(), domain })
+                Some(Func::Stitch { funcs, bounds, encode, domain })
             }
             0 => {
                 let s = o.as_stream()?;
                 let size = file.dget(d, "Size").nums().first().copied().unwrap_or(0.0).clamp(0.0, 65536.0) as usize;
                 let bps = file.dget(d, "BitsPerSample").as_i64().unwrap_or(8);
                 let range = file.dget(d, "Range").nums();
-                let outputs = (range.len() / 2).max(1);
+                let outputs = (range.len() / 2).clamp(1, MAX_OUTPUTS);
                 if size < 1 || !matches!(bps, 1 | 2 | 4 | 8 | 16 | 32) {
                     return None;
                 }
+                take(size * outputs)?;
                 let data = file.stream_data(s);
                 let max = ((1u64 << bps.min(32)) - 1) as f64;
                 let mut samples = Vec::with_capacity(size * outputs);

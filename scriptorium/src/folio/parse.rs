@@ -65,6 +65,16 @@ impl std::fmt::Debug for PdfFile {
 /// How deep reference chains and nested lookups may go.
 const MAX_DEPTH: u32 = 16;
 
+/// How many objects may be read inside each other. Reading one object can need another (a stream's
+/// /Length or /Filter, the object stream an object lies in), which can need another; a real file
+/// needs three or four.
+const MAX_LOADS: u32 = 16;
+
+thread_local! {
+    /// Objects being read right now on this thread, one inside the other.
+    static LOADS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -490,7 +500,7 @@ impl PdfFile {
         if let Some(o) = lock(&self.cache).get(&num) {
             return o.clone();
         }
-        let o = self.load(num, 0);
+        let Some(o) = self.load_inside(num, 0) else { return Obj::Null };
         lock(&self.cache).insert(num, o.clone());
         o
     }
@@ -505,9 +515,21 @@ impl PdfFile {
         if depth > MAX_DEPTH {
             return Obj::Null;
         }
-        let o = self.load(num, depth);
+        let Some(o) = self.load_inside(num, depth) else { return Obj::Null };
         lock(&self.cache).insert(num, o.clone());
         o
+    }
+
+    /// [`PdfFile::load`], or `None` when too many objects are being read inside each other.
+    fn load_inside(&self, num: u32, depth: u32) -> Option<Obj> {
+        let open = LOADS.with(|n| n.get());
+        if open >= MAX_LOADS {
+            return None;
+        }
+        LOADS.with(|n| n.set(open + 1));
+        let o = self.load(num, depth);
+        LOADS.with(|n| n.set(open));
+        Some(o)
     }
 
     fn load(&self, num: u32, depth: u32) -> Obj {

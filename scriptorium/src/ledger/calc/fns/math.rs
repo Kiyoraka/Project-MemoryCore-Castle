@@ -1,10 +1,12 @@
 //! Math: SUM, PRODUCT, the ROUND family, INT, TRUNC, ABS, MOD, POWER, SQRT, CEILING.MATH,
 //! SUMPRODUCT, SUBTOTAL, SUMIF(S), RAND, RANDBETWEEN.
 
+use std::rc::Rc;
+
 use super::super::eval::{power, Ctx, Frame};
 use super::super::parse::Expr;
 use super::super::value::*;
-use super::{criteria_hits, lifted, need, nums, stats, R};
+use super::{criteria_hits, lifted, need, nums, stats, Hits, R};
 
 fn n1(v: &[Value]) -> Result<f64, ErrKind> {
     to_num(&v[0])
@@ -89,7 +91,9 @@ pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
 
 fn sumproduct(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 1, 255)?;
-    let arrays: Vec<_> = a.iter().map(|e| cx.array(&cx.ev(e, f))).collect();
+    let vals: Vec<Value> = a.iter().map(|e| cx.ev(e, f)).collect();
+    let reach = cx.reach_same(vals.iter())?;
+    let arrays = vals.iter().map(|v| cx.array_in(v, reach)).collect::<Result<Vec<_>, _>>()?;
     let (rows, cols) = (arrays[0].rows, arrays[0].cols);
     if arrays.iter().any(|x| x.rows != rows || x.cols != cols) {
         return Err(ErrKind::Value);
@@ -194,8 +198,8 @@ fn sumif(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
 
 /// The cells of `sum` (resized to `range`) where `range` meets `crit`, as plain values.
 pub(crate) fn if_values(cx: &Ctx, range: &Value, crit: &Value, sum: &Value) -> Result<Vec<Value>, ErrKind> {
-    let (mask, rows, cols) = criteria_hits(cx, &[(range.clone(), crit.clone())], None)?;
-    let s = cx.array(&resized(sum.clone(), rows, cols));
+    let Hits { mask, rows, cols, .. } = criteria_hits(cx, &[(range.clone(), crit.clone())], None)?;
+    let s = cx.array(&resized(sum.clone(), rows, cols))?;
     let mut out = Vec::new();
     for (i, hit) in mask.iter().enumerate() {
         if *hit {
@@ -220,13 +224,23 @@ fn sumif_one(cx: &Ctx, range: &Value, crit: &Value, sum: &Value) -> R {
     num(total)
 }
 
+/// The matches of the pairs over `target`'s cells, and those cells.
+pub(crate) fn target_hits(cx: &Ctx, pairs: &[(Value, Value)], target: &Value) -> Result<(Vec<bool>, Rc<Array>), ErrKind> {
+    let h = criteria_hits(cx, pairs, Some(target))?;
+    let t = cx.array_in(target, h.reach)?;
+    if t.rows != h.rows || t.cols != h.cols {
+        return Err(ErrKind::Value);
+    }
+    Ok((h.mask, t))
+}
+
 fn sumifs(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     if a.len() < 3 || a.len() % 2 == 0 {
         return Err(ErrKind::Value);
     }
-    let sum = cx.array(&cx.ev(&a[0], f));
+    let sum = cx.ev(&a[0], f);
     let pairs: Vec<(Value, Value)> = a[1..].chunks(2).map(|p| (cx.ev(&p[0], f), cx.ev_s(&p[1], f))).collect();
-    let (mask, _, _) = criteria_hits(cx, &pairs, Some((sum.rows, sum.cols)))?;
+    let (mask, sum) = target_hits(cx, &pairs, &sum)?;
     let mut total = 0.0;
     for (i, hit) in mask.iter().enumerate() {
         if *hit {

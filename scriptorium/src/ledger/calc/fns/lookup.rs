@@ -71,7 +71,13 @@ fn needle_of(v: Value) -> Result<Value, ErrKind> {
 
 fn vhlookup(cx: &Ctx, a: &[Expr], f: &Frame, vertical: bool) -> R {
     need(a, 3, 4)?;
-    let table = cx.array(&cx.ev(&a[1], f));
+    let tv = cx.ev(&a[1], f);
+    let table = cx.array(&tv)?;
+    // Columns of the table past the used part of the sheet are there, and empty.
+    let whole = match &tv {
+        Value::Ref(t) => (if vertical { t.range.cols() } else { t.range.rows() }) as usize,
+        _ => 0,
+    };
     let idx = cx.num(&a[2], f)?.trunc();
     let approx = cx.bool_or(a, 3, true, f)?;
     let nv = cx.ev(&a[0], f);
@@ -82,12 +88,15 @@ fn vhlookup(cx: &Ctx, a: &[Expr], f: &Frame, vertical: bool) -> R {
                 return Err(ErrKind::Value);
             }
             let (len, width) = if vertical { (table.rows, table.cols) } else { (table.cols, table.rows) };
-            if idx as usize > width {
+            if idx as usize > width.max(whole) {
                 return Err(ErrKind::Ref);
             }
             let list: Vec<&Value> = (0..len).map(|i| if vertical { table.get(i, 0) } else { table.get(0, i) }).collect();
             let hit = find(&list, &needle, if approx { 1 } else { 0 }, !approx).ok_or(ErrKind::NA)?;
             let k = idx as usize - 1;
+            if k >= width {
+                return Ok(Value::Blank);
+            }
             Ok(if vertical { table.get(hit, k).clone() } else { table.get(k, hit).clone() })
         };
         run().unwrap_or_else(Value::Err)
@@ -149,7 +158,8 @@ fn xlookup(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 3, 6)?;
     let look_v = cx.ev(&a[1], f);
     let ret_v = cx.ev(&a[2], f);
-    let look = cx.array(&look_v);
+    let reach = cx.reach([&look_v, &ret_v].into_iter());
+    let look = cx.array_in(&look_v, reach)?;
     let list = vector(&look).ok_or(ErrKind::Value)?;
     let vertical = look.cols == 1 && look.rows > 1 || (look.rows == 1 && look.cols == 1);
     let not_found = match a.get(3) {
@@ -161,7 +171,7 @@ fn xlookup(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
         Some(Expr::Missing) | None => 1,
         Some(e) => cx.num(e, f)?.trunc() as i64,
     };
-    let ret = cx.array(&ret_v);
+    let ret = cx.array_in(&ret_v, reach)?;
     let pick = |i: usize| -> R {
         if vertical {
             if ret.rows != look.rows {
@@ -304,7 +314,7 @@ fn indirect(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     }
     let e = parse_formula(text.trim()).map_err(|_| ErrKind::Ref)?;
     match e {
-        Expr::Ref { .. } | Expr::Range(..) | Expr::Name { .. } => match cx.ev(&e, f) {
+        Expr::Ref { .. } | Expr::Range(..) | Expr::Name { .. } | Expr::Row(..) if e.is_ref() => match cx.ev(&e, f) {
             v @ Value::Ref(_) => Ok(v),
             _ => Err(ErrKind::Ref),
         },
@@ -399,9 +409,12 @@ fn choose(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
 fn lookup(cx: &Ctx, a: &[Expr], f: &Frame) -> R {
     need(a, 2, 3)?;
     let needle = needle_of(cx.ev_s(&a[0], f))?;
-    let look = cx.array(&cx.ev(&a[1], f));
-    let (list, result): (Vec<&Value>, Rc<Array>) = match a.get(2) {
-        Some(e) => (vector(&look).ok_or(ErrKind::NA)?, cx.array(&cx.ev(e, f))),
+    let lv = cx.ev(&a[1], f);
+    let rv = a.get(2).map(|e| cx.ev(e, f));
+    let reach = cx.reach(std::iter::once(&lv).chain(rv.as_ref()));
+    let look = cx.array_in(&lv, reach)?;
+    let (list, result): (Vec<&Value>, Rc<Array>) = match &rv {
+        Some(v) => (vector(&look).ok_or(ErrKind::NA)?, cx.array_in(v, reach)?),
         None => {
             // The array form: search the first row or column, answer from the last.
             if look.cols > look.rows {
@@ -423,7 +436,7 @@ pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
         "LOOKUP" => lookup(cx, a, f),
         "MATCH" => (|| {
             need(a, 2, 3)?;
-            let arr = cx.array(&cx.ev(&a[1], f));
+            let arr = cx.array(&cx.ev(&a[1], f))?;
             let list = vector(&arr).ok_or(ErrKind::NA)?;
             let ty = cx.num_or(a, 2, 1.0, f)?;
             let mode = if ty == 0.0 { 0 } else if ty > 0.0 { 1 } else { -1 };
@@ -438,7 +451,7 @@ pub fn call(cx: &Ctx, name: &str, a: &[Expr], f: &Frame) -> Option<R> {
         })(),
         "XMATCH" => (|| {
             need(a, 2, 4)?;
-            let arr = cx.array(&cx.ev(&a[1], f));
+            let arr = cx.array(&cx.ev(&a[1], f))?;
             let list = vector(&arr).ok_or(ErrKind::Value)?;
             let mm = cx.num_or(a, 2, 0.0, f)?.trunc() as i64;
             let sm = match a.get(3) {
