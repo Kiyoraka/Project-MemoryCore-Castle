@@ -44,6 +44,8 @@ tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
 keyring = { version = "3", features = ["windows-native", "apple-native"] }
 portable-pty = "0.9"
+# the screen as a terminal draws it: whether a question stands there cannot be read from the raw output
+vt100 = "0.18"
 base64 = "0.22"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 arboard = "3.7"

@@ -163,6 +163,41 @@ pub struct PtyHost {
     enters: Mutex<std::collections::VecDeque<std::time::SystemTime>>,
     /// The session started on another model because its own weekly share was spent.
     fallback: Mutex<Option<crate::model_pick::Fallback>>,
+    /// The screen as the terminal draws it. The kept output is a stream of cursor jumps, and a
+    /// question cannot be told from it safely.
+    drawn: Arc<Mutex<Drawn>>,
+    /// A knock's word that was typed but not entered, for a question came up in between.
+    left: Mutex<Option<(u64, String)>>,
+}
+
+/// A session's screen, drawn from its output.
+#[derive(Default)]
+pub struct Drawn(Option<vt100::Parser>);
+
+impl Drawn {
+    pub fn blank(cols: u16, rows: u16) -> Drawn {
+        let at_least_one = |n: u16| std::num::NonZeroU16::new(n).unwrap_or(std::num::NonZeroU16::MIN);
+        Drawn(Some(vt100::Parser::new(at_least_one(rows), at_least_one(cols), 0)))
+    }
+
+    /// Runs one step on the drawing. Output the drawer cannot take must never end the thread that
+    /// carries the session's words, so a panic there only starts the drawing over.
+    pub fn step(&mut self, step: impl FnOnce(&mut vt100::Parser)) {
+        let Some(mut parser) = self.0.take() else { return };
+        let (rows, cols) = parser.screen().size();
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            step(&mut parser);
+            parser
+        }));
+        *self = done.map(|parser| Drawn(Some(parser))).unwrap_or_else(|_| Drawn::blank(cols.get(), rows.get()));
+    }
+
+    pub fn text(&self) -> String {
+        // row by row: `contents` joins a row that fills the width with the next one
+        let Some(screen) = self.0.as_ref().map(|parser| parser.screen()) else { return String::new() };
+        let text = screen.rows(0, screen.size().1.get()).collect::<Vec<_>>().join("\n");
+        text.trim_end().to_string()
+    }
 }
 
 /// How many sent turns the host remembers for finding a record a /clear started.
@@ -239,6 +274,8 @@ impl PtyHost {
         self.enters.lock().unwrap().clear();
         let scrollback = Arc::clone(&self.scrollback);
         let last_output = Arc::clone(&self.last_output);
+        let drawn = Arc::clone(&self.drawn);
+        *drawn.lock().unwrap() = Drawn::blank(cols, rows);
         *last_output.lock().unwrap() = Some(std::time::Instant::now());
         let session = Session::spawn(
             command,
@@ -253,6 +290,7 @@ impl PtyHost {
                         kept.drain(..excess);
                     }
                 }
+                drawn.lock().unwrap().step(|parser| parser.process(text.as_bytes()));
                 *last_output.lock().unwrap() = Some(std::time::Instant::now());
                 on_output(text);
             },
@@ -309,22 +347,50 @@ impl PtyHost {
     }
 
     /// Types one word and Enter, the way a quick action does - Castle's knock, which never counts
-    /// as the member typing.
+    /// as the member typing. While the session asks something nothing is typed: the Enter would
+    /// answer for the member.
     pub fn knock(&self, word: &str) -> Result<(), String> {
+        self.free_to_type()?;
         // the knock starts a turn: a provider switch must wait for it to end, even on a session
         // nobody typed into (the Neural Link's idle reading, `last_input`, is left alone)
         self.mark_input();
-        self.write_quietly(word.as_bytes())?;
+        let session = self.started().map(|(id, _)| id);
+        // a word left in the box by the last try is not typed a second time
+        let left = self.left.lock().unwrap().take();
+        let kept = left.is_some_and(|(id, w)| Some(id) == session && w == word) && crate::messages::prompt_holds(&self.screen_now(), word);
+        if !kept {
+            self.write_quietly(word.as_bytes())?;
+        }
         std::thread::sleep(std::time::Duration::from_millis(150));
+        // it may have begun to ask in that moment
+        if !crate::unstick::enter_may_follow(self, session, word, Some(std::time::Duration::from_secs(5))) {
+            *self.left.lock().unwrap() = session.map(|id| (id, word.to_string()));
+            return Err(crate::unstick::ASKING.into());
+        }
         self.note_enter();
         self.write_quietly(b"\r")
     }
 
+    /// Whether Castle may type something and press Enter now; the reason when it may not.
+    pub fn free_to_type(&self) -> Result<(), String> {
+        if crate::unstick::asks_now(self) { Err(crate::unstick::ASKING.into()) } else { Ok(()) }
+    }
+
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
         match self.session.lock().unwrap().as_ref() {
-            Some((_, session)) => session.resize(cols, rows),
+            Some((_, session)) => {
+                session.resize(cols, rows)?;
+                let at_least_one = |n: u16| std::num::NonZeroU16::new(n).unwrap_or(std::num::NonZeroU16::MIN);
+                self.drawn.lock().unwrap().step(|parser| parser.set_size(at_least_one(rows), at_least_one(cols)));
+                Ok(())
+            }
             None => Ok(()),
         }
+    }
+
+    /// What stands on the session's screen now, as the member would read it.
+    pub fn screen_now(&self) -> String {
+        self.drawn.lock().unwrap().text()
     }
 
     /// Everything the session has shown, for redrawing a reloaded screen.
@@ -441,6 +507,53 @@ mod tests {
         }
         assert!(seen.contains("castle-console-test-\u{65E5}\u{672C}"), "output was: {seen:?}");
         assert!(host.snapshot().contains("castle-console-test-"));
+    }
+
+    #[test]
+    fn output_the_drawer_cannot_take_starts_the_drawing_over() {
+        let mut drawn = Drawn::blank(40, 5);
+        drawn.step(|p| p.process(b"before"));
+        assert_eq!(drawn.text(), "before");
+        drawn.step(|_| panic!("a sequence it cannot take"));
+        assert_eq!(drawn.text(), "");
+        drawn.step(|p| p.process(b"after"));
+        assert_eq!(drawn.text(), "after");
+        // sizes nobody should ask for
+        let mut tiny = Drawn::blank(0, 0);
+        tiny.step(|p| p.process("\u{65E5}\u{672C}\r\n\x1b[9;9Hx".as_bytes()));
+        assert!(tiny.0.is_some());
+    }
+
+    /// The whole way with a real console: a permission question stands on the screen, and nothing Castle
+    /// types reaches the session.
+    #[test]
+    fn a_knock_never_answers_a_question() {
+        let host = Arc::new(PtyHost::default());
+        #[cfg(windows)]
+        let mut command = {
+            let mut c = CommandBuilder::new("cmd.exe");
+            c.args(["/d", "/q", "/k", "prompt $S&echo Do you want to proceed?&echo ^> 1. Yes&echo   2. No&echo Esc to cancel"]);
+            c
+        };
+        #[cfg(not(windows))]
+        let mut command = {
+            let mut c = CommandBuilder::new("/bin/sh");
+            c.args(["-c", "printf 'Do you want to proceed?\\n> 1. Yes\\n  2. No\\nEsc to cancel\\n'; cat"]);
+            c
+        };
+        command.cwd(std::env::temp_dir());
+        let answers = Arc::clone(&host);
+        host.start(command, 80, 24, move |t| if t.contains("\x1b[6n") { let _ = answers.reply(b"\x1b[1;1R"); }, |_, _| {}).unwrap();
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while !crate::unstick::asks_now(&host) {
+            assert!(std::time::Instant::now() < until, "the question never showed: {:?}", host.screen_now());
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(host.knock("hello-from-castle"), Err(crate::unstick::ASKING.to_string()));
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!host.snapshot().contains("hello-from-castle"), "nothing was typed");
+        assert!(host.recent_enters().is_empty());
+        host.kill();
     }
 
     #[test]

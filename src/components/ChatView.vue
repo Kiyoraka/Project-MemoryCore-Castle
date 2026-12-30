@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { chatHistory, chatMediaOpen, devState, chatPlanFile, chatPoll, chatPromptHolds, claudeVoice, getSettings, onPhoneReaction, phoneReactions, queuedMessageAction, queuedMessages, sendMessage } from '../api/castle.js'
+import { chatHistory, chatMediaOpen, devState, chatPlanFile, chatPoll, chatPromptHolds, claudeVoice, getSettings, onMessageNotSent, onPhoneReaction, phoneReactions, queuedMessageAction, queuedMessages, sendMessage } from '../api/castle.js'
 import { clearNotSent, clearsChat, localSend, markNotSent, mergeEntries, resetEntries, stillSending } from './ticks.js'
 import { isMicShortcut, micOffer, voiceMic } from './voicehold.js'
 import { isMac } from '../platform.js'
@@ -527,6 +527,24 @@ function watchLanding(id, text) {
     if (stillSending(entries.value, id) && (await promptHolds(text))) entries.value = markNotSent(entries.value, id)
   }, LANDING_MS + enterDelay(text))
 }
+
+// The words were typed but got no Enter after all, a question having come up (messages.rs): the bubble says so.
+let stopNotSent = null
+let gone = false
+onMounted(async () => {
+  const stop = await onMessageNotSent(({ room, text }) => {
+    if ((room ?? '') !== (props.room ?? '')) return
+    const bubble = entries.value.findLast((m) => m.text === text && stillSending(entries.value, m.id))
+    if (bubble) entries.value = markNotSent(entries.value, bubble.id)
+    else sendProblem.value = `This did not go in: ${text.slice(0, 80)}. Send it again when ${props.companion} is ready.`
+  }).catch(() => null)
+  if (gone) stop?.()
+  else stopNotSent = stop
+})
+onBeforeUnmount(() => {
+  gone = true
+  stopNotSent?.()
+})
 
 /** Send again on a Not sent bubble: Enter when the words still sit in the box, else typed again. */
 async function resend(entry) {

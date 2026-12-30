@@ -606,7 +606,7 @@ defineExpose({ wake, screenLines, writeToSession, addPaths, addText })
       </div>
     </div>
 
-    <QuickActions v-if="isMain && view !== 'profile' && view !== 'brain' && !dreaming()" :running="running" :write="writeToSession" :settings-stamp="settingsStamp" />
+    <QuickActions v-if="isMain && view !== 'profile' && view !== 'brain' && !dreaming()" :running="running" :settings-stamp="settingsStamp" />
 
     <p v-if="running && noticeLine()" class="model-notice" role="status">
       <span>{{ noticeLine() }}</span>

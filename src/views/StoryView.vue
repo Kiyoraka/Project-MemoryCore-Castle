@@ -14,9 +14,8 @@ import ModalSheet from '../components/ModalSheet.vue'
 import MarkdownText from '../components/MarkdownText.vue'
 import ImageViewer from '../components/ImageViewer.vue'
 import StageView from '../components/stage/StageView.vue'
-import { typeLine } from '../components/typeline.js'
 import { useDreamRun } from '../components/brain/useDreamRun.js'
-import { getSettings, memoryRead, saveSettings, storyClose, storyPrepare, storyWorlds, terminalState, terminalWrite } from '../api/castle.js'
+import { getSettings, memoryRead, saveSettings, sendMessage, storyClose, storyPrepare, storyWorlds, terminalState } from '../api/castle.js'
 
 const props = defineProps({
   companion: { type: String, default: 'Your companion' },
@@ -87,7 +86,14 @@ async function say(text) {
     return false
   }
   problem.value = ''
-  await typeLine((data) => terminalWrite(data, 'story'), text)
+  try {
+    await sendMessage(text, 'story')
+  } catch (reason) {
+    // she asks something in the panel: it opens so the member can answer
+    problem.value = String(reason?.message ?? reason)
+    logOpen.value = true
+    return false
+  }
   return true
 }
 

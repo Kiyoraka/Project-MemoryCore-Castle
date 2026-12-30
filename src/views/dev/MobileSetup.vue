@@ -28,14 +28,17 @@ const phones = computed(() => props.check?.phones ?? [])
 const missing = computed(() => companionSentence(rows.value))
 const ios = computed(() => iosAllowed(props.check?.kind))
 
-function ask(only = '') {
+async function ask(only = '') {
   const sentence = companionSentence(rows.value, only)
   if (!sentence) return
   if (!props.running) {
     note.value = 'Wake your companion first - it installs from its session in this tab.'
     return
   }
-  props.say(sentence)
+  if ((await props.say(sentence)) === false) {
+    note.value = 'Not asked: your companion is asking you something. Answer that first, then press again.'
+    return
+  }
   emit('asked')
   note.value = 'Asked - this checks again by itself when your companion finishes.'
 }
