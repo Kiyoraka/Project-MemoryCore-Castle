@@ -122,7 +122,7 @@ onMounted(() => { load(); timer = setInterval(load, 3000) }); onBeforeUnmount(()
      <p v-if="!programOptions.length">Add a program in Settings > Automations first.</p>
      <label>Arguments <HelpTip text='A JSON list, for example ["C:/scripts/report.py", "--daily"]. Each item is one argument; payload text is never inserted here.'/><textarea aria-label="Arguments" v-model="argsText" rows="4" spellcheck="false" /></label>
      <label>Working folder <HelpTip text="The existing folder the program starts in."/><input aria-label="Working folder" v-model="editor.action.cwd" required /><button type="button" :disabled="busy" @click="pickWorkingFolder">Choose folder</button></label>
-     <label>Environment <HelpTip text='Optional text values as a JSON object, for example {"REPORT_MODE":"daily"}. Keep secrets in your script protected configuration.'/><textarea aria-label="Environment" v-model="envText" rows="3" spellcheck="false" /></label>
+     <label>Environment <HelpTip text='Optional text values as a JSON object, for example {"REPORT_MODE":"daily"}. Names that make a program load other code, such as PATH or NODE_OPTIONS, are refused. Keep secrets in your script protected configuration.'/><textarea aria-label="Environment" v-model="envText" rows="3" spellcheck="false" /></label>
      <label>Standard input <GlassSelect aria-label="Standard input" v-model="editor.action.stdin" :options="[{ value: 'none', label: 'No stdin' }, { value: 'payload', label: 'Payload as JSON' }]" /></label>
      <p>The payload is always available as AUTOMATION_PAYLOAD. Runs are hidden; time limits stop the whole process group. Exit codes and captured output appear in history.</p>
    </template>
