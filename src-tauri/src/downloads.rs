@@ -212,6 +212,46 @@ struct Saved {
     parts: Vec<Part>,
 }
 
+/// How far each private download got, by its path: it holds the address, so it is kept in memory and never on the disk.
+static PRIVATE: Mutex<Vec<(PathBuf, Saved)>> = Mutex::new(Vec::new());
+
+fn read_state(path: &Path, private: bool) -> Option<Saved> {
+    if private {
+        return PRIVATE.lock().unwrap().iter().find(|(p, _)| p == path).map(|(_, s)| s.clone());
+    }
+    std::fs::read_to_string(state_of(path)).ok().and_then(|t| serde_json::from_str(&t).ok())
+}
+
+fn write_state(path: &Path, private: bool, state: Saved) {
+    // a cancelled one whose line has gone quiet may take long to stop: it writes nothing meanwhile
+    // (the list stays locked while it writes, so a cancel's clean-up always comes after)
+    let name = path.display().to_string();
+    let b = book().lock().unwrap();
+    if b.items.iter().any(|i| i.state == "removed" && i.path == name) {
+        return;
+    }
+    if private {
+        let mut kept = PRIVATE.lock().unwrap();
+        kept.retain(|(p, _)| p != path);
+        kept.push((path.to_path_buf(), state));
+    } else if let Ok(t) = serde_json::to_string(&state) {
+        let _ = std::fs::write(state_of(path), t);
+    }
+}
+
+fn drop_state(path: &Path) {
+    PRIVATE.lock().unwrap().retain(|(p, _)| p != path);
+    let _ = std::fs::remove_file(state_of(path));
+}
+
+/// A cancelled download leaves nothing: its half file and its state go.
+fn forget_half(path: &str) {
+    if !path.is_empty() {
+        remove_half(Path::new(path));
+        drop_state(Path::new(path));
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Item {
@@ -251,9 +291,9 @@ fn give_back(i: &mut Item) {
     }
 }
 
-/// The items worth keeping on disk: never a private tab's.
+/// The items worth keeping on disk: never a private tab's, nor one that was cancelled and is still stopping.
 pub fn persisted(items: &[Item]) -> Vec<Item> {
-    items.iter().filter(|i| !i.private).cloned().map(|mut i| {
+    items.iter().filter(|i| !i.private && i.state != "removed").cloned().map(|mut i| {
         match i.state.as_str() {
             // nothing starts by itself after a restart
             "running" | "queued" => {
@@ -374,8 +414,7 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
         return Err("The server sent a web page, not a file.".into());
     }
     let part_path = part_of(path);
-    let state_path = state_of(path);
-    let saved: Option<Saved> = std::fs::read_to_string(&state_path).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let saved = read_state(path, private);
     let mut note = "";
     let mut plan = match saved {
         Some(s) if s.url == url && part_path.exists() && !must_restart(&s.etag, &probe.etag, probe.ranges) && s.size == probe.size => s,
@@ -432,10 +471,7 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
         }).sum()
     };
     let save = |parts: &[Arc<Mutex<Part>>]| {
-        let s = Saved { parts: parts.iter().map(|p| *p.lock().unwrap()).collect(), ..plan.clone() };
-        if let Ok(t) = serde_json::to_string(&s) {
-            let _ = std::fs::write(&state_path, t);
-        }
+        write_state(path, private, Saved { parts: parts.iter().map(|p| *p.lock().unwrap()).collect(), ..plan.clone() });
     };
     let mut last = Instant::now();
     let mut last_moved = 0u64;
@@ -473,7 +509,7 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
     // something else may have been saved under this name while it came down
     let landed = if path.exists() { claim_landing(path) } else { path.to_path_buf() };
     std::fs::rename(&part_path, &landed).map_err(|_| "The finished file could not be moved into place.".to_string())?;
-    let _ = std::fs::remove_file(&state_path);
+    drop_state(path);
     mark_from_internet(&landed, url, referer, private);
     progress(done_of(&parts), 0, parts.len() as u32, note);
     Ok(Some(landed))
@@ -504,7 +540,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 fn tell() {
     let (items, folder) = {
         let b = book().lock().unwrap();
-        (b.items.clone(), b.folder.clone())
+        (shown(&b.items), b.folder.clone())
     };
     // the browser's own window, and Castle's main window for the room inside it
     if let Some(app) = app() {
@@ -514,6 +550,11 @@ fn tell() {
     if let Ok(text) = serde_json::to_string(&persisted(&items)) {
         let _ = std::fs::write(folder.join(LIST_FILE), text);
     }
+}
+
+/// What the panel shows: a cancelled download is gone from it at once, though it may still be stopping.
+fn shown(items: &[Item]) -> Vec<Item> {
+    items.iter().filter(|i| i.state != "removed").cloned().collect()
 }
 
 fn update(id: u64, f: impl FnOnce(&mut Item)) {
@@ -643,17 +684,44 @@ fn pump(app: &AppHandle) {
         if LEAVING.load(Ordering::SeqCst) {
             return;
         }
-        let next = {
-            let b = book().lock().unwrap();
-            if b.items.iter().filter(|i| i.state == "running").count() >= RUNNING {
-                return;
-            }
-            b.items.iter().rev().find(|i| i.state == "queued").cloned()
-        };
-        let Some(item) = next else { return };
-        update(item.id, |i| i.state = "running".into());
+        let next = next_up(&mut book().lock().unwrap());
+        let Some((item, stop)) = next else { return };
         let app = app.clone();
-        std::thread::spawn(move || run(&app, item));
+        std::thread::spawn(move || run(&app, item, stop));
+    }
+}
+
+/// The next queued download, marked running with its stop in place at once: a cancel always finds something to stop.
+fn next_up(b: &mut Book) -> Option<(Item, Arc<AtomicBool>)> {
+    if b.items.iter().filter(|i| i.state == "running").count() >= RUNNING {
+        return None;
+    }
+    let next = b.items.iter_mut().rev().find(|i| i.state == "queued")?;
+    next.state = "running".into();
+    let item = next.clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    b.stops.push((item.id, stop.clone()));
+    Some((item, stop))
+}
+
+/// What a run's end makes of its card. One cancelled meanwhile stays cancelled, whatever the run says, unless its file
+/// is already whole.
+fn settle(i: &mut Item, result: &Result<bool, String>, now: u64) {
+    i.speed = 0;
+    match result {
+        Ok(true) => {
+            i.state = "done".into();
+            i.finished_at = now;
+            if let Some(s) = i.size {
+                i.done = s;
+            }
+        }
+        _ if i.state == "removed" => {}
+        Ok(false) => i.state = "paused".into(),
+        Err(e) => {
+            i.state = "failed".into();
+            i.line = e.clone();
+        }
     }
 }
 
@@ -674,10 +742,34 @@ fn is_dangerous(url: &str) -> bool {
     false
 }
 
+/// A run is over: its card says how it went. True when it was cancelled: then its card goes, and only its own, and so
+/// does what the run wrote after the cancel had cleared its files.
+fn end(id: u64, result: &Result<bool, String>, now: u64) -> bool {
+    let path = {
+        let mut b = book().lock().unwrap();
+        b.stops.retain(|(i, _)| *i != id);
+        let Some(i) = b.items.iter_mut().find(|i| i.id == id) else { return true };
+        settle(i, result, now);
+        if i.state != "removed" {
+            return false;
+        }
+        i.path.clone()
+    };
+    // a video tool that was just ended may hold its files a moment longer
+    for _ in 0..10 {
+        forget_half(&path);
+        if path.is_empty() || !part_of(Path::new(&path)).exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // the name is held until here, so nothing new could take it while its files went
+    book().lock().unwrap().items.retain(|i| i.id != id);
+    true
+}
+
 /// One download, from the guard to the finished file.
-fn run(app: &AppHandle, item: Item) {
-    let stop = Arc::new(AtomicBool::new(false));
-    book().lock().unwrap().stops.push((item.id, stop.clone()));
+fn run(app: &AppHandle, item: Item, stop: Arc<AtomicBool>) {
     let result = (|| -> Result<bool, String> {
         // the guards first: a dangerous address never downloads
         if is_dangerous(&item.url) {
@@ -715,36 +807,14 @@ fn run(app: &AppHandle, item: Item) {
         }
         Ok(landed.is_some())
     })();
-    book().lock().unwrap().stops.retain(|(i, _)| *i != item.id);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    update(item.id, |i| match &result {
-        Ok(true) => {
-            i.state = "done".into();
-            i.speed = 0;
-            i.finished_at = now;
-            if let Some(s) = i.size {
-                i.done = s;
-            }
-        }
-        Ok(false) => {
-            if i.state != "removed" {
-                i.state = "paused".into();
-            }
-            i.speed = 0;
-        }
-        Err(e) => {
-            i.state = "failed".into();
-            i.speed = 0;
-            i.line = e.clone();
-        }
-    });
+    let cancelled = end(item.id, &result, now);
     // refused with the page's cookies: the page itself takes it (its own card replaces this one)
     if let Err(e) = &result {
-        if item.kind == "file" && needs_native(e) && fallback(app, &item) {
-            update(item.id, |i| i.state = "removed".into());
+        if !cancelled && item.kind == "file" && needs_native(e) && fallback(app, &item) {
+            book().lock().unwrap().items.retain(|i| i.id != item.id);
         }
     }
-    book().lock().unwrap().items.retain(|i| i.state != "removed");
     tell();
     // a .torrent goes on to TORRENTS
     if matches!(result, Ok(true)) {
@@ -883,13 +953,9 @@ pub fn add_from_page(app: &AppHandle, url: &str, referer: &str, cookies: &str, p
     Ok(id)
 }
 
-fn stop_of(id: u64) -> Option<Arc<AtomicBool>> {
-    book().lock().unwrap().stops.iter().find(|(i, _)| *i == id).map(|(_, s)| s.clone())
-}
-
 #[tauri::command]
 pub fn downloads_list() -> Vec<Item> {
-    book().lock().unwrap().items.clone()
+    shown(&book().lock().unwrap().items)
 }
 
 /// A pasted link (never private: the paste field is not a tab).
@@ -901,14 +967,13 @@ pub async fn download_add(app: AppHandle, url: String) -> Result<u64, String> {
 
 #[tauri::command]
 pub fn download_pause(id: u64) -> Result<(), String> {
-    if let Some(s) = stop_of(id) {
-        s.store(true, Ordering::Relaxed);
-    }
-    update(id, |i| {
-        if i.state == "queued" {
-            i.state = "paused".into();
+    {
+        let mut b = book().lock().unwrap();
+        if let Some((_, s)) = b.stops.iter().find(|(i, _)| *i == id) {
+            s.store(true, Ordering::Relaxed);
         }
-    });
+        b.items.iter_mut().filter(|i| i.id == id && i.state == "queued").for_each(|i| i.state = "paused".into());
+    }
     tell();
     Ok(())
 }
@@ -929,21 +994,26 @@ pub fn download_resume(app: AppHandle, id: u64) -> Result<(), String> {
 /// Cancel: it stops, its `.part` and state file go, and it leaves the list.
 #[tauri::command]
 pub fn download_cancel(id: u64) -> Result<(), String> {
-    let path = book().lock().unwrap().items.iter().find(|i| i.id == id).map(|i| i.path.clone()).unwrap_or_default();
-    match stop_of(id) {
-        Some(s) => {
-            s.store(true, Ordering::Relaxed);
-            update(id, |i| i.state = "removed".into());
-        }
-        None => book().lock().unwrap().items.retain(|i| i.id != id),
-    }
-    if !path.is_empty() {
-        let p = PathBuf::from(&path);
-        remove_half(&p);
-        let _ = std::fs::remove_file(state_of(&p));
-    }
+    cancel(id);
     tell();
     Ok(())
+}
+
+fn cancel(id: u64) {
+    let path = {
+        // under one lock, so the queue cannot start it in between
+        let mut b = book().lock().unwrap();
+        let path = b.items.iter().find(|i| i.id == id && i.state != "native").map(|i| i.path.clone()).unwrap_or_default();
+        match b.stops.iter().find(|(i, _)| *i == id).map(|(_, s)| s.clone()) {
+            Some(s) => {
+                s.store(true, Ordering::Relaxed);
+                b.items.iter_mut().filter(|i| i.id == id).for_each(|i| i.state = "removed".into());
+            }
+            None => b.items.retain(|i| i.id != id),
+        }
+        path
+    };
+    forget_half(&path);
 }
 
 /// Removed from the list only (the file stays).
@@ -1351,6 +1421,85 @@ mod tests {
         assert_eq!(landed, dir.join("test (1).bin"));
         assert_eq!((std::fs::read(&path).unwrap(), std::fs::read(&landed).unwrap()), (b"mine".to_vec(), data));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_private_download_keeps_its_address_off_the_disk_and_still_resumes() {
+        let data = body(2 * PART_MIN as usize + 77);
+        let url = serve(data.clone(), "\"v1\"", true);
+        let dir = temp("private");
+        let path = dir.join("test.bin");
+        // stopped at once: the state is kept, but in memory
+        assert!(fetch(&url, "", "", &path, true, Arc::new(AtomicBool::new(true)), &|_, _, _, _| {}).unwrap().is_none());
+        assert!(!state_of(&path).exists() && part_of(&path).exists());
+        // half of the first part is there: a resume goes on from it, and does not fetch it again
+        let mut kept = read_state(&path, true).unwrap();
+        let half = kept.parts[0].end / 2;
+        kept.parts[0].pos = half;
+        write_state(&path, true, kept);
+        let mut f = std::fs::OpenOptions::new().write(true).open(part_of(&path)).unwrap();
+        f.write_all(&vec![1u8; half as usize]).unwrap();
+        drop(f);
+        assert!(fetch(&url, "", "", &path, true, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some());
+        let got = std::fs::read(&path).unwrap();
+        assert!(got[..half as usize].iter().all(|b| *b == 1) && got[half as usize..] == data[half as usize..]);
+        assert!(read_state(&path, true).is_none() && !state_of(&path).exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_cancelled_download_leaves_nothing_and_does_not_come_back() {
+        let url = serve(body(PART_MIN as usize), "\"v1\"", true);
+        let dir = temp("cancel");
+        let path = dir.join("test.bin");
+        let name = path.display().to_string();
+        let mine = |id: u64| book().lock().unwrap().items.iter().any(|i| i.id == id);
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut b = book().lock().unwrap();
+            b.items.extend([listed(9201, "running", &name), listed(9202, "running", "")]);
+            b.stops.push((9201, stop.clone()));
+        }
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(true)), &|_, _, _, _| {}).unwrap().is_none());
+        assert!(state_of(&path).exists(), "a stop alone keeps it for a resume");
+        // cancelled while its run is still at work: the run makes its half file again, but writes no address
+        cancel(9201);
+        assert!(stop.load(Ordering::Relaxed) && std::fs::read_dir(&dir).unwrap().count() == 0);
+        assert!(fetch(&url, "", "", &path, false, stop, &|_, _, _, _| {}).unwrap().is_none());
+        assert!(part_of(&path).exists() && !state_of(&path).exists());
+        // another download ends first: it takes only its own card
+        assert!(!end(9202, &Ok(false), 5));
+        let all = book().lock().unwrap().items.clone();
+        assert!(mine(9201) && !shown(&all).iter().any(|i| i.id == 9201) && !persisted(&all).iter().any(|i| i.id == 9201));
+        assert!(end(9201, &Err("The server refused the download (403).".into()), 5), "and it is not tried again by the page");
+        assert!(!mine(9201) && std::fs::read_dir(&dir).unwrap().count() == 0);
+        // not running: it goes at once, with a video's working folder
+        std::fs::create_dir(part_of(&path)).unwrap();
+        std::fs::write(part_of(&path).join("video.f137.mp4.part"), b"piece").unwrap();
+        update(9202, |i| i.path = name.clone());
+        cancel(9202);
+        assert!(!mine(9202) && std::fs::read_dir(&dir).unwrap().count() == 0);
+        let after = |state: &str, result: Result<bool, String>| {
+            let mut i = listed(1, state, "");
+            settle(&mut i, &result, 5);
+            i.state
+        };
+        assert_eq!(after("removed", Ok(false)), "removed");
+        assert_eq!(after("removed", Err("The line dropped.".into())), "removed", "it never comes back as failed");
+        assert_eq!(after("removed", Ok(true)), "done", "the file was whole already");
+        assert_eq!(after("running", Ok(false)), "paused");
+        assert_eq!(after("running", Err("x".into())), "failed");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_download_can_be_stopped_from_the_moment_it_runs() {
+        let mut b = Book { items: vec![listed(3, "queued", ""), listed(2, "queued", ""), listed(1, "paused", "")], ..Book::default() };
+        let (item, stop) = next_up(&mut b).unwrap();
+        assert_eq!((item.id, b.items[1].state.as_str()), (2, "running"), "the oldest first");
+        assert!(Arc::ptr_eq(&b.stops[0].1, &stop) && b.stops[0].0 == 2);
+        next_up(&mut b).unwrap();
+        assert!(next_up(&mut b).is_none(), "nothing left in the queue");
     }
 
     #[test]
