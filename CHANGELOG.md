@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+## 0.22.0 - 2026-12-31
+
 - New: more of the guide is written step by step, with pictures: Getting started, Quick actions, HOME, the prayer times and pet cards, Backing up your memory, Themes, and DESKTOP, DIARY, PROJECTS and LIBRARY, APPEARANCE, CHAT, the cards of HOME, MY PROFILE, DEV, STUDIO, STORY, WORLD, WORLDSMITH, PHOTO, MUSIC STUDIO, MARKET, the Sentinel, MESSAGING, FINANCE, the browser, COMMAND and Alerts. AUTOMATIONS and CALENDAR have chapters for the first time.
 - New: Report a problem. The small bug on the top bar sends a problem, an idea or a question to GitHub under your own name, with a picture if you like. You see every word before it goes, and in Castle when it is seen, answered or fixed. If you let it, Castle also reports its own errors, at most five a day; it asks you first.
 - New: one sound button. The speaker on the top bar, or Ctrl+Shift+K, silences the whole Castle and gives it back as it was. The slider beside it now also holds for voices, songs and films.
