@@ -578,17 +578,44 @@ try {
   server.close();
 }
 
-// the WhatsApp helper lives only as long as the Castle that holds its input open
+// the WhatsApp helper lives only as long as the Castle that holds its input open, and answers nobody else
 {
+  const port = await new Promise((done) => {
+    const probe = http.createServer().listen(0, '127.0.0.1', () => {
+      const free = probe.address().port;
+      probe.close(() => done(free));
+    });
+  });
+  const key = 'castle-test-door-key';
+  const proof = (side, once) => crypto.createHash('sha256').update(`${key}:${side}:${once}`).digest('hex');
   const helper = spawn(process.execPath, [path.join(here, 'castle-whatsapp.cjs')], {
     cwd: root,
-    env: { ...process.env, WA_AUTH_DIR: path.join(root, 'wa-auth'), WA_MEDIA_DIR: path.join(root, 'wa-media'), WA_PORT: '0', WA_WITH_CASTLE: '1' },
+    env: { ...process.env, WA_AUTH_DIR: path.join(root, 'wa-auth'), WA_MEDIA_DIR: path.join(root, 'wa-media'), WA_PORT: String(port), WA_KEY: key, WA_WITH_CASTLE: '1' },
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   const ended = new Promise((done) => helper.once('exit', (code) => done(code)));
   const within = (ms, what) => Promise.race([what, new Promise((done) => setTimeout(() => done('waited'), ms))]);
-  const up = await within(20000, new Promise((done) => helper.stdout.once('data', () => done('up'))));
+  let said = '';
+  const up = await within(20000, new Promise((done) => helper.stdout.on('data', (piece) => {
+    said += piece;
+    if (said.includes('listening on')) done('up');
+  })));
   report(up === 'up' && helper.exitCode === null, 'whatsapp helper: runs while Castle holds its input open', String(up));
+  const knock = (where, headers = {}, init = {}) => fetch(`http://127.0.0.1:${port}${where}`, { ...init, headers }).catch((error) => ({ status: String(error), headers: new Headers() }));
+  const once = crypto.randomBytes(16).toString('hex');
+  const known = await knock('/incoming', { 'x-castle-once': once, 'x-castle-proof': proof('GET /incoming', once) });
+  report(known.status === 200 && known.headers.get('x-castle-proof') === proof('helper', once), 'whatsapp helper: answers Castle, and proves it is the helper', `status ${known.status}`);
+  const strangers = [
+    await knock('/status'),
+    await knock('/incoming'),
+    // as any web page could post it, without asking first
+    await knock('/send', { 'content-type': 'text/plain' }, { method: 'POST', body: '{"to":"1@s.whatsapp.net","text":"hi"}' }),
+    await knock('/incoming', { 'x-castle-once': once, 'x-castle-proof': proof('helper', once) }),
+    await knock('/incoming', { 'x-castle-once': 'short', 'x-castle-proof': proof('GET /incoming', 'short') }),
+    // a proof made for one request, used for another
+    await knock('/send', { 'x-castle-once': once, 'x-castle-proof': proof('GET /incoming', once) }, { method: 'POST', body: '{"to":"1@s.whatsapp.net","text":"hi"}' }),
+  ];
+  report(strangers.every((s) => s.status === 403 && !s.headers.get('x-castle-proof')), 'whatsapp helper: refuses everyone else', strangers.map((s) => s.status).join(' '));
   helper.stdin.destroy();
   const code = await within(5000, ended);
   report(code === 0, 'whatsapp helper: ends when Castle is gone', `exit ${code}`);

@@ -144,8 +144,7 @@ struct SentReply {
 
 /// Sends one message through the helper; the id WhatsApp gave it, so a reaction can be placed.
 fn send(client: &reqwest::blocking::Client, to: &str, text: &str) -> Option<String> {
-    let response = client.post(door("/send")).json(&json!({ "to": to, "text": text })).send().ok()?;
-    response.json::<SentReply>().ok()?.id
+    ask(client, client.post(door("/send")).json(&json!({ "to": to, "text": text })))?.json::<SentReply>().ok()?.id
 }
 
 // ---------- who is writing: the member, a guest, or someone not approved ----------
@@ -263,6 +262,40 @@ fn door(path: &str) -> String {
     format!("http://127.0.0.1:{PORT}{path}")
 }
 
+/// The secret shared with the helper Castle started, new for each start. Any program on this computer
+/// and any page in its browser can knock on a local port, so both sides prove they know it
+/// (castle-whatsapp.mjs `fromCastle`), and the key itself is never sent.
+static KEY: Mutex<String> = Mutex::new(String::new());
+
+fn random_hex() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "The computer could not make a key for the WhatsApp helper.".to_string())?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn proof(key: &str, side: &str, once: &str) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(format!("{key}:{side}:{once}")).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Asks the helper; None when it does not answer, refuses, or cannot prove it is the helper Castle
+/// started (another program holding its port could hand Castle made-up messages).
+fn ask(client: &reqwest::blocking::Client, request: reqwest::blocking::RequestBuilder) -> Option<reqwest::blocking::Response> {
+    let key = KEY.lock().unwrap().clone();
+    if key.is_empty() {
+        return None;
+    }
+    let once = random_hex().ok()?;
+    let mut request = request.build().ok()?;
+    // good for this request alone: a proof overheard on `GET /status` sends no message
+    let shown = proof(&key, &format!("{} {}", request.method(), request.url().path()), &once);
+    request.headers_mut().insert("x-castle-once", once.parse().ok()?);
+    request.headers_mut().insert("x-castle-proof", shown.parse().ok()?);
+    let response = client.execute(request).ok()?;
+    let proven = response.headers().get("x-castle-proof").is_some_and(|given| given.as_bytes() == proof(&key, "helper", &once).as_bytes());
+    proven.then_some(response)
+}
+
 fn auth_dir(store: &SettingsStore) -> PathBuf {
     store.folder().join("whatsapp-auth")
 }
@@ -288,7 +321,7 @@ fn running(state: &WhatsAppState) -> bool {
                 Ok(Some(status)) => format!(" (exit {})", status.code().map_or("?".to_string(), |c| c.to_string())),
                 _ => String::new(),
             };
-            *state.problem.lock().unwrap() = Some(format!("The WhatsApp helper stopped{how}; starting it again."));
+            *state.problem.lock().unwrap() = Some(format!("The WhatsApp helper stopped{how}; starting it again. If this stays, another program holds its place: restart the computer."));
             false
         }
     }
@@ -301,6 +334,7 @@ fn ensure_started(app: &AppHandle, store: &SettingsStore, state: &WhatsAppState)
     let script = script_path(app).ok_or("The WhatsApp helper is missing from this install.")?;
     // What the helper says goes to a log beside its pairing, so a helper that stops can be explained.
     let log = std::fs::File::create(store.folder().join("whatsapp.log")).map_err(|_| "The WhatsApp helper's log could not be opened.".to_string())?;
+    let key = random_hex()?;
     let mut command = Command::new(crate::env::node());
     command
         .arg(&script)
@@ -308,6 +342,7 @@ fn ensure_started(app: &AppHandle, store: &SettingsStore, state: &WhatsAppState)
         .current_dir(store.folder())
         .env("WA_AUTH_DIR", auth_dir(store))
         .env("WA_PORT", PORT.to_string())
+        .env("WA_KEY", &key)
         .env("WA_MEDIA_DIR", media_dir(store))
         .stdout(log.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null()))
         .stderr(Stdio::from(log))
@@ -320,6 +355,7 @@ fn ensure_started(app: &AppHandle, store: &SettingsStore, state: &WhatsAppState)
         command.creation_flags(0x0800_0000); // no console window: the helper is invisible, its words go to the log
     }
     let child = command.spawn().map_err(|_| "The WhatsApp helper could not be started.".to_string())?;
+    *KEY.lock().unwrap() = key;
     *state.child.lock().unwrap() = Some(child);
     Ok(())
 }
@@ -393,14 +429,14 @@ fn handle(app: &AppHandle, client: &reqwest::blocking::Client, m: IncomingMessag
 }
 
 fn poll(app: &AppHandle, client: &reqwest::blocking::Client, state: &WhatsAppState) {
-    let Ok(response) = client.get(door("/status")).send() else { return }; // the sidecar is still starting up - not an error worth surfacing
+    let Some(response) = ask(client, client.get(door("/status"))) else { return }; // the sidecar is still starting up - not an error worth surfacing
     let Ok(status) = response.json::<SidecarStatus>() else { return };
     *state.connected.lock().unwrap() = status.connected;
     *state.paired.lock().unwrap() = status.paired;
     *state.qr.lock().unwrap() = status.qr;
     *state.problem.lock().unwrap() = status.problem;
 
-    let Ok(response) = client.get(door("/incoming")).send() else { return };
+    let Some(response) = ask(client, client.get(door("/incoming"))) else { return };
     let Ok(incoming) = response.json::<SidecarIncoming>() else { return };
     for m in incoming.messages {
         if m.kind == "reaction" {
@@ -548,6 +584,50 @@ mod tests {
         assert_eq!(door("/send"), "http://127.0.0.1:51847/send");
     }
 
+    /// Answers one request on a free port, with the proof `answer` makes of the request's own number.
+    fn a_program_on_the_port(answer: impl Fn(&str) -> String + Send + 'static) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/incoming", listener.local_addr().unwrap().port());
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut asked = String::new();
+            let mut piece = [0u8; 4096];
+            while !asked.contains("\r\n\r\n") {
+                let read = stream.read(&mut piece).unwrap();
+                assert!(read > 0, "the asker went away");
+                asked.push_str(&String::from_utf8_lossy(&piece[..read]));
+            }
+            let once = asked.lines().find_map(|l| l.strip_prefix("x-castle-once: ")).unwrap_or("").to_string();
+            let body = r#"{"messages":[]}"#;
+            write!(stream, "HTTP/1.1 200 OK\r\nx-castle-proof: {}\r\ncontent-length: {}\r\n\r\n{body}", answer(&once), body.len()).unwrap();
+            asked
+        });
+        (url, served)
+    }
+
+    /// The helper's own side is checked by resources/tools/test-helpers.mjs, with the same proof.
+    #[test]
+    fn castle_takes_an_answer_only_from_the_helper_it_started() {
+        assert_eq!(proof("k", "GET /status", "0123456789abcdef0123456789abcdef"), "b7236ea61b1966fb8b97529750657eee58a5e1601472861b36eec6765287a392");
+        assert_eq!(proof("k", "helper", "0123456789abcdef0123456789abcdef"), "2f45ade764f899ef8fe182b484feb487100aee97a2ce56c12543bd54b15a0118");
+        let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(5)).no_proxy().build().unwrap();
+        assert!(ask(&client, client.get("http://127.0.0.1:1/status")).is_none(), "nothing is asked before a helper was started");
+
+        *KEY.lock().unwrap() = "the key".into();
+        let (url, served) = a_program_on_the_port(|once| proof("the key", "helper", once));
+        assert!(ask(&client, client.get(url)).is_some(), "the helper");
+        let asked = served.join().unwrap();
+        assert!(asked.contains("x-castle-proof: ") && !asked.contains("the key"), "the key is never sent: {asked}");
+        // a program that only holds the port, with whatever it can make of the request
+        for made_up in [|_: &str| "made-up".to_string(), |once: &str| proof("", "helper", once), |once: &str| proof("the key", "GET /incoming", once)] {
+            let (url, served) = a_program_on_the_port(made_up);
+            assert!(ask(&client, client.get(url)).is_none());
+            served.join().unwrap();
+        }
+        *KEY.lock().unwrap() = String::new();
+    }
+
     fn settings_with_me() -> Settings {
         let mut s = Settings::default();
         approve_as_me(&mut s, "6591234567@s.whatsapp.net", "Rin", Some("6591234567"));
@@ -618,6 +698,6 @@ mod tests {
 pub(super) fn notify(app:&AppHandle,store:&SettingsStore,expected:&str,text:&str)->Result<(),String>{
  let current=super::notification_target(&store.get(),"whatsapp")?;if current!=expected{return Err("The approved WhatsApp chat changed.".into());}
  if !*app.state::<WhatsAppState>().connected.lock().unwrap(){return Err("The WhatsApp helper is not connected.".into());}
- let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|_|"WhatsApp could not start.")?;let response=client.post(door("/send")).json(&json!({"to":current,"text":text})).send().map_err(|_|"WhatsApp did not take the notice.")?;
+ let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|_|"WhatsApp could not start.")?;let response=ask(&client, client.post(door("/send")).json(&json!({"to":current,"text":text}))).ok_or("WhatsApp did not take the notice.")?;
  if !response.status().is_success(){return Err("WhatsApp refused the notice.".into());}let body:serde_json::Value=response.json().map_err(|_|"WhatsApp did not confirm the notice.")?;if body["ok"]==true{Ok(())}else{Err("WhatsApp did not confirm the notice.".into())}
 }
