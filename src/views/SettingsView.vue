@@ -93,13 +93,14 @@ function go(target) {
 }
 watch(() => props.section, go)
 
-// Search settings: the panes' own words, read the first time the box is used
+// Search settings: the panes' own words, picked out while Castle is built (scripts/settings-tags.mjs) and read the
+// first time the box is used
 const query = ref('')
 const searchIndex = ref([])
-const PANE_SOURCES = import.meta.glob(['./settings/*Pane.vue', './SettingsView.vue', './AlertsPane.vue', './SentinelSettings.vue', './ComfySettings.vue', './WidgetsView.vue'], { query: '?raw', import: 'default' })
+const PANE_TAGS = import.meta.glob(['./settings/*Pane.vue', './SettingsView.vue', './AlertsPane.vue', './SentinelSettings.vue', './ComfySettings.vue', './WidgetsView.vue'], { query: '?settings-tags', import: 'default' })
 async function readIndex() {
   if (searchIndex.value.length) return
-  const files = Object.fromEntries(await Promise.all(Object.entries(PANE_SOURCES).map(async ([path, load]) => [path, await load()])))
+  const files = Object.fromEntries(await Promise.all(Object.entries(PANE_TAGS).map(async ([path, load]) => [path, await load()])))
   searchIndex.value = buildIndex(files)
 }
 const found = computed(() => searchSettings(searchIndex.value, query.value))

@@ -58,14 +58,14 @@ export function tagsOf(source) {
   return out
 }
 
-/** The index of every searchable setting: [{ page, anchor, label, group, more }]. `files`: path -> source. */
+/** The index of every searchable setting: [{ page, anchor, label, group, more }]. `files`: path -> source, or its tags. */
 export function buildIndex(files) {
   const index = []
   for (const [path, source] of Object.entries(files)) {
     const name = Object.keys(PANE_PAGES).find((k) => path.endsWith(k)) ?? ''
     const filePage = PANE_PAGES[name] ?? ''
     let group = { id: '', text: '', page: filePage }
-    for (const t of tagsOf(source)) {
+    for (const t of typeof source === 'string' ? tagsOf(source) : source) {
       if (t.kind === 'group') {
         group = { id: t.id, text: t.text, page: GROUP_PAGES[t.id] ?? filePage }
         if (group.page && t.text) index.push({ page: group.page, anchor: t.id, label: t.text, group: '', more: t.more })
