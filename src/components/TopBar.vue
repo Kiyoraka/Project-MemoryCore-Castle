@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import TopMusic from './TopMusic.vue'
 import TopClock from './TopClock.vue'
 import SentinelShield from './SentinelShield.vue'
-import { neighbourOf } from './taborder.js'
+import { neighbourOf, wheelShift } from './taborder.js'
 import { layoutForKey, layoutHint } from './windowkeys.js'
 import { castleWindowLayout, getSettings, onWindowLayoutChanged } from '../api/castle.js'
 import { isMac } from '../platform.js'
@@ -146,6 +146,13 @@ function onKey(event, id) {
   const to = neighbourOf(props.tabs.map((t) => t.id), id, event.key === 'ArrowLeft' ? -1 : 1)
   if (to) emit('reorder', { from: id, to })
 }
+// With more tabs than fit, the bar scrolls sideways and its scrollbar is hidden: the wheel moves it.
+function onWheel(event) {
+  const shift = wheelShift(event, event.currentTarget)
+  if (!shift) return
+  event.preventDefault()
+  event.currentTarget.scrollLeft += shift
+}
 onBeforeUnmount(() => {
   stopListening()
   window.removeEventListener('keydown', onLayoutKey)
@@ -158,7 +165,7 @@ onBeforeUnmount(() => {
   <header class="top-bar" data-tauri-drag-region>
     <!-- a client edition's own wordmark takes the place of the gem and the words -->
     <span class="title" data-tauri-drag-region><img v-if="wordmark" class="wordmark" :src="wordmark" :alt="edition.name" draggable="false" data-tauri-drag-region><template v-else><span class="gem">◆</span> MEMORYCORE {{ titleWord({ edition, userType, castleName }) }}</template><span v-if="version" class="version" :title="`${edition.name} ${version}`">v{{ version }}</span></span>
-    <nav class="tabs" :class="{ sorting: dragging }">
+    <nav class="tabs" :class="{ sorting: dragging }" @wheel="onWheel">
       <button
         v-for="tab in tabs"
         :key="tab.id"
