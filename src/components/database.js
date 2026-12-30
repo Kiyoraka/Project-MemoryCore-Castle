@@ -106,6 +106,12 @@ export function moveLine(counts) {
   return `${counts.files} ${counts.files === 1 ? 'file' : 'files'} will move: ${parts.join(', ')}.`
 }
 
+// What Castle says after the memory went back to files. The core's line ends with the whole copy's place.
+export function movedOutLine(line) {
+  const kept = String(line ?? '').split('; whole copy: ')[1]
+  return `Your memory is in files again. The database is empty and can be used again any time.${kept ? ` A whole copy of it is in ${kept}, in your memory folder. It stays on this computer: the GitHub backup does not carry it.` : ''}`
+}
+
 // The HOME card: one line and at most one button.
 export function card(engine, memory, mac = isMac, place = null) {
   const next = nextStep(engine, memory, place)

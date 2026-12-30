@@ -141,7 +141,7 @@ pub fn same_place(a: &Access, b: &Access) -> bool {
 }
 
 /// The tables whose rows changed between two readings of one database's checksums. Pure.
-fn written_since(before: &BTreeMap<String, Option<u64>>, after: &BTreeMap<String, Option<u64>>) -> Vec<String> {
+pub(crate) fn written_since(before: &BTreeMap<String, Option<u64>>, after: &BTreeMap<String, Option<u64>>) -> Vec<String> {
     after.iter().filter(|(table, sum)| !memdb_cache(table) && before.get(*table) != Some(*sum)).map(|(table, _)| table.clone()).collect()
 }
 
@@ -220,7 +220,7 @@ fn table_rows(conn: &mut Conn) -> Result<BTreeMap<String, u64>, String> {
     Ok(rows)
 }
 
-fn checksums(conn: &mut Conn) -> Result<BTreeMap<String, Option<u64>>, String> {
+pub(crate) fn checksums(conn: &mut Conn) -> Result<BTreeMap<String, Option<u64>>, String> {
     let unread = |_| "The tables could not be read.".to_string();
     let tables: Vec<String> = conn.query("SHOW TABLES").map_err(unread)?;
     let list = tables.iter().map(|t| format!("`{t}`")).collect::<Vec<_>>().join(", ");
