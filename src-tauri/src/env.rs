@@ -213,6 +213,12 @@ pub fn drawing_way(comfy_on: bool, comfy_can_draw_it: bool, codex_chatgpt: impl 
     }
 }
 
+/// The Seedance version the member chose, for a session's video helper (castle-video.mjs); none leaves
+/// the helper its default.
+pub fn video_env(model: Option<&str>) -> Option<(String, String)> {
+    model.filter(|m| !m.is_empty()).map(|m| ("CASTLE_VIDEO_MODEL".into(), m.into()))
+}
+
 /// Every variable Castle adds to the session. `key` reads a kept key by its account name.
 /// OPENAI_API_KEY is never given to Codex: Codex would switch from the member's ChatGPT login
 /// to paid API billing. `place` says where Castle's own Node folder goes on PATH (only when
@@ -282,6 +288,7 @@ pub const NEVER_INHERITED: &[&str] = &[
     "CLAUDE_CODE_ENTRYPOINT",
     "CLAUDE_CODE_CHILD_SESSION",
     "CLAUDE_CODE_SSE_PORT",
+    "CASTLE_VIDEO_MODEL",
     "OPENAI_API_KEY",
     "ARK_API_KEY",
     "SUNOAPI_ORG_KEY",
@@ -301,6 +308,14 @@ mod tests {
 
     fn get<'a>(vars: &'a [(String, String)], name: &str) -> Option<&'a str> {
         vars.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    }
+
+    #[test]
+    fn the_chosen_video_model_goes_over_only_when_there_is_one() {
+        assert_eq!(video_env(Some("seedance-x")), Some(("CASTLE_VIDEO_MODEL".into(), "seedance-x".into())));
+        assert_eq!(video_env(Some("")), None);
+        assert_eq!(video_env(None), None);
+        assert!(NEVER_INHERITED.contains(&"CASTLE_VIDEO_MODEL"));
     }
 
     fn joined(parts: &[&str]) -> std::ffi::OsString {

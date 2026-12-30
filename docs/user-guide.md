@@ -927,6 +927,8 @@ Your painting stays as you left it while you visit other rooms or other powers.
 
 With **Video**, **Song** or **Voice** chosen, the room shows one **MAKE** box. Write what you want and press the main button (or **Ctrl + Enter**). For a video, a song or a voice line the button is **Ask <your companion>**: the request goes to your companion in Chat, and it tells you the cost and asks before it makes it.
 
+**Which Seedance makes your videos.** Once your Seedance key is kept, choose the version under **Settings > Keys > Video**: the list shows the versions your BytePlus key can see, and Castle's default is 2.0. Newer versions can make longer clips (up to 30 seconds) and can cost more, so your companion's estimate follows your choice. BytePlus may ask you to activate a version in its ModelArk console before the first clip; Castle says so when that is why a clip failed. Wake your companion again after a change.
+
 ### Your own voice (optional, for self-hosters)
 
 If you run [VoiceStudio](https://github.com/debpalash/voicestudio) on this PC, you can use it for Voice instead of a key. It is off by default: turn it on in **Settings > Companion > Local voice**. With it on and VoiceStudio running, Voice shows **VoiceStudio**: type a line in the Make box, press **Speak with VoiceStudio**, and the clip plays and is saved with your other voice lines. Castle uses your first saved VoiceStudio voice (a saved voice also keeps one-word lines from coming out as noise) and checks each clip with VoiceStudio's own transcriber, making it again if it came out as noise. Everything stays on your computer, Castle never installs or starts VoiceStudio, and while the switch is off Castle never contacts it. VoiceStudio's models have their own licences; some are non-commercial.

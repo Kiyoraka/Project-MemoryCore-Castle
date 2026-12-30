@@ -597,6 +597,8 @@ pub struct Settings {
     /// The DEV tab's projects folder: new projects are cloned or made in it (or in one of its
     /// folders). None until the member chooses one; there is no default.
     pub dev_root: Option<String>,
+    /// The Seedance version the companion's clips are made with (none = the video helper's default).
+    pub video_model: Option<String>,
     /// The top bar's tabs in the member's own order (tab ids, dragged into place). Empty means
     /// Castle's own order; a tab not listed (a room added in a later release) follows the listed ones.
     pub tab_order: Vec<String>,
@@ -689,6 +691,12 @@ pub const WIDGETS: [&str; 21] = [
 /// Widgets that are off until the member switches them on.
 pub const WIDGET_OPT_IN: [&str; 3] = ["weather", "solat", "pet"];
 pub const WIDGET_SIZES: [&str; 3] = ["s", "m", "l"];
+/// A model's id is small letters, digits, dots and dashes; anything else is no choice (the default).
+pub fn video_model(value: Option<String>) -> Option<String> {
+    let ok = |v: &String| !v.is_empty() && v.len() <= 80 && v.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.');
+    value.map(|v| v.trim().to_string()).filter(ok)
+}
+
 /// The most themes whose widget places are kept.
 const WIDGET_THEMES_MAX: usize = 64;
 
@@ -948,6 +956,7 @@ impl Default for Settings {
             profile_look: "cards".into(),
             mic_shortcut: None,
             dev_root: None,
+            video_model: None,
             tab_order: Vec::new(),
             pinned_rooms: default_pinned_rooms(),
             model_seats: std::collections::BTreeMap::new(),
@@ -1023,6 +1032,7 @@ impl Settings {
         self.whatsapp_guests.retain(|g| !g.chat_id.trim().is_empty());
         self.last_seen_version = clean(self.last_seen_version);
         self.dev_root = clean(self.dev_root);
+        self.video_model = video_model(self.video_model.take());
         self.room_groups = std::mem::take(&mut self.room_groups).normalized();
         // an exe name, lower case, once each; at most 200 (one per game the member said yes to)
         let mut seen = std::collections::BTreeSet::new();
@@ -1899,6 +1909,7 @@ mod tests {
             profile_look: "constellation".into(),
             mic_shortcut: Some(MicShortcut { code: "KeyK".into(), shift: true, alt: false }),
             dev_root: Some("D:/Projects".into()),
+            video_model: Some("dreamina-seedance-2-6-261215".into()),
             tab_order: vec!["dev".into(), "home".into(), "chat".into()],
             pinned_rooms: vec!["dev".into(), "calendar".into()],
             model_seats: [("claude".to_string(), [("story".to_string(), crate::model_seats::SeatChoice { model: Some("sonnet".into()), effort: Some("high".into()) })].into())].into(),
@@ -1924,6 +1935,15 @@ mod tests {
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), (settings, None));
         assert!(!folder.join("settings.json.partial").exists());
+    }
+
+    #[test]
+    fn the_video_model_starts_unset_and_is_only_ever_an_id() {
+        let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap().normalized().video_model;
+        assert_eq!(read(r#"{"setupDone":true}"#), None);
+        assert_eq!(read(r#"{"videoModel":" dreamina-seedance-2-6-261215 "}"#).as_deref(), Some("dreamina-seedance-2-6-261215"));
+        assert_eq!(read(r#"{"videoModel":"seedance/../x"}"#), None);
+        assert_eq!(read(r#"{"videoModel":""}"#), None);
     }
 
     #[test]

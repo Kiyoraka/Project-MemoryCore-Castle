@@ -8,6 +8,7 @@ export const PANE_PAGES = {
   'settings/CompanionPane.vue': 'companion',
   'settings/LaunchPane.vue': 'companion',
   'settings/ChatPane.vue': 'chat',
+  'settings/VideoPane.vue': 'keys',
   'settings/KeysPane.vue': 'keys',
   'settings/VoicePane.vue': 'keys',
   'settings/EnvironmentPane.vue': 'environment',

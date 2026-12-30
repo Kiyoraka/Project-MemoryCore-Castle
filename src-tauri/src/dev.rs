@@ -193,6 +193,7 @@ fn wake(app: &AppHandle, store: &SettingsStore, hosts: &DevHosts, slot: usize, c
     if let Ok(dir) = app.path().resource_dir() {
         vars.push(("CASTLE_STYLES".into(), dir.join("styles").display().to_string()));
     }
+    vars.extend(env::video_env(settings.video_model.as_deref()));
     // the door (`castle-memory`) finds the companion's memory from any project folder by this
     if let Some(memory) = &settings.memory_folder {
         vars.push(("CASTLE_MEMORY".into(), memory.clone()));

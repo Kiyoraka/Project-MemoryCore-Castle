@@ -71,6 +71,8 @@ export const onBackupDone = (handler) => listen('backup-done', (event) => handle
 export const keyStatus = () => invoke('key_status')
 export const keySave = (name, value) => invoke('key_save', { name, value })
 export const keyForget = (name) => invoke('key_forget', { name })
+// The Seedance versions the member's BytePlus key can see. -> [{ id, retiring }]
+export const videoModels = () => invoke('video_models')
 // The whole key, only when the member presses Show.
 export const keyReveal = (name) => invoke('key_reveal', { name })
 // Settings > Environment: the computer's variables, names only -> { supported, user, system, userSource, systemSource }
