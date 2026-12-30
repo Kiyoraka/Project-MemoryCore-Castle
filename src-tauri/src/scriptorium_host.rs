@@ -1691,7 +1691,7 @@ mod tests {
         open.csv_bom = loaded.csv_bom;
         assert_eq!(open.ext, "csv");
         let csv = open.bytes_for(&file).unwrap();
-        assert!(csv.starts_with(b"\xEF\xBB\xBFName,Age"), "{:?}", String::from_utf8_lossy(&csv));
+        assert_eq!(csv, b"\xEF\xBB\xBFName,Age\nRin,7\n", "unedited, it is the file it was");
         assert!(open.bytes_for(&dir.join("People.xlsx")).unwrap().starts_with(b"PK"));
         assert!(open.bytes_for(&dir.join("People.docx")).unwrap_err().contains(".xlsx"));
         open.saved_to(&dir.join("People.xlsx"));
@@ -1705,7 +1705,7 @@ mod tests {
         let mut open = OpenDoc::new(loaded.editor, loaded.doc, Some(plain.clone()));
         open.csv_bom = loaded.csv_bom;
         let text = open.bytes_for(&plain).unwrap();
-        assert!(!text.starts_with(b"\xEF\xBB\xBF"), "no mark before, none after");
+        assert_eq!(text, b"a\tb\n1\t2\n", "no mark before, none after, and still tabs");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

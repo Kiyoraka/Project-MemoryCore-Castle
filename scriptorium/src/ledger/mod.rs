@@ -22,6 +22,7 @@ pub mod calc;
 pub mod cellref;
 mod commit;
 pub mod csv;
+mod csvcell;
 mod edit;
 pub mod editing;
 pub mod entry;
@@ -97,6 +98,8 @@ pub struct LedgerDoc {
     /// Plain shared strings -> index, built on the first write of a string.
     sst_plain: Option<HashMap<String, usize>>,
     full_calc_marked: bool,
+    /// How the CSV file it was opened from was written.
+    csv: Option<csvcell::Shape>,
 }
 
 /// What reading a package gives.
@@ -199,6 +202,7 @@ impl LedgerDoc {
             resources: Resources::new(),
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             cut: None,
+            csv: None,
             painter: None,
             sst_part: l.sst_part,
             styles_part: l.styles_part,
@@ -520,7 +524,7 @@ impl LedgerDoc {
     fn read_csv(&self, what: &Json) -> Result<Json, BusError> {
         let si = self.sheet_index("read", what.get("sheet"))?;
         let rows = self.sheet_rows(si);
-        let text = String::from_utf8(csv::write(&rows, ',', false)).unwrap_or_default();
+        let text = String::from_utf8(csv::write(&rows, ',', "\r\n", true, false)).unwrap_or_default();
         Ok(Json::obj().with("sheet", self.sheets[si].name.as_str()).with("csv", text))
     }
 }

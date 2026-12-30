@@ -5,8 +5,8 @@
 
 use super::cellref::{CellRange, MAX_COLS, MAX_ROWS};
 use super::edit::qualify;
-use super::entry::parse_input;
-use super::model::CellValue;
+use super::csvcell::Shape;
+use super::model::Cell;
 use super::refs;
 use super::LedgerDoc;
 use crate::ground::bus::json::Json;
@@ -296,17 +296,6 @@ impl LedgerDoc {
 
     // --- CSV -----------------------------------------------------------------------------------
 
-    /// CSV fields as entries: numbers, dates and formulas read as typed, but leading zeros and
-    /// long digit strings (codes, IDs) kept as text.
-    fn csv_entry(&self, field: &str) -> super::entry::Entry {
-        let t = field.trim();
-        let digits = !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
-        if digits && ((t.len() > 1 && t.starts_with('0')) || t.len() > 15) {
-            return super::entry::Entry { value: CellValue::Text(field.to_string()), formula: None, format: None };
-        }
-        parse_input(field, self.date1904, false)
-    }
-
     pub(super) fn cmd_import_csv(&mut self, cmd: &Command) -> Result<Change, BusError> {
         let name = cmd.name.as_str();
         let text = cmd.args.get("text").and_then(Json::as_str).ok_or_else(|| bad(name, "\"text\" is the CSV text"))?;
@@ -322,6 +311,7 @@ impl LedgerDoc {
         };
         let rows = super::csv::parse_delimited(text, sep);
         let mut list = Vec::new();
+        let mut dates = Vec::new();
         for (i, row) in rows.iter().enumerate() {
             for (j, f) in row.iter().enumerate() {
                 let (r, c) = (at.0 as usize + i, at.1 as usize + j);
@@ -331,14 +321,15 @@ impl LedgerDoc {
                 if f.is_empty() {
                     continue;
                 }
-                list.push((r as u32, c as u32, self.csv_entry(f)));
+                let (entry, code) = super::csvcell::read(f, self.date1904, &mut dates);
+                list.push((r as u32, c as u32, entry, code));
             }
         }
         if list.len() as u64 > super::ops::WRITE_LIMIT {
             return Err(BusError::failed("the CSV holds too many cells for one change"));
         }
         self.worksheet_part(si)?;
-        self.put_entries(si, list)
+        self.put_formatted(si, list)
     }
 
     /// Opens CSV (or tab-separated text) as a workbook of one sheet named `sheet_name`.
@@ -349,25 +340,54 @@ impl LedgerDoc {
         if !name.is_empty() && name != "Sheet1" && name_problem(name).is_none() {
             doc.apply_inner(&Command::new("ledger.rename_sheet", Json::obj().with("sheet", 0).with("name", name))).map_err(|e| e.to_string())?;
         }
-        doc.apply_inner(&Command::new("ledger.import_csv", Json::obj().with("sheet", 0).with("text", text))).map_err(|e| e.to_string())?;
+        let sep = super::csv::sniff(&text);
+        let mut shape = Shape::of(&text, sep, &super::csv::parse_delimited(&text, sep));
+        let named = if sep == '\t' { "tab".to_string() } else { sep.to_string() };
+        doc.apply_inner(&Command::new("ledger.import_csv", Json::obj().with("sheet", 0).with("text", text).with("separator", named))).map_err(|e| e.to_string())?;
+        shape.codes = doc.sheets[0].rows.values().flat_map(|r| r.cells.values()).map(|c| doc.code_of(c.style).to_string()).collect();
+        doc.csv = Some(shape);
         Ok(doc)
     }
 
-    /// A sheet's cells as CSV: the shown text of each cell over the used range, comma separated,
-    /// UTF-8 (with a byte order mark when `bom`).
+    /// The number format a style shows with.
+    fn code_of(&self, style: u32) -> &str {
+        self.styles.format_code(self.styles.xf(style).num_fmt)
+    }
+
+    /// One cell as a CSV file holds it: the shown text; a typed number that was given no format of
+    /// its own is written with all its digits, and formulas stay formulas in a file that had some.
+    fn csv_text(&self, cell: &Cell) -> String {
+        let code = self.code_of(cell.style);
+        match &cell.formula {
+            Some(f) if self.csv.as_ref().is_some_and(|s| s.formulas) => format!("={f}"),
+            None if code.eq_ignore_ascii_case("general") || self.csv.as_ref().is_some_and(|s| s.codes.contains(code)) => super::csvcell::written(&cell.value, code, self.date1904),
+            _ => self.formatted(cell),
+        }
+    }
+
+    /// A sheet's cells as CSV, UTF-8 (with a byte order mark when `bom`), over the used range: with
+    /// the separator, line ends and width of the CSV file it was opened from, else comma separated.
     pub fn save_csv(&self, sheet: usize, bom: bool) -> Vec<u8> {
-        let rows = self.sheet_rows(sheet);
-        super::csv::write(&rows, ',', bom)
+        let mut rows = self.rows_as(sheet, |c| self.csv_text(c));
+        let Some(shape) = &self.csv else { return super::csv::write(&rows, ',', "\r\n", true, bom) };
+        let used = rows.iter().map(Vec::len).max().unwrap_or(0);
+        rows.resize(rows.len() + shape.tail, vec![String::new()]);
+        rows.iter_mut().for_each(|r| shape.fit(r, used));
+        super::csv::write(&rows, shape.sep, shape.eol, shape.end, bom)
     }
 
     /// The shown text of every cell of a sheet's used range.
     pub fn sheet_rows(&self, sheet: usize) -> Vec<Vec<String>> {
+        self.rows_as(sheet, |c| self.formatted(c))
+    }
+
+    fn rows_as(&self, sheet: usize, text: impl Fn(&Cell) -> String) -> Vec<Vec<String>> {
         let Some(s) = self.sheets.get(sheet) else { return Vec::new() };
         let Some(u) = s.used_range() else { return Vec::new() };
         let u = CellRange::new(0, 0, u.r2, u.c2);
         (u.r1..=u.r2)
             .map(|r| {
-                let mut row: Vec<String> = (u.c1..=u.c2).map(|c| s.cell(r, c).map(|x| self.formatted(x)).unwrap_or_default()).collect();
+                let mut row: Vec<String> = (u.c1..=u.c2).map(|c| s.cell(r, c).map(&text).unwrap_or_default()).collect();
                 while row.last().is_some_and(String::is_empty) && row.len() > 1 {
                     row.pop();
                 }

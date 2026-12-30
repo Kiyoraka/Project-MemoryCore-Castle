@@ -2173,8 +2173,11 @@ file's own rules for keeping a heading with its next paragraph and lines togethe
 - **Pasting** a table copied from a web page or another app splits it into cells and reads each one as
   if typed. A copy inside Ledger keeps its formats, and its formulas move with it. Cutting and pasting
   moves cells, and formulas that point at them follow.
-- **CSV**: a .csv or .txt file opens as a sheet (the separator is found by itself, and leading zeros
-  and long codes stay as text) and saves back as CSV.
+- **CSV**: a .csv or .txt file opens as a sheet (the separator is found by itself) and saves back as
+  CSV. What you did not change is written as it was: dates, `1.50`, long numbers, phone numbers with
+  their plus, and the file's own separator and line ends. A field that would come back different as a
+  number or a date, such as `007` or `+60`, stays text. Quotes are written only where a field needs
+  them.
 
 ### Stage: slides
 
