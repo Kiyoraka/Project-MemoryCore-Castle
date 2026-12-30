@@ -239,6 +239,12 @@ pub fn waits_for_answer(screen_plain: &str) -> bool {
     if footer && lines.iter().filter(|l| option(l)).count() >= 2 {
         return true;
     }
+    // a menu whose answers have no numbers (Claude Code's first question, the text style): its own footer
+    // under a marked answer, and the message box was ruled out above
+    let plain_footer = lines.iter().rev().take(2).any(|l| ["enter to continue", "enter to confirm", "enter to select"].iter().any(|keys| l.to_lowercase().starts_with(keys)));
+    if plain_footer && lines.iter().any(|l| l.starts_with('❯')) {
+        return true;
+    }
     let Some(marked) = lines.iter().rposition(|l| l.starts_with(['❯', '›', '>']) && option(l)) else { return false };
     // a message box without a border (Codex in some versions, other CLIs): a list being written there looks
     // the same, only without the footer; a `>` menu may instead stand under its question
@@ -1177,6 +1183,12 @@ mod tests {
         // a list the companion wrote, and a member's line that begins with a number
         assert!(!waits_for_answer("1. one\n2. two\n3. three\n❯ \n"));
         assert!(!waits_for_answer("● Ready.\n❯ 1. do this first\n"));
+        // Claude Code's very first question (2.1.358): its answers have no numbers
+        let style = "Choose the text style that looks best with your terminal\nTo change this later, run /theme\n\n❯ ✔ Auto (match terminal)\n    Dark mode\n    Light mode\n\n╌╌╌╌╌╌╌╌\n 1  function greet() {\n 2 -  console.log(\"Hello, World!\");\n 3  }\n╌╌╌╌╌╌╌╌\n\nenter to continue · ctrl+t to disable\nhighlighting";
+        assert!(waits_for_answer(style));
+        // the companion's words about such a menu, with the message box under them, are none
+        assert!(!waits_for_answer(&format!("{style}\n──────────\n❯ \n──────────\n  ? for shortcuts")));
+        assert!(!waits_for_answer("● Ready.\n\nenter to continue"));
         assert!(!waits_for_answer(""));
     }
 
