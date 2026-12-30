@@ -17,7 +17,7 @@ vi.mock('../../api/castle.js', () => ({
 }))
 
 import { dreamAccept, dreamChanges, dreamDismiss, dreamNow, dreamUndo, dreamWaiting, saveSettings } from '../../api/castle.js'
-import { busyNow } from '../busy.js'
+import { busyNow, busyTimes, reportBusy } from '../busy.js'
 import { useDreams } from './useDreams.js'
 
 const d = useDreams()
@@ -50,6 +50,23 @@ describe('the Dreams state', () => {
     expect(d.problem.value).toBe('"Today" changed since this was proposed.')
     expect(dreamChanges).toHaveBeenCalledTimes(1)
     expect(d.pressing.value).toBe(0)
+  })
+
+  it('dreams at night beside a painting nobody saved, and waits for what runs', async () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 2, 4, 0) })
+    busyTimes.lastInput = 0
+    d.night.value = true
+    reportBusy('chat:main:1', true, 0)
+    expect(await d.nightTick()).toBe(false)
+    reportBusy('chat:main:1', false, 0)
+    reportBusy('unsaved:paint', true, 0)
+    reportBusy('window:studio:unsaved:paint', true, 0)
+    expect(await d.nightTick()).toBe(true)
+    expect(dreamNow).toHaveBeenCalledTimes(1)
+    reportBusy('unsaved:paint', false, 0)
+    reportBusy('window:studio:unsaved:paint', false, 0)
+    d.night.value = false
+    vi.useRealTimers()
   })
 
   it('runs one dream at a time, and an update waits for it', async () => {

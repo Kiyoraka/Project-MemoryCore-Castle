@@ -433,6 +433,7 @@ fn a_csv_saved_without_an_edit_is_the_file_it_was() {
         "b,ok\ntrue,TRUE\nFalse,#N/A\n",
         "0.30000000000000004,1.5e-07,123456789012,'1\n",
         "one",
+        "a, b\n1, 2\n x ,y \n",
     ];
     for f in files {
         let doc = LedgerDoc::open_csv(f.as_bytes(), "data", FontCache::empty()).unwrap();

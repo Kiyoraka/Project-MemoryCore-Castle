@@ -114,9 +114,10 @@ pub fn parse_delimited(text: &str, sep: char) -> Vec<Vec<String>> {
     rows
 }
 
-/// One field written for CSV: quoted when it holds the separator, a quote or a line break.
+/// One field written for CSV: quoted when it holds the separator, a quote or a line break. A space at its
+/// edge needs none (it belongs to the field, RFC 4180), so `a, b` stays `a, b`.
 pub fn quote_field(f: &str, sep: char) -> String {
-    if f.contains(sep) || f.contains('"') || f.contains('\n') || f.contains('\r') || f.starts_with(' ') || f.ends_with(' ') {
+    if f.contains(sep) || f.contains('"') || f.contains('\n') || f.contains('\r') {
         format!("\"{}\"", f.replace('"', "\"\""))
     } else {
         f.to_string()

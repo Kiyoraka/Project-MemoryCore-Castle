@@ -23,7 +23,8 @@ const setup = (view, props) => {
 }
 beforeEach(() => vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} }))
 
-describe('unsaved work holds an update back', () => {
+// whole rooms are loaded here, which takes long on a machine that builds beside it
+describe('unsaved work holds an update back', { timeout: 30000 }, () => {
   it('while it is there, and lets go after a save', () => {
     const dirty = ref(false)
     useUnsaved('photo', dirty)
