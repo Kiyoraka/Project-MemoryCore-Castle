@@ -1728,7 +1728,8 @@ ring while something is running) opens its panel beside the pages:
   DRM-protected video is never taken.
 - A private tab's downloads are never written to the list. Windows still warns that the file came from
   the internet, but the mark does not say from where. A video chosen in a private tab stays private when
-  its page moves on or the tab closes.
+  its page moves on or the tab closes. How far a private download got is kept in memory only, so it can be
+  paused and resumed until Castle closes.
 - When Castle quits, downloads stop, and the sign-in file the video tool was given is deleted. Press
   **Resume** next time.
 
