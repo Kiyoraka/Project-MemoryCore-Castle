@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_LIST, contributorsLine, founderEntry, givenLine, initialsOf, mergedLine, thanksOf, wall } from './wall.js'
+import { NO_LIST, contributorsLine, founderEntry, givenLine, initialsOf, mergedLine, wall } from './wall.js'
 import { FOUNDER, PEOPLE } from './people.js'
 import { REPORTS } from './reports.js'
 import counts from './counts.json'
@@ -46,9 +46,9 @@ describe('the contributors wall', () => {
     const w = wall({ people: [{ login: 'ashranhelmi', merged: 5, built: ['Three themes'] }] }, PEOPLE, { reports: REPORTS })
     const ashran = w.people.find((p) => p.login === 'ashranhelmi')
     expect([ashran.name, ashran.thanks.for, ashran.built]).toEqual(['Ashran Helmi', 'The Deep Space world', ['Three themes']])
-    // each name in Special thanks is somebody on the wall, so a press always finds the card
+    // a thanks is shown on its person's card alone, so everybody with one has to be on the wall
     const everyone = wall(counts, PEOPLE, { all: true, reports: REPORTS }).people.map((p) => p.login)
-    for (const t of thanksOf(PEOPLE)) expect(everyone).toContain(t.login)
+    for (const [login, person] of Object.entries(PEOPLE)) if (person.thanks) expect(everyone).toContain(login)
   })
 
   it('makes initials and the small lines', () => {

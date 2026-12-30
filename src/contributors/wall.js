@@ -57,5 +57,3 @@ export const contributorsLine = (n) => `${n} ${n === 1 ? 'contributor' : 'contri
 export const mergedLine = (n) => `${n} merged`
 /** "5 merged", "14 reports", or both. */
 export const givenLine = ({ merged = 0, reports = 0 }) => [merged && mergedLine(merged), reports && `${reports} ${reports === 1 ? 'report' : 'reports'}`].filter(Boolean).join(' · ')
-/** Everyone with a special thanks, whether or not the wall has room for them now: [{ login, name, for, url }]. */
-export const thanksOf = (people = {}) => Object.entries(people).filter(([, p]) => p.thanks).map(([login, p]) => ({ login, name: p.name || login, ...p.thanks }))

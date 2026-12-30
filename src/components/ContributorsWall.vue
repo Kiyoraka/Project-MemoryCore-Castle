@@ -8,7 +8,7 @@ import { openUrl } from '../api/castle.js'
 import counts from '../contributors/counts.json'
 import { FOUNDER, PEOPLE } from '../contributors/people.js'
 import { REPORTS } from '../contributors/reports.js'
-import { contributorsLine, founderEntry, givenLine, thanksOf, wall } from '../contributors/wall.js'
+import { contributorsLine, founderEntry, givenLine, wall } from '../contributors/wall.js'
 
 const files = import.meta.glob('../contributors/avatars/*.png', { eager: true, query: '?url', import: 'default' })
 const avatarOf = (login) => files[`../contributors/avatars/${login}.png`] || null
@@ -21,12 +21,6 @@ const faces = computed(() => (founder ? [founder, ...board.value.people] : board
 const chosenLogin = ref(null)
 const chosen = computed(() => faces.value.find((p) => p.login === chosenLogin.value) || faces.value[0] || null)
 const pillOf = (p) => (p.founder ? 'Founder' : givenLine(p))
-const thanks = thanksOf(PEOPLE)
-// a name in Special thanks opens that person's card, also one waiting under "Show all"
-function show(login) {
-  if (!faces.value.some((p) => p.login === login)) all.value = true
-  chosenLogin.value = login
-}
 const broken = ref(new Set())
 const pictureOf = (login) => (broken.value.has(login) ? null : avatarOf(login))
 function lost(login) {
@@ -59,15 +53,6 @@ function lost(login) {
         </button>
       </div>
       <button v-if="board.hidden || all" class="more" @click="all = !all">{{ all ? 'Show fewer' : `Show all (${board.hidden} more)` }}</button>
-      <template v-if="thanks.length">
-        <h4>Special thanks</h4>
-        <div class="thanks">
-          <button v-for="t in thanks" :key="t.login" class="chip" :title="t.for" @click="show(t.login)">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.5" r="2.8" /><path d="M2.8 14c.6-2.7 2.7-4.3 5.2-4.3s4.6 1.6 5.2 4.3" /></svg>
-            {{ t.name }}<span class="for"> · {{ t.for }}</span>
-          </button>
-        </div>
-      </template>
     </div>
     <aside v-if="chosen" class="panel" aria-live="polite">
       <div class="big">
@@ -185,25 +170,6 @@ button {
 .more {
   margin-top: 12px;
 }
-h4 {
-  margin: 18px 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.thanks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 999px;
-}
-.chip .for {
-  color: var(--text-dim);
-}
 .panel {
   display: flex;
   flex-direction: column;
@@ -227,6 +193,7 @@ h4 {
 .name {
   margin: 4px 0 0;
   font-size: 18px;
+  font-weight: 600;
 }
 .pill {
   padding: 3px 10px;

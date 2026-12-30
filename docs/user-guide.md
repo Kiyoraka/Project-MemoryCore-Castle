@@ -192,7 +192,7 @@ If Castle cannot start the session, the panel says why in one sentence and offer
 | Your MemoryCore folder was not found | Press **Settings** and choose the folder again (it may have moved) |
 | Claude Code (or Codex) was not found | Install it, sign in, then press **Wake** again |
 
-**Settings > About** shows your version, **What's new** and **All releases**, and the **Credits** as a wall: the founder Kiyoraka first, with a small crown, then everyone whose pull requests made it into Castle, each with a badge for how many were merged. A security problem told to us in private counts the same, shown as *reports*. Press a picture to read what that person built. Help that is not code sits under **Special thanks**, and on that person's own card; press a name there to open it. The counts and pictures come packed with each release, so this page never asks GitHub for them.
+**Settings > About** shows your version, **What's new** and **All releases**, and the **Credits** as a wall: the founder Kiyoraka first, with a small crown, then everyone whose pull requests made it into Castle, each with a badge for how many were merged. A security problem told to us in private counts the same, shown as *reports*. Press a picture to read what that person built. A **Special thanks** for help that is not code stands on that person's own card. The counts and pictures come packed with each release, so this page never asks GitHub for them.
 
 ---
 
