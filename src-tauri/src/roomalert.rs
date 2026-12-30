@@ -171,10 +171,14 @@ fn wav_for(name: &str, dir: Option<&std::path::Path>) -> Option<Vec<u8>> {
 
 /// Plays the chosen alert sound at once, without waiting for it to end. Windows' own notification
 /// sound follows the member's sound scheme and volume; the others are played from memory. A choice
-/// that has gone missing falls back to the default rather than to silence.
+/// that has gone missing falls back to the default rather than to silence. Nothing plays while the top
+/// bar's speaker is off (sound.rs), and Settings' Play button is no exception.
 #[cfg(windows)]
 pub(crate) fn beep(app: &AppHandle, name: &str) -> bool {
     use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
+    if crate::sound::silent() {
+        return false;
+    }
     if name == "windows" {
         let alias: Vec<u16> = "SystemNotification\0".encode_utf16().collect();
         return unsafe { PlaySoundW(alias.as_ptr(), std::ptr::null_mut(), SND_ALIAS | SND_ASYNC | SND_NODEFAULT) != 0 };
@@ -190,8 +194,12 @@ pub(crate) fn beep(app: &AppHandle, name: &str) -> bool {
 
 /// macOS: the system's own notification sound for "windows" (the default system choice), else the
 /// chosen WAV, written once to the temp folder and played by `afplay` without waiting.
+/// Quiet while the top bar's speaker is off, as on Windows.
 #[cfg(target_os = "macos")]
 pub(crate) fn beep(app: &AppHandle, name: &str) -> bool {
+    if crate::sound::silent() {
+        return false;
+    }
     let play = |file: &std::path::Path| std::process::Command::new("afplay").arg(file).spawn().is_ok();
     if name == "windows" {
         return play(std::path::Path::new("/System/Library/Sounds/Glass.aiff"));

@@ -8,6 +8,7 @@ import SettingGroup from '../../components/settings/SettingGroup.vue'
 import SettingRow from '../../components/settings/SettingRow.vue'
 import SettingText from '../../components/settings/SettingText.vue'
 import { voiceSample, voicesList } from '../../api/castle.js'
+import { voiceLevel } from '../../components/sound.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
 import { hasSample, isVoiceId, voiceOptions } from './voicechoice.js'
 
@@ -80,6 +81,7 @@ async function play() {
     const from = await voiceSample(chosen.value)
     if (mine !== turn) return
     sound = new Audio(from)
+    sound.volume = voiceLevel()
     sound.onended = stop
     await sound.play()
   } catch (reason) {

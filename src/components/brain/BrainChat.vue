@@ -9,6 +9,7 @@ import { buildItems } from '../chatItems.js'
 import { brainClear, brainCompact, brainMedia, brainSay, brainTalk, chatHistory, mediaLink, onBrainStream } from '../../api/castle.js'
 import { entriesOf, localTime, meterOf, recentLines } from './brain.js'
 import { oneAtATime } from './oneAtATime.js'
+import { follow } from '../sound.js'
 
 const props = defineProps({
   state: { type: Object, required: true },
@@ -36,6 +37,7 @@ const durations = ref({})
 const playing = ref(null)
 const viewer = ref(null)
 const player = new Audio()
+follow(player)
 player.onended = () => (playing.value = null)
 let stop = null
 let gone = false

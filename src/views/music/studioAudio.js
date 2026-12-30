@@ -1,4 +1,5 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
+import { follow } from '../../components/sound.js'
 
 // MUSIC STUDIO's sound: one AudioContext, a gain per voice. The chosen take plays alone, or the
 // stems play together (each through its own gain, so mute, solo and volume move while it plays),
@@ -16,7 +17,18 @@ export function createEngine({ onEnd } = {}) {
   let playing = false
   let generation = 0
 
-  const context = () => (ctx ??= new AudioContext())
+  // everything goes through one last gain, which follows the slider in the top bar
+  let master = null
+  let unfollow = () => {}
+  function context() {
+    if (!ctx) {
+      ctx = new AudioContext()
+      master = ctx.createGain()
+      master.connect(ctx.destination)
+      unfollow = follow({ set volume(v) { master.gain.value = v } })
+    }
+    return ctx
+  }
 
   /** The decoded file (cached by path). Throws when it cannot be read or decoded. */
   function load(path) {
@@ -63,7 +75,7 @@ export function createEngine({ onEnd } = {}) {
       source.buffer = t.buffer
       const gain = c.createGain()
       gain.gain.value = t.gain
-      source.connect(gain).connect(c.destination)
+      source.connect(gain).connect(master)
       source.start(now, at)
       voices.push({ name: t.name, source, gain })
     }
@@ -74,7 +86,7 @@ export function createEngine({ onEnd } = {}) {
       source.loop = true
       const gain = c.createGain()
       gain.gain.value = l.gain ?? 0.8
-      source.connect(gain).connect(c.destination)
+      source.connect(gain).connect(master)
       source.start(now + Math.max(0, l.from - at), Math.max(0, at - l.from) % l.buffer.duration)
       source.stop(now + (l.to - at))
       voices.push({ name: l.name, source, gain, loop: true })
@@ -120,6 +132,7 @@ export function createEngine({ onEnd } = {}) {
   function close() {
     generation += 1
     stopVoices()
+    unfollow()
     ctx?.close().catch(() => {})
     ctx = null
     buffers.clear()

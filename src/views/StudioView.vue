@@ -24,6 +24,7 @@ import { askCompanion } from '../api/ask.js'
 import { POWERS, companionLines, makeAction, powerPill } from '../components/studiomake.js'
 import { companionBrief } from '../components/workflows.js'
 import { publishAction, shopVisible } from '../components/shop.js'
+import { voiceLevel } from '../components/sound.js'
 import { isMac } from '../platform.js'
 
 const props = defineProps({
@@ -390,7 +391,7 @@ watch(() => props.visible, (shown) => {
             </div>
             <div v-else class="rows">
               <div v-for="m in lib[tab]" :key="m.path" class="row" :class="tab">
-                <video v-if="tab === 'videos'" :src="src(m.path)" controls preload="metadata"></video>
+                <video v-if="tab === 'videos'" :src="src(m.path)" controls preload="metadata" @loadedmetadata.once="(e) => (e.target.volume = voiceLevel())"></video>
                 <div class="row-name">
                   <strong>{{ m.name }}</strong>
                   <span v-if="m.group" class="group">{{ m.group }}</span>

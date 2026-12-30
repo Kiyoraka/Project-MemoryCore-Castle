@@ -5,6 +5,8 @@ import { catchProblems } from './components/problems.js'
 // a theme's widget skin (theme.json widgetSkin), on top of the glass base
 import './themes/skins.css'
 import { isMac } from './platform.js'
+// every window quiets its own players on a Mac, where no engine does it (soundquiet.js)
+import './components/sound.js'
 
 // Browser keys that would reload, print or search the page. Keys the terminal uses
 // are handled there first, so only keys nothing else wanted are stopped here.

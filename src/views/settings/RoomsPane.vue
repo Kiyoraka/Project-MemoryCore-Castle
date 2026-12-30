@@ -17,6 +17,7 @@ import { starArrangement } from '../../components/star.js'
 import { downloadable } from './roomslibrary.js'
 import { NEVER, PERMISSION_WORDS } from '../../packs/permissions.js'
 import { SETTINGS_PAGE } from './settingsPage.js'
+import { isMac } from '../../platform.js'
 import RoomsLibrary from './RoomsLibrary.vue'
 import { panelAfterPin } from '../../components/settings/browserpanel.js'
 import { browserAdsState, browserAdsForget, browserCloseAll } from '../../api/castle.js'
@@ -348,6 +349,9 @@ onMounted(async () => {
           <template v-if="valueOf(settings, 'browserBlockAds') && ads?.learned?.length" #below>
             <p class="ads-learned">{{ learnedLine(ads.learned) }}</p>
           </template>
+        </SettingRow>
+        <SettingRow id="browser-silence" label="Silence BROWSER too" :disabled="isMac" :description="isMac ? 'A Mac lets no app silence a site. Use the site\'s own sound button.' : 'The speaker in the top bar also silences the sites open in BROWSER.'">
+          <SettingSwitch :model-value="!isMac && valueOf(settings, 'soundSilencesBrowser')" label="Silence BROWSER too" :disabled="locked || isMac" @update:model-value="(on) => saveRow('browser-silence', { soundSilencesBrowser: on })" />
         </SettingRow>
         <SettingRow id="browser-ads-block" label="Always block" description="Sites Block ads always refuses on other sites' pages. One per line.">
           <template #below>

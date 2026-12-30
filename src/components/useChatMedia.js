@@ -5,6 +5,7 @@
 import { reactive, ref } from 'vue'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { chatMedia, chatMediaStream } from '../api/castle.js'
+import { follow } from './sound.js'
 import { createVoiceQueue, gapAfter } from './voicequeue.js'
 
 export function useChatMedia(room) {
@@ -13,6 +14,7 @@ export function useChatMedia(room) {
   const durations = reactive({})
   const playing = ref(null)
   const player = new Audio()
+  follow(player)
   // a voice that lands while another plays waits its turn
   const voices = createVoiceQueue()
   const isPlaying = () => !!playing.value && !player.paused && !player.ended

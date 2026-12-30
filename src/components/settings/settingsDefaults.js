@@ -42,6 +42,8 @@ export const SETTINGS_DEFAULTS = {
   voicestudioOn: false,
   livingWallpaper: true,
   wallpaperSound: true,
+  soundSilent: false,
+  soundSilencesBrowser: true,
   backupAfterDiary: false,
   linkOn: true,
   roomMayPass: false,

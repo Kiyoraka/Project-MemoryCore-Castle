@@ -517,6 +517,10 @@ export const roomWindowsRestore = () => invoke('room_windows_restore')
 export const onRoomWindow = (handler) => listen('room-window', (event) => handler(event.payload))
 export const worldIdentify = (index) => invoke('world_identify', { index })
 export const castleMoveToScreen = (index) => invoke('castle_move_to_screen', { index })
+// The top bar's speaker and slider, for the whole Castle (sound.rs): each left out stays as it is. The
+// event every window hears after a change: { silent, volume }.
+export const soundSet = (patch) => invoke('sound_set', { silent: patch.silent ?? null, volume: patch.volume ?? null })
+export const onSound = (handler) => listen('castle-sound', (event) => handler(event.payload))
 export const worldMusic = (patch) => invoke('world_music', { music: patch.music ?? null, volume: patch.volume ?? null })
 // one Remove or Add back, acted on only when `confirmed` is exactly what the popup showed (rooms.rs)
 export const roomsSet = (room, installed, confirmed) => invoke('rooms_set', { room, installed, confirmed })

@@ -87,6 +87,7 @@ mod ruler_seal;
 mod heart;
 mod disks;
 mod solat;
+mod sound;
 mod pet;
 mod weather;
 mod meter_watch;
@@ -295,6 +296,8 @@ fn from_page(page: Settings, now: &Settings, running: bool) -> Settings {
     // the WORLD room's screens and the music are changed only by their own commands (world_apply,
     // world_music): a Settings page holding an older copy must not bring an old music state back
     settings.world = current.world;
+    // the top bar's speaker is changed only by its own command (sound_set)
+    settings.sound_silent = current.sound_silent;
     // the DEV tab's projects folder is chosen only by its own command (dev_set_root)
     settings.dev_root = current.dev_root;
     // the DEV tabs and the recent list are kept by the DEV room's own commands, never by the Settings page
@@ -378,6 +381,7 @@ fn save_settings(app: AppHandle, settings: Settings, store: State<SettingsStore>
     }).map_err(|_| "The settings could not be saved.".to_string())?;
     *store.startup_note.lock().unwrap() = startup::sync(&app, settings.start_with_windows);
     browser_ads::apply(settings.browser_block_ads, &settings.browser_ads_block, &settings.browser_ads_allow);
+    sound::settings_saved(&app, &settings);
     if changed_automations{automations::health::interrupt(&app);}
     *store.warning.lock().unwrap() = None;
     studio::allow_memory_folder(&app);
@@ -942,6 +946,7 @@ macro_rules! castle_handlers {
                 downloads_video::video_from_page,
                 world::castle_move_to_screen,
                 world::world_music,
+                sound::sound_set,
                 world::world_identify,
                 session::claude_voice,
                 launch::launch_preview,
@@ -1239,6 +1244,7 @@ pub fn run() {
             roomalert::open_wanted(app, args);
         }))
         .plugin(page_watch::plugin())
+        .plugin(sound::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
@@ -1298,6 +1304,8 @@ pub fn run() {
             let store = SettingsStore::open(&config);
             session::forget_boot_file(&store);
             let current = store.get();
+            // a Castle left silent starts silent, before any room can play
+            sound::start(app.handle(), &current);
             // the problems this Castle meets are kept here; a client edition sends them (problems.rs)
             reports::start(app.handle(), store.folder());
             problems::start(&store.folder(), problems::sends(edition::current(), current.problem_reports));
@@ -1495,6 +1503,7 @@ mod page_tests {
             browser_welcome: [("history".to_string(), "yes".to_string())].into(),
             browser_vpn_host: "vpn.example.com".into(),
             browser_vpn_port: 5555,
+            sound_silent: true,
             telegram_bridge_chat_id: Some("42".into()),
             ..Settings::default()
         };

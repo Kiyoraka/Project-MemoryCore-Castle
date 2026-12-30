@@ -3,6 +3,7 @@
 // theme): play / pause, a position slider, the time, speed, mute and volume. Used for every voice
 // line and song in the app. One clip plays at a time, and the volume is shared by all players.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { sound, voiceLevel } from './sound.js'
 import { playerClock } from './playerclock.js'
 import { nextRate, playerPrefs, rateLabel, setVolume, sharedPlayback, toggleMute } from './playerstate.js'
 
@@ -48,12 +49,12 @@ const cycleRate = () => {
 }
 const applyVolume = () => {
   if (!audio.value) return
-  audio.value.volume = playerPrefs.volume
+  audio.value.volume = voiceLevel(playerPrefs.volume)
   audio.value.muted = playerPrefs.muted
 }
 const onVolume = (event) => setVolume(Number(event.target.value))
 onMounted(applyVolume)
-watch(() => [playerPrefs.volume, playerPrefs.muted], applyVolume)
+watch(() => [playerPrefs.volume, playerPrefs.muted, sound.volume], applyVolume)
 const seek = (event) => {
   position.value = Number(event.target.value)
   if (audio.value) audio.value.currentTime = position.value

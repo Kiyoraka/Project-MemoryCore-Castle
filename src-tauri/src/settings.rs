@@ -427,6 +427,11 @@ pub struct Settings {
     /// A theme's looping sound on HOME (its `motionSound`: the shores' waves, the river): on by
     /// default since Nov 20 2026, at a share of the music slider's level; off, nothing is fetched.
     pub wallpaper_sound: bool,
+    /// The top bar's speaker: the whole Castle is silent (sound.rs). Changed only by its own command
+    /// (sound_set), never by the Settings page. Off at first: the sound is on.
+    pub sound_silent: bool,
+    /// While Castle is silent, the pages in BROWSER are too. On at first.
+    pub sound_silences_browser: bool,
     /// The id of the companion's room key Castle made on the Portfolio (so it can be removed again).
     pub room_companion_key_id: Option<String>,
     /// The name that key carries in the room (a rename in Settings remakes the key).
@@ -889,6 +894,8 @@ impl Default for Settings {
             show_usage_card: true,
             living_wallpaper: true,
             wallpaper_sound: true,
+            sound_silent: false,
+            sound_silences_browser: true,
             room_companion_key_id: None,
             room_companion_name: None,
             world: WorldSettings::default(),
@@ -1836,6 +1843,8 @@ mod tests {
             show_usage_card: false,
             living_wallpaper: false,
             wallpaper_sound: false,
+            sound_silent: true,
+            sound_silences_browser: false,
             room_companion_key_id: Some("17".into()),
             room_companion_name: Some("Lyra".into()),
             world: WorldSettings {

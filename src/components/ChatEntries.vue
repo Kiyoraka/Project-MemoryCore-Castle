@@ -5,6 +5,7 @@ import ToLatestButton from './ToLatestButton.vue'
 import { chooseLine, isDesignGroup } from './designpick.js'
 import { isCompanionVoice, songOf, soundName } from './chatItems.js'
 import { readsClaudeScreen } from './providers.js'
+import { voiceLevel } from './sound.js'
 import { chipTitle, chipWords } from './devchips.js'
 
 // Chat's conversation: the member's bubbles right, the companion's left, plan cards, pictures side
@@ -31,6 +32,8 @@ const emit = defineEmits(['show-log', 'send-now', 'open-plan', 'open-picture', '
 function pauseOthers(except = null) {
   scroller.value?.querySelectorAll('video, audio').forEach((el) => el !== except && !el.paused && el.pause())
 }
+// a film or a song begins at Castle's volume; its own controls have the last word
+const atCastlesLevel = (event) => (event.target.volume = voiceLevel())
 function started(event) {
   pauseOthers(event.target)
   emit('media-play')
@@ -213,7 +216,7 @@ defineExpose({ nearBottom, toBottom })
 
       <div v-else-if="item.kind === 'video'" class="row companion">
         <figure class="film">
-          <video v-if="media[item.entry.path]" :src="`${media[item.entry.path]}#t=0.5`" controls preload="metadata" playsinline @play="started"></video>
+          <video v-if="media[item.entry.path]" :src="`${media[item.entry.path]}#t=0.5`" controls preload="metadata" playsinline @loadedmetadata.once="atCastlesLevel" @play="started"></video>
           <span v-else class="thumb-wait">{{ media[item.entry.path] === null ? 'Not available' : 'Loading…' }}</span>
           <figcaption>
             <span class="media-name" :title="item.entry.path">{{ fileName(item.entry.path) }}</span>
@@ -230,7 +233,7 @@ defineExpose({ nearBottom, toBottom })
           <svg class="disc" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /></svg>
           <div class="song-body">
             <span class="media-name" :title="item.entry.path">{{ soundName(item.entry.path) }}</span>
-            <audio v-if="media[item.entry.path]" :src="media[item.entry.path]" controls preload="metadata" @play="started"></audio>
+            <audio v-if="media[item.entry.path]" :src="media[item.entry.path]" controls preload="metadata" @loadedmetadata.once="atCastlesLevel" @play="started"></audio>
           </div>
           <span class="media-open">
             <button type="button" @click="emit('open-media', { path: item.entry.path, folder: false })">Open</button>
