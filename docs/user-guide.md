@@ -952,7 +952,36 @@ Choose a shelf on the left, search at the top, and press a book to read it on th
 
 ## 9. Studio
 
-STUDIO is where you make things: pictures through **workflows**, and short videos, songs and voice lines through your companion. Outfit and hair sheets live in APPEARANCE, and adventure scenes stay in their world. The Studio shows what was made here.
+STUDIO is where you make things: pictures, short videos, songs, voice lines, and paintings of your own. A step that costs money always says so first.
+
+1. **Make a picture.**
+   - **What to press:** **STUDIO** in APPS, then **Picture**. Choose a recipe on the left, for example **Poster**, fill in what it asks, and press **Create picture**.
+   - **What appears:** The picture on the right, large, with your last ones under it.
+   - **If it does not:** The blue button says **Add the OpenAI key** when nothing can draw yet. Add it in **Settings › Connect › Keys**, or sign in to Codex and draw on your ChatGPT plan.
+
+   ![STUDIO's Picture page, with a recipe, the prompt and the main button numbered](manual/studio-1.webp)
+2. **Paint, without any key.**
+   - **What to press:** **Paint** at the top right. Take a brush and a colour, and draw.
+   - **What appears:** Your picture on the canvas, with its layers on the right. **Save** keeps it.
+   - **If it does not:** Drawing does nothing on a layer that is hidden: switch its eye on.
+
+   ![Paint chosen at the top right, with its tools, its canvas and its layers](manual/studio-2.webp)
+3. **Ask for a video, a song or a voice.**
+   - **What to press:** **Video**, **Song** or **Voice**, write what you want, and press **Ask** your companion.
+   - **What appears:** Your companion answers in Chat with the cost, and makes it after your yes. It lands on the right.
+   - **If it does not:** **Add a key** on the button means that power has no key yet. Without one, your idea is kept under **Saved prompts**.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Picture**, **Video**, **Song**, **Voice**, **Paint** | The five powers. **Add a key** or **Canvas** under each says how it stands | [The five powers](#the-five-powers) |
+| 2 | **From a picture**, **Two characters**, **Character sheet**, **Poster** | Castle's own recipes for pictures | Step 1 |
+| 3 | **Upload a picture**, **Write prompt from picture**, **Prompt** | What a recipe asks for | Step 1 |
+| 4 | **Add the … key** | The main button, until something can draw | Step 1 |
+| 5 | **New workflow**, **Duplicate**, **Import a workflow file** | A recipe of your own | [Make your own workflow](#make-your-own-workflow) |
+| 6 | **Describe a workflow for your companion**, **Ask** | Your companion writes the recipe | [Make your own workflow](#make-your-own-workflow) |
+| 7 | **Latest**, **Pictures**, **Videos**, **Songs**, **Voice**, **Saved prompts**, **Backups**, **Refresh** | Everything made here | [The gallery](#the-gallery) |
+
+**Good to know:** clothes and hairstyles are drawn in APPEARANCE, and an adventure's scenes stay in STORY.
 
 ### The five powers
 
@@ -1176,35 +1205,79 @@ Everything lives in your MemoryCore folder under `appearance/`, so it is part of
 
 ## 11. Story
 
-**STORY** is a fantasy adventure you play together with your companion, in a session of its own so your everyday chat stays separate. It follows MemoryCore's Interactive Story, so adventures you already have in `adventures/` show up here too.
+**STORY** is a fantasy adventure you play together with your companion. It has a session of its own, so your everyday chat stays as it is. Adventures you already have in MemoryCore's `adventures/` show up here too.
 
-### Starting an adventure
+1. **Wake your companion for the story.**
+   - **What to press:** **STORY** in APPS, then **Log** at the top right, then **Wake** in the panel that opens. **Close** puts the panel away.
+   - **What appears:** The panel shows your companion waking. On HOME nothing changes: that is another talk.
+   - **If it does not:** A grey **Wake** has its reason above it, most often a companion app that is not signed in.
 
-1. Open **STORY** and press **Wake** in the story panel on the left.
-2. In **NEW ADVENTURE** choose:
-   - **Duo** (your companion fights beside you) or **Solo**
-   - **OP** (win with style) or **Balanced** (real danger)
-   - your **hero name** and one of eight **classes** (Sword Saint, Lancer, Archmage, Shadow Reaper, Guardian, Ranger, Enchanter, Berserker)
-   - a **world** (High Fantasy, Dark Fantasy, Eastern Fantasy, Steampunk, Celestial, Pirate/Naval, Demonic) or **Random**
-3. Press **Open the portal**. Your companion builds the world and the story begins.
+   ![STORY's shelf, with Log and New adventure numbered](manual/story-1.webp)
+2. **Choose who you are, and where.**
+   - **What to press:** **New adventure**. Pick **Duo** or **Solo**, **OP** (win with style) or **Balanced** (real danger), your hero's name, a **Class** and a **World**. Then **Open the portal**.
+   - **What appears:** The stage, and soon the first scene. Your companion builds the world as you go.
+   - **If it does not:** *Wake ... first* means your companion still sleeps: do step 1, then press **New adventure** again. Your choices are kept.
 
-### Playing
+   ![A new adventure, with the class, the world and Open the portal numbered](manual/story-2.webp)
+3. **Play.**
+   - **What to press:** Each scene ends with numbered choices: press one, or write anything you want your hero to say or do.
+   - **What appears:** The story goes on from there. At big moments your companion may offer a picture, a song or a spoken line, always with its cost first.
+   - **If it does not:** Without a key the idea is saved instead, and Castle tells you (see [Studio](#9-studio)).
+4. **Stop, and come back.**
+   - **What to press:** **Save** on the stage, then **Shelf**. Another day, **Continue** on its card.
+   - **What appears:** Your adventure on the shelf, with its chapter and its newest picture.
+   - **If it does not:** An adventure that has ended says **Open** instead of **Continue**. **Read** opens its chapters like a book.
 
-Each scene ends with numbered choices - type a number, or write anything you want your hero to say or do. Your companion may offer a scene picture at big moments, an opening song for the first chapter, an ending song at the end, and voiced lines - always with the cost first. Without a key, the idea is saved instead and Castle tells you (see chapter 9).
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Log** | The story's own session: **CHAT**, **LOG**, **Wake**, and **Message to** your companion with **Send**. **Fill the screen** makes it large, **Settings** opens what it needs | Step 1 |
+| 2 | **New adventure** | A new hero and a new world | Step 2 |
+| 3 | **Continue**, **Open**, **Read** | On each adventure's card | Step 4 |
+| 4 | **Leave the story** | Ends the story's session. What you saved stays | At the top right |
+| 5 | **Shelf**, **Save**, **Story**, **Scenes**, **Cast** | On the stage: back to the shelf, save, read, and the pictures of the scenes and the people | Step 4 |
+| 6 | **Look**, **Cinema**, **♪** | How the stage looks, only the scene and its words, and its music | At the top of the stage |
 
-### Saving and coming back
+**Good to know**
 
-- Press **Save adventure** (or type *save adventure*). Your story is kept in your memory database (in `adventures/<world>/` when your memory is still kept in files).
-- Under **YOUR WORLDS**, **Continue** picks an unfinished adventure back up; **Read** opens its chapters to read again; scene pictures show as small pictures you can open.
-- **Leave the story** ends the story session (your everyday session keeps running).
-
-When the story speaks while you are in another room, the **STORY** tab glows.
+- **Classes:** Sword Saint, Lancer, Archmage, Shadow Reaper, Guardian, Ranger, Enchanter, Berserker. **Worlds:** High Fantasy, Dark Fantasy, Eastern Fantasy, Steampunk, Celestial, Pirate/Naval, Demonic, or **Random**.
+- Your story is kept in your memory database (in `adventures/<world>/` when your memory is still kept in files).
+- When the story speaks while you are in another room, the **STORY** tab glows.
 
 ---
 
 ## 12. World
 
-**WORLD** gives your other screens a world to show while you work or rest. The room itself is a settings page: no world is drawn in Castle's own window unless you ask for a preview.
+**WORLD** gives your other screens a world to show while you work or rest: floating isles, a nebula, or your companion's pictures. One screen only? You can look at a world inside the room.
+
+1. **Give a screen a world.**
+   - **What to press:** **WORLD** in APPS. On the left, press the screen; on the right, press a world. Then turn on the switch in the screen's row.
+   - **What appears:** The world on that screen, at once. It hides and comes back together with Castle.
+   - **If it does not:** The screen Castle is on never gets one. A grey world still waits for its pieces: **Floating Isles** and **Deep Space** are always ready. Plugged a screen in just now? Press **Look for screens**.
+
+   ![WORLD with a screen's switch and a world numbered](manual/world-1.webp)
+2. **Look before you choose.**
+   - **What to press:** A world, then **Preview the picked world here** at the bottom.
+   - **What appears:** The world inside the room. It closes when you leave.
+   - **If it does not:** Give it a few seconds the first time. An older graphics card may show it slowly.
+3. **Make a world of your own, if you like.**
+   - **What to press:** **+ Create world**. Name it, say what it is like, and press **Create and ask** your companion.
+   - **What appears:** Its card among the worlds. Your companion tells you the cost before it paints anything.
+   - **If it does not:** A world of your own needs 3D pieces, made with another tool: [Create your own world](#create-your-own-world) says how.
+
+   ![The form for a new world, with its name, its words and Create numbered](manual/world-2.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Show the world on this screen** | The switch in a screen's row | Step 1 |
+| 2 | A world's card | Puts it on the screen you pressed | Step 1 |
+| 3 | **World**, **Camera** | The same choice as a list, and how it is filmed | [Your screens](#your-screens) |
+| 4 | **Identify**, **Look for screens** | Shows which screen is which, and finds a new one | [Your screens](#your-screens) |
+| 5 | **Settings** | How long a view holds, and more | [Your screens](#your-screens) |
+| 6 | **Castle lives here**, **Castle** | The screen Castle's window is on. Press the round mark of another to move it there | Press the mark |
+| 7 | **Create world** | A world of your own | Step 3 |
+| 8 | **Ask to paint**, **Pictures**, **Tripo folder**, **Prepare pieces**, **Delete** | On a world you made | [Create your own world](#create-your-own-world) |
+| 9 | **Preview the picked world here** | Looks at it inside the room | Step 2 |
+| 10 | **More about this** | The small **?** explains the thing beside it | Point at it |
 
 ### Your screens
 
@@ -1235,7 +1308,7 @@ Your companion's crystal shines with how much of your **weekly limit** is left o
 
 ### Music
 
-The first screen showing a world plays the music: Castle's own (*Floating Isles* for 3D worlds, *Castle Theme* for 2D ones), then the songs your companion has made. Turn it on or off and set the volume with **MUSIC**, beside **Look for screens** at the top of the WORLD room, or with the **♫** switch and slider in the top bar on any tab. The music has its own switch: it keeps playing even when you switch the WORLD room off in Settings › Rooms.
+The first screen showing a world plays the music: Castle's own (*Floating Isles* for 3D worlds, *Castle Theme* for 2D ones), then the songs your companion has made. Turn it on or off and set the volume with the **♫** switch and slider in the top bar, from any room. The music has its own switch: it keeps playing even when you switch the WORLD room off in Settings › Rooms.
 
 ### Resting
 
@@ -2154,8 +2227,33 @@ the learned list, and **Forget** empties it too.
 
 ## 22. Worldsmith
 
-**WORLDSMITH** (in APPS, under Create) is your game modding room, for **your own offline single-player
-games**. It is off to begin with: switch it on in **Settings › Rooms › Library**. Windows only.
+**WORLDSMITH** is for **your own offline single-player games**: your companion finds the numbers in a game (gold, health) and changes them when you ask, or reads the game to you in your language. Online games are always refused. Windows only.
+
+1. **Open the room, and choose a tool.**
+   - **What to press:** **APPS**, then **Worldsmith**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**. Then press **Values** or **Translate**.
+   - **What appears:** The tool's own page. The **Tools** button at the top right brings the choice back.
+   - **If it does not:** *Needs a newer helper* means the small helper must be fetched first: that is step 2.
+
+   ![WORLDSMITH's two tools, with Values and the Tools button numbered](manual/worldsmith-1.webp)
+2. **Get the small helper, once.**
+   - **What to press:** **Get it**.
+   - **What appears:** A bar while it comes down. Then **Attach game** at the bottom wakes up.
+   - **If it does not:** Some antivirus apps stop tools that read a game's numbers. Decide yourself whether to allow it: it is a small program apart from Castle, and nothing else in Castle needs it.
+
+   ![The page that explains the helper, with Get it ringed](manual/worldsmith-2.webp)
+3. **Attach your game, and change a number.**
+   - **What to press:** Start your game, press **Attach game** and choose it. In the game press **F9**, then say in the chat what you want: `gold to 9,999`.
+   - **What appears:** The picture of your game with its numbers marked. Spend a little gold and press **F9** again: each time fewer places are left, until one is found.
+   - **If it does not:** Wake your companion in the chat first. If another app uses F9, press **Screenshot** in the room.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Values** | Find and change numbers. It is a **Hammer**: it changes the running game | Step 3 |
+| 2 | **Translate** | Reads the game in your language and never touches it | [Translate](#translate) |
+| 3 | **Tools** | Back to the choice. **Keep Values** closes it again | Step 1 |
+| 4 | **Get it** | Fetches the small helper | Step 2 |
+| 5 | **Attach game** | Which game | Step 3 |
+| 6 | **CHAT**, **LOG**, **Wake**, **Message to** your companion, **Send** | The room's own talk. **Fill the screen** makes it large, **Settings** opens what it needs | On the right |
 
 ### Its tools
 
@@ -2441,7 +2539,23 @@ printer.
 
 ## 24. Photo
 
-**PHOTO** (in APPS, under Create) is a full photo editor with your companion in the chat bar. It is on to begin with and costs nothing unless you ask your companion to draw something new into a picture. Switch it off in **Settings › Rooms › Library**.
+**PHOTO** is a full photo editor, with your companion in the bar at the bottom. It costs nothing, unless you ask your companion to draw something new into a picture.
+
+1. **Open a picture.**
+   - **What to press:** **APPS**, then **Photo**, then **Open a photo**, or drop one on the room. **New…** begins with an empty page.
+   - **What appears:** Your picture in the middle and its layers on the right. The file itself is not changed.
+   - **If it does not:** It opens PNG, JPG, WebP, GIF, BMP and PSD.
+
+   ![PHOTO before a picture is open, with Open a photo ringed](manual/photo-1.webp)
+2. **Change it, by hand or by asking.**
+   - **What to press:** A tool on the left. Or write in the bar at the bottom, `make it warmer`, and press **Send**. The small buttons above the bar, such as **Remove the background**, do common things at once.
+   - **What appears:** The change, as a step you can take back with **Undo**.
+   - **If it does not:** Nothing changes where you paint? A selection may be on: press **Ctrl+D** to let it go.
+3. **Keep it.**
+   - **What to press:** Give it a name at the top right and press **Save**. For a picture to share, **File**, then **Export As**.
+   - **What appears:** Saving keeps every layer, so you can go on another day. Exporting writes one plain picture where you choose.
+   - **If it does not:** **Save** is grey until something is open.
+
 
 ### The room
 
@@ -2532,7 +2646,38 @@ PHOTO does not open RAW or CMYK files yet. Your photos stay on your computer; th
 
 ## 25. Music Studio
 
-**MUSIC STUDIO** (in APPS, under Create) is where you and your companion make whole songs together, from a first idea to a finished track. It is on to begin with; switch it off in **Settings › Rooms › Library**. Switching it off ends its chat session; your songs stay.
+**MUSIC STUDIO** is where you and your companion make whole songs together, from a first idea to a finished track. Writing the words costs nothing extra. Singing needs a paid key of your own, and nothing is spent before your yes.
+
+1. **Begin with an idea.**
+   - **What to press:** **APPS**, then **Music Studio**, then **Wake** in the chat on the right. Tell your companion how the song should feel. A picture or a hummed melody may go into the box in the middle, with **Add**.
+   - **What appears:** What you gave, listed under the box. Words alone are enough too.
+   - **If it does not:** It takes up to five pictures, a sound, a MIDI file or one short clip.
+
+   ![MUSIC STUDIO at SEED, with the box, Shape it and the six steps numbered](manual/music-1.webp)
+2. **Write it.**
+   - **What to press:** **Shape it with** your companion, or **2 DRAFT** at the top. Give it a title and a style, and write the words together.
+   - **What appears:** The words on the page, yours to change at any time.
+   - **If it does not:** Nothing happens in the chat? Your companion must be awake there.
+
+   ![DRAFT, with the title, the style and Sing two takes numbered](manual/music-2.webp)
+3. **Let it be sung.**
+   - **What to press:** **Sing two takes**. Your companion tells you what it costs and waits for your yes.
+   - **What appears:** Two versions to listen to. Press the one you like and go on to FIX, DRESS and FINISH.
+   - **If it does not:** *No sunoapi.org key yet* means the key is missing: **Add it in Settings > Keys**.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **1 SEED** to **6 FINISH** (**2 DRAFT**, **3 SING**, **4 FIX**, **5 DRESS**) | The six steps of a song | [The six steps](#the-six-steps) |
+| 2 | *or a path: C:\Users\...\melody.mp3*, and **Add** | What the song grows from | Step 1 |
+| 3 | **Shape it with** your companion **(DRAFT)** | On to the words | Step 2 |
+| 4 | **A new song** | An empty one, at SEED | The **+** at the top left |
+| 5 | **Undo** | Takes back the last change | At the top right |
+| 6 | **Model**, **Male**, **Female**, **Any**, **Persona**, and the dials | How the next take is sung | [The timeline and the lanes](#the-timeline-and-the-lanes) |
+| 7 | **No stem** | The sliders wait until the song is split into its parts | DRESS |
+| 8 | **Add it in Settings > Keys** | Your own sunoapi.org key | Step 3 |
+| 9 | **CHAT**, **LOG**, **Wake**, **Message to** your companion, **Send** | The room's own talk. **Fill the screen** makes it large, **Settings** opens what it needs | On the right |
+
+**Good to know:** the room is on to begin with. Remove it in **Settings › Rooms › Library** if you do not want it: its talk ends, your songs stay.
 
 ### The six steps
 

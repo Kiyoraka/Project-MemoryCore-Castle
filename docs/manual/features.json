@@ -187,7 +187,7 @@
     ],
     "studio": [
       "Add the … key",
-      "Ask Lyra",
+      "Ask …",
       "Backups",
       "Character sheet",
       "Describe a workflow for your companion",
@@ -196,21 +196,20 @@
       "Import a workflow file",
       "Latest",
       "New workflow",
-      "Paint Canvas",
-      "Picture Add a key",
+      "Paint",
+      "Picture",
       "Pictures",
       "Poster",
       "Prompt",
       "Refresh",
       "Saved prompts",
-      "Song Add a key",
+      "Song",
       "Songs",
       "Two characters",
       "Upload a picture",
-      "Video Add a key",
+      "Video",
       "Videos",
       "Voice",
-      "Voice Add a key",
       "Write prompt from picture"
     ],
     "photo": [
@@ -322,16 +321,16 @@
       "Fill the screen",
       "LOG",
       "Male",
-      "Message to Lyra",
+      "Message to …",
       "Model",
       "No stem",
       "or a path: C:\\Users\\...\\melody.mp",
       "PERSONA",
       "Send",
       "Settings",
-      "Shape it with Lyra (DRAFT)",
+      "Shape it with … (DRAFT)",
       "Undo",
-      "Wake Lyra"
+      "Wake …"
     ],
     "story": [
       "CHAT",
@@ -340,11 +339,11 @@
       "Leave the story",
       "Log",
       "LOG",
-      "Message to Lyra",
+      "Message to …",
       "New adventure",
       "Send",
       "Settings",
-      "Wake Lyra"
+      "Wake …"
     ],
     "world": [
       "Ask to paint",
@@ -378,15 +377,15 @@
       "Attach game",
       "CHAT",
       "Fill the screen",
-      "Get it",
       "Keep Values",
       "LOG",
-      "Message to Lyra",
+      "Message to …",
       "Send",
       "Settings",
       "Tools",
-      "Values Find and change numbers Hammer · live",
-      "Wake Lyra"
+      "Translate",
+      "Values",
+      "Wake …"
     ],
     "messaging": [
       "Chat apps",

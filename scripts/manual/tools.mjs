@@ -96,7 +96,7 @@ const SHAPES = [
   ['an email address', /[\p{L}\p{N}._%+-]+@(?!example\.(?:com|org|net)\b)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu],
   ['a key', /\b(?:sk-[\w-]{8,}|gh[pousr]_\w{16,}|github_pat_\w{16,}|AIza[\w-]{20,}|AKIA[A-Z0-9]{12,}|xox[abprs]-[\w-]{8,}|eyJ[\w-]{10,}\.[\w-]{10,})/g],
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
-  ["a person's folder", /[a-z]:[\\/]+users[\\/]+(?!rin\b|public\b)[^\\/\s"'<>|]+/gi],
+  ["a person's folder", /[a-z]:[\\/]+users[\\/]+(?!rin\b|public\b|\.{3}[\\/])[^\\/\s"'<>|]+/gi],
 ]
 
 /** What in a page's words is private: `[{ what, line }]`, the line it stands on named. `own` holds this computer's own

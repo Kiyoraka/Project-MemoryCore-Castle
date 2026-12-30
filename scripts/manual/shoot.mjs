@@ -1,5 +1,6 @@
 // npm run manual:shots [-- --only apps-1,home-2] [-- --changed]
 // npm run manual:shots -- --features [--only home,settings-about]
+//   --root <folder>   another practice home than the usual one (stage.mjs --root <folder> --database makes it)
 //
 // Takes the manual's pictures in the practice Castle (stage.mjs), as docs/manual/shots.json lists them: the steps a
 // member would take, a ring and a number on what to press, the page read for private words, a WebP in docs/manual.
@@ -26,8 +27,8 @@ const SIZE = { width: 1440, height: 900 }
 const SHOWN = { x: 0, y: 0, width: 1440, height: 810 }
 const HEAVIEST = 145 * 1024
 const QUALITIES = [82, 76, 70, 62, 54, 46]
-// what shows this computer itself, whoever's it is: never in a picture
-const ALWAYS_HIDDEN = ['.widget.disks']
+// what shows this computer itself and its programs, whoever's it is: never in a picture
+const ALWAYS_HIDDEN = ['.widget.disks', '.meter-alert']
 
 /** This computer's own words, read now and written nowhere: who works here and what the machine and its drives are called. */
 function ownWords() {
@@ -187,9 +188,11 @@ async function shoot(castle, shot, own) {
 
 const unmark = (page) => page.evaluate("document.adoptedStyleSheets = []; document.querySelectorAll('.manual-ring').forEach((e) => e.remove())")
 
+const ROOT = process.argv.includes('--root') ? process.argv[process.argv.indexOf('--root') + 1] : ''
+
 /** One Castle, opened, sized, and closed again whatever happens. */
 async function during(how, work) {
-  const castle = await open(how)
+  const castle = await open(ROOT ? { ...how, root: ROOT } : how)
   try {
     await ready(castle.page)
     await castle.page.send('Emulation.setDeviceMetricsOverride', { ...SIZE, deviceScaleFactor: 1, mobile: false })
@@ -214,7 +217,8 @@ const NAMES = (inside) => `(() => {
   for (const box of document.querySelectorAll(${q(inside)})) for (const el of box.querySelectorAll('button, a[href], input, select, textarea, summary, [role=button], [role=switch], [role=tab], [role=checkbox]')) {
     if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden' || el.closest(${q(NOT_NAMED)})) continue
     const label = el.labels?.[0]?.innerText
-    out.push(el.getAttribute('aria-label') || label || el.innerText || el.getAttribute('placeholder') || el.title || '')
+    // a card is called by its name, not by every word on it
+    out.push(el.getAttribute('aria-label') || label || el.querySelector('.power-name, .tool-card strong, :scope > strong')?.innerText || el.innerText || el.getAttribute('placeholder') || el.title || '')
   }
   return out
 })()`
