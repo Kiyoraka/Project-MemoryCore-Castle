@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import MarkdownText from './MarkdownText.vue'
+import ToLatestButton from './ToLatestButton.vue'
 import { chooseLine, isDesignGroup } from './designpick.js'
 import { isCompanionVoice, songOf, soundName } from './chatItems.js'
 import { readsClaudeScreen } from './providers.js'
@@ -91,13 +92,26 @@ const toBottom = () => {
 let stick = true
 let watching = null
 let following = null
+// Scrolled up, the member gets an arrow back to the newest message, with a dot when one arrived meanwhile.
+const away = ref(false)
+const unseen = ref(false)
 const onScroll = () => {
   const el = scroller.value
-  if (el && el.clientHeight > 0) stick = nearBottom()
+  if (!el || el.clientHeight === 0) return
+  stick = nearBottom()
+  away.value = !stick
+  if (stick) unseen.value = false
 }
 const follow = () => {
   if (stick) toBottom()
 }
+// a new message, not a picture that loaded or a window that changed size
+watch(
+  () => props.items.length,
+  (now, before) => {
+    if (now > before && away.value) unseen.value = true
+  },
+)
 onMounted(() => {
   const el = scroller.value
   if (!el) return
@@ -124,6 +138,7 @@ defineExpose({ nearBottom, toBottom })
 </script>
 
 <template>
+  <div class="feed">
   <div ref="scroller" class="messages" aria-live="polite">
     <p v-if="status === 'waiting' && !logAsk" class="quiet">The chat appears as soon as {{ companion }} starts talking.</p>
     <p v-else-if="status === 'unreadable'" class="quiet">
@@ -252,9 +267,20 @@ defineExpose({ nearBottom, toBottom })
     </div>
   </div>
 
+  <ToLatestButton v-if="away" :unseen="unseen" @go="toBottom" />
+  </div>
 </template>
 
 <style scoped>
+/* holds the scroller and the arrow, which must not scroll away with the lines */
+.feed {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .messages {
   display: flex;
   flex-direction: column;
