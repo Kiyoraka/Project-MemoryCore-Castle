@@ -149431,6 +149431,7 @@ var Socket_default = makeWASocket;
 var isOneToOne = (jid) => !!jid && !isJidGroup(jid) && !isJidBroadcast(jid) && !isJidStatusBroadcast(jid);
 var AUTH_DIR = process.env.WA_AUTH_DIR ?? "./castle-whatsapp-auth";
 var PORT = Number(process.env.WA_PORT ?? 51847);
+var KEY = process.env.WA_KEY ?? "";
 var MEDIA_DIR = process.env.WA_MEDIA_DIR ?? null;
 var MAX_PICTURE = 25 * 1024 * 1024;
 async function savePicture(id, image) {
@@ -149543,8 +149544,15 @@ function readBody(req) {
     req.on("error", reject);
   });
 }
+var proof = (side, once) => require("node:crypto").createHash("sha256").update(`${KEY}:${side}:${once}`).digest("hex");
+function fromCastle(req) {
+  const once = String(req.headers["x-castle-once"] ?? "");
+  return KEY !== "" && /^[0-9a-f]{32}$/.test(once) && req.headers["x-castle-proof"] === proof(`${req.method} ${req.url}`, once);
+}
 var server = import_node_http.default.createServer(async (req, res) => {
   try {
+    if (!fromCastle(req)) return json(res, 403, { error: "only for Castle" });
+    res.setHeader("x-castle-proof", proof("helper", req.headers["x-castle-once"]));
     if (req.method === "GET" && req.url === "/status") {
       return json(res, 200, { paired: !!(state?.creds?.me || state?.creds?.registered), connected, qr: latestQr, problem: lastProblem });
     }
