@@ -1055,6 +1055,18 @@ pub fn file_slug(title: &str) -> String {
     if out.is_empty() { "untitled".into() } else { out }
 }
 
+/// A day's file with the sessions added that it does not hold yet (pure). Written to the same folder twice, as when
+/// moving back to files was stopped and is tried again, each page still stands there once.
+fn day_file(day: &str, there: Option<&str>, sessions: &[String]) -> String {
+    let Some(there) = there.map(str::trim_end) else { return format!("# Daily Diary - {day}\n\n{}", sessions.join("\n")) };
+    let missing = |session: &&String| {
+        let page = format!("\n{}", session.trim_end());
+        !(there.ends_with(&page) || there.contains(&format!("{page}\n\n## ")))
+    };
+    let new: Vec<&str> = sessions.iter().filter(missing).map(String::as_str).collect();
+    if new.is_empty() { format!("{there}\n") } else { format!("{there}\n\n{}", new.join("\n")) }
+}
+
 fn export(conn: &mut Conn, to: &Path) -> Result<String, String> {
     // 1. every file that was moved in comes back exactly as it was
     let originals: Vec<(String, String)> = conn.query("SELECT path, body FROM imported_files ORDER BY path").map_err(sql("Reading the kept files"))?;
@@ -1118,11 +1130,7 @@ fn export(conn: &mut Conn, to: &Path) -> Result<String, String> {
     }
     for (day, sessions) in &days {
         let path = to.join("daily-diary").join("current").join(format!("{day}.md"));
-        let text = match std::fs::read_to_string(&path) {
-            Ok(there) => format!("{}\n\n{}", there.trim_end(), sessions.join("\n")),
-            Err(_) => format!("# Daily Diary - {day}\n\n{}", sessions.join("\n")),
-        };
-        write(&path, &text)?;
+        write(&path, &day_file(day, std::fs::read_to_string(&path).ok().as_deref(), sessions))?;
     }
     let diary: Option<u64> = conn.query_first("SELECT COUNT(*) FROM diary_entries").map_err(sql("Counting the diary"))?;
 
@@ -1665,6 +1673,22 @@ mod tests {
         for host in ["localhost", "127.0.0.1"] {
             root.query_drop(format!("DROP USER '{}'@'{host}'", access.user)).unwrap();
         }
+    }
+
+    #[test]
+    fn a_day_written_twice_holds_each_page_once() {
+        let pages = |all: &[(u32, &str, &str)]| all.iter().map(|(n, title, body)| format!("## Session {n} - {title}\n{body}\n")).collect::<Vec<_>>();
+        let two = pages(&[(1, "The garden", "We planned the beds."), (2, "The evening", "Tea.")]);
+        let first = day_file("2026-11-08", None, &two);
+        assert_eq!(first, "# Daily Diary - 2026-11-08\n\n## Session 1 - The garden\nWe planned the beds.\n\n## Session 2 - The evening\nTea.\n");
+        assert_eq!(day_file("2026-11-08", Some(&first), &two), first, "nothing twice");
+        // a page written since then is added, and one that only begins the same is no copy of it
+        let three = pages(&[(1, "The garden", "We planned the beds."), (2, "The evening", "Tea."), (3, "Late", "Rain.")]);
+        assert_eq!(day_file("2026-11-08", Some(&first), &three), format!("{first}\n## Session 3 - Late\nRain.\n"));
+        let longer = day_file("2026-11-08", None, &pages(&[(2, "The evening", "Tea.\n\nAnd a long walk.")]));
+        assert_eq!(day_file("2026-11-08", Some(&longer), &two[1..]).matches("## Session 2 - The evening").count(), 2, "never dropped");
+        // a day the member moved in as a file keeps it, the page after it
+        assert_eq!(day_file("2026-11-08", Some("# Mine\r\nHello\r\n"), &two[1..]), "# Mine\r\nHello\n\n## Session 2 - The evening\nTea.\n");
     }
 
     /// Against a real server, on demand (CASTLE_TEST_DB="<port>:<admin>:<password>"): a backup made

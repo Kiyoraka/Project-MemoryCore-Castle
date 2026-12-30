@@ -1192,6 +1192,62 @@ mod tests {
         }
     }
 
+    /// Against a real server, on demand (CASTLE_TEST_DB="<port>:<admin>:<password>"): a move out stopped
+    /// because something wrote meanwhile, and tried again as Castle asks, writes each diary page once.
+    /// Uses and drops its own database.
+    #[test]
+    #[ignore]
+    fn live_a_move_out_tried_again_writes_each_page_once() {
+        let spec = std::env::var("CASTLE_TEST_DB").expect("CASTLE_TEST_DB=port:admin:password");
+        let mut parts = spec.splitn(3, ':');
+        let port: u16 = parts.next().unwrap().parse().unwrap();
+        let (admin, admin_pw) = (parts.next().unwrap().to_string(), parts.next().unwrap_or("").to_string());
+        let access = crate::memdb::provision(port, &admin, &admin_pw, &format!("Tried Again Test {}", std::process::id())).unwrap();
+        let mut conn = crate::memdb::open(&access).unwrap();
+        crate::memdb::migrate(&mut conn).unwrap();
+        let root = std::env::temp_dir().join(format!("castle-tried-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        crate::memdb::write_env(&root, &access).unwrap();
+        conn.query_drop("INSERT INTO diary_entries (entry_date, session_no, title, body) VALUES ('2026-11-08', 1, 'The garden', 'We planned the beds.'), ('2026-11-08', 2, 'The evening', 'Tea.')").unwrap();
+
+        // someone writes all the while
+        let on = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let writer = {
+            let (on, access) = (on.clone(), access.clone());
+            std::thread::spawn(move || {
+                let mut other = crate::memdb::open(&access).unwrap();
+                for n in 0.. {
+                    other.query_drop(format!("INSERT INTO browser_visits (host, path, title) VALUES ('example.com', '/{n}', 'Example')")).unwrap();
+                    if !on.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            })
+        };
+        let refused = move_out(&mut conn, &root);
+        on.store(false, std::sync::atomic::Ordering::Relaxed);
+        writer.join().unwrap();
+        assert!(refused.unwrap_err().contains("stays your memory. Try again"));
+        assert!(crate::store::moved_in(&mut conn));
+
+        move_out(&mut conn, &root).unwrap();
+        let day = std::fs::read_to_string(root.join("daily-diary/current/2026-11-08.md")).unwrap();
+        assert_eq!((day.matches("The garden").count(), day.matches("The evening").count()), (1, 1), "{day}");
+
+        drop(conn);
+        std::fs::remove_dir_all(&root).unwrap();
+        let mut root_conn = mysql::Conn::new(mysql::Opts::from(
+            mysql::OptsBuilder::new().ip_or_hostname(Some("127.0.0.1")).tcp_port(port).user(Some(admin)).pass(Some(admin_pw)).prefer_socket(false),
+        ))
+        .unwrap();
+        root_conn.query_drop(format!("DROP DATABASE `{}`", access.name)).unwrap();
+        for host in ["localhost", "127.0.0.1"] {
+            let _ = root_conn.query_drop(format!("DROP USER IF EXISTS '{}'@'{host}'", access.user));
+        }
+    }
+
     /// Against a real server, on demand (CASTLE_TEST_DB="<port>:<admin>:<password>"): approved
     /// plans moved back to files and in again keep their text, ticks, flags, notes, times and
     /// status. Uses and drops its own database.

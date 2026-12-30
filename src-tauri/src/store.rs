@@ -395,7 +395,9 @@ mod tests {
 
         let mut conn = source(&root).expect("the database is the source now");
         let from_db = home(&mut conn, &root, today);
-        assert_eq!(from_db.reminders, from_files.reminders);
+        // a row has a number, so that HOME can tick it; a line of a file has none
+        assert!(from_db.reminders.iter().all(|r| r.id.is_some()));
+        assert_eq!(from_db.reminders.iter().cloned().map(|r| crate::memory::Reminder { id: None, ..r }).collect::<Vec<_>>(), from_files.reminders);
         assert_eq!(from_db.projects.iter().map(|p| (&p.name, &p.updated, &p.status)).collect::<Vec<_>>(), from_files.projects.iter().map(|p| (&p.name, &p.updated, &p.status)).collect::<Vec<_>>());
         // the folder-per-day page is the newest now (the file reader never saw that shape)
         let newest = from_db.diary.clone().unwrap();
