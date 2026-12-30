@@ -11,6 +11,7 @@ mod spiral;
 mod packs;
 mod pack_doors;
 mod problems;
+mod report_github;
 mod chatgpt_import;
 mod mobile;
 mod emulator_grpc;

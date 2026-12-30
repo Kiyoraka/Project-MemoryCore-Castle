@@ -206,9 +206,30 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> mpsc::Receiver<Vec<u8>> {
     receive
 }
 
-/// Runs a program with its arguments: no shell, no window, nothing to type into, at most
-/// `timeout`. Gives back its trimmed output, or the tool's own words when it fails.
+/// What a program said, and whether it called that a success.
+pub struct Ran {
+    pub ok: bool,
+    pub out: String,
+    pub err: String,
+}
+
+/// Runs a program and gives back its trimmed output, or the tool's own words when it fails.
 fn run(program: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<String, String> {
+    let ran = ran(program, args, cwd, timeout)?;
+    if ran.ok {
+        Ok(ran.out)
+    } else if !ran.err.is_empty() {
+        Err(ran.err)
+    } else if !ran.out.is_empty() {
+        Err(ran.out)
+    } else {
+        Err(format!("{} could not run.", program.file_stem().and_then(|s| s.to_str()).unwrap_or("The program")))
+    }
+}
+
+/// Runs a program with its arguments: no shell, no window, nothing to type into, at most
+/// `timeout`. Both of its voices are kept, for a tool that fails and still says something useful.
+pub fn ran(program: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<Ran, String> {
     let name = program.file_stem().and_then(|s| s.to_str()).unwrap_or("The program").to_string();
     let mut command = Command::new(program);
     command
@@ -253,17 +274,8 @@ fn run(program: &Path, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> 
     };
     // A helper left running could hold a pipe open; never wait on it forever.
     let grace = Duration::from_secs(5);
-    let stdout = String::from_utf8_lossy(&out.recv_timeout(grace).unwrap_or_default()).trim().to_string();
-    let stderr = String::from_utf8_lossy(&err.recv_timeout(grace).unwrap_or_default()).trim().to_string();
-    if status.success() {
-        Ok(stdout)
-    } else if !stderr.is_empty() {
-        Err(stderr)
-    } else if !stdout.is_empty() {
-        Err(stdout)
-    } else {
-        Err(format!("{name} could not run."))
-    }
+    let text = |pipe: mpsc::Receiver<Vec<u8>>| String::from_utf8_lossy(&pipe.recv_timeout(grace).unwrap_or_default()).trim().to_string();
+    Ok(Ran { ok: status.success(), out: text(out), err: text(err) })
 }
 
 fn git(folder: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
