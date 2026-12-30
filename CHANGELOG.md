@@ -4,7 +4,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
-- New: more of the guide is written step by step, with pictures: Getting started, Quick actions, HOME, the prayer times and pet cards, Backing up your memory, Themes, and DESKTOP, DIARY, PROJECTS and LIBRARY, APPEARANCE, CHAT, the cards of HOME, MY PROFILE and DEV. AUTOMATIONS and CALENDAR have chapters for the first time.
+- New: more of the guide is written step by step, with pictures: Getting started, Quick actions, HOME, the prayer times and pet cards, Backing up your memory, Themes, and DESKTOP, DIARY, PROJECTS and LIBRARY, APPEARANCE, CHAT, the cards of HOME, MY PROFILE, DEV, STUDIO, STORY, WORLD, WORLDSMITH, PHOTO and MUSIC STUDIO. AUTOMATIONS and CALENDAR have chapters for the first time.
 - New: an arrow back to the newest line in Chat and the Log, once you have scrolled up; a dot on it says something new came meanwhile (#230, thanks, Ruebe56).
 - New: with more rooms in the top bar than fit, the mouse wheel over them moves them sideways (#229, thanks, Ruebe56).
 - New: choose your ElevenLabs voice by name in Settings > Keys, and hear it first. It speaks in STUDIO, in your companion's sessions and in a brain's replies, and in CHAT unless you chose another there (#233, thanks, SherlockianAsh).
@@ -16,6 +16,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: in an installed Castle the Log had crooked columns and no colours. It is a real terminal again, and stays readable on a theme with light panels (#231, thanks, Ruebe56).
 - Fixed: Stop could take several seconds on Windows, and what it stopped went on meanwhile. ComfyUI, Codex, a video download, a project's run and a git past its time limit now end at once.
 - Fixed: when your computer was at its limit, the notice named programs that had been busy days ago, with Close beside them. It names the ones busy now.
+- Fixed: a new adventure opened an empty stage and forgot what you had chosen when your companion was asleep in STORY. It asks you to wake them first, and keeps your choices.
 - Fixed: buttons in DIARY, WORLDSMITH and FINANCE, and the days Find a memory finds, were plain grey boxes; they wear your theme now.
 - Fixed: SCRIPTORIUM says that it is getting your first page ready; its buttons only stood grey for some seconds. In a narrow window its message box no longer shows through the resting card, and MUSIC STUDIO's Add stays inside its frame.
 - Castle no longer carries the source text of its Settings pages inside it; an antivirus could take it for something bad.

@@ -96,7 +96,20 @@ function play(world) {
   mode.value = 'stage'
 }
 
+// Asleep, the stage would open empty and the words be lost: the shelf stays, the panel with Wake opens.
+async function awake(then) {
+  const state = await terminalState('story').catch(() => null)
+  if (state?.running) return true
+  problem.value = `Wake ${props.companion} first - the story panel is open. Then press ${then}.`
+  logOpen.value = true
+  return false
+}
+
 async function begin() {
+  if (!(await awake('New adventure again: your choices are kept'))) {
+    setupOpen.value = false
+    return
+  }
   const s = setup.value
   const hero = s.hero.trim() || props.member || 'the hero'
   setupOpen.value = false
@@ -106,6 +119,7 @@ async function begin() {
 }
 
 async function continueWorld(world) {
+  if (!(await awake('Continue again'))) return
   dream.leave()
   play(world)
   await say(`load adventure ${world.name}`)
