@@ -9,6 +9,8 @@
 //!   room was, with a button that brings it back.
 //! - Closing the window (its x, or the card's button) brings the room back. Nothing a room runs is
 //!   stopped by the move.
+//! - A window whose page holds unsaved work (`room_window_unsaved`: STUDIO's painting) does not close
+//!   at the first word: its page asks (`room-window-ask`), and closes it when the member says so.
 //! - Each room's window opens where it was last left, at the size it had; the rooms out when Castle
 //!   quits come out again at the next start (`room_windows_restore`, asked by the main window once
 //!   Castle has loaded). A room removed in Settings takes its window with it.
@@ -19,17 +21,21 @@ use crate::settings::{OutPlace, Settings, SettingsStore};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The event both windows hear when a room moves out or comes back.
 pub const EVENT: &str = "room-window";
+/// Told to a room's window that was asked to close while it holds unsaved work.
+const ASK: &str = "room-window-ask";
 const PREFIX: &str = "room-";
 /// A room's window's size (logical pixels) until it is resized, and the smallest it can be.
 const DEFAULT_SIZE: (f64, f64) = (1180.0, 780.0);
 const MIN_SIZE: (f64, f64) = (640.0, 480.0);
 /// How long a window rests after a move or resize before its place is kept.
 const PLACE_REST: Duration = Duration::from_millis(400);
+/// How long a window's page has to show the question before it counts as hung.
+const ANSWER: Duration = Duration::from_secs(3);
 
 /// The rooms that can live in a window of their own: each one draws itself again from the core.
 /// BROWSER has its own windows (browser_out.rs); HOME and the pages opened from APPS stay in Castle.
@@ -76,6 +82,29 @@ pub fn to_restore(settings: &Settings, out_now: &[String]) -> Vec<String> {
 /// The rooms with a window that a change of the settings removes.
 pub fn removed(before: &Settings, next: &Settings) -> Vec<&'static str> {
     ROOMS.iter().copied().filter(|r| before.room_on(r) && !next.room_on(r)).collect()
+}
+
+/// The rooms whose window holds work only its page has, and since when its page owes an answer to
+/// the question (it answers by saying `room_window_unsaved` again).
+static UNSAVED: Mutex<BTreeMap<String, Option<Instant>>> = Mutex::new(BTreeMap::new());
+
+fn set_unsaved(room: &str, on: bool) {
+    let mut rooms = UNSAVED.lock().unwrap_or_else(|e| e.into_inner());
+    if on {
+        rooms.insert(room.to_string(), None);
+    } else {
+        rooms.remove(room);
+    }
+}
+
+/// Whether a room's window asks before it closes. Castle leaving never waits for an answer, and a
+/// page that has not shown the question after ANSWER is gone: the window closes at the next word.
+fn asks_first(room: &str, leaving: bool, now: Instant) -> bool {
+    let mut rooms = UNSAVED.lock().unwrap_or_else(|e| e.into_inner());
+    match rooms.get_mut(room) {
+        Some(owed) if !leaving => now.duration_since(*owed.get_or_insert(now)) < ANSWER,
+        _ => false,
+    }
 }
 
 fn keep_out(app: &AppHandle, room: &str, out: bool) {
@@ -126,6 +155,14 @@ pub fn room_windows(app: AppHandle) -> Vec<String> {
     out_of(windows.keys().map(String::as_str))
 }
 
+/// A room's own window says whether it holds work that is not saved. Any other window says nothing.
+#[tauri::command]
+pub fn room_window_unsaved(window: tauri::WebviewWindow, on: bool) {
+    if let Some(room) = room_of(window.label()) {
+        set_unsaved(room, on);
+    }
+}
+
 /// Moves a room into a window of its own; asked again, the window comes to the front.
 #[tauri::command]
 pub async fn room_window_open(app: AppHandle, room: String, store: State<'_, SettingsStore>) -> Result<(), String> {
@@ -155,12 +192,24 @@ fn build(app: &AppHandle, room: &str, label: &str) -> Result<(), String> {
         .map_err(|_| "The room's window could not be opened.".to_string())?;
     let handle = app.clone();
     let mine = room.to_string();
+    set_unsaved(room, false);
     crate::browser_out::put(app, &window, place, size);
     window.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => keep_place_soon(&handle, &mine),
         // closed right after a move: kept before the window goes
-        WindowEvent::CloseRequested { .. } => keep_place(&handle, &mine),
+        WindowEvent::CloseRequested { api, .. } => {
+            keep_place(&handle, &mine);
+            if asks_first(&mine, crate::browser_session::leaving(), Instant::now()) {
+                api.prevent_close();
+                if let Some(window) = label_of(&mine).and_then(|label| handle.get_webview_window(&label)) {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                    let _ = handle.emit_to(window.label(), ASK, ());
+                }
+            }
+        }
         WindowEvent::Destroyed => {
+            set_unsaved(&mine, false);
             // Castle quitting closes the window too: the room stays on the list and comes out next time
             if !crate::browser_session::leaving() {
                 keep_out(&handle, &mine, false);
@@ -206,9 +255,13 @@ pub fn close_removed(app: &AppHandle, before: &Settings, next: &Settings) {
 }
 
 /// Brings a room back into Castle: its window closes, and the main window shows the room again.
+/// `anyway`: the member said its unsaved work may go.
 #[tauri::command]
-pub fn room_window_close(app: AppHandle, room: String) -> Result<(), String> {
+pub fn room_window_close(app: AppHandle, room: String, anyway: Option<bool>) -> Result<(), String> {
     let label = label_of(&room).ok_or("This room stays in Castle.")?;
+    if anyway == Some(true) {
+        set_unsaved(&room, false);
+    }
     match app.get_webview_window(&label) {
         Some(window) => window.close().map_err(|_| "The room's window could not be closed.".to_string()),
         None => {
@@ -230,6 +283,23 @@ mod tests {
         for room in ROOMS {
             assert_eq!(room_of(&label_of(room).unwrap()), Some(room));
         }
+    }
+
+    #[test]
+    fn only_a_window_with_unsaved_work_asks_and_never_while_castle_leaves() {
+        let now = Instant::now();
+        let later = now + ANSWER;
+        assert!(!asks_first("studio", false, now));
+        set_unsaved("studio", true);
+        assert!(!asks_first("studio", true, now), "a quit is not held up by a question");
+        assert!(!asks_first("chat", false, now), "each room for itself");
+        assert!(asks_first("studio", false, now));
+        assert!(asks_first("studio", false, now), "a second press at once still asks");
+        set_unsaved("studio", true);
+        assert!(asks_first("studio", false, later), "its page showed the question, so it stands");
+        assert!(!asks_first("studio", false, later + ANSWER), "a page that never answers does not keep its window");
+        set_unsaved("studio", false);
+        assert!(!asks_first("studio", false, now));
     }
 
     #[test]

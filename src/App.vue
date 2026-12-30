@@ -73,6 +73,7 @@ import BrowserWindow from './browser/BrowserWindow.vue'
 import DevView from './views/DevView.vue'
 import RoomOutCard from './rooms/RoomOutCard.vue'
 import { moveButton, outAfter } from './rooms/roomwindow.js'
+import { letGo, paint } from './composables/usePaint.js'
 import { onRoomWindow, roomWindowClose, roomWindowOpen, roomWindows, roomWindowsRestore } from './api/castle.js'
 import SettingsView from './views/SettingsView.vue'
 import UpdateChip from './components/UpdateChip.vue'
@@ -861,10 +862,18 @@ let stopBackupEvents
 // this window until it comes back.
 const roomsOut = ref([])
 const roomMoving = ref(false)
+const roomNotice = ref('')
+watch([active, () => paint.dirty, () => paint.busy], () => (roomNotice.value = ''))
 const roomMove = computed(() => moveButton(active.value, roomsOut.value, activeLabel.value))
 let stopRoomWindow
 async function moveRoom(room, out) {
   if (roomMoving.value) return
+  if (room === 'studio' && out && (paint.dirty || paint.busy) && !roomsOut.value.includes('studio')) {
+    roomNotice.value = paint.dirty
+      ? "Save your painting in PAINT first. STUDIO's own window starts without it."
+      : `${companion.value} is still drawing in PAINT. Move STUDIO when it is done.`
+    return
+  }
   roomMoving.value = true
   try {
     await (out ? roomWindowOpen(room) : roomWindowClose(room))
@@ -966,7 +975,10 @@ onMounted(async () => {
     stopAutomations = await onAutomations(() => { if (rooms.value.automations) prepareAutomations().catch(() => {}) })
     stopCalendar = await onCalendar(() => { if (rooms.value.calendar) refreshCalendarCard() })
     stopBackupEvents = await onBackupDone(() => loadBackup())
-    stopRoomWindow = await onRoomWindow((moved) => (roomsOut.value = outAfter(roomsOut.value, moved)))
+    stopRoomWindow = await onRoomWindow((moved) => {
+      roomsOut.value = outAfter(roomsOut.value, moved)
+      if (moved?.room === 'studio' && moved.out) letGo()
+    })
     roomsOut.value = outAfter(await roomWindows().catch(() => []), null)
     roomWindowsRestore().catch(() => {})
     stopStoryEvents = await onStoryOutput(() => {
@@ -1111,6 +1123,7 @@ watch(settingsStamp, () => {
         </div>
       </div>
       <AppsView v-if="active === 'apps'" class="room" />
+      <p v-if="roomNotice" class="room-notice" role="alert">{{ roomNotice }}</p>
       <RoomOutCard v-if="roomsOut.includes(active)" :name="activeLabel || active.toUpperCase()" :busy="roomMoving" @back="moveRoom(active, false)" @show="moveRoom(active, true)" />
       <MyProfileView v-if="active === 'myprofile'" :companion="companion" @settings="openSettings('database')" />
       <ChatRoomView v-show="active === 'chat'" v-if="chatOpened && !roomsOut.includes('chat')" :visible="active === 'chat'" :companion="companion" :settings-stamp="settingsStamp" @settings="openSettings" @renamed="settingsSaved" @fresh="!marks.includes('chat') && (marks = [...marks, 'chat'])" />
@@ -1546,6 +1559,18 @@ body {
   letter-spacing: 0.3em;
 }
 
+.room-notice {
+  position: absolute;
+  z-index: 30;
+  top: 8px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--warn, #e0b060);
+  border-radius: 8px;
+  background: linear-gradient(var(--panel-background), var(--panel-background)), var(--background);
+}
 .theme-notice {
   position: absolute;
   bottom: 12px;

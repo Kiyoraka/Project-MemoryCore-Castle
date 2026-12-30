@@ -861,6 +861,7 @@ macro_rules! castle_handlers {
                 room_window::room_windows,
                 room_window::room_window_open,
                 room_window::room_window_close,
+                room_window::room_window_unsaved,
                 room_window::room_windows_restore,
                 world::world_screens,
                 world::world_apply,
