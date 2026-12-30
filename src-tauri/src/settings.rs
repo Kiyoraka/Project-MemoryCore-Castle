@@ -580,6 +580,10 @@ pub struct Settings {
     /// Where a browser tab's own window was last left: None until one is first moved or resized.
     /// Kept by that window itself (browser_out.rs), never by the Settings page.
     pub browser_out_place: Option<OutPlace>,
+    /// Where each room's own window was last left, by room, and the rooms in one now: those open again
+    /// at the next start. Kept by the windows themselves (room_window.rs), never by the Settings page.
+    pub room_places: BTreeMap<String, OutPlace>,
+    pub rooms_out: Vec<String>,
     /// The companion's emotion engine colours how it talks in the chat room (only its traits'
     /// one-line manner, by audience). On by default; the switch is beside its public card.
     pub emotion_room_voice: bool,
@@ -660,7 +664,7 @@ pub struct Settings {
     pub inbox_mailboxes: Vec<crate::inbox::Mailbox>,
 }
 
-/// A browser tab's own window's last place: its outer top-left corner on the desktop in physical
+/// The last place of a browser tab's or a room's own window: its outer top-left corner on the desktop in physical
 /// pixels, and its inner size in logical pixels (so it keeps its size on a screen of another scale).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -937,6 +941,8 @@ impl Default for Settings {
             downloads_sort: true,
             downloads_video_pick: None,
             browser_out_place: None,
+            room_places: BTreeMap::new(),
+            rooms_out: Vec::new(),
             emotion_room_voice: true,
             emotion_market_voice: true,
             profile_look: "cards".into(),
@@ -1884,6 +1890,8 @@ mod tests {
             downloads_sort: false,
             downloads_video_pick: Some("720p".into()),
             browser_out_place: Some(OutPlace { x: -1600, y: 120, w: 1240.5, h: 800.0 }),
+            room_places: [("dev".to_string(), OutPlace { x: 1920, y: 40, w: 1180.0, h: 780.0 })].into(),
+            rooms_out: vec!["dev".into()],
             browser_language: "ja".into(),
             browser_translate_sites: vec!["ncode.syosetu.com".into()],
             emotion_room_voice: false,

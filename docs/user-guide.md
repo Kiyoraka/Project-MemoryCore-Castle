@@ -681,6 +681,8 @@ Some rooms only show in the top bar once your MemoryCore has that feature: **DIA
 
 **CHAT**, **DEV**, **STORY** and **STUDIO** can each move out of Castle into a window of their own, for a second screen: open the room and press the window button at the right of the top bar. While it is out, the main window shows a small card in its place with **Bring *the room* back** (for example **Bring Chat back**) and **Show its window**; closing the room's window brings it back too. The other rooms stay in Castle.
 
+Each room's window opens where you last left it, at the size it had (in the middle of the screen when that monitor is no longer connected). A room still in its own window when you quit Castle opens there again at the next start. Removing the room in **Settings > Rooms** closes its window.
+
 ### This computer's environment variables
 
 **Settings > Data > Environment** lists this computer's environment variables, your own and the machine's, as the system keeps them. It only reads: names only, until you press **Show** on one (**Hide** forgets it again). A change made after Castle started shows after **Check again**.
