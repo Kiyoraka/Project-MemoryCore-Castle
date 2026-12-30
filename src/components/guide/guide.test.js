@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CHAPTER_ICON, ROOM_PAGE, findPage, pagesOf, partsOf, readGuide, searchGuide, slugOf } from './guide.js'
+import { CHAPTER_ICON, ROOM_PAGE, findPage, pagesOf, partsOf, readGuide, searchGuide, slugOf, unwrap } from './guide.js'
 
 const root = new URL('../../../', import.meta.url)
 const text = readFileSync(new URL('docs/user-guide.md', root), 'utf8')
@@ -29,6 +29,12 @@ describe('reading the guide', () => {
   it('reads a table that starts with Nr as features, any other as words', () => {
     expect(partsOf(['| Nr | Name | What it does | How to |', '|---|---|---|---|', '| 1 | **Wake** | Starts | Step 1 |'])).toEqual([{ kind: 'features', rows: [{ nr: '1', name: '**Wake**', does: 'Starts', how: 'Step 1' }] }])
     expect(partsOf(['| Key | What |', '|---|---|', '| a | b |'])[0].kind).toBe('text')
+  })
+
+  it('joins words wrapped in the file, and leaves lists, tables, quotes and code as they are', () => {
+    expect(unwrap('One line\nand its rest.\n\n- a row\n  goes on\n- another\n1. first\n   more\nend')).toBe('One line and its rest.\n\n- a row goes on\n- another\n1. first more end')
+    const kept = '| a | b |\n|---|---|\n| 1 | 2 |\n\n> said\n\n```text\none\ntwo\n```\nafter'
+    expect(unwrap(kept)).toBe(kept)
   })
 
   it('finds what is typed, a name before a mention', () => {

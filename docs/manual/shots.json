@@ -1,8 +1,10 @@
 {
   "each": ["Water the tomatoes", "Finish the portfolio homepage", "Call Mum"],
   "data": ["Portfolio site", "Study notes", "The day we planned the garden", "The day before the interview", "She got it", "The evening she gave me a name", "Plum oolong, and a list", "star-garden", "Star Garden", "Gentle Curiosity", "Quiet Warmth", "Playful Teasing", "Steady Honesty", "Shy When Praised"],
-  "written": ["home", "theme", "apps", "diary", "projects", "library", "appearance", "chat", "myprofile", "dev", "studio", "story", "world", "worldsmith", "music", "automations", "calendar"],
+  "written": ["home", "theme", "apps", "diary", "projects", "library", "appearance", "chat", "myprofile", "dev", "studio", "story", "world", "worldsmith", "music", "automations", "calendar", "market", "messaging", "finance", "command"],
   "settings": {
+    "browserOpens": "window",
+    "telegramBridgeOn": false,
     "theme": "constellation",
     "widgetsOn": ["solat", "pet"],
     "widgetsOff": ["disks", "usage", "sentinel", "automations", "calendar", "sweep"],
@@ -156,6 +158,88 @@
       "steps": [{ "room": "launcher" }, { "hover": "[data-room='calendar'] .pin" }],
       "marks": [{ "at": "[data-room='calendar'] .pin", "n": 4, "pad": 11, "now": true }],
       "screen": ["src/views/LauncherView.vue", "src/components/launcher/RoomTile.vue"]
+    },
+    {
+      "id": "market-1",
+      "steps": [{"ask": "market_close_run"}, {"room": "market"}, {"wait": ".market .start .go"}],
+      "settle": 900,
+      "marks": [{ "at": ".market .start .go", "n": 1, "pad": 5, "now": true }],
+      "screen": ["src/views/MarketView.vue", "src/components/market/MarketStart.vue"]
+    },
+    {
+      "id": "market-2",
+      "steps": [{"ask": "market_close_run"}, {"room": "market"}, {"click": ".market .start .go"}, {"wait": ".ticket .shares button"}, {"wait": 6000}, {"click": ".ticket .shares button"}, {"wait": 1200}, {"click": ".ticket .place"}, {"wait": ".tables tr.clickable"}],
+      "settle": 2500,
+      "clip": {"y": 60},
+      "marks": [{ "at": ".ticket .buy", "n": 2, "pad": 10, "left": true }, { "at": ".ticket .shares", "n": 3, "pad": 10, "left": true }, { "at": ".ticket .place", "n": 4, "pad": 4, "now": true }, { "at": ".tables tr.clickable", "n": 5, "pad": 2 }],
+      "screen": ["src/views/MarketView.vue", "src/components/market/MarketTicket.vue", "src/components/market/MarketTables.vue", "src/components/market/MarketChart.vue"]
+    },
+    {
+      "id": "sentinel-1",
+      "steps": [{"click": ".top-bar .shield"}, {"wait": ".sentinel .row button"}],
+      "settle": 900,
+      "marks": [{ "at": ".sentinel .row button", "n": 2, "pad": 5, "now": true }],
+      "screen": ["src/components/SentinelSheet.vue"]
+    },
+    {
+      "id": "sentinel-2",
+      "steps": [{"settings": "sentinel"}, {"wait": "[data-setting='sentinel-on']"}],
+      "settle": 1200,
+      "hide": ["[data-setting='sentinel-install'] .line", "[data-setting='sentinel-uninstall'] .line"],
+      "marks": [{ "at": "[data-setting='sentinel-on'] [role='switch']", "n": 3, "pad": 5, "now": true }, { "at": "[data-setting='sentinel-model'] .setting-choice", "n": 4, "pad": 4 }, { "at": "[data-setting='sentinel-patrol'] button", "n": 5, "pad": 4 }],
+      "screen": ["src/views/SentinelSettings.vue"]
+    },
+    {
+      "id": "messaging-1",
+      "steps": [{"room": "messaging"}, {"click": "input[aria-label='Telegram on or off']"}, {"wait": ".platform .row input"}],
+      "settle": 900,
+      "clip": {"x": 0, "y": 60, "width": 960, "height": 540},
+      "marks": [{ "at": "input[aria-label='Telegram on or off']", "n": 2, "pad": 4 }, { "at": ".platform .row input", "n": 3, "pad": 4, "now": true }, { "at": ".platform .guide", "n": 4, "pad": 4, "left": true }],
+      "screen": ["src/views/MessagingView.vue", "src/components/PlatformBridgeCard.vue"]
+    },
+    {
+      "id": "messaging-2",
+      "steps": [{"room": "messaging"}, {"click": ".messaging .tabs button:nth-child(2)"}, {"click": ".mailbox .empty-state .primary"}, {"click": ".mailbox .add-form input[type='email']"}, {"type": "rin@example.com"}],
+      "settle": 900,
+      "marks": [{ "at": ".mailbox .add-form input[type='email']", "n": 8, "pad": 4 }, { "at": ".mailbox .add-form input[type='password']", "n": 9, "pad": 4, "now": true }, { "at": ".mailbox .add-form .primary", "n": 10, "pad": 4, "left": true }],
+      "screen": ["src/views/messaging/MailboxPanel.vue"]
+    },
+    {
+      "id": "finance-1",
+      "steps": [{"receipt": "waiting"}, {"room": "finance"}, {"wait": ".finance .receipt .keep"}],
+      "settle": 1800,
+      "clip": {"y": 60},
+      "marks": [{ "at": ".finance .receipt .thumb", "n": 1, "pad": 4, "left": true }, { "at": ".finance .receipt .fields .wide input", "n": 2, "pad": 3, "low": true }, { "at": ".finance .receipt .keep", "n": 3, "pad": 4, "now": true }],
+      "screen": ["src/views/FinanceView.vue"]
+    },
+    {
+      "id": "command-1",
+      "steps": [{"room": "command"}, {"click": ".command .head-actions .primary"}, {"click": ".command .add .fields label:nth-of-type(1) input"}, {"type": "Home server"}, {"click": ".command .add .fields label:nth-of-type(2) input"}, {"type": "100.64.0.7"}],
+      "settle": 900,
+      "marks": [{ "at": ".command .add .ways button:nth-child(3)", "n": 1, "pad": 4 }, { "at": ".command .add .fields label:nth-of-type(2) input", "n": 2, "pad": 4 }, { "at": ".command .add .actions .primary", "n": 3, "pad": 5, "now": true }],
+      "screen": ["src/views/CommandView.vue"]
+    },
+    {
+      "id": "alerts-1",
+      "steps": [{"settings": "alerts"}, {"wait": "[data-setting='automation-notify']"}],
+      "settle": 900,
+      "marks": [{ "at": "[data-setting='automation-notify'] [role='switch']", "n": 1, "pad": 5, "now": true }, { "at": "[data-setting='automation-sound'] [role='switch']", "n": 2, "pad": 5 }, { "at": "[data-setting='automation-sound-name'] .sound-select", "n": 3, "pad": 4, "left": true }],
+      "screen": ["src/views/AlertsPane.vue"]
+    },
+    {
+      "id": "browser-2",
+      "steps": [{"settings": "look"}, {"click": "button[title=\"Show the browser's settings\"]"}, {"wait": "[data-setting='browser-opens']"}, {"hover": "[data-setting='browser-ads-block'] textarea"}],
+      "settle": 900,
+      "marks": [{ "at": "[data-setting='browser-opens'] .setting-choice", "n": 13, "pad": 4, "now": true }, { "at": "[data-setting='browser-remember'] [role='switch']", "n": 14, "pad": 5 }, { "at": "[data-setting='browser-block-ads'] [role='switch']", "n": 15, "pad": 5 }],
+      "screen": ["src/views/settings/RoomsPane.vue"]
+    },
+    {
+      "id": "browser-1",
+      "steps": [{"settings": "look"}, {"click": "button[title=\"Show the browser's settings\"]"}, {"wait": "[data-setting='browser-opens']"}, {"click": "[data-setting='browser-opens'] button:nth-of-type(2)"}, {"wait": 1200}, {"key": "Escape"}, {"room": "browser"}, {"wait": ".browser .welcome"}],
+      "settle": 2500,
+      "hide": [".new-tab .grid"],
+      "marks": [{ "at": ".browser .address", "n": 1, "pad": 3 }, { "at": ".browser .chips .plus", "n": 2, "pad": 3 }, { "at": ".browser .chips .private-new", "n": 3, "pad": 3 }, { "at": ".browser .welcome .choices .primary", "n": 4, "pad": 4, "now": true }],
+      "screen": ["src/browser/BrowserWindow.vue", "src/browser/PaneBar.vue"]
     }
   ]
 }

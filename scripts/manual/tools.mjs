@@ -93,7 +93,7 @@ export function firstSettings(at) {
 export const SHOWN_HOME = 'C:\\Users\\Rin'
 
 const SHAPES = [
-  ['an email address', /[\p{L}\p{N}._%+-]+@(?!example\.(?:com|org|net)\b)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu],
+  ['an email address', /(?<![\p{L}\p{N}._%+-])(?!you@gmail\.com\b)[\p{L}\p{N}._%+-]+@(?!example\.(?:com|org|net)\b)[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/giu],
   ['a key', /\b(?:sk-[\w-]{8,}|gh[pousr]_\w{16,}|github_pat_\w{16,}|AIza[\w-]{20,}|AKIA[A-Z0-9]{12,}|xox[abprs]-[\w-]{8,}|eyJ[\w-]{10,}\.[\w-]{10,})/g],
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
   ["a person's folder", /[a-z]:[\\/]+users[\\/]+(?!rin\b|public\b|\.{3}[\\/])[^\\/\s"'<>|]+/gi],
@@ -114,7 +114,7 @@ export function privateIn(text, own = []) {
 
 // ---------- the list of pictures, and when one is old ----------
 
-const STEPS = ['room', 'settings', 'click', 'hover', 'type', 'key', 'wait']
+const STEPS = ['room', 'settings', 'click', 'hover', 'type', 'key', 'wait', 'ask', 'receipt']
 
 /** What is wrong with docs/manual/shots.json, in words; none when it can be shot. */
 export function shotProblems({ shots } = {}) {

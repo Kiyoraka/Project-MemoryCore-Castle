@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
           @refresh="loadTelegram"
           @guide="guideOpen = 'telegram'"
         >
-          <template #no-token>Make a bot with Telegram's <strong>@BotFather</strong>, then paste its token above.</template>
+          <template #no-token>Make a bot with Telegram's <strong>@BotFather</strong>, then paste its token below.</template>
         </PlatformBridgeCard>
         <PlatformBridgeCard
           title="Discord"
@@ -319,7 +319,7 @@ onBeforeUnmount(() => {
           @guide="guideOpen = 'discord'"
         >
           <template #no-token>
-            Make a bot in Discord's <strong>Developer Portal</strong>, switch on <strong>Message Content Intent</strong> for it, then paste its token above.
+            Make a bot in Discord's <strong>Developer Portal</strong>, switch on <strong>Message Content Intent</strong> for it, then paste its token below.
           </template>
         </PlatformBridgeCard>
         <PlatformBridgeCard

@@ -332,6 +332,33 @@ onBeforeUnmount(() => stop?.())
   margin: 0;
   color: var(--text-dim);
 }
+.row button,
+.buttons button {
+  padding: 5px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.row .quiet,
+.buttons .quiet {
+  border-color: var(--line);
+}
+.row button:hover:not(:disabled),
+.buttons button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.row button:disabled,
+.buttons button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.row .when {
+  margin-right: auto;
+}
 .fold {
   background: none;
   border: none;

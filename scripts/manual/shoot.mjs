@@ -7,12 +7,12 @@
 // docs/manual/shots.lock.json keeps the fingerprint of each picture's screen, so a changed screen is known.
 // --features writes the names of everything that can be pressed, in each room and Settings page, to features.json.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SETTINGS_SECTIONS } from '../../src/components/settings/settingsnav.js'
 import { WIDGETS } from '../../src/components/widgets/widgetplaces.js'
-import { open, ownCastle, ready } from './stage.mjs'
+import { door, open, ownCastle, ready } from './stage.mjs'
 import { featureNames, oldShots, privateIn, screenPrint, SHOWN_HOME, shotProblems, touched } from './tools.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -111,7 +111,16 @@ async function settings(page, id) {
   await wait(500)
 }
 
-async function take(page, step) {
+/** An invented receipt, waiting in FINANCE as the companion leaves one. Filed once: a second time it is there already. */
+function receipt(at) {
+  const picture = join(at.memory, 'inbox', 'pictures', 'receipt.webp')
+  mkdirSync(dirname(picture), { recursive: true })
+  copyFileSync(join(repo, 'scripts', 'manual', 'receipt.webp'), picture)
+  const said = door(at, ['finance', 'propose', '--shop', 'Moonlight Cafe', '--total', '22.50', '--currency', 'MYR', '--date', new Date().toLocaleDateString('en-CA'), '--category', 'food', '--last4', '1234', '--picture', picture])
+  if (!/proposed/.test(said)) throw new Error(`the receipt was not filed: ${said}`)
+}
+
+async function take({ page, at }, step) {
   const [[does, on]] = Object.entries(step)
   if (does === 'room') return room(page, on)
   if (does === 'settings') return settings(page, on)
@@ -119,6 +128,10 @@ async function take(page, step) {
   if (does === 'hover') return hover(page, on)
   if (does === 'key') return key(page, on)
   if (does === 'type') return page.send('Input.insertText', { text: on })
+  if (does === 'receipt') return receipt(at)
+  // one of Castle's own commands, to begin from the same place each time. One that finds nothing to do says so, and
+  // the step after it shows whether the place is right.
+  if (does === 'ask') return page.evaluate(`window.__TAURI_INTERNALS__.invoke(${q(on)}).then(() => 1, () => 0)`)
   // an install may take its minutes
   return typeof on === 'number' ? wait(on) : find(page, on, 180000)
 }
@@ -278,7 +291,7 @@ async function main(args) {
         for (const shot of usual) {
           try {
             await rest(castle.page)
-            for (const step of shot.steps ?? []) await take(castle.page, step)
+            for (const step of shot.steps ?? []) await take(castle, step)
             await one(castle, shot)
           } catch (reason) {
             failed.push(`${shot.id}: ${reason.message}`)
@@ -292,7 +305,7 @@ async function main(args) {
       await during({ first: true }, async (castle) => {
         for (const shot of first) {
           await unmark(castle.page)
-          for (const step of shot.steps ?? []) await take(castle.page, step)
+          for (const step of shot.steps ?? []) await take(castle, step)
           if (wanted.includes(shot)) await one(castle, shot)
         }
       }).catch((reason) => failed.push(`The first run stopped: ${reason.message}`))

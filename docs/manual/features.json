@@ -55,8 +55,20 @@
       "Upload"
     ],
     "finance": [
+      "Card (last",
+      "Category",
+      "Currency",
+      "Date",
+      "Dismiss",
       "Export all",
-      "Export month"
+      "Export month",
+      "Keep",
+      "Note",
+      "Open the picture",
+      "Shop",
+      "The month after",
+      "The month before",
+      "Total"
     ],
     "projects": [
       "Add",
@@ -396,9 +408,30 @@
       "WhatsApp on or off"
     ],
     "market": [
+      "Buy",
+      "Charting by TradingView",
+      "Cross",
       "Desk",
+      "HISTORY",
+      "Isolated",
       "Lessons",
+      "Limit",
+      "Market",
+      "Message to your companion",
+      "ORDERS",
+      "Place order",
+      "POSITIONS",
+      "QUANTITY",
+      "Reduce only",
+      "RSI",
+      "Sell",
+      "Send",
       "Settings",
+      "SL",
+      "SMA",
+      "Stoch 14",
+      "Symbol",
+      "TP",
       "Trade log"
     ],
     "theme": [
@@ -704,7 +737,7 @@
       "Check again",
       "Copy the line",
       "Join the Aegis Network",
-      "Let Lyra keep watch",
+      "Let … keep watch",
       "Model name",
       "More about this",
       "Patrol every",

@@ -334,6 +334,13 @@ button:focus-visible,
 .row input {
   flex: 1;
   min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--widget-background);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
 }
 .actions {
   display: flex;

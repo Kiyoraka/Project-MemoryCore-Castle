@@ -198,6 +198,12 @@ export async function open({ root = defaultRoot(), fresh = false, first = false,
   }
 }
 
+/** The companion's own door (castle-memory) to the practice memory, while its Castle is open. Answers with what it said. */
+export function door(at, args) {
+  const ran = spawnSync(EXE, ['--memory', ...args, '--memory-folder', at.memory], { cwd: at.home, env: practiceEnv(process.env, at, 0), encoding: 'utf8', timeout: 30000 })
+  return `${ran.stdout ?? ''}${ran.stderr ?? ''}`.trim()
+}
+
 /** Waits until HOME stands: the loading screen gone and nothing of it left. */
 export async function ready(page, limit = 40000) {
   const until = Date.now() + limit

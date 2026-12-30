@@ -63,13 +63,31 @@ function readSteps(lines) {
   return steps
 }
 
+// what a line begins when it is not the rest of the one before: a list's row, a table, a quote, a heading, a fence
+const BEGINS = /^\s*(?:[-*+]\s|\d+\.\s|[|>]|#{1,6}\s|```|-{3,}\s*$)/
+
+/** Words wrapped in the file at some width, each paragraph and each row on one line of its own; what is fenced stays. */
+export function unwrap(text) {
+  const out = []
+  let fenced = false
+  for (const line of text.split('\n')) {
+    const fence = /^\s*```/.test(line)
+    const before = out.at(-1)
+    const joins = !fenced && !fence && line.trim() && before?.trim() && !BEGINS.test(line) && !/^\s*(?:[|>]|#{1,6}\s|```|-{3,}\s*$)/.test(before)
+    if (joins) out[out.length - 1] = `${before.trimEnd()} ${line.trim()}`
+    else out.push(line)
+    if (fence) fenced = !fenced
+  }
+  return out.join('\n')
+}
+
 /** A section's lines as parts: { kind: 'text' | 'steps' | 'features' | 'picture', ... }. */
 export function partsOf(lines) {
   const out = []
   let text = []
   const close = () => {
     const words = text.join('\n').trim()
-    if (words && !/^-{3,}$/.test(words)) out.push({ kind: 'text', text: words.replace(/\n+-{3,}$/, '') })
+    if (words && !/^-{3,}$/.test(words)) out.push({ kind: 'text', text: unwrap(words.replace(/\n+-{3,}$/, '')) })
     text = []
   }
   for (let i = 0; i < lines.length; i += 1) {

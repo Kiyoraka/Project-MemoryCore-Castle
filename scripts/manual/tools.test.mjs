@@ -68,7 +68,7 @@ describe('what a picture may never show', () => {
   })
 
   it('lets the invented member, their folder and example addresses through', () => {
-    expect(privateIn('C:\\Users\\Rin\\Lyra\nrin@example.com\nMEMORYCORE v0.17.0 @ 19:17')).toEqual([])
+    expect(privateIn('C:\\Users\\Rin\\Lyra\nrin@example.com\nyou@gmail.com\nMEMORYCORE v0.17.0 @ 19:17')).toEqual([])
     // an example written with dots names nobody; a real folder after dots of its own still does
     expect(privateIn('or a path: C:\\Users\\...\\melody.mp3')).toEqual([])
     expect(privateIn('C:\\Users\\...sam\\notes')).toHaveLength(1)

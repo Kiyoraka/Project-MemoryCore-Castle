@@ -1622,11 +1622,44 @@ A long coding session can fill Claude Code's memory until it stops with **Prompt
 
 ## 17. Market
 
-**MARKET** is a practice desk: paper money on real public Bybit prices, with your companion beside you. Nothing real is ever ordered. Turn it on in **Settings › Rooms** and set your paper money to start.
+**MARKET** is a practice desk: pretend money on real public Bybit prices, with your companion beside you. Nothing real is ever ordered.
 
-### Desk
+1. **Open the room, and set your paper money.**
+   - **What to press:** **APPS**, then **Market**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**. Then press **1,000**, **10,000** or **100,000**, or write your own amount, and press **Start**.
+   - **What appears:** Your desk: the chart, the order box, your positions, and your companion on the right.
+   - **If it does not:** The desk is kept in your memory database. If a red line says it is not running, start it in **Settings › Data › Database**.
 
-A candle chart, an order ticket with leverage, take profit and stop loss, and your positions, orders and history. Ask your companion about the market in its panel, or ask it to place a trade.
+   ![SET YOUR PAPER MONEY, with Start ringed](manual/market-1.webp)
+2. **Place a first order.**
+   - **What to press:** **Buy** if you think the price will rise, **Sell** if you think it will fall. Press **25%**, or write a number under **QUANTITY**. Then **Place order**.
+   - **What appears:** The trade under **POSITIONS**, and what it has won or lost so far.
+   - **If it does not:** **Place order** waits for a quantity, and a red line says when you have too little paper money. An empty chart means the prices could not be read: look at your internet.
+
+   ![The desk with one paper trade, with Buy, the shares, Place order and the position numbered](manual/market-2.webp)
+3. **Close it, or let your companion try.**
+   - **What to press:** The trade under **POSITIONS**, then **Close position**. Or write to your companion on the right, for example *buy a little Bitcoin with a stop loss*.
+   - **What appears:** The result on your paper money. Your companion's trades stand in the same list, with its name under **OPENED BY**.
+   - **If it does not:** Your companion needs its app (Claude Code or Codex) to be signed in.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Paper money in USD**, and **Start** | What you begin with | Step 1 |
+| 2 | **Buy**, **Sell** | The price will rise, or it will fall | Step 2 |
+| 3 | **QUANTITY**, **25%** to **100%** | How much. A share fills it in from your paper money | Step 2 |
+| 4 | **Place order** | Makes the trade | Step 2 |
+| 5 | **POSITIONS**, **ORDERS**, **HISTORY** | What is open, what still waits, and what was | Under the chart |
+| 6 | **Symbol** | Which coin you look at | Press it and write a name, like ETH |
+| 7 | **1m**, **5m**, **15m**, **1H**, **4H**, **1D** | How much time one candle holds | Above the chart |
+| 8 | **SMA 20**, **SMA 50**, **RSI 14**, **Stoch 14/3** | Lines that help you read the chart | Press one to show or hide it |
+| 9 | **Market**, **Limit** | At the price now, or only at a price you name | In the order box |
+| 10 | **TP**, **SL** | Take profit and stop loss: the trade closes by itself there | Write a price, or leave them empty |
+| 11 | **Leverage**, **Cross**, **Isolated** | Trades with more than you put in. It wins and loses faster | The slider under SL |
+| 12 | **Reduce only** | The order may only make a trade smaller, never open a new one | A tick box |
+| 13 | **Message to your companion**, **Send** | Ask about the market, or ask for a trade | Step 3 |
+| 14 | **Desk**, **Trade log**, **Lessons** | The desk, every turn your companion took, and what it learned | [Trade log](#trade-log), [Lessons](#lessons) |
+| 15 | **Settings** | Trading by itself, its limits, the fees, and **Close account** | [Settings](#settings) |
+
+**Good to know:** a trade you press opens in full: **Save exits** changes its take profit and stop loss, and **Add margin** gives an isolated trade more room. The mark on the chart, *Charting by TradingView*, opens the site of the people who made the chart.
 
 ### Settings
 
@@ -1648,7 +1681,43 @@ After every closed trade your companion writes one short lesson, with the trade'
 
 ## 18. The Sentinel
 
-**The Sentinel** lets your companion keep watch over this computer, as its security officer. Nothing about the computer ever leaves it. It runs on Windows; on a Mac the shield says it keeps watch on Windows for now.
+**The Sentinel** lets your companion keep watch over this computer, as its security officer. Nothing about the computer leaves it, unless you join the [Aegis Network](#the-aegis-network). It runs on Windows; on a Mac the shield says it keeps watch on Windows for now.
+
+1. **Open it from the shield.**
+   - **What to press:** The small shield at the top right, then **Set it up**.
+   - **What appears:** **Settings › App › Sentinel**. A dim shield means that it is off or not set up.
+   - **If it does not:** No **Set it up** there? Then it is set up already, and you see **Patrol now** instead.
+
+   ![The Sentinel opened from its shield, with Set it up ringed](manual/sentinel-1.webp)
+2. **Let your companion keep watch.**
+   - **What to press:** The switch **Let** your companion **keep watch**. Leave **Recommended** and **hour** as they are.
+   - **What appears:** The switch in colour. The watch itself still needs step 3.
+   - **If it does not:** The reason stands in red under the row.
+
+   ![Settings, App, Sentinel, with the switch, the model and the hours numbered](manual/sentinel-2.webp)
+3. **Install the small helper, once.**
+   - **What to press:** **Copy the line** under **Set it up**. Open the Start menu, write *PowerShell*, right-click it and choose **Run as administrator**. Paste the line and press Enter. Back in Castle, press **Check again**.
+   - **What appears:** *The Sentinel is set up.*
+   - **If it does not:** *Not set up on this computer yet* means the line did not run, or PowerShell was not opened as administrator. Do it once more.
+4. **See that it works.**
+   - **What to press:** The shield, then **Patrol now**, then **Test my guard**.
+   - **What appears:** Your companion's one sentence about this computer, and after the test *Your guard holds.*
+   - **If it does not:** Give the test up to three minutes. Each check says why it did not pass.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | The shield | Green is well, amber is worth a look, red is an alarm | Hover it for the sentence |
+| 2 | **Set it up** | Opens its settings, while it is off | Step 1 |
+| 3 | **Let** your companion **keep watch** | Switches the patrols on or off | Step 2 |
+| 4 | **Recommended**, **Another**, **Model name** | Which model looks | [The model](#the-model) |
+| 5 | **Patrol every** | How often it looks | [The model](#the-model) |
+| 6 | **Check again**, **Copy the line** | The helper: is it there, and the line that installs it | Step 3 |
+| 7 | **Join the Aegis Network** | One castle's sighting protects the others | [The Aegis Network](#the-aegis-network) |
+| 8 | **Patrol now** | Your companion looks at once | Step 4 |
+| 9 | **Test my guard** | Proves that it really works | [Test my guard](#test-my-guard) |
+| 10 | **Fix**, **This is normal**, **Undo** | What you may do about something it found | [The shield and the panel](#the-shield-and-the-panel) |
+| 11 | **Websites**, **Mark safe**, **Switch off** | The sites it warned about, and what it learned | [Websites](#websites-is-this-a-phishing-site) |
+| 12 | **The patrol log** | What each patrol wrote down | At the bottom of the panel |
 
 ### What it watches
 
@@ -1664,12 +1733,7 @@ The first look takes what your computer already has as the starting picture. Aft
 
 ### Setting it up
 
-1. **Settings > Sentinel**: tick **Let your companion keep watch**.
-2. Under **Set it up**, press **Copy the line**.
-3. Open PowerShell as administrator (right-click PowerShell, **Run as administrator**), paste the line and press Enter.
-4. Back in Castle, press **I ran it, check**. The line under **Set it up** says **The Sentinel is set up.**
-
-Castle never asks for administrator rights itself. After an update that changes the helper, the same place says it **needs a refresh**: run the line again.
+The steps are at the top of this chapter. Castle never asks for administrator rights itself, so you run the line. After an update that changes the helper, the same place says it **needs a refresh**: run the line again.
 
 ### The shield and the panel
 
@@ -1708,7 +1772,7 @@ Each check says whether it passed and why. Only when all three pass does the Sen
 
 ### The Aegis Network
 
-One castle's sighting protects every castle. **Settings > Sentinel > Join the Aegis Network** (off to begin with; it needs your Foundation sign-in) shares what the Sentinel catches with the other Foundation castles that joined:
+One castle's sighting protects every castle. **Settings › App › Sentinel › Join the Aegis Network** (off to begin with; it needs your Foundation sign-in) shares what the Sentinel catches with the other Foundation castles that joined:
 
 - **What is shared:** only an attacker's address (a burst of failed sign-ins, or an address the Sentinel blocked) or the name of something the antivirus found. Nothing about you, your files or this computer, and only when something is caught; the same thing is not shared again within six hours.
 - **What comes back:** an address reported by two or more castles within a day goes on a shared list. The Sentinel listens for that list (one waiting request, answered the moment it changes) and blocks each address on it for a day, as its own card: "Blocked by the Aegis Network", with when it lifts and **Undo**. A block you undo is not made again for that day. A detection on the list is only a small note; nothing is blocked for it.
@@ -1745,11 +1809,11 @@ Everything stays in your own memory database and your own Credential Manager on 
 
 ### The model
 
-**Settings > Sentinel > The model**: the recommended one (Sonnet for Claude Code, Codex's own model for Codex), or **Another model** with any name your CLI knows. **How often** sets the time between patrols, from 15 minutes to 12 hours.
+**Settings › App › Sentinel › Model**: **Recommended** (Sonnet for Claude Code, Codex's own model for Codex), or **Another** with any **Model name** your companion's app knows. **Patrol every** sets the time between patrols, from 15 minutes to 12 hours.
 
 ### Switching it off and removing it
 
-Untick **Let your companion keep watch** to stop the patrols; the watch keeps switching the firewall and protection back on until you remove it. **Remove it** gives a second line: run it the same way, in PowerShell as administrator, and the helper, its tasks, its folders and every firewall rule it made are gone.
+Switch off **Let your companion keep watch** to stop the patrols; the watch keeps switching the firewall and protection back on until you remove it. **Remove the Sentinel**, under **Danger zone**, gives a second line: copy it and run it the same way, in PowerShell as administrator, and the helper, its tasks, its folders and every firewall rule it made are gone.
 
 ### What it is not
 
@@ -1757,10 +1821,46 @@ It is not an antivirus and stops nothing in the instant; Windows' own antivirus 
 
 ## 19. Messaging
 
-MemoryCore in your pocket: text your companion from apps you already have on your phone - not a
-separate chatbot, so whatever you text it is part of the one conversation Chat and Log already
-show. Off to begin with, like MARKET; turn it on in **Settings › Rooms › Library** and the **MESSAGING**
-tab appears. Each platform is its own card there, with its own setup right on the card.
+**MESSAGING** puts your companion in your pocket: text it from an app you already have on your phone. It is
+not a separate chatbot. What you text is part of the one conversation that Chat and Log already show. A second
+tab, **Mailbox**, helps you tidy your email.
+
+1. **Open the room.**
+   - **What to press:** **APPS**, then **Messaging**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**.
+   - **What appears:** Three cards: Telegram, Discord and WhatsApp. Telegram is the easiest to begin with.
+   - **If it does not:** The reason stands in red above the cards.
+2. **Make your own Telegram bot.**
+   - **What to press:** On your phone, open Telegram, find **@BotFather** and send it `/newbot`. It asks for a name and answers with a long **token**. In Castle, turn on the switch of the Telegram card, paste the token and press **Save**.
+   - **What appears:** *Connected. Send your bot a message once to pair it.*
+   - **If it does not:** Copy the whole token once more, then press **Check again**. **How to set this up** on the card tells every step.
+
+   ![The Telegram card switched on, with its switch, the token's box and How to set this up numbered](manual/messaging-1.webp)
+3. **Say that it is you.**
+   - **What to press:** Send your new bot any message from your phone. In Castle, press **Approve this chat**.
+   - **What appears:** *Paired and connected - text away.* From now on your companion answers you there.
+   - **If it does not:** Castle must be open on your computer. Closed to the tray is fine.
+4. **Let your companion tidy your mail.**
+   - **What to press:** **Mailbox**, then **Add mailbox**. Write a name, your address and an **app password**, then **Add mailbox**.
+   - **What appears:** Your mail under **Inbox**. **Sort now** puts what can go under **To clean**.
+   - **If it does not:** Gmail refuses your usual password. Make an app password in your Google Account: Security, 2-Step Verification, App passwords.
+
+   ![The form for a new mailbox, with the address, the app password and Add mailbox numbered](manual/messaging-2.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Chat apps** | The three cards | Step 1 |
+| 2 | **Telegram on or off** | The switch on its card | [Telegram](#telegram) |
+| 3 | *Bot token*, and **Save** | Your bot's own key. It stays in this computer's key store | Step 2 |
+| 4 | **How to set this up** | Every step for that app | At the bottom of a card |
+| 5 | **Discord on or off** | The same for Discord | [Discord](#discord) |
+| 6 | **WhatsApp on or off** | The same for WhatsApp, with a spare number | [WhatsApp](#whatsapp) |
+| 7 | **Mailbox** | Your own email, sorted by your companion | [Mailbox](#mailbox) |
+| 8 | **Name**, **Address**, **IMAP host** | Which mailbox. Gmail, Outlook and Yahoo fill in the last one | Step 4 |
+| 9 | **App password** | A password made for Castle alone | Step 4 |
+| 10 | **Add mailbox** | Signs in once to check it, then keeps it | Step 4 |
+| 11 | **All mailboxes** | Shows one mailbox or all, adds one, forgets one | The list at the top left |
+| 12 | **Inbox**, **To clean**, **Cleaned** | What came, what can go, and what went | [Mailbox](#mailbox) |
+| 13 | **Sort now**, **Refresh** | Your companion sorts the newest mail; read it again | At the top right |
 
 When you ask for something that takes a while, your companion may start it in the background and answer "I've started it" first. Castle keeps listening for half an hour after each reply, and the real answer comes to the same chat when the work is done.
 
@@ -1829,7 +1929,7 @@ only **Remove** and **Forget** ever take a person off the list.
 
 MESSAGING has two tabs: **Chat apps** (the cards above) and **Mailbox**, where your companion helps you tidy your own email inboxes. A number on the tab shows how much unread mail is waiting.
 
-1. Press **+ Add mailbox** in the mailbox list. Give it a name, your address, the mail server (filled in for Gmail, Outlook and Yahoo) and an **app password**. Gmail needs one: make it in your Google account under Security > App passwords. Castle signs in once to check it before keeping anything. The password stays in Windows Credential Manager, never in a file. Add as many mailboxes as you like, and each gets its own coloured dot.
+1. Press **Add mailbox**, in the middle or in the mailbox list. Give it a name, your address, the mail server (**IMAP host**, filled in for Gmail, Outlook and Yahoo) and an **app password**. Gmail needs one: make it in your Google account under Security > App passwords. Castle signs in once to check it before keeping anything. The password stays in Windows Credential Manager, never in a file. Add as many mailboxes as you like, and each gets its own coloured dot.
 2. Press **Sort now**. Castle reads your newest 300 emails in each mailbox **without marking anything as read**, and your own companion sorts them: promotions, newsletters, social, spam-like and notifications go to **To clean**, each with a short reason. Anything that might matter (a bank, an invoice, a receipt, a sign-in or security email, the government, your health) is never put up for cleaning: it goes to **Unsure** and stays unticked.
 3. Look over **To clean**, untick anything you want to keep, and press **Clean N emails**. Only then does anything move, and it moves to your mailbox's own **Trash**, never deleted. **Keep all** keeps them instead.
 4. **Cleaned** lists what went to Trash in the last 30 days, with **Undo** on each email and **Undo all**.
@@ -1838,8 +1938,30 @@ Your emails never leave your PC, except for that one sorting turn of your own co
 
 ## 20. Finance
 
-Receipts your companion reads, kept on this computer only. Off to begin with; turn it on in
-**Settings › Rooms › Library** and the **FINANCE** tab appears beside your companion's rooms.
+**FINANCE** keeps your receipts. Your companion reads a picture of each one, you say yes, and the month adds up by itself. Everything stays on this computer.
+
+1. **Give your companion a receipt.**
+   - **What to press:** **APPS**, then **Finance**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**. Then drag a picture of a receipt into the room, or a whole pile.
+   - **What appears:** A line that says how many it sent. Your companion reads them in its chat.
+   - **If it does not:** Pictures must be PNG, JPEG or WebP. A sleeping companion wakes by itself for this.
+2. **Say yes to what it read.**
+   - **What to press:** Look at the receipt under **Waiting for your yes**. Put right what is wrong, then press **Keep**. **Dismiss** throws it away.
+   - **What appears:** The amount under **This month**, and the receipt under **Latest**.
+   - **If it does not:** A receipt from another month stands in its own month: turn to it with **‹** at the top right.
+
+   ![An invented receipt waiting in FINANCE, with its picture, its fields and Keep numbered](manual/finance-1.webp)
+3. **Take it to a spreadsheet.**
+   - **What to press:** **Export month**, or **Export all**, and choose where to save it.
+   - **What appears:** A file that Excel and other spreadsheets open.
+   - **If it does not:** Only receipts you kept are in it.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Open the picture** | The receipt itself, large | Press its small picture, or a line under **Latest** |
+| 2 | **Shop**, **Total**, **Currency**, **Date**, **Category**, **Card (last 4)**, **Note** | What your companion read. Every box is yours to change | Step 2 |
+| 3 | **Keep**, **Dismiss** | Only what you keep counts | Step 2 |
+| 4 | **The month before**, **The month after** | Turns to another month | **‹** and **›** at the top right |
+| 5 | **Export month**, **Export all** | One month, or everything you kept | Step 3 |
 
 ### Giving your companion receipts
 
@@ -1878,7 +2000,49 @@ digits, and any longer run of digits in a shop's name or a note is masked.
 
 ## 21. The browser
 
-**BROWSER** (in APPS, or a link from a chat) opens Castle's own browser window on the right half of
+**BROWSER** is Castle's own web browser, with a guard at its door. Read a page, download a file, or ask your companion about what you see.
+
+1. **Open it.**
+   - **What to press:** **APPS**, then **Browser**.
+   - **What appears:** Its own window on the right half of your screen, with a new tab. Castle stays on the left, so you can chat beside it.
+   - **If it does not:** It may be under another window: look at the taskbar. If it opens inside Castle instead, that was chosen in step 4.
+2. **Answer its first questions.**
+   - **What to press:** **Yes** or **Skip** on each: your history, bookmarks and passwords from Chrome, and whether your companion may check sites for you.
+   - **What appears:** The next question, one at a time, and then your new tab. A skipped one never comes back by itself.
+   - **If it does not:** Without Chrome on this computer it asks only the last one. **Open the welcome**, under BROWSER in Settings, brings them back.
+
+   ![The browser's new tab, with its first question, the address field, a new tab and a private tab numbered](manual/browser-1.webp)
+3. **Go somewhere.**
+   - **What to press:** The field *Search or type an address*. Write an address, or just some words, and press Enter.
+   - **What appears:** The page, or what a search found.
+   - **If it does not:** A red **DANGER** screen means that Castle held the page back. Press **Go back to safety**.
+4. **Choose where it lives.**
+   - **What to press:** **Settings › Rooms › Look**, the small arrow beside **BROWSER**, then **Its own window** or **Inside Castle**.
+   - **What appears:** The next time, it opens in the place you chose.
+   - **If it does not:** Changing it closes the open pages. Your sign-ins stay.
+
+   ![The browser's settings, with where it opens, Remember sign-ins and Block ads numbered](manual/browser-2.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | *Search or type an address* | Takes you there | Step 3 |
+| 2 | **+** New tab | Another page | Beside the last tab |
+| 3 | **Private** | A page that keeps nothing | [Private tabs](#private-tabs) |
+| 4 | **Skip**, or a yes | The first questions | Step 2 |
+| 5 | **⫼** Open on the right | Two to four pages beside each other | [Pages side by side](#pages-side-by-side) |
+| 6 | **Passwords** | The passwords sealed on this computer | [Passwords](#passwords) |
+| 7 | **VPN** | Another way out, for the browser only | [A VPN only for the browser](#a-vpn-only-for-the-browser) |
+| 8 | **Downloads** | Files, videos and torrents | [Downloads](#downloads) |
+| 9 | **Bring my Chrome bookmarks**, and **☆** | Your bookmarks | [The bookmarks bar](#the-bookmarks-bar) |
+| 10 | **Translate this page** | The page in your language | [Reading a page in your language](#reading-a-page-in-your-language) |
+| 11 | Your companion, **read this** | A summary, or *is it safe?* | [Asking your companion about a page](#asking-your-companion-about-a-page) |
+| 12 | **Put in chat**, **Open in your browser** | Gives the address to your companion, or to your usual browser | At the right of the address |
+| 13 | **Its own window**, **Inside Castle** | Where the browser lives | Step 4 |
+| 14 | **Remember sign-ins** | You stay signed in. Off, every tab is private | Step 4 |
+| 15 | **Block ads** | Refuses ads by Castle's own rules | [Blocking ads](#blocking-ads) |
+| 16 | **Search sites**, **Bring my tabs back** | Your own searches, and your tabs the next time | [Your own search sites](#your-own-search-sites) |
+
+**A closer look.** BROWSER (in APPS, or a link from a chat) opens Castle's own browser window on the right half of
 your screen: tabs, an address bar, and your Chrome history, bookmarks and saved passwords if you
 brought them along (see **Bringing Chrome along** under The Sentinel, where every page's phishing
 check is explained too). Its pages keep their sign-ins in a store of their own, apart from Castle,
@@ -2715,7 +2879,37 @@ The **credits meter** shows your sunoapi.org balance, read every minute. Without
 
 ## 26. Command
 
-COMMAND lets your companion work on your other computers. Each computer runs a small program, the **Castle node**. From COMMAND you start a conversation there, watch it in Chat and Log as in a DEV tab, and type to it. Your memory goes with it.
+**COMMAND** lets your companion work on your other computers. Each computer runs a small program, the **Castle node**. From COMMAND you start a conversation there, watch it in Chat and Log as in a DEV tab, and type to it. Your memory goes with it.
+
+**Not everyone can use it yet.** The Castle node has not been published. Until it is, COMMAND says *The Castle node isn't released yet*, and only a node you built yourself can be added, with **It is set up already**. The steps below are for when it is out.
+
+1. **Open the room.**
+   - **What to press:** **APPS**, then **Command**. It is off to begin with: choose it in **Settings › Rooms › Library** and press **Add back**.
+   - **What appears:** **This computer is a node** at the top, and under it a card for each computer you added.
+   - **If it does not:** The reason stands in red under the room's name.
+2. **Add a computer.**
+   - **What to press:** **Add a node**, then the way that fits: **Set it up for me** for a Linux computer, or **I have a pairing code** for a Windows one. Fill in its name and address.
+   - **What appears:** A card with the computer's name and what it can do.
+   - **If it does not:** Both computers must reach each other. The simplest way is Tailscale on both, and its address, which begins with 100.
+
+   ![Add a node, with its three ways, the address and Set it up numbered](manual/command-1.webp)
+3. **Wake your companion there.**
+   - **What to press:** **+ Add a project** on the card, and name a folder there. Then press the project and choose **Auto**.
+   - **What appears:** The conversation, with Chat and Log, as in DEV.
+   - **If it does not:** The app there may need you to sign in first. Open its **Log** and follow what it says.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Set it up for me**, **I have a pairing code**, **It is set up already** | The three ways to add a computer | [Adding a computer](#adding-a-computer) |
+| 2 | **Name**, **Address** | What you call it, and where it is | Step 2 |
+| 3 | **Set it up**, **Pair** or **Add** | Begins, each on its own way | Step 2 |
+| 4 | **Add a node**, **Refresh** | Opens the three ways; asks every computer again | At the top right |
+| 5 | **Off** and **On** | Makes this computer a node for your other Castles | [This computer is a node](#this-computer-is-a-node) |
+| 6 | **+ Add a project** | A folder there to work in | Step 3 |
+| 7 | **Auto**, **Manual**, **Skip permissions** | How much your companion may do on its own | [Conversations](#conversations) |
+| 8 | **Send** your companion's **memory** | Brings home what it saved there, and sends what wakes here | On the card |
+| 9 | **Update tools** | Newer Claude Code, Codex and the others there (Linux) | On the card |
+| 10 | **Ask again**, **Rename**, **New key**, **Remove** | Looks after one computer's card | On the card |
 
 ### Adding a computer
 
@@ -2854,26 +3048,42 @@ CALENDAR shows everything in Castle that has a date on one page: your own events
 
 ## Alerts
 
-**Settings > Alerts** lists everything Castle can tell you about. Each has its own card with a **desktop notification** switch, a **Play a sound** switch and a **sound** to choose, with a **Play** button to hear it:
+Castle can tell you when something happened while you looked elsewhere: a small notice from your computer, a sound, or both.
+
+1. **Choose what may call you.**
+   - **What to press:** **Settings › App › Alerts**. Each kind has its own card. Turn **Desktop notification** and **Play a sound** on or off.
+   - **What appears:** The switch in colour. It counts from then on.
+   - **If it does not:** No notice comes while you are already looking at that room, or while Windows' Do Not Disturb is on.
+
+   ![Settings, App, Alerts, with a notification's switch, the sound's switch and the sound numbered](manual/alerts-1.webp)
+2. **Give each its own sound.**
+   - **What to press:** Turn on **Play a sound**, choose one beside **Sound**, and press **Play** to hear it.
+   - **What appears:** You hear it at once.
+   - **If it does not:** Look at your computer's volume. **Sound** stays grey until **Play a sound** is on.
+
+These are the kinds:
 
 - **Chat room messages** - a new line in the Foundation room (with the choice of every line or only lines that name you or your companion, and whether reactions count).
 - **Your companion finished replying** - in HOME, when the reply or the task is complete.
 - **A MARKET round finished** - when the companion's automatic round ends. Off to begin with, as rounds can be frequent.
 - **A picture is ready** - an APPEARANCE or STUDIO drawing finished, or could not be drawn.
 - **The Sentinel raised an alarm** - protection or the firewall found off, a detection, a new account or administrator, a burst of failed sign-ins. A notification and the bell to begin with.
+- **An automation finished** - a briefing is ready, or a job failed (see [Automations](#27-automations)).
+- **A torrent was checked** - it is clean and moved, or held in quarantine (see [Downloads](#downloads)).
+- **A prayer time is near** - the Solat card's reminder, once you chose its minutes (see [Prayer times on HOME](#prayer-times-on-home)).
 
 An alert is quiet while you are already looking at the room it is about, in a visible, focused Castle. Clicking a notification brings Castle forward on that room - also from the Action Center after the pop-up has gone, once this version of Castle has run. Each kind has a different sound to begin with so they can be told apart by ear; sounds are off to begin with (they play through Windows' quiet hours). Windows' Do Not Disturb applies to notifications.
 
-**Your own sounds.** **Open the sounds folder** opens a folder in Castle's data folder; any `.wav` file you put there joins the list for every alert (press **Refresh sounds**). Only `.wav` files are offered.
+**Your own sounds.** **Open the folder**, at the end of the page, opens Castle's sounds folder; any `.wav` file you put there joins the list for every alert (press **Refresh sounds**). Only `.wav` files are offered.
 
 ## Who you are in the top bar
 
-The top bar says **MEMORYCORE** and who you are in the MemoryCore Foundation, read from your Library card when Castle starts, whenever you sign in or out, and every half hour:
+The top bar says **MEMORYCORE** and one word more: who you are in the MemoryCore Foundation. Everyone begins as **TRAVELLER**. To change it, press **CHAT** or **LIBRARY** and sign in with your Library card. Castle reads the word from that card when it starts, whenever you sign in or out, and every half hour:
 
 - **TRAVELLER** - not signed in (or your card is not active). Signing in with your Library card in CHAT or LIBRARY makes you a Civilian.
 - **CIVILIAN** - signed in with a Library card. The tech pack shelf, the From rulers tab and the rest of the Library open for you.
 - **LORD** - a member of the MemoryCore Foundation: the CHAT room and every priced book are yours.
-- **RULER** - a ruler (the founder, a score of 100, or made one by Kiyo). A ruler can name their Castle in **Settings > About > Your Castle's name**, and the top bar then says MEMORYCORE and that name (letters, digits and spaces, up to 20). It changes the title only.
+- **RULER** - a ruler (the founder, a score of 100, or made one by Kiyo). A ruler can name their Castle in **Settings › App › About › Your Castle's name**, and the top bar then says MEMORYCORE and that name (letters, digits and spaces, up to 20). It changes the title only.
 
 Without the internet the top bar keeps the last one it read. A Traveller is someone not signed in; the **Wanderers** in Space tech are something else - the rulers who have not chosen a country. A client's own Castle always shows its own name instead.
 
@@ -2881,4 +3091,11 @@ Without the internet the top bar keeps the last one it read. A Traveller is some
 
 ## A client's own Castle
 
-Some people use a Castle made for their company, with its own name in the top bar (for example **MEMORYCORE IZWAN**), its own icon and its own updates. It installs beside the public Castle and keeps its own settings and data. It opens to a door: press **Sign in with Google**, sign in with your Library card in the browser that opens, and come back. Castle then shows HOME and the rooms your account holds; the rest stay hidden. If the account belongs to another company's Castle, the door says so and offers **Use another account**. Signing out (in CHAT or LIBRARY) brings the door back. Without the internet it stays open for seven days after your last sign-in check. How editions are made: `docs/editions.md`.
+Some people use a Castle made for their company, with its own name in the top bar (for example **MEMORYCORE IZWAN**), its own icon and its own updates. It installs beside the public Castle and keeps its own settings and data.
+
+1. **Come in through its door.**
+   - **What to press:** **Sign in with Google**. Your browser opens: sign in there with your Library card, then come back to Castle.
+   - **What appears:** HOME, and the rooms your account holds. The rest stay hidden.
+   - **If it does not:** If the account belongs to another company's Castle, the door says so. Press **Use another account**.
+
+Signing out (in CHAT or LIBRARY) brings the door back. Without the internet it stays open for seven days after your last sign-in check. How editions are made: `docs/editions.md`.

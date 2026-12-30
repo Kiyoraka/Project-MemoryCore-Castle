@@ -4,6 +4,9 @@ export const ARTIFACTS = 'https://claude.ai/code/artifacts'
 // servers that answer a database client, not a web page
 const NOT_PAGES = new Set(['mysqld', 'postgres', 'redis-server', 'mongod'])
 
+// Windows names a program with its ending: mysqld.exe
+const isPage = (program) => !NOT_PAGES.has(String(program ?? '').toLowerCase().replace(/\.exe$/, ''))
+
 const folderName = (folder) => String(folder ?? '').split(/[\\/]/).filter(Boolean).pop() ?? ''
 
 /** The new tab's shortcuts: Artifacts, then each live web server once ('blank': none). */
@@ -12,7 +15,7 @@ export function newTabShortcuts(servers, setting) {
   const out = [{ name: 'Artifacts', url: ARTIFACTS, letter: 'A' }]
   const seen = new Set()
   for (const server of servers ?? []) {
-    if (!server?.port || seen.has(server.port) || NOT_PAGES.has(server.program)) continue
+    if (!server?.port || seen.has(server.port) || !isPage(server.program)) continue
     seen.add(server.port)
     const name = `${folderName(server.folder) || 'Server'} :${server.port}`
     out.push({ name, url: `http://localhost:${server.port}`, letter: name[0].toUpperCase() })

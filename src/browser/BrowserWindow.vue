@@ -1061,6 +1061,7 @@ onBeforeUnmount(() => {
   color: var(--text);
   font: inherit;
   font-size: 13px;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .shortcut:hover {

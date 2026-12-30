@@ -291,6 +291,17 @@ h2 {
   color: var(--text-dim);
 }
 
+.fields input {
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--widget-background);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
 .fields .wide {
   grid-column: 1 / -1;
 }

@@ -9,6 +9,7 @@ describe('the new-tab page', () => {
     { port: 3000, folder: null, program: 'node' },
     { port: 5173, folder: '/Users/w/Code/montee', program: 'node' },
     { port: 3306, folder: null, program: 'mysqld' },
+    { port: 3307, folder: null, program: 'mysqld.exe' },
   ]
 
   it('shows Artifacts first, then each live web server once (no databases)', () => {

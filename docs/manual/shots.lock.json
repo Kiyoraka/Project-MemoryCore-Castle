@@ -56,5 +56,16 @@
   "apps-1": "c558ad579d0f8798",
   "apps-2": "f140dccf371c9aa2",
   "apps-3": "0aa3cc20eb4f8040",
-  "apps-4": "13932342d3e1314b"
+  "apps-4": "13932342d3e1314b",
+  "market-1": "8470a1ad6a843c9c",
+  "market-2": "ae9d860a28d0ae07",
+  "sentinel-1": "df2d941f172e87f6",
+  "sentinel-2": "3158ff3e3d40bbb6",
+  "messaging-1": "81550c2909b6c842",
+  "messaging-2": "3c3a8402d5fa2320",
+  "finance-1": "8ade1e4f7af28fa3",
+  "command-1": "f79d65fc37a96cce",
+  "alerts-1": "7dcf8ec715258a88",
+  "browser-2": "e9d342cc1c40e860",
+  "browser-1": "cd291da037427eee"
 }
