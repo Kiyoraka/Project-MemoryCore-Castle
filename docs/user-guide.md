@@ -2334,7 +2334,7 @@ All of that is free and happens on your computer. Only one thing costs money: **
 
 ### From DEV
 
-In a DEV tab's **FILES**, a PNG, JPG or WebP inside your project has a **→photo** button: it opens the picture in PHOTO, and a **Save back to <file>** button writes your changes into the project's file. The first save back keeps the old file beside it as a .bak copy (`logo.bak.png` for `logo.png`). A project's terminal can hand a picture to PHOTO too (Castle's `--photo-edit` door word), and your companion edits it with the free tools only and saves it back.
+In a DEV tab's **FILES**, a PNG, JPG or WebP inside your project has a **→photo** button: it opens the picture in PHOTO, and a **Save back to <file>** button writes your changes into the project's file. The first save back keeps the old file beside it as a .bak copy (`logo.bak.png` for `logo.png`). The button always belongs to the picture you see: when another one could not be opened, or you open one while a change is still being made, nothing is written over the wrong file. A project's terminal can hand a picture to PHOTO too (Castle's `--photo-edit` door word), and your companion edits it with the free tools only and saves it back.
 
 PHOTO does not open RAW or CMYK files yet. Your photos stay on your computer; the only places a photo goes are your own AI when you ask your companion, and your image provider when you ask for something new to be drawn.
 
