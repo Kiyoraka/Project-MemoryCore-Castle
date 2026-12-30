@@ -186,9 +186,15 @@ pub fn parse_eleven(answer: &Value) -> (Option<f64>, Option<f64>, Option<i64>) {
     )
 }
 
+/// Whether ElevenLabs refused only because the key may not read the plan: it knows the key, which
+/// was made without User: Read.
+pub fn eleven_plan_closed(body: &str) -> bool {
+    body.contains("user_read")
+}
+
 /// What an ElevenLabs refusal means: a key made for voices only cannot read the plan.
 pub fn eleven_refusal(status: u16, body: &str) -> String {
-    if body.contains("user_read") {
+    if eleven_plan_closed(body) {
         "This ElevenLabs key can make voices but cannot read the plan. Give it User: Read on elevenlabs.io (API keys).".into()
     } else if status == 401 {
         "ElevenLabs refused this key. Check it in Settings > Keys.".into()

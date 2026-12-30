@@ -376,10 +376,19 @@ pub fn test(account: &str) -> KeyTest {
     let request = if header == "bearer" { request.bearer_auth(&key) } else { request.header(header, &key) };
     match request.send() {
         Ok(response) if response.status().is_success() => said(true, "The key works."),
-        Ok(response) if response.status().as_u16() == 401 || response.status().as_u16() == 403 => said(false, "The service refused this key. Check it and save it again."),
+        Ok(response) if response.status().as_u16() == 401 || response.status().as_u16() == 403 => refused(account, &response.text().unwrap_or_default()),
         Ok(response) => said(false, &format!("The service answered {}. Try again later.", response.status().as_u16())),
         Err(_) => said(false, "The service could not be reached. Check the internet connection."),
     }
+}
+
+/// What a 401 or 403 means. ElevenLabs refuses the account page to a key made without User: Read, and
+/// says so: that key is known there, so it passes, and only the plan stays unread.
+fn refused(account: &str, body: &str) -> KeyTest {
+    if account == "elevenlabs" && crate::credits::eleven_plan_closed(body) {
+        return KeyTest { ok: true, message: "ElevenLabs knows this key, but it cannot read your plan. For the credit widget, give it User: Read on elevenlabs.io (API keys).".into() };
+    }
+    KeyTest { ok: false, message: "The service refused this key. Check it and save it again.".into() }
 }
 
 /// Google takes its key in the address: the free list of lists answers 200 for a good key.
@@ -397,6 +406,18 @@ fn google_test(key: &str) -> KeyTest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_elevenlabs_key_that_cannot_read_the_plan_passes_with_a_note() {
+        let closed = r#"{"detail":{"status":"missing_permissions","message":"The API key you used is missing the permission user_read to execute this operation."}}"#;
+        let known = refused("elevenlabs", closed);
+        assert!(known.ok, "ElevenLabs knows the key");
+        assert!(known.message.contains("User: Read"), "{}", known.message);
+        let wrong = refused("elevenlabs", r#"{"detail":{"status":"invalid_api_key","message":"Invalid API key"}}"#);
+        assert!(!wrong.ok, "a wrong key is still refused");
+        assert!(!refused("elevenlabs", "").ok, "a refusal without a reason is a refusal");
+        assert!(!refused("openai", closed).ok, "the reason is ElevenLabs' own");
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
