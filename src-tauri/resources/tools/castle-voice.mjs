@@ -3,6 +3,7 @@
 //   node castle-voice.mjs --text "<line, or a path to a UTF-8 text file>" --out-file <path.mp3>
 //                         [--voice-id <ElevenLabs voice id>]
 //                         [--what-if-cost]             # print the estimate, no request
+//   Without --voice-id: the voice chosen in Settings > Keys (CASTLE_VOICE_ID), else the default.
 //   (the PowerShell names -Text, -OutFile, -VoiceId, -WhatIfCost work too)
 //
 // Uses ElevenLabs text-to-speech (eleven_multilingual_v2) with ELEVENLABS_API_KEY.
@@ -12,11 +13,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as c from './castle-common.mjs';
 
+const chosen = (process.env.CASTLE_VOICE_ID ?? '').trim();
+
 const SPEC = {
   params: {
     Text: { type: 'string', mandatory: true },
     OutFile: { type: 'string', mandatory: true },
-    VoiceId: { type: 'string', default: '21m00Tcm4TlvDq8ikWAM' },
+    VoiceId: { type: 'string', default: /^[A-Za-z0-9]{1,64}$/.test(chosen) ? chosen : '21m00Tcm4TlvDq8ikWAM' },
     WhatIfCost: { type: 'switch' },
   },
   positional: ['Text', 'OutFile', 'VoiceId'],

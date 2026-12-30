@@ -189,6 +189,7 @@ fn wake(app: &AppHandle, store: &SettingsStore, hosts: &DevHosts, slot: usize, c
     // the member's own variables first: whatever Castle sets after them wins
     let mut vars = crate::launch::own_variables(&settings);
     vars.extend(env::session_env(settings.cli, &|name| key::load(name), &session::tools_folder(app), env::NodePlace::Last));
+    vars.extend(env::voice_env(settings.voice_id.as_deref()));
     if let Ok(dir) = app.path().resource_dir() {
         vars.push(("CASTLE_STYLES".into(), dir.join("styles").display().to_string()));
     }

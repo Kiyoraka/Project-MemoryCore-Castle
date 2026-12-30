@@ -9,6 +9,7 @@ export const PANE_PAGES = {
   'settings/LaunchPane.vue': 'companion',
   'settings/ChatPane.vue': 'chat',
   'settings/KeysPane.vue': 'keys',
+  'settings/VoicePane.vue': 'keys',
   'settings/EnvironmentPane.vue': 'environment',
   'AlertsPane.vue': 'alerts',
   'SentinelSettings.vue': 'sentinel',

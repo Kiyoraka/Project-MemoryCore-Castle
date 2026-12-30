@@ -48,7 +48,7 @@ function report(ok, name, detail = '') {
 /** Runs one helper in a fresh Node with a controlled environment. */
 function run(script, args, setEnv = {}, { cwd, nodeArgs = [], stdin } = {}) {
   const env = { ...process.env };
-  for (const k of [...keyNames, 'CASTLE_IMAGE', 'CASTLE_CLI', 'CASTLE_SPEND_DIR', 'CASTLE_STYLES', 'APPDATA']) delete env[k];
+  for (const k of [...keyNames, 'CASTLE_IMAGE', 'CASTLE_CLI', 'CASTLE_SPEND_DIR', 'CASTLE_STYLES', 'CASTLE_VOICE_ID', 'APPDATA']) delete env[k];
   env.CASTLE_APP_DATA_DIR = appData;
   env.CASTLE_TOOLS = here;
   env.CASTLE_NO_NETWORK = '1';
@@ -535,10 +535,16 @@ try {
   r = await mock('castle-voice.mjs', ['-Text', 'Good evening.', '-OutFile', voice], { ELEVENLABS_API_KEY: fakeKey });
   call = seen.findLast((s) => s.path.includes('/text-to-speech/'));
   report(resultOk(r, voice) && fs.readFileSync(voice, 'utf8') === 'ID3-fake-audio' && call.headers['xi-api-key'] === fakeKey && call.path.endsWith('/21m00Tcm4TlvDq8ikWAM'), 'mock voice: the line is spoken and saved', `exit ${r.code}: ${r.out}`);
+  const mine = { ELEVENLABS_API_KEY: fakeKey, CASTLE_VOICE_ID: 'preferred1' };
+  const spokenBy = () => seen.findLast((s) => s.path.includes('/text-to-speech/')).path.split('/').pop();
+  r = await mock('castle-voice.mjs', ['-Text', 'Good evening.', '-OutFile', path.join(out, 'mock', 'mine.mp3')], mine);
+  report(r.code === 0 && spokenBy() === 'preferred1', 'mock voice: the preferred voice speaks when none is named', `exit ${r.code}: ${r.out}`);
+  r = await mock('castle-voice.mjs', ['-Text', 'Good evening.', '-OutFile', path.join(out, 'mock', 'named.mp3'), '-VoiceId', 'named2'], mine);
+  report(r.code === 0 && spokenBy() === 'named2', 'mock voice: a named voice wins over the preferred one', `exit ${r.code}: ${r.out}`);
   const badVoice = path.join(out, 'mock', 'bad.mp3');
   r = await mock('castle-voice.mjs', ['-Text', 'Hello there.', '-OutFile', badVoice, '-VoiceId', 'bad-voice'], { ELEVENLABS_API_KEY: fakeKey });
   report(r.code === 1 && /Error: the voice request failed: HTTP 422 - voice not found/.test(r.out) && !exists(badVoice), 'mock voice: a refusal exits 1 and leaves no file', `exit ${r.code}: ${r.out}`);
-  report(spendLines('seedance') === 1 && spendLines('suno') === 1 && spendLines('elevenlabs') === 1 && spendLines('openai') === 4, 'mock: one spend line per real render, none for failures');
+  report(spendLines('seedance') === 1 && spendLines('suno') === 1 && spendLines('elevenlabs') === 3 && spendLines('openai') === 4, 'mock: one spend line per real render, none for failures');
 } finally {
   server.close();
 }
