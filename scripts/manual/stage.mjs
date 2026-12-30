@@ -24,7 +24,7 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 /** The newest change to what the practice Castle is built from, in milliseconds. */
 function newestSource() {
-  const listed = spawnSync('git', ['ls-files', '-co', '--exclude-standard', 'src', 'src-tauri/src', 'src-tauri/resources', 'index.html', 'package-lock.json', 'src-tauri/Cargo.lock'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const listed = spawnSync('git', ['ls-files', '-co', '--exclude-standard', 'src', 'src-tauri/src', 'src-tauri/resources', 'scriptorium/src', 'index.html', 'package-lock.json', 'src-tauri/Cargo.lock'], { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   return Math.max(...listed.stdout.split('\n').filter((f) => f && !/\.test\.js$/.test(f)).map((f) => statSync(join(repo, f), { throwIfNoEntry: false })?.mtimeMs ?? 0))
 }
 

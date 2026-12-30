@@ -460,7 +460,7 @@ Once your memory is in the database (Settings > Database > **Move in**), your wo
 
 What stays a file: the pictures, audio and video themselves, your `.env`, Castle's block in CLAUDE.md and AGENTS.md, each skill's short note, and WORLD's worlds (a world's folder is what its 3D helper and My tech read).
 
-**Private files stay out.** Moving in never takes a private file: a name ending `.local.md` (where many people keep keys and passwords), an `.env` file, or anything your memory folder's `.gitignore` leaves out. They stay where they are, are never copied into the database or its backup, and the move-in preview names them (*kept out (private)*). Diary pages named with their date and more (`2026-11-27-journal.md`) are read with that date, and a reminder written as a checkbox comes in open (`- [ ]`) or done (`- [x]`) by its box.
+**Private files stay out.** Moving in never takes a private file: a name ending `.local.md` (where many people keep keys and passwords), an `.env` file, or anything your memory folder's `.gitignore` leaves out. They stay where they are, are never copied into the database or its backup, and the move-in preview names them (*kept out (private)*). What lies **outside** your memory folder stays there too, even when a folder link in it or your project list leads to it: Castle never reads or deletes it, and the preview says so (*outside your memory folder*). Diary pages named with their date and more (`2026-11-27-journal.md`) are read with that date, and a reminder written as a checkbox comes in open (`- [ ]`) or done (`- [x]`) by its box.
 
 **Bringing it back from your backup.** When your backup holds a memory and this computer's database has none, **Settings > Data > Database** offers **Restore from my backup**. A backup made by an older Castle comes back too, and is brought up to today by itself. What the database held before is kept first, in your memory folder as `backup/before-restore-<date and time>.sql`, on this computer only; Castle shows its place when it is done. If a restore is cut off half way, press **Restore from my backup** again. A backup file that is itself cut short is refused, and nothing is changed.
 
@@ -2269,7 +2269,8 @@ ring while something is running) opens its panel beside the pages:
 on TORRENTS and press **Add**, or press **File…** for a `.torrent` from this computer. A magnet link
 you click on a page, or a `.torrent` a page downloads, goes there by itself and the panel opens on it.
 Each torrent downloads into its own folder, `Castle Torrents/Quarantine` inside your downloads folder,
-and nothing it brings leaves that folder before the Sentinel has looked: when it finishes, it stops
+and nothing it brings leaves that folder before the Sentinel has looked. A torrent with a file name that
+could lead to another place on your computer is refused before anything is written. When it finishes, it stops
 at once (Castle never seeds: parts go to others only while it downloads), the Sentinel reads its file list (a program
 hidden in a film, an album, a font pack or a book, a name that hides its real ending, an empty film),
 opens no archive but notices a password-locked one, and Windows Defender scans the folder. With no
@@ -3092,7 +3093,7 @@ Each job is three choices: when it starts, what it does, and who is told.
 | What it does | |
 |---|---|
 | **Companion briefing** | Asks your companion one thing, apart from your own talk and with no tools. It may read your reminders, projects and work log |
-| **Approved program** | Starts a program you allowed in **Settings › Connect › Automations** |
+| **Approved program** | Starts a program you allowed in **Settings › Connect › Automations**. Its **Environment** box takes plain values; a name that makes programs load other code, such as `PATH`, is refused |
 | **Castle action** | Backs up your memory to a folder, saves it as Markdown, adds a reminder or a task, checks the database, wakes your companion, asks for a diary save, or tells you something on HOME |
 | **HTTP request** | Calls one fixed web address |
 
@@ -3207,6 +3208,10 @@ When something breaks in Castle's own code, it can tell us without your help. Th
 - **Ask me first** shows a small card each time: **Send**, **Not now** or **Always send**.
 - **By itself** shows what it is about to send for twelve seconds, with **Do not send**. Then it goes. At most five a day.
 - **Never** sends nothing and asks nothing.
+
+### A security problem
+
+What you send with the bug is public, for everyone to read. If you found a way to reach somebody's memory, keys or files, tell us in private instead: open Castle's page on GitHub, then **Security**, then **Report a vulnerability**. Only we and you can read it. When it is mended you are named for it, if you like.
 
 ### GitHub in a few words
 

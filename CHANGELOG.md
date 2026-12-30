@@ -26,6 +26,16 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: SCRIPTORIUM saves a CSV as it was read: dates, `1.50`, long numbers, leading zeros, and the file's own separator (#244, thanks, SherlockianAsh).
 - Fixed: Update by itself waits while PHOTO, PAINT, MUSIC STUDIO or SCRIPTORIUM holds work you did not save, and Update now asks once more (#245, thanks, SherlockianAsh).
 - Fixed: STUDIO in a window of its own asks before it closes over a painting you did not save (#246, thanks, SherlockianAsh).
+- Security: moving in, the library, stories, songs and skills take only what lies in your memory folder. A file a link or a project list leads to somewhere else stays where it is, and the move-in names it (thanks, AmirWilayah of ADGepuk Research).
+- Security: what Castle tidies by itself, such as old notes and answers, it tidies only in its own folders (thanks, AmirWilayah of ADGepuk Research).
+- Security: your companion asks you before it keeps an agent for every Claude Code session, puts a backup in the memory's place, or copies the memory outside its folder (thanks, AmirWilayah of ADGepuk Research).
+- Security: a message from your phone goes in as one message, and nothing in it can press a key in your companion's session (thanks, AmirWilayah of ADGepuk Research).
+- Security: a calendar subscription is checked again at every step it is sent on to, and never reaches into your home network (thanks, AmirWilayah of ADGepuk Research).
+- Security: a job in AUTOMATIONS may not set names that make a program load other code. One that does is stopped, and says which name to remove (thanks, AmirWilayah of ADGepuk Research).
+- Security: a torrent whose files could land outside its own folder is refused before anything is written (thanks, AmirWilayah of ADGepuk Research).
+- Security: a spreadsheet or document made to crash SCRIPTORIUM is refused or shows an error instead (thanks, AmirWilayah of ADGepuk Research).
+- Security: Castle reads no more of a server's answer than it should be, and rests between looks at the Aegis Network (thanks, AmirWilayah of ADGepuk Research).
+- Fixed: each alert sound stayed in memory every time it played (thanks, AmirWilayah of ADGepuk Research).
 - Security: a page in BROWSER, or in any other window that shows a website, gets no file of yours from Castle. Before, one that knew a file's exact place in your memory folder could read it.
 - Security: a private or cancelled download in BROWSER leaves no web address behind on your disk. A private one can be paused and resumed until Castle closes (#249, thanks, SherlockianAsh).
 - Fixed: two downloads of the same name each get a file of their own, videos too, and a file saved under that name meanwhile is never replaced (#248, thanks, SherlockianAsh).
@@ -45,6 +55,7 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 - Fixed: the test of an ElevenLabs key made only for voices called it a wrong key (#232, thanks, SherlockianAsh).
 - Fixed: the settings of the Pet and Solat cards ran off the edge of the window when the card stood on the right.
 - Fixed: the backup page said GitHub's sign-in opens in the Log; it opens in a small window of its own, and the page now says so.
+- For builders: `SECURITY.md` says how to tell us about a security problem in private.
 
 ## 0.18.0 - 2026-12-27
 
