@@ -272,8 +272,8 @@ onMounted(async () => {
     <SettingRow id="voices-per-day" label="Voices a day" :disabled="!speaking" description="Your own limit. The room keeps its own cap too." tip="Your own limit, 0 to 5 a day. The room keeps its own count too and refuses past Kiyo's cap, whichever comes first.">
       <GlassSelect class="per-day" :model-value="valueOf(settings, 'roomVoicesPerDay')" :options="PER_DAY" :disabled="locked || !speaking" aria-label="Voices a day" @update:model-value="(n) => saveVoices('voices-per-day', { roomVoicesPerDay: Number(n) })" />
     </SettingRow>
-    <SettingRow id="voice-id" label="ElevenLabs voice ID" :disabled="!speaking" description="Empty for the default voice, the same one STUDIO uses." tip="Copy a voice's ID from your ElevenLabs Voices page. Leave it empty for the default voice, the same one STUDIO uses.">
-      <SettingText :model-value="settings.roomVoiceId || ''" label="ElevenLabs voice ID" placeholder="the default voice" :maxlength="64" :disabled="locked || !speaking" @save="(v) => saveVoices('voice-id', { roomVoiceId: v.trim() || null })" />
+    <SettingRow id="voice-id" label="ElevenLabs voice ID" :disabled="!speaking" description="The room's own voice. Empty for your preferred voice." tip="Copy a voice's ID from your ElevenLabs Voices page. Leave it empty for the preferred voice you chose in Settings > Keys, the same one STUDIO uses.">
+      <SettingText :model-value="settings.roomVoiceId || ''" label="ElevenLabs voice ID" placeholder="your preferred voice" :maxlength="64" :disabled="locked || !speaking" @save="(v) => saveVoices('voice-id', { roomVoiceId: v.trim() || null })" />
     </SettingRow>
     <SettingRow v-if="voices && speaking" id="voices-today" label="Today">
       <template #description>{{ voices.usedToday }} of {{ voices.limit }} spoken.<template v-if="voices.roomCap != null"> The room allows {{ voices.roomCap }} ({{ voices.roomToday ?? 0 }} used).</template></template>

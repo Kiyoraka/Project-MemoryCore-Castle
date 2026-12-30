@@ -177,6 +177,8 @@ pub fn off_line(room: &str) -> String {
 /// Stops what runs for a room just removed (and brings back what a room just added needs at once).
 fn pause_changed(app: &AppHandle, before: &settings::Settings, next: &settings::Settings) {
     let app = app.clone();
+    // a removed room's own window closes with it
+    crate::room_window::close_removed(&app, before, next);
     let story = (before.room_on("story"), next.room_on("story"));
     let world = (before.room_on("world"), next.room_on("world"));
     let worldsmith = (before.room_on(crate::worldsmith::ROOM), next.room_on(crate::worldsmith::ROOM));

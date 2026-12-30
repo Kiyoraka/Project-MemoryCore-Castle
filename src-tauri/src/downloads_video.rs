@@ -153,11 +153,8 @@ fn end_tree(child: &mut std::process::Child) {
 }
 
 fn end_pid(pid: u32) {
-    let pid = pid.to_string();
     #[cfg(windows)]
-    {
-        let _ = Command::new("taskkill").args(["/PID", &pid, "/T", "/F"]).creation_flags_no_window().status(); // platform: windows-only
-    }
+    crate::endtree::end_tree(pid);
     #[cfg(unix)]
     {
         let _ = Command::new("kill").args(["-KILL", &format!("-{pid}")]).status();

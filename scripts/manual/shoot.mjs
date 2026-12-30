@@ -134,7 +134,7 @@ const RINGS = (marks) => `(() => {
     Object.assign(ring.style, { position: 'fixed', left: r.left - p + 'px', top: r.top - p + 'px', width: r.width + 2 * p + 'px', height: r.height + 2 * p + 'px', boxSizing: 'border-box', border: m.now ? '3px solid #ffd166' : '0', borderRadius: (m.round ?? 12) + 'px', boxShadow: m.now ? '0 0 18px #ffd166aa' : 'none', zIndex: 2147483000, pointerEvents: 'none' })
     const n = document.createElement('span')
     n.textContent = m.n
-    Object.assign(n.style, { position: 'absolute', [m.left ? 'left' : 'right']: '-14px', top: '-14px', width: '28px', height: '28px', borderRadius: '50%', display: 'grid', placeItems: 'center', font: '700 15px Segoe UI, sans-serif', background: m.now ? '#ffd166' : '#0b1230', color: m.now ? '#1a1400' : '#ffd166', border: '2px solid #ffd166' })
+    Object.assign(n.style, { position: 'absolute', [m.left ? 'left' : 'right']: '-14px', [m.low ? 'bottom' : 'top']: '-14px', width: '28px', height: '28px', borderRadius: '50%', display: 'grid', placeItems: 'center', font: '700 15px Segoe UI, sans-serif', background: m.now ? '#ffd166' : '#0b1230', color: m.now ? '#1a1400' : '#ffd166', border: '2px solid #ffd166' })
     ring.append(n)
     document.body.append(ring)
   }
@@ -196,7 +196,6 @@ async function during(how, work) {
     await wait(2000)
     await work(castle)
   } finally {
-    castle.page.close()
     await castle.stop()
   }
 }
@@ -206,8 +205,9 @@ async function during(how, work) {
 /** The rooms' names as the top bar writes them (App.vue's own list). */
 const tabLabels = () => [...source('src/App.vue').split('const allTabs = [')[1].split('\n]')[0].matchAll(/label: '([^']+)'/g)].map((m) => m[1])
 
-// lists that are no feature: this computer's own programs and variables, and the people in the credits
-const NOT_NAMED = '.apps .grid, .env-list, .contributors'
+// what is no feature: this computer's own programs and variables, the people in the credits, and THEME's small sample
+// of PROFILE
+const NOT_NAMED = '.apps .grid, .env-list, .contributors, .profile-preview'
 
 const NAMES = (inside) => `(() => {
   const out = []
@@ -219,8 +219,9 @@ const NAMES = (inside) => `(() => {
   return out
 })()`
 
-async function features(castle, only, data) {
-  const each = [...new Set([...tabLabels(), ...WIDGETS.map((w) => w.name)])]
+// `each`: what is said of every room, card or reminder alike is one name ("Mark done: …")
+async function features(castle, only, { data = [], each: more = [] }) {
+  const each = [...new Set([...tabLabels(), ...WIDGETS.map((w) => w.name), 'Lyra', ...more])]
   const { page } = castle
   const kept = json('features.json', { rooms: {}, settings: {} })
   await rest(page)
@@ -264,11 +265,12 @@ async function main(args) {
     console.log(`${shot.id}: ${await shoot(castle, shot, own)} KB`)
     lock[shot.id] = screenPrint(shot, source)
   }
-  if (args.includes('--features')) await during({}, (castle) => features(castle, list, all.data))
+  if (args.includes('--features')) await during({ posed: all.settings }, (castle) => features(castle, list, all))
   else {
-    const usual = wanted.filter((s) => !s.castle)
-    if (usual.length)
-      await during({}, async (castle) => {
+    for (const git of [false, true]) {
+      const usual = wanted.filter((s) => (git ? s.castle === 'git' : !s.castle))
+      if (!usual.length) continue
+      await during({ posed: all.settings, git }, async (castle) => {
         for (const shot of usual) {
           try {
             await rest(castle.page)
@@ -279,9 +281,10 @@ async function main(args) {
           }
         }
       })
+    }
     // a first run goes one way only: every step of it is walked, and the pictures wanted are taken on the way
     const first = all.shots.filter((s) => s.castle === 'first')
-    if (wanted.some((s) => s.castle))
+    if (wanted.some((s) => s.castle === 'first'))
       await during({ first: true }, async (castle) => {
         for (const shot of first) {
           await unmark(castle.page)

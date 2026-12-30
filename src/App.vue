@@ -73,7 +73,7 @@ import BrowserWindow from './browser/BrowserWindow.vue'
 import DevView from './views/DevView.vue'
 import RoomOutCard from './rooms/RoomOutCard.vue'
 import { moveButton, outAfter } from './rooms/roomwindow.js'
-import { onRoomWindow, roomWindowClose, roomWindowOpen, roomWindows } from './api/castle.js'
+import { onRoomWindow, roomWindowClose, roomWindowOpen, roomWindows, roomWindowsRestore } from './api/castle.js'
 import SettingsView from './views/SettingsView.vue'
 import UpdateChip from './components/UpdateChip.vue'
 import { valueOf } from './components/settings/settingsDefaults.js'
@@ -968,6 +968,7 @@ onMounted(async () => {
     stopBackupEvents = await onBackupDone(() => loadBackup())
     stopRoomWindow = await onRoomWindow((moved) => (roomsOut.value = outAfter(roomsOut.value, moved)))
     roomsOut.value = outAfter(await roomWindows().catch(() => []), null)
+    roomWindowsRestore().catch(() => {})
     stopStoryEvents = await onStoryOutput(() => {
       if (active.value !== 'story' && !marks.value.includes('story')) marks.value = [...marks.value, 'story']
     })

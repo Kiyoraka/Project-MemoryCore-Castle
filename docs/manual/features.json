@@ -7,22 +7,21 @@
       "CHAT",
       "Fill the screen",
       "Gauge settings",
+      "JAKIM",
+      "Let it out",
       "LOG",
       "Manage widgets",
-      "Message to Lyra",
+      "Mark done: …",
+      "Message to …",
       "New note",
-      "Open …",
       "PROFILE",
       "Save diary",
-      "Save project",
       "Send",
-      "Set up",
       "Set up backup",
-      "Settings",
       "Start fresh",
-      "Sweep",
       "Switch off …",
-      "Wake Lyra"
+      "Throw the yarn",
+      "Wake …"
     ],
     "chat": [
       "Already signed in on the Library? Connect Castle",
@@ -144,9 +143,11 @@
       "Approved programs",
       "Archived jobs",
       "Describe what you want",
+      "Morning briefing",
       "New job",
       "Pause all automations",
-      "Runner details"
+      "Runner details",
+      "Weekly project review"
     ],
     "calendar": [
       "Add",
@@ -392,18 +393,13 @@
       "Earlier profile theme",
       "Earlier story theme",
       "Earlier theme",
-      "Edit",
-      "Keep",
       "Later cases",
       "Later diary theme",
       "Later profile theme",
       "Later story theme",
       "Later theme",
-      "No",
       "Reload themes",
-      "Scan my diary",
-      "The Constellation",
-      "Write a trait"
+      "The Constellation"
     ],
     "apps": [
       "Search apps"

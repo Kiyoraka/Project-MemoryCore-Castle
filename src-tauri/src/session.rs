@@ -722,10 +722,12 @@ pub(crate) fn wake_as(app: &AppHandle, store: &SettingsStore, host: &PtyHost, ro
     // the member's own variables first: whatever Castle sets after them wins
     let mut vars = crate::launch::own_variables(&settings);
     vars.extend(env::session_env(settings.cli, &|name| key::load(name), &tools_folder(app), env::NodePlace::First));
+    vars.extend(env::voice_env(settings.voice_id.as_deref()));
     // the drawing styles (standard appearance, turnarounds, try-on) ship beside the tools
     if let Ok(dir) = app.path().resource_dir() {
         vars.push(("CASTLE_STYLES".into(), dir.join("styles").display().to_string()));
     }
+    vars.extend(env::video_env(settings.video_model.as_deref()));
     // Castle's block in CLAUDE.md / AGENTS.md follows the Castle version (the Neural Link's lines
     // reach a member who set up before them); the member's own words outside it are untouched
     // the memory, read from the database now and handed to the CLI as it starts

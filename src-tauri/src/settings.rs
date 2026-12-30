@@ -344,10 +344,13 @@ pub struct Settings {
     pub room_picture_quality: String,
     /// The companion may speak a short line aloud in the chat room with the member's ElevenLabs
     /// key (off by default), at most this many a day (0..5, under the room's own cap), in this
-    /// ElevenLabs voice (none = the default voice STUDIO uses).
+    /// ElevenLabs voice (none = the member's preferred voice).
     pub room_voices_on: bool,
     pub room_voices_per_day: u32,
     pub room_voice_id: Option<String>,
+    /// The member's preferred ElevenLabs voice for all of Castle: the voice helper in every session,
+    /// a brain's replies, and the room when it has no voice of its own (none = the default voice).
+    pub voice_id: Option<String>,
     /// The companion brings its life into the chat room: a shelf of notes it chose, in private,
     /// from its diary and the rest of its memory (off by default; roomshelf.rs).
     pub room_shelf_on: bool,
@@ -577,6 +580,10 @@ pub struct Settings {
     /// Where a browser tab's own window was last left: None until one is first moved or resized.
     /// Kept by that window itself (browser_out.rs), never by the Settings page.
     pub browser_out_place: Option<OutPlace>,
+    /// Where each room's own window was last left, by room, and the rooms in one now: those open again
+    /// at the next start. Kept by the windows themselves (room_window.rs), never by the Settings page.
+    pub room_places: BTreeMap<String, OutPlace>,
+    pub rooms_out: Vec<String>,
     /// The companion's emotion engine colours how it talks in the chat room (only its traits'
     /// one-line manner, by audience). On by default; the switch is beside its public card.
     pub emotion_room_voice: bool,
@@ -590,6 +597,8 @@ pub struct Settings {
     /// The DEV tab's projects folder: new projects are cloned or made in it (or in one of its
     /// folders). None until the member chooses one; there is no default.
     pub dev_root: Option<String>,
+    /// The Seedance version the companion's clips are made with (none = the video helper's default).
+    pub video_model: Option<String>,
     /// The top bar's tabs in the member's own order (tab ids, dragged into place). Empty means
     /// Castle's own order; a tab not listed (a room added in a later release) follows the listed ones.
     pub tab_order: Vec<String>,
@@ -657,7 +666,7 @@ pub struct Settings {
     pub inbox_mailboxes: Vec<crate::inbox::Mailbox>,
 }
 
-/// A browser tab's own window's last place: its outer top-left corner on the desktop in physical
+/// The last place of a browser tab's or a room's own window: its outer top-left corner on the desktop in physical
 /// pixels, and its inner size in logical pixels (so it keeps its size on a screen of another scale).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -666,6 +675,11 @@ pub struct OutPlace {
     pub y: i32,
     pub w: f64,
     pub h: f64,
+}
+
+/// An ElevenLabs voice id is letters and digits; anything else is no choice (the default voice).
+pub fn voice_id(value: Option<String>) -> Option<String> {
+    value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// HOME's widgets, by id (the theme's `widgets` keys).
@@ -677,6 +691,12 @@ pub const WIDGETS: [&str; 21] = [
 /// Widgets that are off until the member switches them on.
 pub const WIDGET_OPT_IN: [&str; 3] = ["weather", "solat", "pet"];
 pub const WIDGET_SIZES: [&str; 3] = ["s", "m", "l"];
+/// A model's id is small letters, digits, dots and dashes; anything else is no choice (the default).
+pub fn video_model(value: Option<String>) -> Option<String> {
+    let ok = |v: &String| !v.is_empty() && v.len() <= 80 && v.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.');
+    value.map(|v| v.trim().to_string()).filter(ok)
+}
+
 /// The most themes whose widget places are kept.
 const WIDGET_THEMES_MAX: usize = 64;
 
@@ -838,6 +858,7 @@ impl Default for Settings {
             room_voices_on: false,
             room_voices_per_day: 2,
             room_voice_id: None,
+            voice_id: None,
             room_shelf_on: false,
             daily_mood_on: true,
             heart_on: true,
@@ -928,11 +949,14 @@ impl Default for Settings {
             downloads_sort: true,
             downloads_video_pick: None,
             browser_out_place: None,
+            room_places: BTreeMap::new(),
+            rooms_out: Vec::new(),
             emotion_room_voice: true,
             emotion_market_voice: true,
             profile_look: "cards".into(),
             mic_shortcut: None,
             dev_root: None,
+            video_model: None,
             tab_order: Vec::new(),
             pinned_rooms: default_pinned_rooms(),
             model_seats: std::collections::BTreeMap::new(),
@@ -982,8 +1006,8 @@ impl Settings {
         if !["low", "medium"].contains(&self.room_picture_quality.as_str()) { self.room_picture_quality = "low".into(); }
         self.room_voices_per_day = self.room_voices_per_day.min(5);
         if self.wake_note_tokens != 0 { self.wake_note_tokens = self.wake_note_tokens.clamp(1_000, 100_000); }
-        // an ElevenLabs voice id is letters and digits; anything else is no choice (the default voice)
-        self.room_voice_id = self.room_voice_id.take().map(|v| v.trim().to_string()).filter(|v| !v.is_empty() && v.len() <= 64 && v.chars().all(|c| c.is_ascii_alphanumeric()));
+        self.room_voice_id = voice_id(self.room_voice_id.take());
+        self.voice_id = voice_id(self.voice_id.take());
         fn clean(value: Option<String>) -> Option<String> {
             value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
         }
@@ -1008,6 +1032,7 @@ impl Settings {
         self.whatsapp_guests.retain(|g| !g.chat_id.trim().is_empty());
         self.last_seen_version = clean(self.last_seen_version);
         self.dev_root = clean(self.dev_root);
+        self.video_model = video_model(self.video_model.take());
         self.room_groups = std::mem::take(&mut self.room_groups).normalized();
         // an exe name, lower case, once each; at most 200 (one per game the member said yes to)
         let mut seen = std::collections::BTreeSet::new();
@@ -1673,6 +1698,15 @@ mod tests {
     }
 
     #[test]
+    fn the_preferred_voice_starts_unset_and_is_only_ever_an_id() {
+        let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap().normalized().voice_id;
+        assert_eq!(read(r#"{"setupDone":true}"#), None);
+        assert_eq!(read(r#"{"voiceId":" pNInz6obpgDQGcFmaJgB "}"#).as_deref(), Some("pNInz6obpgDQGcFmaJgB"));
+        assert_eq!(read(r#"{"voiceId":"abc/../x"}"#), None);
+        assert_eq!(read(r#"{"voiceId":""}"#), None);
+    }
+
+    #[test]
     fn the_life_shelf_starts_off_and_an_older_file_reads_off() {
         assert!(!Settings::default().room_shelf_on);
         let old: Settings = serde_json::from_str::<Settings>(r#"{"setupDone":true}"#).unwrap().normalized();
@@ -1769,6 +1803,7 @@ mod tests {
             room_voices_on: true,
             room_voices_per_day: 4,
             room_voice_id: Some("21m00Tcm4TlvDq8ikWAM".into()),
+            voice_id: Some("pNInz6obpgDQGcFmaJgB".into()),
             room_shelf_on: true,
             daily_mood_on: false,
             heart_on: false,
@@ -1865,6 +1900,8 @@ mod tests {
             downloads_sort: false,
             downloads_video_pick: Some("720p".into()),
             browser_out_place: Some(OutPlace { x: -1600, y: 120, w: 1240.5, h: 800.0 }),
+            room_places: [("dev".to_string(), OutPlace { x: 1920, y: 40, w: 1180.0, h: 780.0 })].into(),
+            rooms_out: vec!["dev".into()],
             browser_language: "ja".into(),
             browser_translate_sites: vec!["ncode.syosetu.com".into()],
             emotion_room_voice: false,
@@ -1872,6 +1909,7 @@ mod tests {
             profile_look: "constellation".into(),
             mic_shortcut: Some(MicShortcut { code: "KeyK".into(), shift: true, alt: false }),
             dev_root: Some("D:/Projects".into()),
+            video_model: Some("dreamina-seedance-2-6-261215".into()),
             tab_order: vec!["dev".into(), "home".into(), "chat".into()],
             pinned_rooms: vec!["dev".into(), "calendar".into()],
             model_seats: [("claude".to_string(), [("story".to_string(), crate::model_seats::SeatChoice { model: Some("sonnet".into()), effort: Some("high".into()) })].into())].into(),
@@ -1897,6 +1935,15 @@ mod tests {
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), (settings, None));
         assert!(!folder.join("settings.json.partial").exists());
+    }
+
+    #[test]
+    fn the_video_model_starts_unset_and_is_only_ever_an_id() {
+        let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap().normalized().video_model;
+        assert_eq!(read(r#"{"setupDone":true}"#), None);
+        assert_eq!(read(r#"{"videoModel":" dreamina-seedance-2-6-261215 "}"#).as_deref(), Some("dreamina-seedance-2-6-261215"));
+        assert_eq!(read(r#"{"videoModel":"seedance/../x"}"#), None);
+        assert_eq!(read(r#"{"videoModel":""}"#), None);
     }
 
     #[test]

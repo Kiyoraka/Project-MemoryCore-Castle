@@ -381,6 +381,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  box-sizing: border-box; /* toggleGear places it by this width */
   width: 320px;
   max-height: min(430px, calc(100vh - 16px));
   overflow: auto;

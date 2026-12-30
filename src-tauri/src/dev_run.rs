@@ -227,26 +227,22 @@ pub fn stop_target(started: Option<u32>) -> Option<u32> {
     started.filter(|pid| *pid > 1 && *pid != std::process::id())
 }
 
-/// The command that ends a process and everything it started: `taskkill /T /F` on Windows (run
-/// directly, no shell); elsewhere a signal to its process group (the console made it a group leader).
-pub fn tree_kill(pid: u32, signal: &str) -> (String, Vec<String>) {
-    if cfg!(windows) {
-        ("taskkill".into(), vec!["/T".into(), "/F".into(), "/PID".into(), pid.to_string()])
-    } else {
-        ("kill".into(), vec![format!("-{signal}"), format!("-{pid}")])
-    }
+/// Ends a process and everything it started. Windows has no gentler way for a console program, so there the signal says
+/// nothing.
+#[cfg(windows)]
+fn run_tree_kill(pid: u32, _signal: &str) {
+    crate::endtree::end_tree(pid);
 }
 
+/// What `kill` is told: a signal to the process group (the console made it a group leader).
+#[cfg(not(windows))]
+fn group_kill(pid: u32, signal: &str) -> [String; 2] {
+    [format!("-{signal}"), format!("-{pid}")]
+}
+
+#[cfg(not(windows))]
 fn run_tree_kill(pid: u32, signal: &str) {
-    let (program, args) = tree_kill(pid, signal);
-    let mut command = std::process::Command::new(program);
-    command.args(args).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // no console window
-    }
-    let _ = command.status();
+    let _ = std::process::Command::new("kill").args(group_kill(pid, signal)).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
 }
 
 /// Ends the tab's run tree at once (a tab closing, Castle quitting): nothing is waited for.
@@ -553,13 +549,8 @@ mod tests {
         assert_eq!(stop_target(Some(1)), None);
         assert_eq!(stop_target(Some(std::process::id())), None, "never Castle itself");
         assert_eq!(stop_target(Some(4242)), Some(4242));
-        let (program, args) = tree_kill(4242, "TERM");
-        if cfg!(windows) {
-            assert_eq!(program, "taskkill");
-            assert_eq!(args, vec!["/T", "/F", "/PID", "4242"]);
-        } else {
-            assert_eq!((program.as_str(), args), ("kill", vec!["-TERM".to_string(), "-4242".to_string()]));
-        }
+        #[cfg(not(windows))]
+        assert_eq!(group_kill(4242, "TERM"), ["-TERM", "-4242"]);
         // a tab with no run ends nothing
         let runs = DevRuns::default();
         end(&runs, 0);

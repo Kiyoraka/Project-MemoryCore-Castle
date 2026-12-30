@@ -153,6 +153,11 @@ pub fn leave() {
     LEAVING.store(true, Ordering::SeqCst);
 }
 
+/// Whether Castle is on its way out: a window closing now was not closed by the member.
+pub fn leaving() -> bool {
+    LEAVING.load(Ordering::SeqCst)
+}
+
 /// Castle stays after all (an update that failed to start): keeping goes on. Only the official build
 /// updates itself, so a member's own build never calls it.
 #[cfg_attr(not(feature = "official"), allow(dead_code))]
