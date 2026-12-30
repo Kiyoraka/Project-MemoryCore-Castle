@@ -19,6 +19,7 @@ export const WIDGETS = [
   { id: 'notes', name: 'Notes', about: 'Short notes you type yourself: add, edit and delete. Kept in your memory database.' },
   { id: 'projects', name: 'Projects', about: 'Your active projects.' },
   { id: 'diary', name: 'Diary', about: 'The newest diary entry.' },
+  { id: 'dreams', name: 'Dreams', about: 'The changes your companion proposes to its own memory, waiting for your answer. Shown while your memory lives in its database.', database: true },
   { id: 'growth', name: 'Growth', about: 'How your memory has grown.' },
   { id: 'backup', name: 'Backup', about: 'When your memory was last backed up.' },
   { id: 'database', name: 'Database', about: 'Your memory database and its engine.' },
@@ -38,6 +39,11 @@ export function hasItsKey(id, keys = []) {
 export function roomIsOn(id, rooms = {}) {
   const room = WIDGETS.find((w) => w.id === id)?.room
   return !room || rooms[room] !== false
+}
+
+// A widget that reads the memory database shows only while the memory lives in it (`movedIn` is dbMemory's word).
+export function hasItsDatabase(id, movedIn = false) {
+  return !WIDGETS.find((w) => w.id === id)?.database || movedIn === true
 }
 
 /**

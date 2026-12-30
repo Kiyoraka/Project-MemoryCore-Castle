@@ -4,11 +4,14 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import SettingChoice from './settings/SettingChoice.vue'
 import SettingRow from './settings/SettingRow.vue'
+import SettingSwitch from './settings/SettingSwitch.vue'
 import SettingText from './settings/SettingText.vue'
 import { valueOf } from './settings/settingsDefaults.js'
 import { SETTINGS_PAGE } from '../views/settings/settingsPage.js'
-import { dreamAccept, dreamChanges, dreamNow, dreamUndo, memorySectionCap, memorySectionWake, memoryWeights } from '../api/castle.js'
-import { WAKE_NOTES_FIRST, WAKE_NOTES_RANGE, carried, dreamLine, inOrder, noteChoice, noRoom, suggestedCap, tokenWords, wakeNotesNumber } from './memorycarry.js'
+import { memorySectionCap, memorySectionWake, memoryWeights } from '../api/castle.js'
+import { WAKE_NOTES_FIRST, WAKE_NOTES_RANGE, carried, inOrder, noteChoice, noRoom, suggestedCap, tokenWords, wakeNotesNumber } from './memorycarry.js'
+import { waitingWords } from './dream/dreams.js'
+import { useDreams } from './dream/useDreams.js'
 
 const { settings, saveRow, rows, locked } = inject(SETTINGS_PAGE)
 
@@ -58,37 +61,9 @@ function typed(text) {
   rows.failed('wake-notes', WAKE_NOTES_RANGE)
   tries.value++
 }
-// Dreams: proposals the member accepts or undoes; the companion never decides
-const dreams = ref([])
-const dreaming = ref(false)
-const dreamSaid = ref('')
-async function readDreams() {
-  dreams.value = await dreamChanges().catch(() => [])
-}
-async function dream() {
-  dreaming.value = true
-  dreamSaid.value = ''
-  problem.value = ''
-  try {
-    dreamSaid.value = (await dreamNow()).join(' · ')
-  } catch (reason) {
-    problem.value = String(reason)
-  } finally {
-    dreaming.value = false
-    await readDreams()
-  }
-}
-async function decide(change, yes) {
-  problem.value = ''
-  try {
-    await (yes ? dreamAccept(change.id) : dreamUndo(change.id))
-  } catch (reason) {
-    problem.value = String(reason)
-  }
-  await readDreams()
-  await read()
-}
-onMounted(readDreams)
+// Dreams: the page of their own answers them (HOME's DREAMS card opens the same one)
+const dreams = useDreams()
+onMounted(dreams.readWaiting)
 onMounted(read)
 defineExpose({ read })
 </script>
@@ -125,25 +100,13 @@ defineExpose({ read })
     </template>
 
     <h4>Dreams</h4>
-    <p class="hint">A dream reads your companion's recent diary and session memory and proposes tidier words. Nothing changes until you accept it, and Undo puts the old words back.</p>
+    <p class="hint">A dream reads your companion's recent diary and session memory and proposes what to tidy. Nothing changes until you accept it, and Undo puts the old words back.</p>
+    <SettingRow id="dream-at-night" label="Dream at night" description="Once a night, while Castle is open and nothing runs. It uses your plan." tip="Between 3 and 6 in the morning, when Castle has been left alone for ten minutes. It waits while five changes or more are unanswered. What it proposes waits for you on the Dreams page.">
+      <SettingSwitch :model-value="valueOf(settings, 'dreamAtNight')" label="Dream at night" :disabled="locked" @update:model-value="(on) => saveRow('dream-at-night', { dreamAtNight: on })" />
+    </SettingRow>
     <div class="dream-bar">
-      <button type="button" :disabled="dreaming" @click="dream">{{ dreaming ? 'Dreaming…' : 'Dream' }}</button>
-      <span v-if="dreamSaid" class="hint">{{ dreamSaid }}</span>
-    </div>
-    <div v-for="c in dreams" :key="c.id" class="dream" :class="c.state">
-      <div class="dream-top">
-        <strong>{{ c.target }}</strong>
-        <span class="hint">{{ dreamLine(c) }}</span>
-      </div>
-      <p class="hint">{{ c.reason }}</p>
-      <div class="sides">
-        <pre class="old">{{ c.oldBody }}</pre>
-        <pre class="new">{{ c.newBody }}</pre>
-      </div>
-      <div class="dream-buttons">
-        <button v-if="c.state === 'proposed'" type="button" class="primary" @click="decide(c, true)">Accept</button>
-        <button v-if="c.state !== 'undone'" type="button" @click="decide(c, false)">{{ c.state === 'proposed' ? 'Set aside' : 'Undo' }}</button>
-      </div>
+      <button type="button" @click="dreams.openPage('settings')">Open Dreams</button>
+      <span class="hint">{{ waitingWords(dreams.waiting.value) }}</span>
     </div>
   </div>
 </template>
@@ -204,42 +167,6 @@ h4 {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.dream {
-  padding: 10px 12px;
-  border: 1px solid var(--line, rgba(200, 180, 255, 0.25));
-  border-radius: 10px;
-}
-.dream.undone {
-  opacity: 0.6;
-}
-.dream-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-.sides {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin: 6px 0;
-}
-.sides pre {
-  margin: 0;
-  padding: 6px 8px;
-  max-height: 180px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font-size: 12px;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.18);
-}
-.sides .old {
-  opacity: 0.7;
-}
-.dream-buttons {
-  display: flex;
-  gap: 8px;
 }
 .link {
   padding: 0;

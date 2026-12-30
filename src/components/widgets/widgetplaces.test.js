@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { closeButton, dragBegins, dropPlace, isOn, startsOnControl, memberPlace, originOf, placeFor, placePatch, resetPatch, adoptPatch, unplaced, scaleOf, sizeOf, sizePatch, switchPatch, WIDGETS, hasItsKey, roomIsOn, restsIn } from './widgetplaces.js'
+import { closeButton, dragBegins, dropPlace, isOn, startsOnControl, memberPlace, originOf, placeFor, placePatch, resetPatch, adoptPatch, unplaced, scaleOf, sizeOf, sizePatch, switchPatch, WIDGETS, hasItsKey, roomIsOn, restsIn, hasItsDatabase } from './widgetplaces.js'
 
 describe('the close button in a widget corner', () => {
   it('is a power button only where the theme asks for one', () => {
@@ -18,7 +18,7 @@ describe('the close button in a widget corner', () => {
 describe('HOME widgets as the member arranges them', () => {
   it('lists every widget the themes place', () => {
     expect(WIDGETS.map((w) => w.id)).toEqual([
-      'clock', 'gauges', 'weather', 'solat', 'pet', 'disks', 'sentinel', 'automations', 'calendar', 'sweep', 'usage', 'today', 'notes', 'projects', 'diary', 'growth', 'backup', 'database',
+      'clock', 'gauges', 'weather', 'solat', 'pet', 'disks', 'sentinel', 'automations', 'calendar', 'sweep', 'usage', 'today', 'notes', 'projects', 'diary', 'dreams', 'growth', 'backup', 'database',
       'credit-openai', 'credit-seedance', 'credit-suno', 'credit-elevenlabs',
     ])
   })
@@ -43,6 +43,15 @@ describe('HOME widgets as the member arranges them', () => {
     expect(hasItsKey('credit-suno', [])).toBe(false)
     expect(hasItsKey('credit-suno', ['suno', 'openai'])).toBe(true)
     expect(hasItsKey('diary', [])).toBe(true)
+  })
+
+  it('shows the DREAMS card only while the memory lives in its database, and switches it like any card', () => {
+    expect(hasItsDatabase('dreams', true)).toBe(true)
+    expect(hasItsDatabase('dreams', false)).toBe(false)
+    expect(hasItsDatabase('dreams', undefined)).toBe(false)
+    expect(hasItsDatabase('diary', false)).toBe(true)
+    expect(isOn('dreams', {})).toBe(true)
+    expect(switchPatch('dreams', false, {})).toEqual({ widgetsOff: ['dreams'] })
   })
 
   it('switches widgets on and off, USAGE through its own switch', () => {

@@ -15,6 +15,9 @@ import SweepWidget from './components/widgets/SweepWidget.vue'
 import SweepSheetHost from './components/widgets/SweepSheetHost.vue'
 import AutomationsWidget from './components/widgets/AutomationsWidget.vue'
 import CalendarWidget from './components/widgets/CalendarWidget.vue'
+import DreamsWidget from './components/widgets/DreamsWidget.vue'
+import DreamsHost from './components/dream/DreamsHost.vue'
+import { useDreams } from './components/dream/useDreams.js'
 import SetupView from './views/SetupView.vue'
 import HomeCards from './components/widgets/HomeCards.vue'
 import UsageWidget from './components/widgets/UsageWidget.vue'
@@ -89,7 +92,7 @@ import WhatsNew from './components/WhatsNew.vue'
 const GuideSheet = defineAsyncComponent(() => import('./components/guide/GuideSheet.vue'))
 import { sectionFor, unseenSections } from './components/changelog.js'
 import { moveTab, orderTabs } from './components/taborder.js'
-import { WIDGETS, closeButton, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, switchPatch, hasItsKey, roomIsOn, restsIn } from './components/widgets/widgetplaces.js'
+import { WIDGETS, closeButton, dragBegins, isOn, memberPlace, resetPatch, scaleOf, startsOnControl, switchPatch, hasItsDatabase, hasItsKey, roomIsOn, restsIn } from './components/widgets/widgetplaces.js'
 import { boxOf, cellsOf, chosenSize, columnsFor, completeGrid, gapWheel, geometry, gridPatch, layoutFor, moveTo, resizeTo, sizeChoices, snapOf, snapPatch, tidy, COLS } from './components/widgets/widgetgrid.js'
 import { isCreditWidget } from './components/widgets/credits.js'
 import changelog from '../CHANGELOG.md?raw'
@@ -182,6 +185,13 @@ const settingsSection = ref('companion')
 const updateInfo = ref(null)
 // Settings > About > Update by itself (UpdateChip reads what is busy from busy.js itself)
 const updateByItself = ref(false)
+// the Dreams page (HOME's card and Settings open it). Settings steps aside for it and comes back after,
+// because two sheets at once would both answer Esc and Tab.
+const dreams = useDreams()
+watch(dreams.page, (from, was) => {
+  if (from === 'settings') settingsOpen.value = false
+  else if (was === 'settings') openSettings('database#memory-carry')
+})
 // Rooms that are built; any other room shows its name until its phase lands.
 const BUILT = new Set(['browser', 'launcher', 'home', 'theme', 'apps', 'myprofile', 'diary', 'projects', 'library', 'studio', 'appearance', 'story', 'world', 'chat', 'dev', 'market', 'messaging', 'automations', 'calendar', 'finance', 'worldsmith', 'scriptorium', 'photo', 'music', 'command', ...(CompanyRoom ? ['company'] : [])])
 // Tabs with something new waiting (the story speaking while the member is elsewhere).
@@ -405,13 +415,13 @@ const savedKeys = ref([])
 // The widgets HOME draws: switched on, placed by the theme (all but the clock and the gauges),
 // and for a credit widget, its key saved.
 // clock, gauges, Sweep and weather show even when a theme names no place for them (Sweep and weather then take their own)
-const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'solat', 'pet', 'disks', 'sentinel', 'automations', 'calendar', 'company', 'notes']
+const SELF_PLACED = ['clock', 'gauges', 'sweep', 'weather', 'solat', 'pet', 'disks', 'sentinel', 'automations', 'calendar', 'company', 'notes', 'dreams']
 // how many answers came in HOME's Chat since Castle started: the pet is glad of each
 const homeReplies = ref(0)
-const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, solat: { left: '30%', bottom: '4%' }, pet: { left: '30%', bottom: '34%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' } }
+const FALLBACK_PLACES = { sweep: { right: '31%', top: '22%' }, weather: { left: '2%', bottom: '4%' }, solat: { left: '30%', bottom: '4%' }, pet: { left: '30%', bottom: '34%' }, disks: { right: '2%', bottom: '4%' }, sentinel: { right: '43%', top: '22%' }, automations: { right: '2%', top: '38%' }, calendar: { right: '2%', top: '62%' }, dreams: { right: '23%', top: '62%' } }
 const shownWidgets = computed(() =>
   [...(CompanyCard ? ['company'] : []), ...WIDGETS.map((w) => w.id)].filter(
-    (id) => !restsIn(theme.value, id) && isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value),
+    (id) => !restsIn(theme.value, id) && isOn(id, { ...widgetPrefs.value, showUsageCard: usageCard.value }) && (SELF_PLACED.includes(id) || widgets.value[id] || memberPlace(widgetPrefs.value, theme.value?.id, id)) && hasItsKey(id, savedKeys.value) && roomIsOn(id, rooms.value) && hasItsDatabase(id, database.value?.memory?.movedIn),
   ),
 )
 
@@ -630,6 +640,7 @@ async function loadSettingsAndTheme() {
     browserOpens.value = view.settings.browserOpens === 'castle' ? 'castle' : 'window'
     scriptoriumLayout.value = view.settings.scriptoriumLayout === 'studio' ? 'studio' : 'classic'
     updateByItself.value = valueOf(view.settings, 'updateByItself')
+    dreams.night.value = valueOf(view.settings, 'dreamAtNight')
     // back to its own window: the room closes (its pages were closed by Settings)
     if (browserOpens.value !== 'castle') {
       browserOpened.value = false
@@ -1068,6 +1079,7 @@ watch(settingsStamp, () => {
           <SentinelWidget v-else-if="id === 'sentinel'" @open="sentinelOpen = true" />
           <AutomationsWidget v-else-if="id === 'automations'" :data="automations" @open="active = 'automations'" />
           <CalendarWidget v-else-if="id === 'calendar'" :data="calendarCard" @open="active = 'calendar'" />
+          <DreamsWidget v-else-if="id === 'dreams'" />
           <SweepWidget v-else-if="id === 'sweep'" :theme-look="theme?.sweep?.look ?? ''" />
           <UsageWidget v-else-if="id === 'usage'" :stamp="settingsStamp" />
           <CreditWidget v-else-if="isCreditWidget(id)" :widget="id" />
@@ -1172,6 +1184,7 @@ watch(settingsStamp, () => {
       <AmbientMusic />
       <UpdateChip :auto="updateByItself" @status="updateInfo = $event" @about="openSettings('about')" />
       <LinkMenu />
+      <DreamsHost :companion="companion" />
       <SweepSheetHost :theme-look="theme?.sweep?.look ?? ''" />
       <SetupView v-if="setupOpen" :reopened="setupReopened" @done="setupDone" @close="setupOpen = false" />
     </main>

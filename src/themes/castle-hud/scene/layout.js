@@ -13,7 +13,7 @@ const R = 10
 // belong to the card, in order (widget ids from Castle's widgetplaces.js).
 export const FLEX = {
   LOUT: { side: 'L', cap: 1, home: ['today', 'notes', 'calendar'] },
-  LIN: { side: 'L', cap: 1, home: ['automations', 'projects', 'diary'] },
+  LIN: { side: 'L', cap: 1, home: ['automations', 'projects', 'diary', 'dreams'] },
   LCOL: { side: 'L', cap: 2, home: ['sentinel', 'growth', 'backup', 'database'] },
   LBOT: { side: 'L', cap: 1, home: ['weather', 'solat', 'pet'] },
   RIN: { side: 'R', cap: 1, home: ['usage'] },

@@ -37,6 +37,7 @@ const SPANS = {
   today: { w: 2, h: 2, minW: 2, minH: 2 },
   projects: { w: 2, h: 2, minW: 2, minH: 2 },
   diary: { w: 2, h: 1, minW: 2, minH: 1 },
+  dreams: { w: 2, h: 1, minW: 2, minH: 1 },
   growth: { w: 2, h: 1, minW: 1, minH: 1 },
   backup: { w: 1, h: 1, minW: 1, minH: 1 },
   database: { w: 1, h: 1, minW: 1, minH: 1 },

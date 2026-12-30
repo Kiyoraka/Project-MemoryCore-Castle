@@ -317,6 +317,9 @@ pub struct Settings {
     /// An official build installs a newer Castle by itself (the diary saved first, as Update now
     /// does), only while the companion is not working. Off (the default), the top bar offers it.
     pub update_by_itself: bool,
+    /// The companion dreams once a night by itself (the page's src/components/dream/night.js), only while
+    /// Castle is open and nothing runs. Off (the default), because a dream spends the member's plan.
+    pub dream_at_night: bool,
     /// A client edition sends the problems it meets to Kiyo (problems.rs): the error alone, scrubbed.
     /// On by default; the public Castle never sends, whatever this says.
     pub problem_reports: bool,
@@ -691,8 +694,8 @@ pub fn voice_id(value: Option<String>) -> Option<String> {
 }
 
 /// HOME's widgets, by id (the theme's `widgets` keys).
-pub const WIDGETS: [&str; 21] = [
-    "clock", "gauges", "weather", "solat", "pet", "disks", "sentinel", "automations", "calendar", "sweep", "usage", "today", "projects", "diary", "growth", "backup", "database",
+pub const WIDGETS: [&str; 23] = [
+    "clock", "gauges", "weather", "solat", "pet", "disks", "sentinel", "automations", "calendar", "sweep", "usage", "today", "notes", "projects", "diary", "dreams", "growth", "backup", "database",
     // HOME's credit widgets, each shown once its key is saved
     "credit-openai", "credit-seedance", "credit-suno", "credit-elevenlabs",
 ];
@@ -853,6 +856,7 @@ impl Default for Settings {
             minimize_to_taskbar: false,
             gpu_compositing: true,
             update_by_itself: false,
+            dream_at_night: false,
             problem_reports: true,
             report_problems: "".into(),
             alert_sound: false,
@@ -1802,6 +1806,7 @@ mod tests {
             minimize_to_taskbar: true,
             gpu_compositing: false,
             update_by_itself: true,
+            dream_at_night: true,
             problem_reports: false,
             report_problems: "ask".into(),
             alert_sound: true,

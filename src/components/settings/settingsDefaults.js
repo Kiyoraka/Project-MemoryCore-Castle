@@ -12,6 +12,8 @@ export const SETTINGS_DEFAULTS = {
   minimizeToTaskbar: false,
   gpuCompositing: true,
   updateByItself: false,
+  // a dream spends the member's plan, so the night one waits for their switch (dream/night.js)
+  dreamAtNight: false,
   // a client edition sends the problems it meets to Kiyo (problems.rs); the public Castle never sends
   problemReports: true,
   reportProblems: '',

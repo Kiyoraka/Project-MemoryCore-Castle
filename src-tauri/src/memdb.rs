@@ -30,7 +30,7 @@ pub const TLS_CA_KEY: &str = "MEMORY_DB_TLS_CA";
 pub const PREVIOUS_PREFIX: &str = "MEMORY_DB_PREVIOUS_";
 
 /// The migrations, in order. A released file is never edited; a change is a new entry.
-pub const MIGRATIONS: [(&str, &str); 50] = [
+pub const MIGRATIONS: [(&str, &str); 51] = [
     ("001_core", include_str!("../resources/schema/001_core.sql")),
     ("002_imported_files", include_str!("../resources/schema/002_imported_files.sql")),
     ("003_memory_skills", include_str!("../resources/schema/003_memory_skills.sql")),
@@ -81,6 +81,7 @@ pub const MIGRATIONS: [(&str, &str); 50] = [
     ("048_browser_bookmarks_gone", include_str!("../resources/schema/048_browser_bookmarks_gone.sql")),
     ("049_diary_written_by", include_str!("../resources/schema/049_diary_written_by.sql")),
     ("050_wakes_always", include_str!("../resources/schema/050_wakes_always.sql")),
+    ("051_dream_kinds", include_str!("../resources/schema/051_dream_kinds.sql")),
 ];
 
 /// How to reach one database.
@@ -560,6 +561,9 @@ mod tests {
         assert_eq!(statements(MIGRATIONS[42].1).len(), 1, "one statement; its comment comes after and is dropped");
         assert!(MIGRATIONS[49].0 == "050_wakes_always" && MIGRATIONS[49].1.starts_with("ALTER TABLE session_sections"), "no comment before the first statement");
         assert_eq!(statements(MIGRATIONS[49].1).len(), 1);
+        assert!(MIGRATIONS[50].0 == "051_dream_kinds" && MIGRATIONS[50].1.starts_with("ALTER TABLE dream_changes"), "no comment before the first statement");
+        assert_eq!(statements(MIGRATIONS[50].1).len(), 1, "one statement; its comment comes after and is dropped");
+        assert!(MIGRATIONS[50].1.contains("DEFAULT 'replace'"), "a change from before the kinds is a replace");
     }
 
     #[test]

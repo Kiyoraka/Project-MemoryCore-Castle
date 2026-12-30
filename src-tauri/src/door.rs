@@ -23,7 +23,7 @@
 //!  castle-memory boot                         the memory to read at the start of a session
 //!  castle-memory memory list | memory show --path master-memory.md | memory save --path .. --file ..
 //!  castle-memory memory weigh                  each memory file and session section, weighed in tokens
-//!  castle-memory dream propose --file changes.json | dream list   proposals only: the member accepts or undoes in Settings
+//!  castle-memory dream propose --file changes.json | dream list   proposals only (replace, drop, merge, add): the member answers each
 //!  castle-memory story list | show --world <w> [--part N] | beat add | part save | setting save | summary save
 //!  castle-memory media add --kind <k> --path <rel> --file <prompt> | media list     castle-memory song show|save --album <a> --slug <s>
 //!  castle-memory session show [--section "Open threads"] | session set --section ".." --file .. | session clear --section ".."
@@ -191,8 +191,8 @@ pub fn run(conn: &mut Conn, ask: &Ask, memory: &Path) -> Result<String, String> 
     match words.as_slice() {
         ["dream", "propose"] => {
             memdb::migrate(conn)?;
-            let text = ask.text()?.ok_or("--file <changes.json> is needed: a list of {target, oldBody, newBody, reason, proof}.")?;
-            let proposals: Vec<crate::dream::Proposal> = serde_json::from_str(text.trim()).map_err(|_| "The changes file is not a list of {target, oldBody, newBody, reason, proof}.".to_string())?;
+            let text = ask.text()?.ok_or("--file <changes.json> is needed: a list of {kind, target, reason, proof} with oldBody and newBody (replace), lines (drop, merge) or newLine (merge, add).")?;
+            let proposals: Vec<crate::dream::Proposal> = serde_json::from_str(text.trim()).map_err(|_| "The changes file is not a list of {kind, target, reason, proof} with oldBody and newBody (replace), lines (drop, merge) or newLine (merge, add).".to_string())?;
             Ok(crate::dream::propose(conn, &proposals)?.join("\n"))
         }
         ["dream", "list"] => {

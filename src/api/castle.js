@@ -674,7 +674,11 @@ export const memorySectionWake = (heading, choice) => invoke('memory_section_wak
 export const memorySectionCap = (heading, cap) => invoke('memory_section_cap', { heading, cap })
 // Dreams (dream.rs): proposals the member accepts or undoes; the companion never decides
 export const dreamChanges = () => invoke('dream_changes')
+// -> { count, titles }: how many changes wait and the newest sections named (the DREAMS card)
+export const dreamWaiting = () => invoke('dream_waiting')
 export const dreamAccept = (id) => invoke('dream_accept', { id })
+// No: a waiting change is set aside; Undo is only for an accepted one
+export const dreamDismiss = (id) => invoke('dream_dismiss', { id })
 export const dreamUndo = (id) => invoke('dream_undo', { id })
 export const dreamNow = () => invoke('dream_now')
 // Settings > Models (model_seats.rs): one CLI's tab, and one seat's model and effort
