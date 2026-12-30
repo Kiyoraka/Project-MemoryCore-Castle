@@ -102,17 +102,26 @@ pub(crate) fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// A path in the folder that does not overwrite anything: `name (1).ext`, `name (2).ext` and so on.
-pub fn unique_path(folder: &Path, name: &str) -> PathBuf {
+/// A path in the folder that does not overwrite anything: `name (1).ext`, `name (2).ext` and so on. A name another
+/// download has `taken` is passed over too: its file may not be on the disk yet.
+fn free_path(folder: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+    let free = |p: &Path| !p.exists() && !part_of(p).exists() && !taken(p);
     let first = folder.join(name);
-    if !first.exists() && !part_of(&first).exists() {
+    if free(&first) {
         return first;
     }
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),
     };
-    (1..10_000).map(|n| folder.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists() && !part_of(p).exists()).unwrap_or(first)
+    (1..10_000).map(|n| folder.join(format!("{stem} ({n}){ext}"))).find(|p| free(p)).unwrap_or(first)
+}
+
+/// Whether a download on the list still holds this name. A finished one does not: its file speaks for itself. Letters are compared without case, as Windows and macOS keep names.
+fn name_taken(items: &[Item], path: &Path) -> bool {
+    let key = |p: &str| p.replace('\\', "/").to_lowercase();
+    let want = key(&path.display().to_string());
+    items.iter().any(|i| !i.path.is_empty() && i.state != "done" && key(&i.path) == want)
 }
 
 pub fn part_of(path: &Path) -> PathBuf {
@@ -233,6 +242,15 @@ pub struct Item {
     pub cookies: String,
 }
 
+/// A page's own download that failed gives its name back. Resume then makes it one of Castle's own, with a name taken
+/// afresh, and Cancel has no file to touch.
+fn give_back(i: &mut Item) {
+    if i.state == "failed" && !i.pausable {
+        i.path.clear();
+        i.pausable = true;
+    }
+}
+
 /// The items worth keeping on disk: never a private tab's.
 pub fn persisted(items: &[Item]) -> Vec<Item> {
     items.iter().filter(|i| !i.private).cloned().map(|mut i| {
@@ -249,6 +267,7 @@ pub fn persisted(items: &[Item]) -> Vec<Item> {
             }
             _ => {}
         }
+        give_back(&mut i);
         i.cookies.clear();
         i
     }).collect()
@@ -348,7 +367,8 @@ fn fetch_part(c: &reqwest::blocking::Client, url: &str, referer: &str, cookies: 
 
 /// Fetches a whole file into `path.part` (resuming from its state file), then moves it into place and
 /// marks it as from the internet. `progress` hears (bytes done, bytes per second) about twice a second.
-pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool, stop: Arc<AtomicBool>, progress: &dyn Fn(u64, u64, u32, &str)) -> Result<bool, String> {
+/// The answer is where the file landed (a name taken meanwhile gives the next free one), or None when it was stopped.
+pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool, stop: Arc<AtomicBool>, progress: &dyn Fn(u64, u64, u32, &str)) -> Result<Option<PathBuf>, String> {
     let probe = probe(url, referer, cookies)?;
     if probe.page {
         return Err("The server sent a web page, not a file.".into());
@@ -438,7 +458,7 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
         return Err(e);
     }
     if stop.load(Ordering::Relaxed) {
-        return Ok(false); // paused or cancelled: the state file stays for resume
+        return Ok(None); // paused or cancelled: the state file stays for resume
     }
     let complete = match (ranged, plan.size) {
         (true, Some(_)) => parts.iter().all(|p| {
@@ -450,11 +470,13 @@ pub fn fetch(url: &str, referer: &str, cookies: &str, path: &Path, private: bool
     if !complete {
         return Err("The download stopped short.".into());
     }
-    std::fs::rename(&part_path, path).map_err(|_| "The finished file could not be moved into place.".to_string())?;
+    // something else may have been saved under this name while it came down
+    let landed = if path.exists() { claim_landing(path) } else { path.to_path_buf() };
+    std::fs::rename(&part_path, &landed).map_err(|_| "The finished file could not be moved into place.".to_string())?;
     let _ = std::fs::remove_file(&state_path);
-    mark_from_internet(path, url, referer, private);
+    mark_from_internet(&landed, url, referer, private);
     progress(done_of(&parts), 0, parts.len() as u32, note);
-    Ok(true)
+    Ok(Some(landed))
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -518,6 +540,49 @@ fn folder_for(app: &AppHandle, name: &str) -> PathBuf {
     let folder = if s.downloads_sort { base.join(category_of(name)) } else { base };
     let _ = std::fs::create_dir_all(&folder);
     folder
+}
+
+/// Moves a finished video out of its working folder: to the name kept for it, with the ending it really has.
+pub(crate) fn land(made: &Path, target: &Path) -> Result<PathBuf, String> {
+    let named = made.extension().map(|e| target.with_extension(e)).unwrap_or_else(|| target.to_path_buf());
+    let to = if named != target || named.exists() { claim_landing(&named) } else { named };
+    std::fs::rename(made, &to).map_err(|_| "The finished file could not be moved into place.".to_string())?;
+    Ok(to)
+}
+
+/// Removes a download's half file, or a video's working folder.
+pub(crate) fn remove_half(path: &Path) {
+    let half = part_of(path);
+    match std::fs::symlink_metadata(&half) {
+        Ok(m) if m.is_dir() => {
+            let _ = std::fs::remove_dir_all(&half);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(&half);
+        }
+        Err(_) => {}
+    }
+}
+
+/// The next free name for a finished file whose own was taken meanwhile.
+fn claim_landing(path: &Path) -> PathBuf {
+    let b = book().lock().unwrap();
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // its own `.part` is still beside it, so the name itself is passed over by the file that took it
+    free_path(path.parent().unwrap_or(Path::new(".")), &name, |p| name_taken(&b.items, p))
+}
+
+/// Gives a download its own name in the folder and keeps it on the list at once, so two that start together never
+/// share one file.
+pub(crate) fn claim(id: u64, folder: &Path, name: &str) -> PathBuf {
+    let mut b = book().lock().unwrap();
+    let path = free_path(folder, name, |p| name_taken(&b.items, p));
+    if let Some(i) = b.items.iter_mut().find(|i| i.id == id) {
+        i.name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_string());
+        i.category = category_of(&i.name).into();
+        i.path = path.display().to_string();
+    }
+    path
 }
 
 /// The folder a file of this name lands in (for the video runner).
@@ -624,19 +689,14 @@ fn run(app: &AppHandle, item: Item) {
         let path = if item.path.is_empty() {
             let p = probe(&item.url, &item.referer, &item.cookies)?;
             let name = if p.name.is_empty() { item.name.clone() } else { p.name };
-            let path = unique_path(&folder_for(app, &name), &name);
-            update(item.id, |i| {
-                i.name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name.clone());
-                i.category = category_of(&i.name).into();
-                i.path = path.display().to_string();
-                i.size = p.size;
-            });
+            let path = claim(item.id, &folder_for(app, &name), &name);
+            update(item.id, |i| i.size = p.size);
             path
         } else {
             PathBuf::from(&item.path)
         };
         let id = item.id;
-        fetch(&item.url, &item.referer, &item.cookies, &path, item.private, stop.clone(), &|done, speed, parts, note| {
+        let landed = fetch(&item.url, &item.referer, &item.cookies, &path, item.private, stop.clone(), &|done, speed, parts, note| {
             update(id, |i| {
                 i.done = done;
                 i.speed = speed;
@@ -646,7 +706,14 @@ fn run(app: &AppHandle, item: Item) {
                 }
             });
             tell();
-        })
+        })?;
+        if let Some(at) = landed.as_ref().filter(|at| **at != path) {
+            update(id, |i| {
+                i.name = at.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                i.path = at.display().to_string();
+            });
+        }
+        Ok(landed.is_some())
     })();
     book().lock().unwrap().stops.retain(|(i, _)| *i != item.id);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -706,13 +773,11 @@ pub fn native_allowed(url: &str) -> bool {
 /// A download the webview does itself, into the member's folder: its card (no pause), and where the file goes.
 pub fn begin_native(app: &AppHandle, url: &str, suggested: &str, referer: &str, private: bool, tab: u32) -> PathBuf {
     let name = if suggested.trim().is_empty() { name_from(None, url) } else { safe_name(suggested) };
-    let path = unique_path(&folder_for(app, &name), &name);
-    let shown = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
-    add_item(app, Item {
+    let folder = folder_for(app, &name);
+    let id = add_item(app, Item {
         url: url.into(),
-        name: shown.clone(),
-        path: path.display().to_string(),
-        category: category_of(&shown).into(),
+        name: name.clone(),
+        category: category_of(&name).into(),
         state: "native".into(),
         private,
         referer: referer.into(),
@@ -723,6 +788,8 @@ pub fn begin_native(app: &AppHandle, url: &str, suggested: &str, referer: &str, 
         line: "Saved by the page itself".into(),
         ..Item::default()
     });
+    let path = claim(id, &folder, &name);
+    tell();
     path
 }
 
@@ -779,7 +846,8 @@ pub fn finish_native(url: &str, success: bool) -> Option<u64> {
         }
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let id = book().lock().unwrap().items.iter().find(|i| i.url == url && i.state == "native").map(|i| i.id);
+    // of two from one address, the one whose file is there
+    let id = book().lock().unwrap().items.iter().filter(|i| i.url == url && i.state == "native").max_by_key(|i| Path::new(&i.path).is_file()).map(|i| i.id);
     if let Some(id) = id {
         set(id, |i| {
             let landed = success && std::path::Path::new(&i.path).is_file();
@@ -790,6 +858,7 @@ pub fn finish_native(url: &str, success: bool) -> Option<u64> {
                 i.size = Some(i.done);
             } else {
                 i.line = "The page's own download did not finish.".into();
+                give_back(i);
             }
         });
     }
@@ -870,7 +939,7 @@ pub fn download_cancel(id: u64) -> Result<(), String> {
     }
     if !path.is_empty() {
         let p = PathBuf::from(&path);
-        let _ = std::fs::remove_file(part_of(&p));
+        remove_half(&p);
         let _ = std::fs::remove_file(state_of(&p));
     }
     tell();
@@ -1134,7 +1203,7 @@ mod tests {
         let url = serve(data.clone(), "\"v1\"", true);
         let dir = temp("parts");
         let path = dir.join("test.bin");
-        let done = fetch(&url, "https://example.com/page", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap();
+        let done = fetch(&url, "https://example.com/page", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some();
         assert!(done);
         assert_eq!(std::fs::read(&path).unwrap(), data);
         assert!(!part_of(&path).exists() && !state_of(&path).exists());
@@ -1165,7 +1234,7 @@ mod tests {
         drop(f);
         let saved = Saved { url: url.clone(), size: Some(data.len() as u64), etag: "\"v1\"".into(), ranges: true, parts };
         std::fs::write(state_of(&path), serde_json::to_string(&saved).unwrap()).unwrap();
-        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some());
         assert_eq!(std::fs::read(&path).unwrap(), data);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1180,7 +1249,7 @@ mod tests {
         let old = Saved { url: url.clone(), size: Some(5), etag: "\"v1\"".into(), ranges: true, parts: vec![Part { start: 0, end: 4, pos: 3 }] };
         std::fs::write(state_of(&path), serde_json::to_string(&old).unwrap()).unwrap();
         std::fs::write(part_of(&path), b"abc").unwrap();
-        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap());
+        assert!(fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().is_some());
         assert_eq!(std::fs::read(&path).unwrap(), data);
         assert!(must_restart("\"v1\"", "\"v2\"", true));
         assert!(must_restart("", "", false));
@@ -1205,8 +1274,82 @@ mod tests {
         assert_eq!(name_from(None, "https://x.com/files/My%20File.pdf?sig=abc"), "My File.pdf");
         let dir = temp("unique");
         std::fs::write(dir.join("a.pdf"), b"x").unwrap();
-        assert_eq!(unique_path(&dir, "a.pdf"), dir.join("a (1).pdf"));
-        assert_eq!(unique_path(&dir, "b.pdf"), dir.join("b.pdf"));
+        assert_eq!(free_path(&dir, "a.pdf", |_| false), dir.join("a (1).pdf"));
+        assert_eq!(free_path(&dir, "b.pdf", |_| false), dir.join("b.pdf"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The list is one for the whole program: each test uses ids and folders of its own.
+    fn listed(id: u64, state: &str, path: &str) -> Item {
+        Item { id, state: state.into(), path: path.into(), kind: "file".into(), pausable: true, ..Item::default() }
+    }
+
+    #[test]
+    fn two_downloads_of_one_name_started_together_get_a_file_each() {
+        let dir = temp("together");
+        book().lock().unwrap().items.extend([listed(9101, "running", ""), listed(9102, "running", ""), listed(9103, "running", "")]);
+        // nothing is on the disk yet: only the list knows the name is taken
+        let first = claim(9101, &dir, "report.pdf");
+        let second = claim(9102, &dir, "Report.pdf");
+        let third = claim(9103, &dir, "report.pdf");
+        assert_eq!((first, second, third), (dir.join("report.pdf"), dir.join("Report (1).pdf"), dir.join("report (2).pdf")));
+        let mut b = book().lock().unwrap();
+        let shown = b.items.iter().find(|i| i.id == 9102).cloned().unwrap();
+        assert_eq!((shown.name.as_str(), shown.category.as_str()), ("Report (1).pdf", "Documents"));
+        b.items.retain(|i| !(9101..=9103).contains(&i.id));
+        drop(b);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_video_lands_beside_what_is_there_and_its_working_folder_goes() {
+        let dir = temp("land");
+        let target = dir.join("Intro.mp4");
+        let work = part_of(&target);
+        std::fs::create_dir(&work).unwrap();
+        // while it is at work, or left over, its name is not free
+        assert_eq!(free_path(&dir, "Intro.mp4", |_| false), dir.join("Intro (1).mp4"));
+        std::fs::write(dir.join("Intro.webm"), b"mine").unwrap();
+        std::fs::write(work.join("video.webm"), b"new").unwrap();
+        std::fs::write(work.join("video.f137.mp4.part"), b"piece").unwrap();
+        assert_eq!(land(&work.join("video.webm"), &target).unwrap(), dir.join("Intro (1).webm"));
+        assert_eq!(std::fs::read(dir.join("Intro.webm")).unwrap(), b"mine");
+        std::fs::write(work.join("video.mp4"), b"new").unwrap();
+        assert_eq!(land(&work.join("video.mp4"), &target).unwrap(), target);
+        remove_half(&target);
+        assert!(!work.exists() && target.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_name_is_held_until_the_download_is_done_or_cannot_go_on() {
+        let path = Path::new("C:/dl/a.zip");
+        for state in ["queued", "running", "paused", "failed", "removed"] {
+            assert!(name_taken(&[listed(1, state, "C:\\DL\\A.zip")], path), "{state}");
+        }
+        assert!(!name_taken(&[listed(1, "done", "C:/dl/a.zip")], path), "its file speaks for itself");
+        assert!(name_taken(&[Item { pausable: false, ..listed(1, "native", "C:/dl/a.zip") }], path));
+        // one that failed in the page gives its name back, now or read from an older list, and can be resumed
+        let mut gone = Item { pausable: false, ..listed(1, "failed", "C:/dl/a.zip") };
+        let read = persisted(&[gone.clone(), Item { pausable: false, ..listed(2, "native", "C:/dl/b.zip") }]);
+        assert!(read.iter().all(|i| i.state == "failed" && i.path.is_empty() && i.pausable));
+        give_back(&mut gone);
+        assert!(!name_taken(&[gone], path));
+        let mut own = listed(1, "failed", "C:/dl/a.zip");
+        give_back(&mut own);
+        assert_eq!(own.path, "C:/dl/a.zip", "Castle's own keeps its half file for a resume");
+    }
+
+    #[test]
+    fn a_file_saved_under_the_name_meanwhile_is_never_replaced() {
+        let data = body(5000);
+        let url = serve(data.clone(), "\"v1\"", true);
+        let dir = temp("meanwhile");
+        let path = dir.join("test.bin");
+        std::fs::write(&path, b"mine").unwrap();
+        let landed = fetch(&url, "", "", &path, false, Arc::new(AtomicBool::new(false)), &|_, _, _, _| {}).unwrap().unwrap();
+        assert_eq!(landed, dir.join("test (1).bin"));
+        assert_eq!((std::fs::read(&path).unwrap(), std::fs::read(&landed).unwrap()), (b"mine".to_vec(), data));
         let _ = std::fs::remove_dir_all(dir);
     }
 
