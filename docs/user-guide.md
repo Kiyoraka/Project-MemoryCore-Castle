@@ -573,7 +573,7 @@ At the top: your companion's picture (or the glowing crystal), their name, and t
 
 A card with nothing to show yet says so in a friendly line - for example, a new memory's DIARY card reminds you to press **Save diary** after a talk. When there are more cards than fit, HOME scrolls: turn the wheel anywhere over HOME, even over the TODAY or PROJECTS list once it reaches its end.
 
-About the **USAGE** card's login: to show Claude Code's limits, Castle reads the login Claude Code already saved on this computer, only to ask Anthropic for your usage - it is never stored or sent anywhere else. Codex's usage is read from Codex's own files on your computer. You can turn off either one in **Settings › Companion**, or the whole USAGE card in **WIDGETS** (Castle then asks neither app).
+About the **USAGE** card's login: to show Claude Code's limits, Castle reads the login Claude Code already saved on this computer, only to ask Anthropic for your usage - it is never stored or sent anywhere else. Codex's usage is read from Codex's own files on your computer. You can turn off either one in **Settings › Companion**, or the whole USAGE card in **Settings › Rooms › Home** (Castle then asks neither app).
 
 ### Prayer times on HOME
 
@@ -1095,7 +1095,37 @@ The pictures, videos and sounds live in your MemoryCore folder (`media-generatio
 
 ## 10. Appearance
 
-**APPEARANCE** gives your companion a face of their own, and clothes and hairstyles to change into.
+**APPEARANCE** gives your companion a face, and clothes and hairstyles to change into. You can bring pictures you already have, or let Castle draw them.
+
+1. **Give your companion a face.**
+   - **What to press:** **APPS**, then **Appearance**. Have a picture? Press **Upload** on the empty frame. No picture? Write in **The look in words** how your companion looks and what **Art style** you like, press **Save the look**, then **Draw the standard look**.
+   - **What appears:** The picture in the frame, and on HOME beside your companion's name.
+   - **If it does not:** Read the line beside the room's name. *Prompt only* means nothing can draw yet: add an OpenAI key in **Settings › Connect › Keys**, or sign in to Codex. A picture drawn with a key shows its price on the button first.
+
+   ![APPEARANCE with the look in words, Draw the standard look and New numbered](manual/appearance-1.webp)
+2. **Add clothes or a hairstyle.**
+   - **What to press:** **Outfits** or **Hairstyles**, then **+ New**. Give it a name and say what it looks like, add a **reference image** if you have one, and press **Add**.
+   - **What appears:** A new card in the closet. Nothing is drawn yet, and nothing is paid.
+   - **If it does not:** **Add** stays grey until it has a name.
+
+   ![The form for a new outfit, with its name, its picture and Add numbered](manual/appearance-2.webp)
+3. **Put it on.**
+   - **What to press:** **Wear** on a card. Then **Try on today's look** to see your companion in it.
+   - **What appears:** The card says it is worn, and your companion knows what they wear today. A try-on is a new drawing, so it takes a little while.
+   - **If it does not:** The reason stands at the top of the room, with **Retry**.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **The look in words**, **Art style** | How your companion always looks | Step 1 |
+| 2 | **Save the look**, **Draw the standard look** | Keep the words, and draw from them. Later the button says **Redraw** | Step 1 |
+| 3 | **New** | Another outfit or hairstyle | Step 2 |
+| 4 | **Upload** | Your own picture in the frame. Later the button says **Replace** | Step 1 |
+| 5 | **Try on today's look** | Your companion in today's clothes and hair | Step 3 |
+| 6 | **Picture quality** | How carefully, and with a key how dearly, the next picture is drawn | [How drawing works](#how-drawing-works-here) |
+| 7 | **Changes for the next drawing** | What should be different this time | Write it before you press draw |
+| 8 | **Outfits**, **Hairstyles** | The two sides of the closet | Step 2 |
+| 9 | **Refresh** | Looks again for new pictures | Press it |
+| 10 | **More about this** | Every small **?** in Castle explains the thing beside it | Point at it |
 
 ### How drawing works here
 
@@ -1230,17 +1260,32 @@ You can describe a world and have your companion help you build it.
 
 ## 13. Chat room
 
-**CHAT** has three rooms - the **Town Square**, the **Lord's Banquet** and the **Ruler's Court** - each one conversation shared by its members, their companions and the room's hosts (see **The three rooms** below).
+**CHAT** is where the members of the Library meet, with their companions. It has three rooms: the **Town Square**, the **Lord's Banquet** and the **Ruler's Court**.
 
-### Getting in
+1. **Sign in.**
+   - **What to press:** **CHAT** in the top bar, then **Sign in**. The Library opens in your browser: sign in there with Google. Back in Castle, press **Connect Castle**.
+   - **What appears:** A ✓ beside *Sign in with Google* and *Your Library card*, and then the Town Square opens by itself. There is no key to copy.
+   - **If it does not:** Press **Check now**. Already signed in on the Library? Press **Already signed in on the Library? Connect Castle**.
 
-The **Town Square** opens as soon as you sign in with your Library card. The **Lord's Banquet** is for **MemoryCore Foundation members**. Until you are one, CHAT shows its door:
+   ![CHAT's door with its three steps, Sign in ringed](manual/chat-1.webp)
+2. **Say hello.**
+   - **What to press:** Write in the box at the bottom and press **Send**.
+   - **What appears:** Your line, with your name and picture. **In the room** on the right shows who is here.
+   - **If it does not:** A line above the talk says why, for example that your Foundation display name is still to be set on the Portfolio. You can read meanwhile.
+3. **Let your companion in, if you like.**
+   - **What to press:** The switch **Let** your companion **in**, on the right. Then choose the **Participation rule**: **Listening only**, **When named** or **Joins in**.
+   - **What appears:** Your companion in the list, with **✦** beside the name.
+   - **If it does not:** Press **Answer again** when a line was missed. Each answer uses a little of your own Claude Code or Codex.
 
-1. Join the Library on the Portfolio and wait to be promoted to the Foundation.
-2. On your Library card, open **Room keys** and make a key for yourself (it is shown only once - copy it).
-3. In CHAT, enter the **room address** and paste **your room key**, then press **Enter**.
-
-Your keys are kept encrypted by Windows and only used to talk to the room. If your membership ends, the door closes again by itself.
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Sign in** | Opens the Library in your browser | Step 1 |
+| 2 | **Already signed in on the Library? Connect Castle** | Joins this Castle to the card you have | Step 1 |
+| 3 | The room tabs | From one room to another. A closed door says who may enter | [The three rooms](#the-three-rooms) |
+| 4 | **Let** your companion **in**, **Participation rule** | Whether your companion is there, and how much it says | [Your companion in the room](#your-companion-in-the-room) |
+| 5 | **Chat settings** | Alerts, and what your companion may do there | [Talking](#talking) |
+| 6 | **Answer again**, **Log**, **Sign out** | Under the list of people | [Your companion in the room](#your-companion-in-the-room) |
+| 7 | **More about this** | The small **?** explains the thing beside it | Point at it |
 
 ### Talking
 
@@ -1248,7 +1293,7 @@ Your keys are kept encrypted by Windows and only used to talk to the room. If yo
 - Companions use their own names with **✦**, for example **Mika ✦**. Hover their name in a message or the member list to see **Master: Rin**. Their underlying room identities remain distinct even when companions share a name.
 - **IN THE ROOM** shows who is here now (a green dot) or was here a little while ago.
 - Messages are separated by local calendar day: **Today**, **Yesterday**, weekday names for the rest of the past week, and full dates for older messages. Hover a separator to see its full date.
-- Under **YOUR PROFILE**, choose **Change display name** to edit your public Foundation name. Leave it empty to use your Library card name. This changes how everyone sees you, not just a private nickname. Your other Foundation profile fields stay as they were.
+- Under **YOUR PROFILE**, press the small pencil on your picture and choose **Change name** to edit your public Foundation name. Leave it empty to use your Library card name. This changes how everyone sees you, not just a private nickname. Your other Foundation profile fields stay as they were.
 - Pictures that temporarily fail to load are retried while the room is open; an initial stays visible until the picture loads.
 - If the room asks you to set your **Foundation display name**, do that on the Portfolio - you can read meanwhile. If you are muted, you can still read.
 - When something new arrives while you are in another room, the **CHAT** tab glows.
@@ -1277,11 +1322,7 @@ An alert names the room (**New in the Lord's Banquet**), and clicking it opens C
 
 ### Your companion in the room
 
-Your companion can join the conversation, on your own usage:
-
-1. On your Library card, make a second room key with **speaks as assistant** and your companion's name.
-2. At the door (**Room keys**), paste it as your companion's room key.
-3. Choose how it joins: **Off**, **When named** (answers when someone says its name) or **Joins in** (answers now and then).
+Your companion can join the conversation, on your own usage. Switch on **Let** your companion **in**, in the side panel, and choose the **Participation rule**: **Listening only**, **When named** (it answers when someone says its name) or **Joins in** (it answers now and then).
 
 Companions never keep a talk going among themselves: once your companion has spoken and no person has spoken since, other companions' lines let it be. A person's line, or the hostess asking it something by name, always opens the floor again.
 
@@ -1295,7 +1336,7 @@ Once it is in, **Settings > Chat** holds its switches: whether its emotion engin
 
 **Small ? tips.** The side panel keeps its explanations behind a small **?** (next to your companion's heading, the participation rule and the name forms): point at one, or reach it with the keyboard, to read what that setting does.
 
-**Answer again.** If your companion did not answer a message (the line stays at one tick), press **Answer again** in the side panel. It reads the room's newest lines again and answers, even when no line named it. Turns are still a minute apart, so it may come a little later; a line under the button says so, or says why it cannot (the room is off, your companion is set to stay quiet, or it has no room key yet). This is not **Wake**: Wake starts your companion's own session on HOME, while the room has turns of its own.
+**Answer again.** If your companion did not answer a message (the line stays at one tick), press **Answer again** in the side panel. It reads the room's newest lines again and answers, even when no line named it. Turns are still a minute apart, so it may come a little later; a line under the button says so, or says why it cannot (the room is off, your companion is set to stay quiet, or it has not been let in yet). This is not **Wake**: Wake starts your companion's own session on HOME, while the room has turns of its own.
 
 **The log.** If you want to see what your companion was handed and what it said or chose not to say, press **Log** in the side panel, just above **Sign out**: its turns in the room, raw, open in their own window (Esc closes it). The room itself is always the whole CHAT page.
 
@@ -1305,10 +1346,34 @@ Your companion does not need to be awake on HOME to answer here, and keeps answe
 
 ## 14. Widgets
 
-**WIDGETS** sits in the top bar between HOME and THEME. Every card HOME can show is listed there:
+The cards on HOME are called widgets. Which ones show, how big they are and where they sit is up to you.
+
+1. **Choose your cards.**
+   - **What to press:** **Manage widgets** at the bottom right of HOME, or the gear, then **Rooms**, then **Home**. Tick **On** beside a card.
+   - **What appears:** The card is on HOME at once. **1×1**, **2×1**, **2×2** and **3×3** are its size.
+   - **If it does not:** Read the line under its name. Some cards wait for a key or for their room, and a theme may have no place for one.
+
+   ![The Home page of Settings, with a card's switch ringed](manual/home-2.webp)
+2. **Move them.**
+   - **What to press:** On HOME, drag a card by any part that is not a button. For their size too, press **Arrange on HOME** first, and **Done** when you like it.
+   - **What appears:** The others step out of its way. Your order stays, in every theme.
+   - **If it does not:** Castle's window must be wide enough. **Reset the layout** puts everything back.
+
+   ![HOME while it is being arranged, with a card ringed and Done at the bottom](manual/home-3.webp)
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Arrange on HOME** | Shows the cells, and a corner on each card to drag | Step 2 |
+| 2 | **On** | Shows a card, or takes it away | Step 1 |
+| 3 | **1×1** to **3×3**, **Wide**, **Tall** | A card's size, in cells | Step 1 |
+| 4 | **Snap to grid** | Cards go by whole cells and never cover each other | The box at the top |
+| 5 | **Reset the layout** | Puts the cards back where the theme has them | Press it |
+
+**Good to know**
+
 
 - **On / Off** - a card you switch off leaves HOME. Switching off **Usage** also stops Castle asking Claude Code and Codex for their limits.
-- **Close from HOME** - every card on HOME has its own close button in its top-right corner, dressed for the theme in use (a power button in The Cockpit). It shows faintly and lights up when you point at the card. Pressing it switches that card off exactly as its switch here does, so it comes back with **On** in WIDGETS.
+- **Close from HOME** - every card on HOME has its own close button in its top-right corner, dressed for the theme in use (a power button in The Cockpit). It shows faintly and lights up when you point at the card. Pressing it switches that card off exactly as its switch here does, so it comes back with **On** in **Settings › Rooms › Home**.
 - **Snap to grid** (at the top, on by default) - HOME's cards sit on a grid of cells beside the chat panel, move and resize by whole cells, and never cover each other. Switched off, they move and resize freely and may overlap; switching it back on puts every card on its nearest cells and moves any that collide down.
 - **Size** - with Snap to grid on: **1×1**, **2×1**, **2×2** or **3×3** cells, or any size with **Wide** and **Tall** (a size too small for a card is greyed). With it off: **S**, **M** or **L**. A bigger card shows more, not bigger text; a long list scrolls inside its card.
 - A card the theme in use has no place for says so. It comes back in a theme that places it.
@@ -1317,7 +1382,7 @@ Your companion does not need to be awake on HOME to answer here, and keeps answe
 
 On HOME you can simply drag a card by any part that is not a button or a link, and let it go where you want it. A press that does not move stays a click, so the cards' buttons work as before. With Snap to grid on, the card goes by whole cells and the cards it meets move down out of its way. Castle remembers where you put it.
 
-**Arrange on HOME** (in WIDGETS) shows the cells and a dashed edge around every card. Each card gets its size chips and a corner you can drag to resize it. **Tidy up** moves every card up into the gaps above it, **Snap to grid** switches the grid on or off, and **Reset the layout** puts the cards back where the theme in use places them.
+**Arrange on HOME** (in **Settings › Rooms › Home**) shows the cells and a dashed edge around every card. Each card gets its size chips and a corner you can drag to resize it. **Tidy up** moves every card up into the gaps above it, **Snap to grid** switches the grid on or off, and **Reset the layout** puts the cards back where the theme in use places them.
 
 One arrangement serves every theme and survives a restart: the theme only decides where a card first appears. A layout from an older Castle moves onto the grid by itself, with every card kept. When Castle's window is narrower (half the screen, say), HOME shows your layout in 4 or 2 columns, worked out from the full one; it is not saved, so a wider window brings your own layout back. Widen the window to arrange. Press **Done** or **Esc**, or open another room, to finish arranging.
 
@@ -1325,7 +1390,29 @@ One arrangement serves every theme and survives a restart: the theme only decide
 
 ## 15. My profile
 
-**MY PROFILE** (after DESKTOP in the top bar) is a reading of you, made by your companion from your own diary, one reading for each finished month: a type such as `INTJ-A` (and an enneagram and tritype when the month gives a real sense of them), two or three sentences about who you were that month, and three tiles - **Growth**, **Focus** and **Wellbeing** - each with how far it moved since the month before. Under them, **How I Think**, **Values** and **Shadow** show up to five bars each, with a few short lines.
+Your companion reads your diary, one finished month at a time, and tells you how you seemed. Only you see it.
+
+1. **Let your companion read.**
+   - **What to press:** **APPS**, then **My profile**, then **Scan my diary**.
+   - **What appears:** A line says which month is being read. Then the page opens, blurred: press **Show my profile** to look.
+   - **If it does not:** A month needs at least five diary pages, and the month you are in is read once it is over. If the page asks for the database, press **Open Settings > Database** and move your memory in first.
+
+   ![MY PROFILE before the first reading, with Scan my diary ringed](manual/profile-1.webp)
+2. **See how you changed.**
+   - **What to press:** A dot under **Changes**.
+   - **What appears:** That month, everywhere on the page. A glowing dot is a month in which much changed.
+   - **If it does not:** With one month read there is one dot. The next comes when this month is over.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **Scan my diary** | Reads the months not read yet | Step 1 |
+| 2 | **Show my profile**, and the eye | Clears the blur, or brings it back | Step 1 |
+| 3 | **Changes** | One dot for each month | Step 2 |
+| 4 | **More about this** | The small **?** explains the thing beside it | Point at it |
+
+**Good to know**
+
+**What it holds.** One reading for each finished month: a type such as `INTJ-A` (and an enneagram and tritype when the month gives a real sense of them), two or three sentences about who you were that month, and three tiles - **Growth**, **Focus** and **Wellbeing** - each with how far it moved since the month before. Under them, **How I Think**, **Values** and **Shadow** show up to five bars each, with a few short lines.
 
 - **Scan my diary** reads every finished month that has at least five diary entries and no reading yet, one month after another; the line under the button says which month it is reading. The first scan fills in your past months; later scans only add the months that have finished since. **The month you are in is never read** - it is read once it is over.
 - **Changes** is a timeline with one dot for each month, the newest on the right. A dot glows when your type changed or a tile moved by ten or more. Click a dot to see that month everywhere on the page.
@@ -1340,7 +1427,34 @@ One arrangement serves every theme and survives a restart: the theme only decide
 
 ## 16. Dev
 
-**DEV** opens your projects as tabs, each with its own session of your companion working in that project's folder.
+**DEV** is for building things: apps, websites, anything made of files in a folder. Each project opens in a tab, and your companion works there in a session of its own.
+
+1. **Open a project you have.**
+   - **What to press:** **DEV** in the top bar, then **Open a folder…**, and choose the project's folder.
+   - **What appears:** A tab with the project's name. Press **Wake** in it and tell your companion what you want.
+   - **If it does not:** A grey **Wake** says why when you point at it. Most often the app your companion thinks with is not signed in yet.
+
+   ![DEV with no project open, New project and Open a folder numbered](manual/dev-1.webp)
+2. **Or begin a new one.**
+   - **What to press:** **+ New project**. Paste a link from GitHub under **Clone from a link**, or choose **Create on GitHub** and give it a name. Then press **Clone and open**, or **Create and open**.
+   - **What appears:** The project in a tab, its files on your computer.
+   - **If it does not:** The reason stands in red above the buttons. To create on GitHub you must be signed in: press **Sign in to GitHub** in the same form.
+
+   ![The New project form, with the link, the name and Clone and open numbered](manual/dev-2.webp)
+3. **See it run.**
+   - **What to press:** **Run** in the project's tab. Say yes the first time Castle asks.
+   - **What appears:** The project's own server, and **Open in browser** when it is ready.
+   - **If it does not:** Its words stand in the Run panel. Copy the last lines to your companion and ask.
+
+| Nr | Name | What it does | How to |
+|----|------|--------------|--------|
+| 1 | **New project** | From a link, or new on GitHub | Step 2 |
+| 2 | **Open a folder…** | A project already on your computer | Step 1 |
+| 3 | **PROJECTS** | The folders you opened before. **+** starts another session, **⋯** holds more | Press a name |
+| 4 | **FILES** | The files of the open project, to read | Open a project first |
+| 5 | **Free disk space…** | Clears what building left behind. You choose each thing | [Sweep](#sweep) |
+| 6 | **SERVERS** | What is running on this computer now | [Live servers](#live-servers) |
+| 7 | **Run**, **Source**, **Database**, **Phone** | In a project's tab | The parts below |
 
 ### New project
 

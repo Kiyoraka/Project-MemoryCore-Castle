@@ -29,7 +29,8 @@
       "Sign in"
     ],
     "myprofile": [
-      "Open Settings > …"
+      "More about this",
+      "Scan my diary"
     ],
     "diary": [
       "Decisions",
@@ -40,7 +41,18 @@
       "Topics"
     ],
     "appearance": [
-      "Refresh"
+      "ART STYLE",
+      "CHANGES FOR THE NEXT DRAWING",
+      "Draw the standard look",
+      "Hairstyles",
+      "More about this",
+      "New",
+      "Outfits",
+      "Picture quality",
+      "Refresh",
+      "Save the look",
+      "Try on today's look",
+      "Upload"
     ],
     "finance": [
       "Export all",
