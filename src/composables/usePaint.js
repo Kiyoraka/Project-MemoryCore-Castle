@@ -71,6 +71,12 @@ export function startPainting(width = CANVAS_W, height = CANVAS_H) {
   refreshThumb(first)
 }
 
+/** STUDIO moved to its own window, where the painting is opened from the gallery: a saved one is let go here, so an older copy never comes back over it. Strokes made meanwhile stay, as a painting without a name yet. */
+export function letGo() {
+  paint.name = ''
+  if (!paint.dirty) paint.layers = []
+}
+
 export function ensurePainting() {
   if (!paint.layers.length) startPainting()
 }

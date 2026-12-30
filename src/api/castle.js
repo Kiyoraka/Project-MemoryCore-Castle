@@ -512,7 +512,10 @@ export const worldApply = (screens) => invoke('world_apply', { screens })
 // back, and the event both windows hear ({ room, out }).
 export const roomWindows = () => invoke('room_windows')
 export const roomWindowOpen = (room) => invoke('room_window_open', { room })
-export const roomWindowClose = (room) => invoke('room_window_close', { room })
+// a window with unsaved work asks first (onRoomWindowAsk), unless the member said it may go
+export const roomWindowClose = (room, anyway = false) => invoke('room_window_close', { room, anyway })
+export const roomWindowUnsaved = (on) => invoke('room_window_unsaved', { on })
+export const onRoomWindowAsk = (handler) => listen('room-window-ask', () => handler())
 // the rooms that were out when Castle quit, out again (once Castle has loaded)
 export const roomWindowsRestore = () => invoke('room_windows_restore')
 export const onRoomWindow = (handler) => listen('room-window', (event) => handler(event.payload))
