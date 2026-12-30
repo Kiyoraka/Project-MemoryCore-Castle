@@ -52,9 +52,8 @@ describe('the guide as it stands', () => {
 
   it('opens on its own page for every room that has one', () => {
     for (const [room, anchor] of Object.entries(ROOM_PAGE)) expect(findPage(chapters, anchor), room).toBeTruthy()
-    // these two have no words of their own yet: write them, then give them their page
-    // (COMPANY is a special edition's own room, not the public Castle's)
-    expect(rooms.filter((r) => r !== 'company' && !ROOM_PAGE[r])).toEqual(['automations', 'calendar'])
+    // every room has one (COMPANY is a special edition's own room, not the public Castle's)
+    expect(rooms.filter((r) => r !== 'company' && !ROOM_PAGE[r])).toEqual([])
   })
 
   it('shows only WebP pictures that are there and not too heavy, and keeps none it does not show', () => {
