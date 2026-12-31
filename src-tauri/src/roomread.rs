@@ -182,6 +182,12 @@ fn rooms_now(reader: &RoomReader, token: &str) -> Vec<String> {
     reader.rooms.lock().unwrap().0.clone()
 }
 
+/// Keeps why a room could not be read, for a tab that opens later.
+fn note_problem(reader: &RoomReader, key: &str, refused: &RoomRefusal) {
+    // one lock for both cases: a second lock() while the first guard lives never returns
+    reader.states.lock().unwrap().entry(key.to_string()).or_default().problem = Some(refused.clone());
+}
+
 /// One read of one room: its lines merged in, the page and the companion told. Ok(more) says the
 /// room has more lines waiting.
 fn read_room(app: &AppHandle, reader: &RoomReader, token: &str, key: &str, held: bool, mine: u64) -> Option<bool> {
@@ -237,11 +243,7 @@ fn read_room(app: &AppHandle, reader: &RoomReader, token: &str, key: &str, held:
         }
         Err(refused) => {
             let pause = refused.kind == "locked";
-            if let Some(state) = reader.states.lock().unwrap().get_mut(key) {
-                state.problem = Some(refused.clone());
-            } else {
-                reader.states.lock().unwrap().insert(key.to_string(), RoomState { problem: Some(refused.clone()), ..RoomState::default() });
-            }
+            note_problem(reader, key, &refused);
             let mut failed = serde_json::to_value(&refused).unwrap_or_default();
             failed["room"] = Value::String(key.to_string());
             let _ = app.emit("room-read-failed", failed);
@@ -335,6 +337,19 @@ pub fn room_reset(reader: State<RoomReader>) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_room_whose_first_read_fails_does_not_lock_the_reader_for_good() {
+        let (done, waited) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let reader = RoomReader::default();
+            let refused = RoomRefusal { kind: "offline".into(), message: "the room is away".into() };
+            note_problem(&reader, DEFAULT_ROOM, &refused);
+            let kept = reader.states.lock().unwrap().get(DEFAULT_ROOM).is_some_and(|s| s.problem.is_some());
+            let _ = done.send(kept);
+        });
+        assert_eq!(waited.recv_timeout(Duration::from_secs(5)), Ok(true));
+    }
 
     #[test]
     fn a_fresh_start_looks_back_from_before_the_oldest_line_it_got() {
