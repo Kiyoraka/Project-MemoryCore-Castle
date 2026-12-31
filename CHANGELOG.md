@@ -4,6 +4,8 @@ What changed in each MemoryCore Castle release, in plain words. The newest is fi
 
 ## Unreleased
 
+- Fixed: CHAT could freeze Castle ("Not responding") when a room could not be read the first time, for example with the server out of reach.
+
 ## 0.22.0 - 2026-12-31
 
 - New: more of the guide is written step by step, with pictures: Getting started, Quick actions, HOME, the prayer times and pet cards, Backing up your memory, Themes, and DESKTOP, DIARY, PROJECTS and LIBRARY, APPEARANCE, CHAT, the cards of HOME, MY PROFILE, DEV, STUDIO, STORY, WORLD, WORLDSMITH, PHOTO, MUSIC STUDIO, MARKET, the Sentinel, MESSAGING, FINANCE, the browser, COMMAND and Alerts. AUTOMATIONS and CALENDAR have chapters for the first time.
